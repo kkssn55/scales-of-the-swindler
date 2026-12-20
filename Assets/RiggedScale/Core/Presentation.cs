@@ -1,0 +1,324 @@
+using System;
+using System.Collections.Generic;
+
+namespace RiggedScale.Core
+{
+    /// <summary>
+    /// 가방과 접시 사이의 드래그 한 번 (명세 3.4, 2.2). 드래그하는 동안에는 배치를 건드리지 않고,
+    /// 놓는 순간에만 옮긴다. 그래서 놓을 수 없는 곳에 놓거나 드래그가 취소되면 소품은 원래 자리에 그대로 있다.
+    /// </summary>
+    public sealed class DragSession
+    {
+        readonly RunController rc;
+
+        public bool Active { get; private set; }
+        public int Uid { get; private set; }
+        public bool FromPan { get; private set; }
+        public bool Rotated { get; private set; }
+        public int WalkDir { get; private set; }
+
+        public DragSession(RunController rc) { this.rc = rc; }
+
+        public ItemDef Def { get { return Active ? rc.layout.DefOf(Uid) : null; } }
+
+        /// <summary>가방의 소품이나 접시 위 소품을 집는다. 배치 단계에서만 된다.</summary>
+        public bool Begin(int uid)
+        {
+            Active = false;
+            if (rc.State != DealState.Placement) return false;
+            ItemDef def = rc.layout.DefOf(uid);
+            if (def == null) return false;
+            if (Bag.IsCashUid(uid) && rc.bag.CashSackG(Bag.CashSackIndex(uid), rc.rules) <= 0) return false;
+            Uid = uid;
+            Rotated = false;
+            WalkDir = 1;
+            int index = rc.layout.IndexOf(uid);
+            FromPan = index >= 0;
+            if (FromPan)
+            {
+                Rotated = rc.layout.placed[index].rotated;
+                WalkDir = rc.layout.placed[index].walkDir < 0 ? -1 : 1;
+            }
+            Active = true;
+            return true;
+        }
+
+        /// <summary>금괴를 가로·세로로 돌린다.</summary>
+        public void Rotate()
+        {
+            ItemDef def = Def;
+            if (def != null && def.countsAsBar) Rotated = !Rotated;
+        }
+
+        /// <summary>쥐가 걸어갈 방향을 뒤집는다.</summary>
+        public void FlipWalkDir() { WalkDir = -WalkDir; }
+
+        /// <summary>점유 칸 수 (열, 행). 스냅에 쓴다.</summary>
+        public void Footprint(out int cols, out int rows)
+        {
+            cols = rows = 1;
+            ItemDef def = Def;
+            if (def == null) return;
+            if (def.IsCover) { cols = def.coverSize.x; rows = def.coverSize.y; }
+            else PanLayout.Footprint(def, Rotated, out cols, out rows);
+        }
+
+        /// <summary>배치 단계가 끝났으면 (종, 시간 만료) 드래그를 취소한다. 취소됐으면 true.</summary>
+        public bool CancelIfNotPlacing()
+        {
+            if (!Active || rc.State == DealState.Placement) return false;
+            Active = false;
+            return true;
+        }
+
+        public bool CanDropAt(int col, int row, out Cell3 cell, out string reason)
+        {
+            cell = new Cell3(col, row, 0);
+            if (!Active) { reason = "드래그 중이 아니다"; return false; }
+            return rc.CanMove(Uid, col, row, Rotated, out cell, out reason);
+        }
+
+        /// <summary>접시 칸에 놓는다. 놓을 수 없으면 원래 자리로 돌아간다 (아무것도 바뀌지 않는다).</summary>
+        public bool DropAt(int col, int row, out string reason)
+        {
+            if (!Active) { reason = "드래그 중이 아니다"; return false; }
+            Active = false;
+            return rc.TryMove(Uid, col, row, Rotated, WalkDir, out reason);
+        }
+
+        /// <summary>가방 위에 놓는다. 접시에서 집은 소품이면 가방으로 돌아간다.</summary>
+        public void DropOnBag()
+        {
+            if (!Active) return;
+            Active = false;
+            if (FromPan) rc.RemoveFromPan(Uid);
+        }
+
+        /// <summary>격자 밖, 보스 접시 등 아무 데도 아닌 곳에 놓거나 취소한다. 원래 자리 그대로.</summary>
+        public void Cancel() { Active = false; }
+    }
+
+    public struct HandPose
+    {
+        public Vec3f pos;
+        public bool holdingStamp;       // 도장을 들고 있다
+        public bool tapping;            // 소품을 두드리는 중
+    }
+
+    /// <summary>
+    /// 보스 양손과 정품 추의 연출 (명세 2.1). 런 상태와 시각만 보고 위치를 계산하는 순수 함수라서
+    /// 되감기나 일시정지에서도 따로 맞출 것이 없다. 좌표는 피벗이 원점인 저울 좌표 (x: 플레이어 쪽 +, y: 위, z: 보스 쪽 +).
+    /// </summary>
+    public static class BossChoreography
+    {
+        public const float WeightPlaceFraction = 0.8f;      // 소개 연출의 앞 80% 동안 추를 놓는다
+        public const int StampDescendStep = 230;            // 2.3초부터 내려와 2.5초에 닿는다
+        public const float TableTopY = -0.305f;
+        public const float StampDownY = -0.285f;
+        public const float StampUpY = -0.12f;
+        public const float TakeStartSec = 0.4f;             // 성사: 0.4초에 금괴를 잡고 1.0초까지 가져간다
+        public const float TakeEndSec = 1.0f;
+
+        public static readonly Vec3f LeftRest = new Vec3f(-0.45f, -0.29f, 0.30f);
+        public static readonly Vec3f RightRest = new Vec3f(-0.15f, -0.29f, 0.30f);
+        public static readonly Vec3f WeightTray = new Vec3f(-0.30f, -0.28f, 0.34f);     // 추를 꺼내 오는 자리
+        public static readonly Vec3f StampSpot = new Vec3f(0f, StampUpY, 0.24f);
+        public static readonly Vec3f PlayerPanHover = new Vec3f(ScaleGeometry.PanCenterX, -0.02f, 0f);
+        public static readonly Vec3f TakeTarget = new Vec3f(-0.30f, -0.22f, 0.36f);
+
+        static float Clamp01(float v) { return v < 0f ? 0f : (v > 1f ? 1f : v); }
+        static float Smooth(float v) { v = Clamp01(v); return v * v * (3f - 2f * v); }
+
+        static Vec3f Lerp(Vec3f a, Vec3f b, float k)
+        {
+            return new Vec3f(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k);
+        }
+
+        /// <summary>정품 추의 크기 (한 변, m). 무거울수록 크다.</summary>
+        public static float WeightSize(float massKg) { return 0.035f + 0.01f * massKg; }
+
+        /// <summary>정품 추 index가 접시에 놓인 정도 (0~1). 소개가 끝났거나 건너뛰면 1.</summary>
+        public static float WeightProgress(RunController rc, int index)
+        {
+            if (rc.State != DealState.DealIntro) return 1f;
+            int n = rc.Round.weights.Length;
+            if (n == 0) return 1f;
+            float per = rc.rules.dealIntroSec * WeightPlaceFraction / n;
+            if (per <= 0f) return 1f;
+            return Clamp01((rc.StateTime - index * per) / per);
+        }
+
+        /// <summary>정품 추가 접시에 놓였을 때의 위치.</summary>
+        public static Vec3f WeightCell(BossWeight w)
+        {
+            float s = WeightSize(w.massKg);
+            return new Vec3f(-ScaleGeometry.ArmOfColumn(w.cell.x), -ScaleGeometry.PanDrop + s * 0.5f,
+                (w.cell.y - 1) * ScaleGeometry.CellSize);
+        }
+
+        /// <summary>정품 추 index의 지금 위치. 놓이는 동안에는 추 자리에서 접시 칸까지 호를 그린다.</summary>
+        public static Vec3f WeightPosition(RunController rc, int index)
+        {
+            Vec3f cell = WeightCell(rc.Round.weights[index]);
+            float p = WeightProgress(rc, index);
+            if (p >= 1f) return cell;
+            float k = Smooth(p);
+            Vec3f pos = Lerp(WeightTray, cell, k);
+            pos.y += 0.08f * (float)Math.Sin(Math.PI * k);
+            return pos;
+        }
+
+        /// <summary>성사 때 보스가 금괴를 가져가는 정도 (0~1).</summary>
+        public static float TakeProgress(RunController rc)
+        {
+            if (rc.State != DealState.CollapseJudge || rc.Result == null || rc.Result.outcome != DealOutcome.Success) return 0f;
+            return Smooth((rc.StateTime - TakeStartSec) / (TakeEndSec - TakeStartSec));
+        }
+
+        public static void Hands(RunController rc, out HandPose left, out HandPose right)
+        {
+            left = new HandPose { pos = LeftRest };
+            right = new HandPose { pos = RightRest };
+            float t = rc.StateTime;
+
+            switch (rc.State)
+            {
+                case DealState.DealIntro:
+                {
+                    // 오른손이 지금 놓는 추를 들고 간다
+                    int n = rc.Round.weights.Length;
+                    for (int i = 0; i < n; i++)
+                    {
+                        float p = WeightProgress(rc, i);
+                        if (p <= 0f || p >= 1f) continue;
+                        Vec3f w = WeightPosition(rc, i);
+                        right.pos = new Vec3f(w.x, w.y + 0.03f, w.z + 0.02f);
+                        break;
+                    }
+                    break;
+                }
+
+                case DealState.Countdown:
+                    if (rc.Phase == CountdownPhase.Inspection)
+                    {
+                        // 왼손이 플레이어 접시 위로 와서 살핀다. 흔적 합 2~3이면 두드리고, 4면 천을 잡는다.
+                        left.pos = Lerp(LeftRest, PlayerPanHover, Smooth(t / 0.3f));
+                        int trace = rc.TraceSumAtBell;
+                        if (trace >= rc.boss.traceUncoverAt)
+                        {
+                            left.pos.y -= 0.05f * Smooth((t - 0.5f) / 0.3f);
+                        }
+                        else if (trace >= rc.boss.traceKnockAt && t >= 0.4f)
+                        {
+                            left.tapping = true;
+                            left.pos.y -= 0.04f * (float)Math.Abs(Math.Sin(Math.PI * (t - 0.4f) / 0.2f));
+                        }
+                    }
+                    else if (rc.Phase == CountdownPhase.Running)
+                    {
+                        // 오른손이 도장을 들고 있다가 2.3초부터 내려와 2.5~3.0초 동안 찍는다
+                        right.holdingStamp = true;
+                        float down = Smooth((rc.StepIndex - StampDescendStep) / (float)(rc.boss.stampWindowStartStep - StampDescendStep));
+                        right.pos = new Vec3f(StampSpot.x, StampUpY + (StampDownY - StampUpY) * down, StampSpot.z);
+                    }
+                    else
+                    {
+                        right.holdingStamp = true;
+                        right.pos = StampSpot;
+                    }
+                    break;
+
+                case DealState.CollapseJudge:
+                    if (rc.Result == null) break;
+                    if (rc.Result.outcome == DealOutcome.Success)
+                    {
+                        // 접시로 가서 금괴를 잡고 (0.4초) 보스 쪽으로 가져간다 (1.0초)
+                        if (t < TakeStartSec) right.pos = Lerp(RightRest, PlayerPanHover, Smooth(t / TakeStartSec));
+                        else right.pos = Lerp(PlayerPanHover, TakeTarget, TakeProgress(rc));
+                    }
+                    else if (rc.Result.outcome != DealOutcome.Forfeit)
+                    {
+                        // 실패: 왼손으로 테이블을 내리친다
+                        left.pos.y += 0.10f * (float)Math.Sin(Math.PI * Clamp01(t / 0.35f));
+                    }
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 붕괴 연출 (명세 2.1, 3.1). 판정이 끝난 뒤 소품을 파편 강체로 바꿔 떨어뜨린다. 결과에는 영향을 주지 않는다.
+    /// 여기에는 무엇이 떨어지는지와 어떻게 튀는지만 있고, 강체 풀은 Unity 쪽 DebrisPool이 가진다.
+    /// </summary>
+    public static class CollapsePlan
+    {
+        public const float RecycleBelowY = -1f;             // 이보다 아래로 떨어진 파편은 풀로 회수한다
+        public const float BeamTiltSec = 0.5f;
+
+        /// <summary>
+        /// 파편으로 바뀔 소품의 uid를 모은다. 3초가 진행된 거래에서만 붕괴한다.
+        /// 성사면 보스가 가져갈 금괴(천 밖의 금괴)는 접시에 남는다. 커밋 전에 불러야 한다.
+        /// </summary>
+        public static int Collect(RunController rc, List<int> uids)
+        {
+            uids.Clear();
+            DealResult r = rc.Result;
+            if (rc.State != DealState.CollapseJudge || r == null || !r.countdownRan || r.committed) return 0;
+            PanLayout layout = rc.layout;
+            for (int i = 0; i < layout.placed.Count; i++)
+            {
+                if (r.outcome == DealOutcome.Success && layout.IsVisibleBar(i, r.clothStripped)) continue;
+                uids.Add(layout.placed[i].uid);
+            }
+            return uids.Count;
+        }
+
+        /// <summary>파편이 튀어 나가는 속도 (m/s). 시드로 정해지므로 같은 판은 같게 튄다. x는 플레이어 접시 바깥쪽.</summary>
+        public static Vec3f LaunchVelocity(uint seed, int index)
+        {
+            var rng = new XorShift32(unchecked(seed * 2654435761u + (uint)(index + 1) * 40503u));
+            float out_ = 0.35f + 0.40f * rng.NextFloat();
+            float up = 0.50f + 0.40f * rng.NextFloat();
+            float side = -0.25f + 0.50f * rng.NextFloat();
+            return new Vec3f(out_, up, side);
+        }
+
+        public static bool ShouldRecycle(float y) { return y < RecycleBelowY; }
+
+        /// <summary>
+        /// 붕괴하는 동안 보이는 빔 각도. 마지막 각도에서 힌지 리밋(±15°)까지 0.5초에 넘어간다.
+        /// 거의 수평이었으면 소품이 쏟아진 플레이어 접시가 올라간다 (+).
+        /// </summary>
+        public static float BeamAngle(float finalDeg, float secondsIntoJudge)
+        {
+            float target = finalDeg < -0.5f ? -ScaleGeometry.HingeLimitDeg : ScaleGeometry.HingeLimitDeg;
+            float k = secondsIntoJudge / BeamTiltSec;
+            if (k < 0f) k = 0f;
+            if (k > 1f) k = 1f;
+            k = k * k * (3f - 2f * k);
+            return finalDeg + (target - finalDeg) * k;
+        }
+    }
+
+    /// <summary>
+    /// 일시정지 (명세 2.2). 멈춘 동안에는 Tick을 부르지 않으므로 스텝과 모든 타이머가 멈춘다.
+    /// 3초 도중에 포커스를 잃으면 멈추고, 돌아오면 이어서 진행한다.
+    /// </summary>
+    public sealed class PauseState
+    {
+        public bool ByUser { get; private set; }
+        public bool ByFocus { get; private set; }
+        public bool IsPaused { get { return ByUser || ByFocus; } }
+
+        public void SetUser(bool paused) { ByUser = paused; }
+        public void ToggleUser() { ByUser = !ByUser; }
+
+        public void OnFocusChanged(bool hasFocus, DealState state)
+        {
+            if (hasFocus) ByFocus = false;
+            else if (state == DealState.Countdown) ByFocus = true;
+        }
+
+        public void Clear() { ByUser = false; ByFocus = false; }
+    }
+}
