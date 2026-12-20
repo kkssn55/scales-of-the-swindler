@@ -385,7 +385,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual("frame_0001.jpg", ReplayExport.FrameFile(1));
             Assert.AreEqual("frame_0450.jpg", ReplayExport.FrameFile(ReplayCut.FrameCount));
             string line = ReplayExport.FfmpegLine(1);
-            Assert.AreEqual("ffmpeg -framerate 30 -i frame_%04d.jpg -i audio.wav -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest replay.mp4", line);
+            Assert.AreEqual("ffmpeg -framerate 30 -i frame_%04d.jpg -i audio.wav -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=out_range=tv,format=yuv420p\" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest replay.mp4", line);
             // 건너뛰어 찍었으면 그만큼 느리게 읽는다. 소수점은 쉼표를 쓰는 나라 설정에서도 점이다
             System.Globalization.CultureInfo before = System.Globalization.CultureInfo.CurrentCulture;
             try

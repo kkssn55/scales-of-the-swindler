@@ -461,11 +461,19 @@ namespace RiggedScale
             rc.DebugSetSuspicion(80);
             ItemInstance cracked = FirstInBag(rc, PrototypeContent.Ice);
             cracked.durability = 1;
+            // 이 거래가 뒤에서 리플레이로 나간다. 소품을 1.5초 간격으로 놓아 컷의 배치 구간에 하나씩 나타나게 한다
+            var pause = new WaitForSeconds(1.5f);
+            yield return pause;
             Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            yield return pause;
             Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            yield return pause;
             Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            yield return pause;
             Place(rc, PrototypeContent.Lead, 0, 0, false);
+            yield return pause;
             Place(rc, PrototypeContent.Lead, 1, 0, false);
+            yield return pause;
             if (!rc.TryPlace(cracked.uid, 0, 2, false, 1, out why)) Fail("얼음을 놓지 못했다: " + why);
             yield return Until(() => game.FxWearPulse >= 0.9f);
             yield return Shot("39-wear-warning-and-snap");

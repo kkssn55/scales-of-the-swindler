@@ -7,7 +7,7 @@
   1. frame_0001.jpg부터 frame_0450.jpg까지 빠짐없이 있고, 모두 JPEG이며 크기가 같다.
   2. README.txt에 적힌 ffmpeg 명령을 그대로 돌리면 replay.mp4가 나온다.
   3. replay.mp4: H.264 450프레임 30 fps 15초, AAC 소리 15초.
-  4. 화면이 검지 않고, 구간마다 움직임이 있다 (64x36 흑백으로 줄여 프레임 사이 차이를 잰다).
+  4. 화면이 검지 않고, 구간마다 움직임이 있다 (160x90 흑백으로 줄여 프레임 사이 차이를 잰다).
   5. 묶인 소리가 audio.wav와 같은 자리에서 크다 (0.1초 단위 크기 비교).
 결과를 둘 폴더를 주면 replay.mp4, 30칸짜리 미리보기 그림(sheet.jpg), 숫자 표(report.txt)를 거기 남긴다.
 ffmpeg와 ffprobe가 PATH에 있어야 한다. 파이썬 표준 라이브러리만 쓴다.
@@ -159,11 +159,14 @@ def main():
     v, a = video[0], audio[0]
     frames = int(v.get("nb_read_frames", v.get("nb_frames", 0)))
     vdur, adur = float(v.get("duration", 0)), float(a.get("duration", 0))
-    say("영상: %s %sx%s, %s fps, %d프레임, %.3f초, 화소 형식 %s" % (v.get("codec_name"), v.get("width"), v.get("height"),
-                                                          v.get("r_frame_rate"), frames, vdur, v.get("pix_fmt")))
+    say("영상: %s %sx%s, %s fps, %d프레임, %.3f초, 화소 형식 %s, 색 범위 %s" % (v.get("codec_name"), v.get("width"), v.get("height"),
+                                                                    v.get("r_frame_rate"), frames, vdur, v.get("pix_fmt"),
+                                                                    v.get("color_range", "표기 없음")))
     say("소리: %s %s Hz %s채널, %.3f초" % (a.get("codec_name"), a.get("sample_rate"), a.get("channels"), adur))
     if v.get("codec_name") != "h264" or v.get("pix_fmt") != "yuv420p":
         bad("영상이 H.264 yuv420p가 아니다")
+    if v.get("color_range", "tv") != "tv":
+        bad("영상의 색 범위가 표준 범위(tv)가 아니다")
     if frames != FRAMES or v.get("r_frame_rate") != "%d/1" % FPS or abs(vdur - TOTAL_SEC) > 0.05:
         bad("영상이 450프레임 30 fps 15초가 아니다")
     if a.get("codec_name") != "aac" or abs(adur - TOTAL_SEC) > 0.1:
@@ -171,28 +174,33 @@ def main():
     if int(v.get("width", 0)) % 2 or int(v.get("height", 0)) % 2:
         bad("영상 크기가 홀수다")
 
-    # 4. 화면: 64x36 흑백으로 줄여 밝기와 프레임 사이 차이를 잰다
-    code, raw, err = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", movie, "-vf", "scale=64:36,format=gray",
+    # 4. 화면: 160x90 흑백으로 줄여 밝기와 프레임 사이 차이를 잰다.
+    # 움직인 프레임 = 앞 프레임과 16단계 넘게 달라진 화소가 하나라도 있는 프레임 (압축 잡음은 그보다 작다)
+    wide, tall = 160, 90
+    code, raw, err = run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", movie, "-vf", "scale=%d:%d,format=gray" % (wide, tall),
                           "-f", "rawvideo", "-"], binary=True)
-    per = 64 * 36
+    per = wide * tall
     count = len(raw) // per
     if code != 0 or count != FRAMES:
         bad("영상을 다시 풀지 못했다: %d프레임" % count)
     else:
         mean = [sum(raw[i * per:(i + 1) * per]) / float(per) for i in range(count)]
-        diff = [0.0] + [sum(abs(raw[i * per + k] - raw[(i - 1) * per + k]) for k in range(per)) / float(per) for i in range(1, count)]
-        say("구간 | 평균 밝기(0~255) | 프레임 사이 평균 차이 | 움직인 프레임")
+        changed = [0]
+        for i in range(1, count):
+            a, b = raw[(i - 1) * per:i * per], raw[i * per:(i + 1) * per]
+            changed.append(sum(1 for x, y in zip(a, b) if abs(x - y) > 16))
+        say("구간 | 평균 밝기(0~255) | 움직인 프레임 | 가장 많이 달라진 프레임의 화소 수(%d 중)" % per)
         for name, t0, t1 in PARTS:
             f0, f1 = int(t0 * FPS), int(t1 * FPS)
             m = sum(mean[f0:f1]) / (f1 - f0)
-            d = sum(diff[f0 + 1:f1]) / max(1, f1 - f0 - 1)
-            moved = sum(1 for x in diff[f0 + 1:f1] if x > 0.05)
-            say("%s %.1f~%.1f초 | %.1f | %.3f | %d/%d" % (name, t0, t1, m, d, moved, f1 - f0 - 1))
+            moved = sum(1 for x in changed[f0 + 1:f1] if x > 0)
+            say("%s %.1f~%.1f초 | %.1f | %d/%d | %d" % (name, t0, t1, m, moved, f1 - f0 - 1, max(changed[f0 + 1:f1])))
             if m < 3.0:
                 bad(name + " 구간이 거의 검다")
-            if name != "로고" and moved == 0:
+            # 돈과 로고 구간은 작은 글자만 바뀌어서 이 크기에서는 안 잡힐 수 있다. 숫자만 적고 문제로 치지 않는다
+            if moved == 0 and name in ("배치", "카운트다운", "도장", "붕괴"):
                 bad(name + " 구간에 움직임이 없다")
-        if max(mean) - min(mean) < 1.0 and max(diff) < 0.05:
+        if max(changed) == 0:
             bad("450장이 모두 같은 그림이다")
 
     # 5. 소리: 묶인 소리와 audio.wav의 0.1초 단위 크기

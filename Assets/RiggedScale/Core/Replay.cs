@@ -239,6 +239,8 @@ namespace RiggedScale.Core
         /// <summary>
         /// 그림과 소리를 영상 하나로 묶는 ffmpeg 명령. frameStep장마다 한 장씩 찍었으면 그만큼 느린 프레임률로 읽는다.
         /// H.264(yuv420p)는 가로세로가 짝수여야 해서, 창 크기가 홀수여도 되게 한 줄씩 채운다 (pad).
+        /// JPG는 색 범위가 0~255(전체 범위)인데, 새 ffmpeg(8.x)는 그 범위를 그대로 영상에 넘긴다. 전체 범위 표기를 무시하는
+        /// 재생기에서 색이 달라 보이지 않게 영상의 표준 범위(16~235)로 바꿔 쓴다 (scale=out_range=tv).
         /// 소수점은 어느 나라 설정에서도 점으로 쓴다.
         /// </summary>
         public static string FfmpegLine(int frameStep)
@@ -246,7 +248,7 @@ namespace RiggedScale.Core
             if (frameStep < 1) frameStep = 1;
             string rate = (ReplayCut.Fps / (float)frameStep).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
             return "ffmpeg -framerate " + rate + " -i frame_%04d.jpg -i " + SoundFile
-                + " -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2\" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest " + MovieFile;
+                + " -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=out_range=tv,format=yuv420p\" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest " + MovieFile;
         }
     }
 

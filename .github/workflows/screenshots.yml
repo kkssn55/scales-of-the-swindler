@@ -89,8 +89,11 @@ jobs:
         shell: bash
         run: |
           sudo apt-get install -y -qq ffmpeg
-          python3 tools/check_replay_export.py captures/replay captures/replay-check
+          ffmpeg -version | head -1
+          code=0
+          python3 tools/check_replay_export.py captures/replay captures/replay-check || code=$?
           movie=captures/replay-check/replay.mp4
+          test -f "$movie"
           if [ "$(stat -c %s "$movie")" -gt 6000000 ]; then
             # 로그에 남기기에 크면 가로 640으로 줄인 사본을 남긴다
             ffmpeg -hide_banner -loglevel error -y -i "$movie" -vf scale=640:-2 -c:v libx264 -crf 28 -pix_fmt yuv420p -c:a aac -b:a 64k captures/replay-check/replay-small.mp4
@@ -103,6 +106,8 @@ jobs:
             echo "@@FILE-END"
             echo "::endgroup::"
           done
+          # 확인에서 문제가 나와도 영상과 미리보기는 위에서 남기고, 여기서 실패로 끝낸다
+          test "$code" -eq 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
