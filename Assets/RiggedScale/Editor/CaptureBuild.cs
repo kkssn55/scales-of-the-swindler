@@ -30,6 +30,11 @@ namespace RiggedScale.EditorTools
             if (!AssetDatabase.IsValidFolder("Assets/" + SceneFolder)) AssetDatabase.CreateFolder("Assets", SceneFolder);
             string scenePath = "Assets/" + SceneFolder + "/Boot.unity";
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            // 게임은 도형을 실행 중에 CreatePrimitive로 만든다. 장면이 기본 재질을 한 번도 참조하지 않으면
+            // 빌드에서 Standard 셰이더가 빠져 전부 분홍색으로 나온다. 꺼 둔 큐브 하나로 셰이더를 빌드에 넣는다.
+            GameObject keeper = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            keeper.name = "Shader Keeper (꺼 둠)";
+            keeper.SetActive(false);
             EditorSceneManager.SaveScene(scene, scenePath);
 
             var options = new BuildPlayerOptions
