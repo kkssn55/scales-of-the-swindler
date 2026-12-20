@@ -88,7 +88,9 @@ namespace RiggedScale
         void OnGUI()
         {
             if (rc == null) return;
-            float scale = Mathf.Max(1f, Screen.height / 900f);
+            // 패널 크기는 화면 높이에 비례한다. 작은 화면에서도 배율을 1로 붙잡아 두면
+            // 오른쪽 패널이 플레이어 접시 끝을 가린다 (1280×720에서 확인).
+            float scale = Mathf.Max(0.6f, Screen.height / 900f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float w = Screen.width / scale, h = Screen.height / scale;
             Event e = Event.current;
