@@ -107,6 +107,9 @@ namespace RiggedScale
             if (PointerOverride.HasValue)
                 pointer = new Vector2(PointerOverride.Value.x / scale, (Screen.height - PointerOverride.Value.y) / scale);
 
+            // 연출: 3초의 비네트, 되감기의 스캔라인과 플래시. 패널보다 먼저 그려 그 아래에 깔린다
+            DrawFxOverlay(w, h);
+
             // 진엔딩: 기폭 순간 화면이 0.2초 동안 하얗게 날아간다
             if (rc.State == DealState.TrueEnding)
             {
@@ -245,6 +248,8 @@ namespace RiggedScale
                 + (rc.ActiveCounter != CounterKind.None ? " · " + CounterName(rc.ActiveCounter) + " 켜짐" : ""));
             string env = EnvLine();
             if (env != null) GUILayout.Label(env);
+            if (BossFx.Snapping(rc)) GUILayout.Label("보스가 손가락을 탁탁 튕긴다 (의심 " + BossFx.SnapSuspicion + "% 이상)");
+            else if (BossFx.Presenting(rc) != CounterKind.None) GUILayout.Label("보스가 " + WithObjectParticle(CounterName(rc.ActiveCounter)) + " 꺼낸다");
             if (rc.Mods.sealedTags != ItemTag.None) GUILayout.Label("봉인된 태그: " + TagNames(rc.Mods.sealedTags) + " (접시에 올릴 수 없다)");
             if (rc.memory.inspectTags != ItemTag.None) GUILayout.Label("검사 강화: " + TagNames(rc.memory.inspectTags) + " 소품이 있으면 흔적 +1");
             if (rc.CashDiscardedG > 0 && (rc.State == DealState.DealIntro || rc.State == DealState.Placement))
@@ -361,7 +366,13 @@ namespace RiggedScale
                         + " " + it.Durability + "/" + it.data.maxDurability + (it.IsContraband ? " 밀수" : "")
                         + (score > 0 ? " · " + score + "점" : "") + (knownMask != 0 && rc.ItemInMask(itemUid, knownMask) ? " ◀" : "");
                 }
-                if (BagRow(label, itemUid, placing, maintenance)) Defer(() => Select(itemUid));
+                // 내구도 1 경고: 가방의 줄도 2 Hz로 붉게 뛴다
+                Color rowColor = GUI.color;
+                if (WearFx.Active(rc.State) && WearFx.Warns(it))
+                    GUI.color = Color.Lerp(Color.white, new Color(1f, 0.25f, 0.2f), 0.7f * WearFx.Pulse(Time.unscaledTime));
+                bool rowClicked = BagRow(label, itemUid, placing, maintenance);
+                GUI.color = rowColor;
+                if (rowClicked) Defer(() => Select(itemUid));
                 if (tidy && GUILayout.Button("버림", GUILayout.Width(40f), GUILayout.Height(24f))) Defer(() => rc.TryDiscard(itemUid));
                 if (maintenance && rc.MaintPhase == MaintenancePhase.Open)
                 {
@@ -419,9 +430,20 @@ namespace RiggedScale
             return false;
         }
 
+        /// <summary>이름 뒤에 목적격 조사를 붙인다: 받침이 있으면 "을", 없으면 "를".</summary>
+        static string WithObjectParticle(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            char last = name[name.Length - 1];
+            bool hangul = last >= 0xAC00 && last <= 0xD7A3;
+            bool batchim = hangul && (last - 0xAC00) % 28 != 0;
+            return name + (hangul && !batchim ? "를" : "을");
+        }
+
         static string ItemLabel(ItemInstance it)
         {
-            string s = it.DisplayName + "  내구 " + it.Durability + "/" + it.data.maxDurability;
+            // 내구도 1 경고: 임시 화면에는 가방 아이콘이 없어서 균열 대신 글자로 표시한다
+            string s = (WearFx.Warns(it) ? "[금 감] " : "") + it.DisplayName + "  내구 " + it.Durability + "/" + it.data.maxDurability;
             if (it.TraceTotal > 0) s += " · 흔적 " + it.TraceTotal;
             if (it.IsRampage) s += " · 폭주!";
             if (it.IsContraband) s += " · 밀수품";
@@ -459,8 +481,10 @@ namespace RiggedScale
                     bool canRing = rc.CanRingBell(out reason);
                     if (!canRing) GUILayout.Label(reason);
                     GUI.enabled = canRing;
-                    if (GUILayout.Button("거래 종 (Space)", GUILayout.Height(34f))) Defer(PrimaryAction);
+                    int rampage = WearFx.RampageOnPan(rc);
+                    if (GUILayout.Button("거래 종 (Space)" + (rampage > 0 ? "  · 폭주 " + rampage : ""), GUILayout.Height(34f))) Defer(PrimaryAction);
                     GUI.enabled = true;
+                    DrawBellDots(GUILayoutUtility.GetLastRect());      // 종 테두리의 붉은 점: 저울 위 폭주 소품 수
                     if (rc.TrueEndingOn && rc.IsLastAct && rc.IsLastRoundOfAct)
                     {
                         // 3회차의 마지막 거래: 종 옆의 [기폭] (2단계 명세 3.3)

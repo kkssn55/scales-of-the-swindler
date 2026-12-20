@@ -563,6 +563,128 @@ namespace RiggedScale.Tests
             yield return null;
         }
 
+        /// <summary>
+        /// 2단계 명세 4.1의 연출 5가지가 장면에서 도는지 본다: 내구도 1 경고와 손가락 튕김, 카운터를 꺼내는 손,
+        /// 3초의 비네트·시야각·심박, 되감기 화면 효과, 도장의 히트스톱·셰이크·슬로모. 소리는 낸 횟수만 센다 (들어 볼 수는 없다).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Stage2_Fx_PlayInTheScene()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            string reason;
+
+            // 3. 내구도 1 경고: 얼음이 붉게 뛰고, 저울에 올리면 종에 점이 하나 붙는다. 5. 의심 80%: 손가락을 튕긴다
+            ItemInstance ice = First(rc, PrototypeContent.Ice);
+            ice.durability = 1;
+            Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            Place(rc, PrototypeContent.Lead, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 1, 0, false);
+            Assert.IsTrue(rc.TryPlace(ice.uid, 0, 2, false, 1, out reason), reason);
+            rc.DebugSetSuspicion(80);
+            Assert.AreEqual(1, WearFx.RampageOnPan(rc));
+            yield return WaitFor(() => game.FxWearPulse > 0.85f, 3f, "붉은 맥동");
+            GameObject iceView = GameObject.Find(PrototypeContent.Ice + " " + ice.uid);
+            Assert.IsNotNull(iceView);
+            Color tinted = iceView.GetComponent<Renderer>().material.color;
+            Assert.Greater(tinted.r, tinted.b, "파란 얼음이 붉게 물든다");
+            yield return WaitFor(() => game.FxPlayed(FxSound.Snap) >= 2, 5f, "손가락 튕김 두 번");
+            HandPose left, right;
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.IsTrue(right.snapping);
+
+            // 종을 누르면 폭주 소품이 있으니 낮은 경고음이 한 번 난다. 검사 중에 되감아 배치로 돌아온다
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(1, game.FxPlayed(FxSound.Warning));
+            rc.RequestRewind();
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "검사 중 되감기");
+            int scrubs = game.FxPlayed(FxSound.TapeScrub);
+
+            // 5. 카운터를 켜고 거래를 소개부터 다시: 왼손이 백열등을 꺼내고 효과음이 난다
+            rc.DebugSetSuspicion(0);
+            ice.durability = ice.data.maxDurability;
+            rc.DebugForceCounter();
+            yield return WaitFor(() => rc.State != DealState.DealIntro || rc.StateTime >= 0.4f, 10f, "거래 소개 0.4초");
+            Assert.AreEqual(DealState.DealIntro, rc.State);
+            yield return null;
+            Assert.AreEqual(1, game.FxPlayed(FxSound.CounterHeatLamp));
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.AreEqual(CounterKind.HeatLamp, left.presenting);
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            Assert.AreEqual(0f, game.FxVignette);
+            float baseFov = game.FxFovDeg;
+
+            // 1. 3초 카운트다운: 비네트가 조여 오고 시야각이 좁아지고 심장이 뛴다
+            Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            Place(rc, PrototypeContent.Lead, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 1, 0, false);
+            int beatsBefore = game.FxPlayed(FxSound.Heartbeat);
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 200), 30f, "스텝 200");
+            Assert.AreEqual(DealState.Countdown, rc.State);
+            game.HoldTime = true;
+            yield return null;
+            float level = rc.StepIndex / 300f;
+            Assert.AreEqual(0.35f * level, game.FxVignette, 1e-4f);
+            Assert.AreEqual(baseFov - 4f * level, game.FxFovDeg, 0.01f);
+            Assert.AreEqual(4, game.FxPlayed(FxSound.Heartbeat) - beatsBefore, "스텝 0, 81, 141, 191에서 뛴다");
+            Assert.AreEqual(0, game.FxPlayed(FxSound.Warning) - 1, "폭주 소품이 없으면 경고음이 없다");
+            Debug.Log("[PlayMode] 연출 1: 스텝 " + rc.StepIndex + ", 비네트 " + game.FxVignette.ToString("0.000") + ", 시야각 " + baseFov.ToString("0.00")
+                + "° → " + game.FxFovDeg.ToString("0.00") + "°");
+
+            // 4. 되감기: 재생하는 동안만 화면 효과를 켜고 테이프 소리를 한 번 낸다
+            game.HoldTime = false;
+            Assert.IsFalse(game.FxPostOn);
+            rc.RequestRewind();
+            yield return WaitFor(() => RewindFx.Active(rc) || rc.State == DealState.Placement, 10f, "되감기 재생");
+            Assert.IsTrue(RewindFx.Active(rc), "되감기 재생을 한 프레임도 보지 못했다");
+            Assert.IsTrue(game.FxPostOn);
+            Assert.AreEqual(scrubs + 1, game.FxPlayed(FxSound.TapeScrub));
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "되감기 뒤 배치 단계");
+            yield return null;
+            Assert.IsFalse(game.FxPostOn, "되감기가 끝나면 화면 효과를 끈다");
+            Assert.AreEqual(0f, game.FxVignette);
+            Assert.AreEqual(baseFov, game.FxFovDeg, 0.01f);
+            Debug.Log("[PlayMode] 연출 4: 화면 셰이더 사용 가능 " + game.FxPostSupported + ", 효과를 건 프레임 " + game.FxPostFrames);
+
+            // 2. 도장 쾅: 0.08초 멈추고, 카메라가 흔들리고, 0.3배속으로 무너진다
+            beatsBefore = game.FxPlayed(FxSound.Heartbeat);
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.State == DealState.CollapseJudge, 30f, "판정");
+            game.HoldTime = true;
+            yield return null;
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            Assert.AreEqual(6, game.FxPlayed(FxSound.Heartbeat) - beatsBefore, "3초 동안 여섯 번 뛴다");
+            Assert.AreEqual(1, game.FxPlayed(FxSound.StampImpact));
+            Assert.Less(rc.StateTime, ImpactFx.HitStopSec, "판정 화면의 첫 프레임을 붙잡았다");
+            Assert.AreEqual(0f, game.FxTimeScale, "히트스톱");
+            Assert.Greater(game.FxShakeM, 0.005f, "카메라가 흔들린다");
+            Assert.AreEqual(0, game.FxPlayed(FxSound.MetalCollapse), "붕괴음은 히트스톱이 끝난 뒤다");
+            float shake = game.FxShakeM;
+            game.HoldTime = false;
+            yield return WaitFor(() => rc.StateTime >= 0.2f, 10f, "슬로모");
+            if (rc.StateTime < ImpactFx.HitStopSec + ImpactFx.SlowSec) Assert.AreEqual(0.3f, game.FxTimeScale, 1e-5f, "0.3배속");
+            Assert.AreEqual(1, game.FxPlayed(FxSound.MetalCollapse));
+            yield return WaitFor(() => rc.StateTime >= 0.7f, 10f, "슬로모 끝");
+            yield return null;
+            Assert.AreEqual(1f, game.FxTimeScale);
+            Assert.AreEqual(0f, game.FxShakeM, "0.3초 뒤에는 흔들리지 않는다");
+            Debug.Log("[PlayMode] 연출 2: 첫 프레임 셰이크 " + shake.ToString("0.0000") + " m, 도장 소리 " + game.FxPlayed(FxSound.StampImpact)
+                + "번, 붕괴음 " + game.FxPlayed(FxSound.MetalCollapse) + "번");
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator Stage2_NewItems_ShowInTheScene()
         {

@@ -15,7 +15,7 @@ namespace RiggedScale
     public sealed class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
-        const float TimeoutSec = 540f;
+        const float TimeoutSec = 600f;
 
         string dir;
         int shots;
@@ -82,7 +82,8 @@ namespace RiggedScale
 
             // 3. 실패와 붕괴 연출: 납 없이 금괴만 올리고 종을 친다
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
-            yield return Until(() => rc.State == DealState.CollapseJudge && rc.StateTime >= 0.3f);
+            // 도장 직후 0.08초 멈추고 0.5초 동안 0.3배속이라, 파편이 떨어진 모습은 0.9초쯤에 보인다
+            yield return Until(() => rc.State == DealState.CollapseJudge && rc.StateTime >= 0.9f);
             yield return Shot("03-collapse-fail");
             rc.RequestRewind();
             yield return Until(() => rc.State == DealState.Placement);
@@ -430,6 +431,70 @@ namespace RiggedScale
             yield return null;
             yield return Shot("37-demo-end");
             game.demo = false;
+
+            // ───── 2단계 묶음 5: 연출 5가지 (명세 4.1) ─────
+            game.job = JobKind.None;
+            game.NewRun();
+            rc = game.Run;
+
+            // 38. 보스 양손 리액션: 거래 소개에서 왼손이 백열등을 꺼낸다
+            rc.DebugForceCounter();
+            yield return Until(() => rc.State != DealState.DealIntro || rc.StateTime >= 0.5f);
+            game.HoldTime = true;
+            yield return null;
+            yield return null;
+            yield return Shot("38-boss-presents-counter");
+            game.HoldTime = false;
+            yield return Until(() => rc.State == DealState.Placement);
+
+            // 39. 내구도 1 경고와 손가락 튕김: 얼음의 내구도를 1로, 의심을 80%로 둔다. 붉은 맥동이 가장 진할 때 찍는다
+            rc.DebugSetSuspicion(80);
+            ItemInstance cracked = FirstInBag(rc, PrototypeContent.Ice);
+            cracked.durability = 1;
+            Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            Place(rc, PrototypeContent.Lead, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 1, 0, false);
+            if (!rc.TryPlace(cracked.uid, 0, 2, false, 1, out why)) Fail("얼음을 놓지 못했다: " + why);
+            yield return Until(() => game.FxWearPulse >= 0.9f);
+            yield return Shot("39-wear-warning-and-snap");
+            Debug.Log("[캡처] 연출 3: 저울 위 폭주 소품 " + WearFx.RampageOnPan(rc) + "개, 손가락 튕김 " + BossFx.Snapping(rc));
+            rc.RemoveFromPan(cracked.uid);
+            cracked.durability = cracked.data.maxDurability;
+
+            // 40. 3초 카운트다운의 끝: 비네트가 조여 오고 시야각이 좁아졌다
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 285));
+            game.HoldTime = true;
+            yield return null;
+            yield return null;
+            yield return Shot("40-countdown-vignette");
+            Debug.Log("[캡처] 연출 1: 스텝 " + rc.StepIndex + ", 비네트 " + game.FxVignette.ToString("0.000") + ", 시야각 " + game.FxFovDeg.ToString("0.00")
+                + "°, 심박 " + game.FxPlayed(FxSound.Heartbeat) + "번");
+
+            // 41. 되감기: 색수차, 스캔라인, 채도 −40%
+            game.HoldTime = false;
+            rc.RequestRewind();
+            yield return Until(() => rc.State != DealState.Countdown || (RewindFx.Active(rc) && rc.StateTime >= 0.2f));
+            game.HoldTime = true;
+            yield return null;
+            yield return null;
+            yield return Shot("41-rewind-fx");
+            Debug.Log("[캡처] 연출 4: 되감기 " + RewindFx.Active(rc) + ", 화면 셰이더 사용 가능 " + game.FxPostSupported + ", 효과를 건 프레임 " + game.FxPostFrames);
+            game.HoldTime = false;
+            yield return Until(() => rc.State == DealState.Placement);
+
+            // 42. 도장 쾅: 히트스톱이 끝나고 0.3배속으로 무너지는 중, 카메라가 흔들린다
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.State == DealState.CollapseJudge && rc.StateTime >= 0.12f);
+            game.HoldTime = true;
+            yield return null;
+            yield return null;
+            yield return Shot("42-stamp-impact-slowmo");
+            Debug.Log("[캡처] 연출 2: 판정 " + rc.StateTime.ToString("0.000") + "초, 셰이크 " + game.FxShakeM.ToString("0.0000") + " m, 붕괴 속도 "
+                + game.FxTimeScale.ToString("0.0") + "배, 도장 소리 " + game.FxPlayed(FxSound.StampImpact) + "번");
+            game.HoldTime = false;
         }
 
         /// <summary>거래 n개를 포기하고 넘어간다. 마지막이 액트의 끝이면 정산 화면에서 멈춘다. 중간의 수색은 넘긴다.</summary>
