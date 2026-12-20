@@ -63,6 +63,20 @@ jobs:
           echo "플레이어 종료 코드 $code"
           grep -E "캡처|Renderer:|Exception|Error" captures/player.log | head -60 || true
           ls -la captures
+          if [ "$code" -ne 0 ]; then
+            echo "::group::player.log 끝부분"
+            tail -n 120 captures/player.log || true
+            echo "::endgroup::"
+          fi
+          # 아티팩트를 내려받지 못하는 환경에서도 그림을 볼 수 있게 작은 JPG를 base64로 로그에 남긴다
+          for f in captures/jpg/*.jpg; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            echo "@@IMG-BEGIN $(basename "$f")"
+            base64 -w 120 "$f"
+            echo "@@IMG-END"
+            echo "::endgroup::"
+          done
           test "$code" -eq 0
           test "$(ls captures/*.png | wc -l)" -ge 9
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

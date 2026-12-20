@@ -27,6 +27,9 @@ namespace RiggedScale
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] != Arg) continue;
+                // 가상 화면에는 창 포커스가 없다. 포커스가 없어도 게임 루프가 돌게 한다.
+                Application.runInBackground = true;
+                Debug.Log("[캡처] 스크린샷 모드 시작: " + args[i + 1]);
                 var director = new GameObject("CaptureDirector").AddComponent<CaptureDirector>();
                 director.dir = args[i + 1];
                 return;
@@ -44,6 +47,7 @@ namespace RiggedScale
         {
             started = Time.realtimeSinceStartup;
             Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(Path.Combine(dir, "jpg"));
             Screen.SetResolution(1280, 720, false);
 
             PrototypeGame game = null;
@@ -54,6 +58,7 @@ namespace RiggedScale
             }
             game.IgnoreFocus = true;        // 가상 화면에는 창 포커스가 없다
             RunController rc = game.Run;
+            Debug.Log("[캡처] 게임을 찾았다. 상태 " + rc.State);
             string why;
 
             // 1. 거래 소개: 보스의 오른손이 첫 추를 접시로 옮기는 중
@@ -133,6 +138,7 @@ namespace RiggedScale
             yield return new WaitForEndOfFrame();
             Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+            File.WriteAllBytes(Path.Combine(dir, "jpg", name + ".jpg"), tex.EncodeToJPG(85));     // 로그로 옮길 때 쓰는 작은 판
             Destroy(tex);
             shots++;
             Debug.Log("[캡처] " + name + " (" + Screen.width + "x" + Screen.height + ")");
