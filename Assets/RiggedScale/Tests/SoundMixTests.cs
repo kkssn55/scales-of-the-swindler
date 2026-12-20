@@ -193,5 +193,28 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual("소리 0%", SoundSettings.VolumeText(-1f, false));
             Assert.AreEqual("소리 꺼짐", SoundSettings.VolumeText(0.35f, true), "음소거면 크기 대신 꺼졌다고 적는다");
         }
+
+        [Test]
+        public void PauseMenu_MutedText_MeetsTheContrastGuideline()
+        {
+            // WCAG 2의 식이 맞는지: 흰색과 검은색은 21:1, 같은 색은 1:1
+            Assert.AreEqual(21f, SoundSettings.Contrast(new Vec3f(1f, 1f, 1f), new Vec3f(0f, 0f, 0f)), 1e-3f);
+            Assert.AreEqual(1f, SoundSettings.Contrast(SoundSettings.PausePanelRgb, SoundSettings.PausePanelRgb), 1e-6f);
+            // PR 12의 글자: 기본 스킨의 회색에 곱해져 화면에서 (175, 109, 63)으로 나왔고, 패널 바탕 (44, 43, 43)과의 대비가 4.5:1에 못 미쳤다
+            float before = SoundSettings.Contrast(new Vec3f(175f / 255f, 109f / 255f, 63f / 255f), SoundSettings.PausePanelRgb);
+            Console.WriteLine("[소리] '소리 꺼짐' 대비: 전 " + before.ToString("0.00") + ":1");
+            Assert.Less(before, 4.5f);
+            // 이제 글자색을 직접 준다. 그 색 그대로면 4.5:1을 넉넉히 넘고, 글자 가장자리가 패널과 섞여 70%로 흐려져도 넘는다
+            float now = SoundSettings.Contrast(SoundSettings.MutedTextRgb, SoundSettings.PausePanelRgb);
+            Vec3f o = SoundSettings.MutedTextRgb, p = SoundSettings.PausePanelRgb;
+            var faded = new Vec3f(p.x + (o.x - p.x) * 0.7f, p.y + (o.y - p.y) * 0.7f, p.z + (o.z - p.z) * 0.7f);
+            float fadedContrast = SoundSettings.Contrast(faded, SoundSettings.PausePanelRgb);
+            Console.WriteLine("[소리] '소리 꺼짐' 대비: 지금 " + now.ToString("0.00") + ":1, 70%로 흐려져도 " + fadedContrast.ToString("0.00") + ":1");
+            Assert.GreaterOrEqual(now, 4.5f);
+            Assert.GreaterOrEqual(fadedContrast, 4.5f);
+            // 주황빛은 남는다: 빨강이 가장 세고 파랑이 가장 약하다
+            Assert.Greater(o.x, o.y);
+            Assert.Greater(o.y, o.z);
+        }
     }
 }

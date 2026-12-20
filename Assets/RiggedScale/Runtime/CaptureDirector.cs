@@ -159,7 +159,8 @@ namespace RiggedScale
             game.SetSound(0.4f, true);
             Screen.SetResolution(800, 450, false);
             for (int i = 0; i < 6; i++) yield return null;
-            Debug.Log("[캡처] 일시정지 메뉴(음소거): " + SoundSettings.VolumeText(game.SoundVolume, game.SoundMuted) + ", 버튼 " + SoundSettings.MuteButtonText(game.SoundMuted));
+            Debug.Log("[캡처] 일시정지 메뉴(음소거): " + SoundSettings.VolumeText(game.SoundVolume, game.SoundMuted) + ", 버튼 " + SoundSettings.MuteButtonText(game.SoundMuted)
+                + ", 글자색 대비(계산) " + SoundSettings.Contrast(SoundSettings.MutedTextRgb, SoundSettings.PausePanelRgb).ToString("0.00") + ":1");
             yield return Shot("53-pause-muted-800x450");
             Screen.SetResolution(1280, 720, false);
             for (int i = 0; i < 6; i++) yield return null;
@@ -583,6 +584,7 @@ namespace RiggedScale
                 if (!game.SeekReplay(partTimes[i])) Fail("리플레이를 열지 못했다");
                 yield return null;
                 yield return null;
+                Debug.Log("[캡처] 리플레이 " + partTimes[i].ToString("0.0") + "초: 눈금판 " + (game.DialShown ? "보임" : "숨김") + ", 판정 표시 " + game.DialVerdictVisible);
                 yield return Shot(partNames[i]);
             }
             game.StopReplay();

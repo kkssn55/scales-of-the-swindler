@@ -1020,6 +1020,8 @@ namespace RiggedScale.Tests
             Assert.IsTrue(game.ReplayActive);
             Assert.AreEqual(1, game.ReplayVisibleItems, "천을 놓은 직후");
             Assert.IsFalse(game.CanReplay, "재생 중에는 또 열 수 없다");
+            Assert.IsTrue(game.DialShown, "배치 구간에는 눈금판이 보인다");
+            Assert.IsFalse(game.DialVerdictVisible);
 
             // 4.5초 (3초 구간의 가운데): 다섯 개가 다 있고, 빔은 기록의 스텝 150, 시야각은 2° 좁다
             Assert.IsTrue(game.SeekReplay(4.5f));
@@ -1035,6 +1037,27 @@ namespace RiggedScale.Tests
             yield return null;
             Assert.AreEqual(2, game.ReplayVisibleItems);
             Assert.AreEqual(baseFov, game.FxFovDeg, 0.01f);
+            Assert.IsTrue(game.DialShown, "붕괴 구간에는 눈금판이 보인다");
+            Assert.IsTrue(game.DialVerdictVisible, "붕괴 구간에는 판정 표시가 선다");
+            Assert.IsTrue(game.DialZonesDimmed);
+            Assert.IsTrue(GameObject.Find("Needle") != null, "바늘도 보인다");
+
+            // 돈 구간(10초)과 로고 구간(13.5초): 눈금판과 바늘을 숨겨, 흐린 구역과 판정 표시가 남지 않는다
+            Assert.IsTrue(game.SeekReplay(10f));
+            yield return null;
+            Assert.IsFalse(game.DialShown, "돈 구간에는 눈금판이 없다");
+            Assert.IsFalse(game.DialVerdictVisible);
+            Assert.IsFalse(game.DialZonesDimmed);
+            Assert.IsNull(GameObject.Find("Needle"), "바늘도 숨는다");
+            Assert.IsTrue(game.SeekReplay(13.5f));
+            yield return null;
+            Assert.IsFalse(game.DialShown, "로고 구간에도 눈금판이 없다");
+            // 붕괴 구간으로 되돌아가면 다시 보인다
+            Assert.IsTrue(game.SeekReplay(8.99f));
+            yield return null;
+            Assert.IsTrue(game.DialShown);
+            Assert.IsTrue(game.DialVerdictVisible);
+            Assert.IsNotNull(GameObject.Find("Needle"), "되돌아가면 바늘도 다시 보인다");
             Assert.AreEqual(stateTime, rc.StateTime, "리플레이 동안 게임의 시간은 흐르지 않는다");
 
             // 시간을 풀면 컷이 흐르고, 닫으면 실제 장면으로 돌아온다
@@ -1047,6 +1070,8 @@ namespace RiggedScale.Tests
             yield return null;
             Assert.IsFalse(game.ReplayActive);
             Assert.IsNull(GameObject.Find("Replay " + PrototypeContent.FakeGold), "리플레이용 소품은 치운다");
+            Assert.IsTrue(game.DialShown, "리플레이를 닫으면 눈금판과 바늘이 돌아온다");
+            Assert.IsNotNull(GameObject.Find("Needle"));
             Assert.Greater(rc.StateTime, stateTime, "게임의 시간이 다시 흐른다");
             Debug.Log("[PlayMode] 리플레이: 거래 " + clip.dealNumber + ", " + clip.outcome + ", 소품 " + clip.items.Count + "개, 현금 " + clip.cashBeforeG + " → " + clip.cashAfterG + "G");
 
