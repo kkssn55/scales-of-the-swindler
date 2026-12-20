@@ -219,5 +219,19 @@ namespace RiggedScale.Core
         // 2단계: 액트 사이
         public bool halveSuspicionBetweenActs = true;   // 액트가 바뀌면 의심 절반 (내림)
         public int overdueRunOverAt = 3;        // 의무 상환을 3번 못 내면 런 종료. 1번째 [녹슨 축], 2번째 [떨리는 손]
+
+        // 2단계: 정비 사건 (명세 3.4)
+        public int fenceSlotCount = 6;          // 장물아비 진열 칸
+        public int fenceDiscountSlots = 3;      // 그중 반값인 칸
+        public int[] fenceContrabandPercent = { 0, 30, 40, 50, 60 };   // 액트별 밀수품 칸 확률
+        public int intelPricePerActG = 60;      // 첩보: 60G × 액트 번호
+        public bool cashCompression = true;     // 각 액트의 두 번째 거래 뒤 현금 압축
+        public int searchNoticePercent = 40;    // 첩보 상인이 온 정비에서 수색 예고가 걸릴 확률 (1회차)
+        public float searchTidySec = 15f;       // 수색 전 정리 시간
+        public float searchResultSec = 4f;      // 수색 결과를 보여 주는 시간
+        public int searchContrabandScore = 2;   // 밀수품 1개당 점수
+        public int searchCashSlots = 4;         // 현금이 이 칸 수 이상이면 +1
+        public int searchPassRelief = 20;       // 0점: 의심 −20
+        public int searchFailAdd = 25;          // 1점 이상: 압수와 의심 +25
     }
 }

@@ -9,6 +9,32 @@ namespace RiggedScale.EditorTools
     {
         const string Folder = "Assets/RiggedScale/Data";
 
+        /// <summary>20거래의 기준 해를 찾아 콘솔에 적는다 (2단계 묶음 3). 수치를 바꾼 뒤 풀 수 있는지 볼 때 쓴다.</summary>
+        [MenuItem("RiggedScale/기준 해 탐색 (20거래)")]
+        public static void SearchReferenceSolutions()
+        {
+            ItemDef[] catalog = Stage2Items.All();
+            BossDef[] acts = Stage2Content.Campaign();
+            RunRules rules = PrototypeContent.Rules();
+            int deal = 0;
+            var sb = new System.Text.StringBuilder("기준 해 탐색 (금괴·납·초중량 납탄·속 빈 추·밑걸이 추만 쓴다)\n");
+            for (int a = 0; a < acts.Length; a++)
+            {
+                for (int r = 0; r < acts[a].rounds.Length; r++)
+                {
+                    deal++;
+                    DealSolution s = SolutionSearch.FindBest(catalog, acts[a], a + 1, r, rules);
+                    sb.Append("R").Append(deal).Append(" ").Append(acts[a].displayName).Append(": ");
+                    if (s == null) sb.Append("이 범위에는 해가 없다\n");
+                    else
+                        sb.Append(s.Describe(catalog)).Append(" | 도장 구간 ").Append(s.windowMinDeg.ToString("F2")).Append("° ~ ")
+                            .Append(s.windowMaxDeg.ToString("F2")).Append("° | ").Append(s.costG).Append("G, ").Append(s.bagKg.ToString("F2"))
+                            .Append(" kg, ").Append(s.bagSlots).Append("칸").Append(s.contraband > 0 ? ", 밀수품 " + s.contraband + "개" : "").Append("\n");
+                }
+            }
+            Debug.Log(sb.ToString());
+        }
+
         [MenuItem("RiggedScale/기본 데이터 에셋 만들기")]
         public static void CreateDefaultAssets()
         {

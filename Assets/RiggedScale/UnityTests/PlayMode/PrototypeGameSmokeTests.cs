@@ -337,6 +337,53 @@ namespace RiggedScale.Tests
         }
 
         [UnityTest]
+        public IEnumerator Stage2_Search_ScreensDrawWithoutErrors()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            game.IgnoreFocus = true;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            Assert.IsTrue(rc.Forfeit());
+            Assert.IsTrue(rc.ConfirmResult());
+            Assert.AreEqual(DealState.Maintenance, rc.State);
+            Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase, "첫 정비에는 수색이 없다");
+
+            // 수색 예고를 받은 정비 화면: 가방 자리를 바꿀 수 있다
+            rc.DebugNoticeSearch(3, true);
+            ItemInstance first = rc.bag.items[0];
+            yield return null;
+            yield return null;
+            Assert.IsTrue(rc.TryMoveInBag(first.uid, 1));
+            Assert.AreEqual(1, rc.bag.items.IndexOf(first));
+
+            // 다음 정비가 시작되면 정리 단계, 확인하면 결과, 다시 확인하면 정비
+            Assert.IsTrue(rc.NextDeal());
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "다음 거래의 배치 단계");
+            Assert.IsTrue(rc.Forfeit());
+            Assert.IsTrue(rc.ConfirmResult());
+            Assert.AreEqual(MaintenancePhase.Tidy, rc.MaintPhase);
+            Assert.AreEqual(3, rc.TidyLine);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(rc.ConfirmSearch());
+            Assert.AreEqual(MaintenancePhase.SearchResult, rc.MaintPhase);
+            Assert.IsNotNull(rc.LastSearch);
+            Debug.Log("[PlayMode] 수색: 줄 " + rc.LastSearch.line + ", " + rc.LastSearch.score + "점, 의심 " + rc.LastSearch.suspicionAfter + "%");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(rc.ConfirmSearch());
+            Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
+            Assert.IsTrue(rc.fenceSlots.Count == 6, "두 번째 정비는 장물아비: 진열 6칸");
+            yield return null;
+            yield return null;
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Stage2_NewItems_ShowInTheScene()
         {
             PrototypeGame game = FindOrCreate();

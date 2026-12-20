@@ -188,9 +188,15 @@ namespace RiggedScale.Core
         // 커밋에서만 호출
         public void CommitUse()
         {
-            durability--;
-            if (core != null) core.durability--;
-            if (core2 != null) core2.durability--;
+            if (!data.noWear) durability--;
+            if (core != null && !core.data.noWear) core.durability--;
+            if (core2 != null && !core2.data.noWear) core2.durability--;
+        }
+
+        /// <summary>돈으로 풀 때의 값 (압축 금괴 1,000G, 속을 팠으면 600G).</summary>
+        public int CashValueG
+        {
+            get { return hollowed ? (int)Math.Round(data.cashValueG * HollowMassFactor) : data.cashValueG; }
         }
     }
 

@@ -61,7 +61,7 @@ jobs:
           sudo chmod +x "$exe"
           mkdir -p captures
           code=0
-          timeout 420 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
+          timeout 450 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
             -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
             -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
           echo "플레이어 종료 코드 $code"
@@ -82,7 +82,7 @@ jobs:
             echo "::endgroup::"
           done
           test "$code" -eq 0
-          test "$(ls captures/*.png | wc -l)" -ge 23
+          test "$(ls captures/*.png | wc -l)" -ge 26
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

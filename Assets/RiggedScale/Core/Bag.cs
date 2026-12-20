@@ -15,6 +15,47 @@ namespace RiggedScale.Core
             id = "cash", displayName = "현금 자루", maxDurability = 0, curve = PhysicsCurve.Constant
         };
 
+        /// <summary>
+        /// 압축 금괴 (2단계 명세 3.4): 현금 1,000G를 1칸 3 kg으로 바꾼 것. 저울에 정직한 추로 올릴 수 있고
+        /// 노출이 아니며 금괴 수량에는 들어가지 않는다. 닳지 않고, 상점에서 팔지 않는다.
+        /// </summary>
+        public static readonly ItemDef CompressedGoldDef = new ItemDef
+        {
+            id = "compressed_gold", displayName = "압축 금괴", kind = ItemKind.Compressed,
+            massKg = 3.00f, category = ItemCategory.General, maxDurability = 3, priceG = 1000, cashValueG = 1000,
+            curve = PhysicsCurve.Constant, sold = false, noWear = true, canHollow = true
+        };
+
+        /// <summary>돈으로 풀 수 있는 압축 금괴인가. 속을 채운 것은 풀 수 없다.</summary>
+        public static bool IsUnpackable(ItemInstance it)
+        {
+            return it.data.kind == ItemKind.Compressed && it.CoreCount == 0;
+        }
+
+        /// <summary>풀 수 있는 압축 금괴의 값 합계.</summary>
+        public int CompressedValueG
+        {
+            get
+            {
+                int g = 0;
+                for (int i = 0; i < items.Count; i++) if (IsUnpackable(items[i])) g += items[i].CashValueG;
+                return g;
+            }
+        }
+
+        /// <summary>압축 금괴 하나를 풀어 현금으로 바꾼다. 풀 것이 없으면 false.</summary>
+        public bool UnpackOneGold()
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (!IsUnpackable(items[i])) continue;
+                cashG += items[i].CashValueG;
+                items.RemoveAt(i);
+                return true;
+            }
+            return false;
+        }
+
         public ItemInstance Add(ItemDef def)
         {
             var inst = new ItemInstance(nextUid++, def);

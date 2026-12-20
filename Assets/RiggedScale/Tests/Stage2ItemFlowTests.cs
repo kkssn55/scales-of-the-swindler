@@ -18,7 +18,7 @@ namespace RiggedScale.Core.Tests
         // ───── 상점 ─────
 
         [Test]
-        public void Shop_SellsContrabandOnlyAtTheFence_FromItsFirstAct_WithoutDiscount()
+        public void Shop_SellsOrdinaryItemsAtFullPrice_NeverContraband()
         {
             RunController rc = S2.FullCampaign();
             rc.bag.items.Clear();
@@ -26,29 +26,19 @@ namespace RiggedScale.Core.Tests
             rc.bag.cashG = 900;
             string reason;
             Assert.IsFalse(rc.FenceOpen);
+            Assert.AreEqual(0, rc.fenceSlots.Count);
             Assert.IsFalse(rc.CanBuy(Stage2Items.Gunpowder, out reason));
+            StringAssert.Contains("밀수품", reason);
+            Assert.IsFalse(rc.IsOnSale(rc.FindDef(Stage2Items.C4)));
             Assert.AreEqual(40, rc.PriceOf(rc.FindDef(Stage2Items.DryIce)));
-            Assert.IsTrue(rc.CanBuy(Stage2Items.DryIce, out reason), reason);
+            Assert.IsTrue(rc.TryBuy(Stage2Items.DryIce, out reason), reason);
+            Assert.AreEqual(860, rc.bag.cashG);
 
             Assert.IsTrue(rc.NextDeal());
-            S2.ToMaintenance(rc);                                   // R2 뒤: 장물아비, 아직 액트 1
+            S2.ToMaintenance(rc);                                   // R2 뒤: 장물아비. 기본 상점은 여전히 정가다
             Assert.IsTrue(rc.FenceOpen);
-            Assert.AreEqual(20, rc.PriceOf(rc.FindDef(Stage2Items.DryIce)), "일반 소품은 반값");
-            Assert.IsFalse(rc.IsOnSale(rc.FindDef(Stage2Items.Gunpowder)), "화약은 액트 2부터");
-
-            Assert.IsTrue(rc.NextDeal());
-            S2.ForfeitToSettlement(rc, 2000);
-            Assert.IsTrue(rc.ContinueAfterSettlement());            // 정산 뒤 장물아비: 다음 액트의 진열
-            Assert.IsTrue(rc.FenceOpen);
-            Assert.IsTrue(rc.IsOnSale(rc.FindDef(Stage2Items.Gunpowder)));
-            Assert.IsTrue(rc.IsOnSale(rc.FindDef(Stage2Items.Ghost)));
-            Assert.IsFalse(rc.IsOnSale(rc.FindDef(Stage2Items.MilitaryMagnet)), "액트 3부터");
-            Assert.IsFalse(rc.IsOnSale(rc.FindDef(Stage2Items.LeadShot)), "액트 4부터");
-            Assert.IsFalse(rc.IsOnSale(rc.FindDef(Stage2Items.C4)), "3회차에서만 풀린다");
-            Assert.AreEqual(120, rc.PriceOf(rc.FindDef(Stage2Items.Gunpowder)), "밀수품은 할인하지 않는다");
-            int cash = rc.bag.cashG;
-            Assert.IsTrue(rc.TryBuy(Stage2Items.Gunpowder, out reason), reason);
-            Assert.AreEqual(cash - 120, rc.bag.cashG);
+            Assert.AreEqual(40, rc.PriceOf(rc.FindDef(Stage2Items.DryIce)));
+            Assert.IsFalse(rc.CanBuy(Stage2Items.Gunpowder, out reason), "밀수품은 진열 칸에 나왔을 때만 산다");
         }
 
         [Test]
