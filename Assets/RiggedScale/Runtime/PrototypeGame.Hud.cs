@@ -231,14 +231,15 @@ namespace RiggedScale
             GUILayout.Space(8f);
             // 소리: 전체 크기와 음소거. 바꾸면 바로 적용하고 저장한다
             GUILayout.BeginHorizontal();
+            // 음소거는 체크 상자 대신: 왼쪽 글이 지금 상태("소리 꺼짐"은 밝은 주황 글자), 오른쪽 버튼이 누르면 할 일("소리 끄기"/"소리 켜기")을 적는다.
+            // 어두운 패널 위에서 기본 체크 상자의 윤곽이 잘 안 보였고, 버튼 바탕색은 어두운 스킨에 곱해져 거의 달라 보이지 않아서 글자색으로 알린다
+            Color content = GUI.contentColor;
+            if (SoundMuted) GUI.contentColor = new Color(1f, 0.62f, 0.35f);
             GUILayout.Label(SoundSettings.VolumeText(SoundVolume, SoundMuted), GUILayout.Width(90f));
+            GUI.contentColor = content;
             float volume = GUILayout.HorizontalSlider(SoundVolume, 0f, 1f, GUILayout.Width(120f));
-            // 음소거는 체크 상자 대신 글자 버튼: 어두운 패널 위에서 기본 체크 상자의 윤곽이 잘 안 보여서, 상태를 글과 색으로 적는다
-            Color bg = GUI.backgroundColor;
-            if (SoundMuted) GUI.backgroundColor = new Color(1f, 0.45f, 0.35f);
             bool muted = SoundMuted;
             if (GUILayout.Button(SoundSettings.MuteButtonText(SoundMuted), GUILayout.Width(94f))) muted = !SoundMuted;
-            GUI.backgroundColor = bg;
             GUILayout.EndHorizontal();
             if (!Mathf.Approximately(volume, SoundVolume) || muted != SoundMuted) SetSound(volume, muted);
             GUILayout.Space(8f);

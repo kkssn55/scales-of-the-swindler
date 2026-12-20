@@ -185,9 +185,9 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void PauseMenu_SoundTexts_SayTheStateInWords()
         {
-            // 음소거는 체크 상자 대신 상태를 글로 적은 버튼이다 (어두운 패널에서 체크 상자의 윤곽이 잘 안 보였다)
-            Assert.AreEqual("음소거 꺼짐", SoundSettings.MuteButtonText(false));
-            Assert.AreEqual("음소거 켜짐", SoundSettings.MuteButtonText(true));
+            // 음소거는 체크 상자 대신 누르면 할 일을 적은 버튼이고, 상태는 옆의 크기 글이 적는다 (어두운 패널에서 체크 상자의 윤곽이 잘 안 보였다)
+            Assert.AreEqual("소리 끄기", SoundSettings.MuteButtonText(false));
+            Assert.AreEqual("소리 켜기", SoundSettings.MuteButtonText(true));
             Assert.AreEqual("소리 100%", SoundSettings.VolumeText(1f, false));
             Assert.AreEqual("소리 35%", SoundSettings.VolumeText(0.35f, false));
             Assert.AreEqual("소리 0%", SoundSettings.VolumeText(-1f, false));

@@ -131,8 +131,8 @@ namespace RiggedScale.Core
             return "소리 " + ((int)Math.Round(Clamp(volume) * 100f)).ToString(CultureInfo.InvariantCulture) + "%";
         }
 
-        /// <summary>음소거 버튼의 글: 지금 상태를 적는다 (누르면 반대가 된다).</summary>
-        public static string MuteButtonText(bool muted) { return muted ? "음소거 켜짐" : "음소거 꺼짐"; }
+        /// <summary>음소거 버튼의 글: 누르면 할 일을 적는다. 지금 상태는 옆의 크기 글이 적는다("소리 꺼짐").</summary>
+        public static string MuteButtonText(bool muted) { return muted ? "소리 켜기" : "소리 끄기"; }
 
         public string ToText()
         {
