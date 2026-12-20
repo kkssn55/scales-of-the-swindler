@@ -31,6 +31,17 @@ namespace RiggedScale.Core
         public ItemTag tags;
         public bool counterNewlyActive;
         public int suspicionAdded;
+
+        // 2단계
+        public bool coverBurned;            // 성화에 천이 탔다
+        public int inspectBonus;            // 검사 강화로 더해진 흔적
+        public int livingMoves;             // 맹인 감정사가 들은 생물 이동 횟수
+        public int probeDetected;           // 청진기가 찾아낸 속 아이템 수
+        public bool swung;                  // 밀수선장: 3초 중 흔들림 한도를 넘었다
+        public float maxAbsDeg;             // 3초 중 가장 크게 기운 각도
+        public bool rewindPenalty;          // 악마: 되감기를 썼다
+        public ItemTag newInspectTags;      // 이번 거래로 검사 강화 대상이 된 태그
+        public ItemTag newSealedTags;       // 이번 거래로 추가 봉인된 태그
         public int suspicionAfter;
         public bool busted;
 
@@ -40,8 +51,10 @@ namespace RiggedScale.Core
             countdownRan = bellRung = usedFallbackSolver = committed = false;
             knocked = clothStripped = lv1 = counterNewlyActive = busted = false;
             stepsRun = payoutG = barsTaken = brokenCount = exposedCount = suspicionAdded = suspicionAfter = 0;
-            windowMinDeg = windowMaxDeg = finalDeg = 0f;
-            tags = ItemTag.None;
+            windowMinDeg = windowMaxDeg = finalDeg = maxAbsDeg = 0f;
+            tags = newInspectTags = newSealedTags = ItemTag.None;
+            coverBurned = swung = rewindPenalty = false;
+            inspectBonus = livingMoves = probeDetected = 0;
             brokenNames.Clear();
         }
     }
@@ -55,17 +68,35 @@ namespace RiggedScale.Core
         public int remainingDebtG;
         public int cashAfterG;
         public int overdueCount;
-        public string curse;                // 못 내면 "[녹슨 축]"
+        public string curse;                // 못 내면 "[녹슨 축]", 두 번째는 "[떨리는 손]"
+
+        // 2단계
+        public int actNumber;               // 정산한 액트 (1부터)
+        public bool final;                  // 마지막 액트의 정산이다. 다음 액트가 없다
+        public bool fullRepay;              // 전액 상환을 요구하는 정산 (액트 5)
+        public bool cleared;                // 런 클리어: 마지막 정산을 냈다
+        public bool runOver;                // 연체 누적이나 전액 미상환으로 런이 끝났다
+        public int suspicionBefore;
+        public int suspicionAfter;          // 다음 액트로 이월되는 의심 (절반, 내림)
     }
 
     public sealed class IntelInfo
     {
         public RoundDef nextRound;
         public bool heatLamp;
+
+        // 2단계
+        public string nextBossName;
+        public CounterKind counter;         // 다음 거래에 켜져 있는 카운터. 없으면 None
+        public ItemTag sealedTags;
+        public EnvKind env;
+        public float envT0;                 // 지하실: 전차 시각
+        public float envPhase;              // 밀수선: 파도 위상
     }
 
     /// <summary>
     /// 런 한 판의 상태 머신 (명세 2장). DealIntro → Placement → Countdown → Collapse&amp;Judge → Maintenance.
+    /// 2단계: 보스(액트)를 여러 명 이어 붙인다. 액트의 마지막 거래 뒤에 정산, 그 뒤 정비를 거쳐 다음 보스로 간다.
     /// 지급, 의심, 내구도는 Commit 한 곳에서만 확정하므로 그 전의 되감기는 부작용이 없다.
     /// 엔진에 의존하지 않는다. 뷰는 매 프레임 Tick(실제 경과 시간)을 호출하고 상태를 읽어 그린다.
     /// 일시정지는 Tick을 호출하지 않는 것으로 처리한다.
@@ -73,7 +104,7 @@ namespace RiggedScale.Core
     public sealed class RunController
     {
         public readonly RunRules rules;
-        public readonly BossDef boss;
+        public readonly BossDef[] acts;                 // 액트 순서대로의 보스
         public readonly ItemDef[] catalog;
         public readonly Bag bag = new Bag();
         public readonly PanLayout layout;
@@ -94,7 +125,13 @@ namespace RiggedScale.Core
 
         public DealState State { get; private set; }
         public CountdownPhase Phase { get; private set; }
-        public int RoundIndex { get; private set; }
+        public int ActIndex { get; private set; }
+        public int RoundIndex { get; private set; }     // 액트 안에서의 순서 (0부터)
+        public RoundMods Mods { get; private set; }     // 이 거래의 카운터와 환경
+        public bool EnvIntelKnown { get; private set; } // 첩보로 이 거래의 전차 시각을 정확히 안다
+        public int Overdue { get; private set; }        // 의무 상환을 못 낸 횟수
+        public bool CurseRustyAxis { get; private set; }
+        public bool CurseShakyHand { get; private set; }
         public int Suspicion { get; private set; }
         public int DebtG { get; private set; }
         public int RewindLeft { get; private set; }
@@ -125,21 +162,57 @@ namespace RiggedScale.Core
         int traceSumAtBell;
         readonly RoundSnapshot snapshot = new RoundSnapshot();   // 재사용한다. 되감기 왕복 중 할당 없음
         bool hasSnapshot;
+        bool actAdvancePending;     // 정산 뒤 정비 중: 정비가 끝나면 다음 액트로 간다
+        int intelForDeal;           // 첩보가 알려 준 거래 번호. 없으면 0
+        int inspectBonusAtBell;
         readonly DealResult resultStore = new DealResult();     // 재사용한다
 
+        /// <summary>보스 한 명짜리 런 (1단계 프로토타입, 데모).</summary>
         public RunController(ItemDef[] catalog, BossDef boss, RunRules rules, uint seed, IScaleSolver solver)
+            : this(catalog, new[] { boss }, rules, seed, solver)
         {
+        }
+
+        /// <summary>보스를 액트 순서대로 이어 붙인 런 (2단계: 5액트 20거래).</summary>
+        public RunController(ItemDef[] catalog, BossDef[] acts, RunRules rules, uint seed, IScaleSolver solver)
+        {
+            if (acts == null || acts.Length == 0) throw new ArgumentException("보스가 한 명 이상 필요하다");
             this.catalog = catalog;
-            this.boss = boss;
+            this.acts = acts;
             this.rules = rules;
             runSeed = seed;
             layout = new PanLayout(bag, rules);
             primarySolver = solver ?? analytic;
+            Mods = RoundMods.None;
         }
 
+        /// <summary>지금 액트의 보스.</summary>
+        public BossDef boss { get { return acts[ActIndex]; } }
         public RoundDef Round { get { return boss.rounds[RoundIndex]; } }
         public float StateTime { get { return stateTimer; } }
-        public float MeltRateMul { get { return HeatLampOn ? boss.counter.meltRateMul : 1f; } }
+        public float MeltRateMul { get { return Mods.meltRateMul; } }
+        public bool IsLastAct { get { return ActIndex + 1 >= acts.Length; } }
+        public bool IsLastRoundOfAct { get { return RoundIndex + 1 >= boss.rounds.Length; } }
+
+        /// <summary>런 전체에서 몇 번째 거래인가 (1부터). R1~R20.</summary>
+        public int DealNumber { get { return DealsBefore(ActIndex) + RoundIndex + 1; } }
+
+        public int TotalDeals { get { return DealsBefore(acts.Length); } }
+
+        int DealsBefore(int act)
+        {
+            int n = 0;
+            for (int i = 0; i < act && i < acts.Length; i++) n += acts[i].rounds.Length;
+            return n;
+        }
+
+        /// <summary>지금 켜져 있는 Lv.2 카운터. 없으면 None.</summary>
+        public CounterKind ActiveCounter
+        {
+            get { return memory.counterActive ? boss.counter.kind : CounterKind.None; }
+        }
+
+        bool RustyAxis { get { return debugRustyAxis || CurseRustyAxis; } }
         public ScaleModel CountdownModel { get { return model; } }
 
         public void SetSolver(IScaleSolver solver) { primarySolver = solver ?? analytic; }
@@ -161,14 +234,18 @@ namespace RiggedScale.Core
                 ItemDef d = FindDef(rules.startItemIds[i]);
                 if (d != null) bag.Add(d);
             }
-            for (int i = 0; i < memory.usesInAct.Length; i++) memory.usesInAct[i] = 0;
-            memory.lastRoundTags = ItemTag.None;
-            memory.counterActive = false;
+            memory.ResetRun();
             Suspicion = 0;
             DebtG = rules.startDebtG;
+            ActIndex = 0;
             RoundIndex = 0;
+            Overdue = 0;
+            CurseRustyAxis = CurseShakyHand = false;
+            actAdvancePending = false;
+            intelForDeal = 0;
             Settlement = null;
             RunOverReason = null;
+            BeginAct();
             EnterDealIntro();
         }
 
@@ -186,7 +263,7 @@ namespace RiggedScale.Core
             RewindLeft = rules.rewindsPerRound;
 
             // 라운드 시드로 폭주 결과를 미리 굴린다. 되감아도 다시 굴리지 않는다.
-            rng = new XorShift32(unchecked(runSeed ^ ((uint)(RoundIndex + 1) * 0x9E3779B9u)));
+            rng = new XorShift32(unchecked(runSeed ^ ((uint)DealNumber * 0x9E3779B9u)));
             var rolls = new RampageRoll[bag.items.Count];
             for (int i = 0; i < rolls.Length; i++)
             {
@@ -196,10 +273,108 @@ namespace RiggedScale.Core
             }
             Rolls = rolls;
 
+            // 카운터와 환경을 이 거래의 보정값으로 채운다 (2단계 명세 2.4)
+            Mods = BuildMods(ActIndex, RoundIndex, memory.counterActive, memory.sealedTags);
+            EnvIntelKnown = intelForDeal == DealNumber;
             HeatLampOn = memory.counterActive && boss.counter.kind == CounterKind.HeatLamp;
             BarShortageWarning = bag.BarCount < Round.requiredBars;
             RecomputePreview();
             SetState(DealState.DealIntro);
+        }
+
+        /// <summary>
+        /// 거래 하나의 보정값. 환경 주사위는 가방과 상관없이 거래 번호로만 굴려서,
+        /// 첩보가 다음 거래의 전차 시각을 미리 알려 줄 수 있다.
+        /// </summary>
+        RoundMods BuildMods(int act, int round, bool counterActive, ItemTag sealedTags)
+        {
+            BossDef b = acts[act];
+            RoundMods m = RoundMods.None;
+            CounterDef cd = b.counter;
+            if (counterActive)
+            {
+                switch (cd.kind)
+                {
+                    case CounterKind.HeatLamp:
+                        m.meltRateMul = cd.meltRateMul;
+                        break;
+                    case CounterKind.Stethoscope:
+                        m.probeMassKg = cd.probeMassKg;
+                        m.probeFromStep = cd.probeFromStep;
+                        m.probeToStep = cd.probeToStep;
+                        break;
+                    case CounterKind.WoodPlank:
+                        m.magnetForceMul = cd.magnetForceMul;
+                        m.boardMassKg = cd.boardMassKg;
+                        break;
+                    case CounterKind.HolyFire:
+                        m.coverBurnStep = cd.coverBurnStep;
+                        m.smokeDisabled = true;
+                        m.ghostRevealed = true;
+                        if (cd.meltRateMul > 0f) m.meltRateMul = cd.meltRateMul;
+                        break;
+                }
+            }
+            m.sealedTags = sealedTags;
+            m.env = b.env;
+            var envRng = new XorShift32(unchecked(runSeed * 0x85EBCA6Bu ^ ((uint)(DealsBefore(act) + round + 1) * 0xC2B2AE35u)));
+            envRng.NextUInt();
+            if (b.env == EnvKind.Basement) m.envT0 = 0.5f * (1 + (int)(envRng.NextUInt() % 4u));           // 0.5, 1.0, 1.5, 2.0초
+            else if (b.env == EnvKind.Ship) m.envPhase = (float)(Math.PI / 4.0) * (envRng.NextUInt() % 8u); // 45° 단위 8개
+            return m;
+        }
+
+        /// <summary>지하실: 전차가 이른 쪽(0.5·1.0초)인가. DealIntro에서는 이것만 알려 준다.</summary>
+        public bool TramIsEarly { get { return Mods.envT0 < 1.25f; } }
+
+        /// <summary>액트를 시작할 때: 보스 기억을 비우고, 악마라면 주력 태그를 봉인한다.</summary>
+        void BeginAct()
+        {
+            memory.ResetAct();
+            CounterDef cd = boss.counter;
+            if (cd.kind == CounterKind.SealTopTwoTags)
+            {
+                memory.sealedTags = memory.TopTags(cd.sealCount);
+                memory.counterActive = true;            // 봉인은 액트 시작부터 걸려 있다
+                if (memory.sealedTags != ItemTag.None) Emit(boss.displayName + "의 봉인: " + memory.sealedTags);
+            }
+            else
+            {
+                memory.sealedTags = ItemTag.None;
+            }
+        }
+
+        /// <summary>봉인된 태그가 붙은 소품인가 (합성품은 합친 태그로 본다).</summary>
+        public bool IsSealed(int uid)
+        {
+            if (Mods.sealedTags == ItemTag.None || Bag.IsCashUid(uid)) return false;
+            ItemInstance it = bag.Find(uid);
+            return it != null && (it.Tags & Mods.sealedTags) != ItemTag.None;
+        }
+
+        /// <summary>
+        /// 디버그: 지정한 액트(0부터)의 첫 거래 소개로 건너뛴다. 가방, 현금, 빚, 의심은 그대로 둔다.
+        /// 뒤쪽 보스를 바로 확인하려고 쓴다 (임시 화면의 디버그 버튼, 스크린샷 모드).
+        /// </summary>
+        public void DebugJumpToAct(int act)
+        {
+            if (act < 0) act = 0;
+            if (act >= acts.Length) act = acts.Length - 1;
+            ActIndex = act;
+            RoundIndex = 0;
+            actAdvancePending = false;
+            Settlement = null;
+            RunOverReason = null;
+            BeginAct();
+            EnterDealIntro();
+        }
+
+        /// <summary>디버그: 지금 보스의 Lv.2 카운터를 켜고 이 거래를 소개부터 다시 시작한다.</summary>
+        public void DebugForceCounter()
+        {
+            if (boss.counter.kind == CounterKind.None) return;
+            memory.counterActive = true;
+            EnterDealIntro();
         }
 
         /// <summary>0.5초 전 입력은 무시한다.</summary>
@@ -220,12 +395,13 @@ namespace RiggedScale.Core
 
         public float PlacementLimitSec
         {
-            get { return debugShakyHand ? rules.shakyHandLimitSec : Round.placementTimeLimitSec; }
+            get { return debugShakyHand || CurseShakyHand ? rules.shakyHandLimitSec : Round.placementTimeLimitSec; }
         }
 
         public bool TryPlace(int uid, int col, int row, bool rotated, int walkDir, out string reason)
         {
             if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (IsSealed(uid)) { reason = SealedReason; return false; }
             if (!layout.TryPlace(uid, col, row, rotated, walkDir, out reason)) return false;
             RecomputePreview();
             return true;
@@ -263,6 +439,7 @@ namespace RiggedScale.Core
         {
             cell = new Cell3(col, row, 0);
             if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (IsSealed(uid)) { reason = SealedReason; return false; }
             if (!layout.IsPlaced(uid)) return layout.CanPlace(uid, col, row, rotated, out cell, out reason);
             PlacedItem[] before = layout.Snapshot();
             layout.Remove(uid);
@@ -271,7 +448,23 @@ namespace RiggedScale.Core
             return ok;
         }
 
+        const string SealedReason = "악마가 봉인한 태그의 소품이다";
+
         public int VisibleBars { get { return layout.VisibleBarCount(ClothStripped); } }
+
+        /// <summary>
+        /// 검사 강화: 카운터 대상이 아닌데 이 액트에서 3회 쓴 태그의 소품이 저울에 있으면 흔적 합 +1.
+        /// </summary>
+        public int InspectBonusNow
+        {
+            get { return (layout.TagsOnScale() & memory.inspectTags) != ItemTag.None ? 1 : 0; }
+        }
+
+        /// <summary>보스 검사가 볼 흔적 합 (검사 강화 포함).</summary>
+        public int TraceSumNow { get { return layout.TraceSum() + InspectBonusNow; } }
+
+        /// <summary>천이 벗겨졌거나 성화에 타서, 숨겼던 것이 다 보이는 상태인가.</summary>
+        public bool CoverGone { get { return ClothStripped || model.CoverBurned; } }
 
         /// <summary>종을 칠 때 센 저울 위 흔적 합. 보스 검사 연출이 읽는다.</summary>
         public int TraceSumAtBell { get { return traceSumAtBell; } }
@@ -306,7 +499,7 @@ namespace RiggedScale.Core
 
         void RecomputePreview()
         {
-            PreviewNow = Preview.Compute(Round, layout, bag, rules, MeltRateMul, boss.toleranceDeg, previewModel);
+            PreviewNow = Preview.Compute(Round, layout, bag, rules, Mods, boss.toleranceDeg, previewModel);
         }
 
         // ───────────── Countdown ─────────────
@@ -320,8 +513,12 @@ namespace RiggedScale.Core
             snapshot.rolls = Rolls;
             snapshot.rewindLeft = RewindLeft;
             hasSnapshot = true;
-            traceSumAtBell = layout.TraceSum();
-            model.Build(Round, layout.placed, bag, rules, Rolls, MeltRateMul);
+            inspectBonusAtBell = InspectBonusNow;
+            traceSumAtBell = layout.TraceSum() + inspectBonusAtBell;
+            RoundMods mods = Mods;
+            mods.inspectTraceBonus = inspectBonusAtBell;
+            Mods = mods;
+            model.Build(Round, layout.placed, bag, rules, Rolls, Mods);
             recorder.Clear();
             StepIndex = 0;
             accumulator = 0f;
@@ -407,7 +604,7 @@ namespace RiggedScale.Core
                     if (traceSumAtBell >= boss.traceUncoverAt) ClothStripped = true;
                     else if (traceSumAtBell >= boss.traceKnockAt) Knocked = true;
                     activeSolver = primarySolver;
-                    activeSolver.Begin(model, debugRustyAxis ? rules.rustyAxisInertiaMul : 1f);
+                    activeSolver.Begin(model, RustyAxis ? rules.rustyAxisInertiaMul : 1f);
                     accumulator = 0f;
                     Phase = CountdownPhase.Running;
                     break;
@@ -444,7 +641,7 @@ namespace RiggedScale.Core
                 Emit("각도가 NaN이 되어 해석 적분기로 다시 계산한다 (스텝 " + StepIndex + ")");
                 usedFallback = true;
                 activeSolver = analytic;
-                analytic.Begin(model, debugRustyAxis ? rules.rustyAxisInertiaMul : 1f);
+                analytic.Begin(model, RustyAxis ? rules.rustyAxisInertiaMul : 1f);
                 th = 0f;
                 for (int s = 0; s <= StepIndex; s++)
                 {
@@ -462,7 +659,7 @@ namespace RiggedScale.Core
 
         DealOutcome JudgeAfterCountdown()
         {
-            if (layout.VisibleBarCount(ClothStripped) < Round.requiredBars) return DealOutcome.BarShortage;
+            if (layout.VisibleBarCount(CoverGone) < Round.requiredBars) return DealOutcome.BarShortage;
             int start = boss.judgeMode == JudgeMode.StampWindow ? boss.stampWindowStartStep : 0;
             float limit = boss.toleranceDeg + 0.01f;        // 정확히 3.0°는 성사에 포함
             for (int s = start; s < ScaleGeometry.Steps; s++)
@@ -550,7 +747,16 @@ namespace RiggedScale.Core
                 r.windowMinDeg = min;
                 r.windowMaxDeg = max;
             }
-            r.exposedCount = r.countdownRan ? model.CountExposed(ClothStripped) : 0;
+            r.coverBurned = r.countdownRan && model.CoverBurned;
+            r.exposedCount = r.countdownRan && !boss.noExposure ? model.CountExposed(ClothStripped) : 0;
+            r.inspectBonus = r.bellRung ? inspectBonusAtBell : 0;
+            float maxAbs = 0f;
+            for (int s = 0; s < recorder.Count; s++)
+            {
+                float a = Math.Abs(recorder.ThetaAt(s));
+                if (a > maxAbs) maxAbs = a;
+            }
+            r.maxAbsDeg = maxAbs;
             Result = r;
 
             bool failed = outcome == DealOutcome.Unlevel || outcome == DealOutcome.Collapse || outcome == DealOutcome.Voided;
@@ -595,7 +801,7 @@ namespace RiggedScale.Core
                 r.payoutG = round.requiredBars * round.payoutPerBarG;
                 bag.cashG += r.payoutG;
                 for (int i = 0; i < onScale.Length; i++)
-                    if (layout.IsVisibleBar(i, ClothStripped)) handed.Add(onScale[i].uid);
+                    if (layout.IsVisibleBar(i, CoverGone)) handed.Add(onScale[i].uid);
                 r.barsTaken = handed.Count;
             }
 
@@ -624,12 +830,17 @@ namespace RiggedScale.Core
 
             // 4. 나머지 의심
             if (r.knocked && r.bellRung) added += boss.traceKnockAdd;
-            added += r.exposedCount * boss.exposedAddPerItem;
+            if (r.exposedCount > 0)
+            {
+                // 광신도는 노출된 생물을 더 무겁게 본다
+                int living = boss.exposedLivingAdd > 0 ? model.CountExposedLiving(ClothStripped) : 0;
+                added += (r.exposedCount - living) * boss.exposedAddPerItem + living * boss.exposedLivingAdd;
+            }
             switch (r.outcome)
             {
                 case DealOutcome.Forfeit: added += boss.forfeitAdd; break;
+                case DealOutcome.Collapse: added += boss.collapseAdd > 0 ? boss.collapseAdd : boss.failAdd; break;
                 case DealOutcome.Voided:
-                case DealOutcome.Collapse:
                 case DealOutcome.BarShortage:
                 case DealOutcome.Unlevel: added += boss.failAdd; break;
             }
@@ -639,17 +850,67 @@ namespace RiggedScale.Core
                 added += boss.lv1SuspicionAdd;
             }
 
-            // 5. 보스 기억: 액트 누적 3회가 된 태그는 다음 거래부터 카운터
+            // 4-1. 보스 고유 의심 조건 (2단계 명세 2.1)
+            if (r.countdownRan)
+            {
+                if (boss.livingMoveAdd > 0)
+                {
+                    r.livingMoves = model.LivingMovesHeard;
+                    added += r.livingMoves * boss.livingMoveAdd;
+                }
+                if (Mods.probeMassKg > 0f && r.stepsRun > Mods.probeFromStep)
+                {
+                    r.probeDetected = ProbeDetections(r.stepsRun);
+                    added += r.probeDetected * boss.counter.probeDetectAdd;
+                }
+                if (boss.swingAdd > 0 && r.maxAbsDeg > boss.swingLimitDeg)
+                {
+                    r.swung = true;
+                    added += boss.swingAdd;
+                }
+            }
+            if (boss.rewindAdd > 0 && RewindLeft < rules.rewindsPerRound)
+            {
+                r.rewindPenalty = true;
+                added += boss.rewindAdd;
+            }
+            if (boss.suspicionMulPercent != 100 && added > 0)
+                added = Money.CeilPercent(added, boss.suspicionMulPercent);
+
+            // 5. 보스 기억: 액트 누적 3회가 된 태그는 다음 거래부터 카운터, 봉인 또는 검사 강화
+            CounterDef cd = boss.counter;
             for (int bit = 0; bit < memory.usesInAct.Length; bit++)
             {
                 ItemTag tag = (ItemTag)(1 << bit);
                 if ((r.tags & tag) == ItemTag.None) continue;
                 memory.usesInAct[bit]++;
-                if (tag == boss.counter.triggerTag && boss.counter.kind != CounterKind.None
-                    && memory.usesInAct[bit] >= boss.lv2UsesInAct && !memory.counterActive)
+                memory.dealsInRun[bit]++;
+                memory.lastDealInRun[bit] = DealNumber;
+                if (memory.usesInAct[bit] < boss.lv2UsesInAct) continue;
+                if (cd.kind == CounterKind.SealTopTwoTags)
                 {
-                    memory.counterActive = true;
-                    r.counterNewlyActive = true;
+                    // 악마: 액트 안에서 3회 쓴 태그를 추가로 봉인한다 (최대 3종). 넘치면 검사 강화
+                    if ((memory.sealedTags & tag) != ItemTag.None) continue;
+                    if (BossMemory.CountTags(memory.sealedTags) < cd.sealMax)
+                    {
+                        memory.sealedTags |= tag;
+                        r.newSealedTags |= tag;
+                        continue;
+                    }
+                }
+                else if (tag == cd.triggerTag && cd.kind != CounterKind.None)
+                {
+                    if (!memory.counterActive)
+                    {
+                        memory.counterActive = true;
+                        r.counterNewlyActive = true;
+                    }
+                    continue;
+                }
+                if ((memory.inspectTags & tag) == ItemTag.None)
+                {
+                    memory.inspectTags |= tag;
+                    r.newInspectTags |= tag;
                 }
             }
             memory.lastRoundTags = r.tags;
@@ -662,7 +923,25 @@ namespace RiggedScale.Core
             r.committed = true;
             layout.Clear();
             RecomputePreview();
-            Emit("거래 " + (RoundIndex + 1) + " 커밋: " + r.outcome + ", 지급 " + r.payoutG + "G, 의심 +" + added + " → " + Suspicion + "%");
+            Emit("거래 " + DealNumber + " 커밋: " + r.outcome + ", 지급 " + r.payoutG + "G, 의심 +" + added + " → " + Suspicion + "%");
+        }
+
+        /// <summary>
+        /// 청진기가 대고 있는 1초(스텝 100~200) 중 실제로 들은 구간에서 질량이 변한 속 아이템 수.
+        /// 전차가 지나가는 동안은 못 듣는다. 붕괴로 일찍 끝났으면 거기까지만 듣는다.
+        /// </summary>
+        int ProbeDetections(int stepsRun)
+        {
+            float from = Mods.probeFromStep * ScaleGeometry.Dt;
+            float to = Math.Min(Mods.probeToStep, stepsRun) * ScaleGeometry.Dt;
+            if (Mods.env == EnvKind.Basement)
+            {
+                float tram0 = Mods.envT0, tram1 = Mods.envT0 + 1f;
+                if (tram0 <= from + 1e-4f && tram1 >= to - 1e-4f) return 0;         // 내내 전차 소리
+                if (tram0 <= from + 1e-4f) from = Math.Min(to, tram1);              // 앞쪽이 묻혔다
+                else if (tram0 < to) to = tram0;                                     // 뒤쪽이 묻혔다
+            }
+            return to - from > 1e-4f ? model.CountChangingCores(from, to) : 0;
         }
 
         void AdvanceAfterResult()
@@ -673,31 +952,62 @@ namespace RiggedScale.Core
                 SetState(DealState.RunOver);
                 return;
             }
-            if (Round.eventAfter == MaintenanceEvent.ActSettlement || RoundIndex + 1 >= boss.rounds.Length)
+            if (Round.eventAfter == MaintenanceEvent.ActSettlement || IsLastRoundOfAct)
             {
                 DoSettlement();
                 return;
             }
-            EnterMaintenance();
+            EnterMaintenance(Round.eventAfter, Round.intelAfter);
         }
 
         // ───────────── Maintenance ─────────────
 
-        void EnterMaintenance()
+        void EnterMaintenance(MaintenanceEvent ev, bool alsoIntel)
         {
-            CurrentEvent = Round.eventAfter;
+            CurrentEvent = ev;
             CashDiscardedG = 0;
             Intel = null;
-            if (CurrentEvent == MaintenanceEvent.Intel && RoundIndex + 1 < boss.rounds.Length)
-            {
-                // 첩보: 다음 거래의 추 배치와 백열등 여부
-                Intel = new IntelInfo
-                {
-                    nextRound = boss.rounds[RoundIndex + 1],
-                    heatLamp = memory.counterActive && boss.counter.kind == CounterKind.HeatLamp
-                };
-            }
+            if (ev == MaintenanceEvent.Intel || alsoIntel) Intel = BuildIntel();
             SetState(DealState.Maintenance);
+        }
+
+        /// <summary>장물아비가 열려 있는가 (상점 50% 할인).</summary>
+        public bool FenceOpen
+        {
+            get { return State == DealState.Maintenance && CurrentEvent == MaintenanceEvent.FenceHalfPrice; }
+        }
+
+        /// <summary>
+        /// 첩보: 다음 거래의 보스 추 배치, 카운터 여부, 전차 시각 (2단계 명세 3.4).
+        /// 다음 거래가 다음 액트의 첫 거래일 수도 있다. 마지막 거래 뒤에는 없다.
+        /// </summary>
+        IntelInfo BuildIntel()
+        {
+            int act = ActIndex, round = RoundIndex + 1;
+            bool sameAct = round < boss.rounds.Length;
+            if (!sameAct)
+            {
+                act++;
+                round = 0;
+                if (act >= acts.Length) return null;
+            }
+            BossDef next = acts[act];
+            bool counterOn = sameAct ? memory.counterActive : next.counter.kind == CounterKind.SealTopTwoTags;
+            ItemTag seals = sameAct ? memory.sealedTags
+                : next.counter.kind == CounterKind.SealTopTwoTags ? memory.TopTags(next.counter.sealCount) : ItemTag.None;
+            RoundMods m = BuildMods(act, round, counterOn, seals);
+            intelForDeal = DealsBefore(act) + round + 1;
+            return new IntelInfo
+            {
+                nextRound = next.rounds[round],
+                heatLamp = counterOn && next.counter.kind == CounterKind.HeatLamp,
+                nextBossName = next.displayName,
+                counter = counterOn ? next.counter.kind : CounterKind.None,
+                sealedTags = seals,
+                env = m.env,
+                envT0 = m.envT0,
+                envPhase = m.envPhase
+            };
         }
 
         public float MaintenanceTimeLeft
@@ -708,7 +1018,7 @@ namespace RiggedScale.Core
         /// <summary>상점 가격. 장물아비 사건이면 50% 할인 (올림).</summary>
         public int PriceOf(ItemDef def)
         {
-            if (State == DealState.Maintenance && CurrentEvent == MaintenanceEvent.FenceHalfPrice)
+            if (FenceOpen)
                 return Money.CeilPercent(def.priceG, 100 - rules.fenceDiscountPercent);
             return def.priceG;
         }
@@ -783,7 +1093,18 @@ namespace RiggedScale.Core
                 CashDiscardedG = bag.DiscardOverflowCash(rules);
                 Emit("가방이 넘쳐 현금 " + CashDiscardedG + "G를 버렸다");
             }
-            RoundIndex++;
+            if (actAdvancePending)
+            {
+                // 정산 뒤 정비가 끝났다: 다음 보스의 첫 거래로
+                actAdvancePending = false;
+                ActIndex++;
+                RoundIndex = 0;
+                BeginAct();
+            }
+            else
+            {
+                RoundIndex++;
+            }
             EnterDealIntro();
         }
 
@@ -792,9 +1113,13 @@ namespace RiggedScale.Core
         void DoSettlement()
         {
             var s = new SettlementResult();
+            s.actNumber = ActIndex + 1;
+            s.final = IsLastAct;
+            s.fullRepay = boss.fullRepay;
             s.debtBeforeG = DebtG;
             s.debtWithInterestG = DebtG + Money.CeilPercent(DebtG, rules.compoundPercent);
-            s.mandatoryG = Money.CeilPercent(s.debtWithInterestG, rules.mandatoryPercent);
+            // 마지막 보스는 빚 전액을, 그 전에는 25%를 받아 간다
+            s.mandatoryG = s.fullRepay ? s.debtWithInterestG : Money.CeilPercent(s.debtWithInterestG, rules.mandatoryPercent);
             s.paid = bag.cashG >= s.mandatoryG;
             if (s.paid)
             {
@@ -804,13 +1129,59 @@ namespace RiggedScale.Core
             else
             {
                 s.remainingDebtG = s.debtWithInterestG;
-                s.overdueCount = 1;
-                s.curse = "[녹슨 축]";
+                if (s.fullRepay)
+                {
+                    s.runOver = true;
+                    RunOverReason = "빚 " + s.debtWithInterestG + "G를 다 갚지 못했다";
+                }
+                else
+                {
+                    // 연체: 1번째 [녹슨 축], 2번째 [떨리는 손], 3번째에 런 종료. 저주는 런이 끝날 때까지 남는다
+                    Overdue++;
+                    s.overdueCount = Overdue;
+                    if (Overdue >= rules.overdueRunOverAt)
+                    {
+                        s.runOver = true;
+                        RunOverReason = "의무 상환을 " + Overdue + "번 못 냈다";
+                    }
+                    else if (Overdue == 1)
+                    {
+                        s.curse = "[녹슨 축]";
+                        CurseRustyAxis = true;
+                    }
+                    else
+                    {
+                        s.curse = "[떨리는 손]";
+                        CurseShakyHand = true;
+                    }
+                }
             }
+            s.cleared = s.final && s.paid;
             s.cashAfterG = bag.cashG;
+            s.suspicionBefore = Suspicion;
+            s.suspicionAfter = rules.halveSuspicionBetweenActs ? Suspicion / 2 : Suspicion;
             DebtG = s.remainingDebtG;
             Settlement = s;
             SetState(DealState.ActSettlement);
+        }
+
+        /// <summary>정산 화면에서 다음 액트로 갈 수 있는가. 마지막 액트이거나 런이 끝났으면 못 간다.</summary>
+        public bool CanContinueAfterSettlement
+        {
+            get { return State == DealState.ActSettlement && Settlement != null && !Settlement.final && !Settlement.runOver; }
+        }
+
+        /// <summary>
+        /// 정산을 확인하고 넘어간다. 의심은 절반(내림)만 이월하고, 장물아비 정비를 거친 뒤 다음 보스의 첫 거래로 간다.
+        /// 액트 마지막 거래 뒤의 장물아비는 정산 다음에 온다 (2단계 명세 3.4).
+        /// </summary>
+        public bool ContinueAfterSettlement()
+        {
+            if (!CanContinueAfterSettlement) return false;
+            Suspicion = Settlement.suspicionAfter;
+            actAdvancePending = true;
+            EnterMaintenance(MaintenanceEvent.FenceHalfPrice, Round.intelAfter);
+            return true;
         }
 
         void SetState(DealState next)

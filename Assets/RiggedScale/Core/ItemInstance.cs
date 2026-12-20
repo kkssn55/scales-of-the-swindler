@@ -44,6 +44,12 @@ namespace RiggedScale.Core
             return OwnMassAt(t, meltRateMul) + (core != null ? core.OwnMassAt(t, meltRateMul) : 0f);
         }
 
+        /// <summary>속 아이템만의 t초 시점 무게. 속이 없으면 0.</summary>
+        public float CoreMassAt(float t, float meltRateMul)
+        {
+            return core != null ? core.OwnMassAt(t, meltRateMul) : 0f;
+        }
+
         float OwnMassAt(float t, float meltRateMul)
         {
             if (!data.massCountsOnScale) return 0f;

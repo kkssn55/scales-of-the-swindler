@@ -163,6 +163,100 @@ namespace RiggedScale.Tests
             Assert.That(collapse * ScaleGeometry.Dt, Is.InRange(1.8f, 2.0f));
         }
 
+        // ───────────── 2단계: 환경 토크와 카운터 ─────────────
+
+        float[] RunBalanced(float perSideKg, RoundMods mods)
+        {
+            var b = new Bench();
+            float each = perSideKg / 3f;
+            var round = new RoundDef
+            {
+                weights = new[] { new BossWeight(each, 1, 0), new BossWeight(each, 1, 1), new BossWeight(each, 1, 2) }
+            };
+            string[] cells = { "B1", "B2", "B3" };
+            for (int i = 0; i < 3; i++) b.Place(b.bag.Add(S2.TestWeight(each)), cells[i]);
+            b.model.Build(round, b.layout.placed, b.bag, b.rules, null, mods);
+            sim.Begin(b.model, 1f);
+            var angles = new float[ScaleGeometry.Steps];
+            for (int s = 0; s < ScaleGeometry.Steps; s++) angles[s] = sim.Step(s);
+            sim.Park();
+            return angles;
+        }
+
+        [Test]
+        public void Stage2_Tram_MatchesSpecAndAnalytic()
+        {
+            float[] t0s = { 0.5f, 1.0f, 1.5f, 2.0f };
+            float[] mins = { -0.6f, -1.6f, -1.6f, 0.0f };
+            float[] maxs = { 0.4f, -0.6f, 0.0f, 1.9f };
+            for (int i = 0; i < t0s.Length; i++)
+            {
+                RoundMods m = RoundMods.None;
+                m.env = EnvKind.Basement;
+                m.envT0 = t0s[i];
+                float[] a = RunBalanced(3f, m);
+                Report("지하실 전차 " + t0s[i] + "초", a);
+                float lo, hi;
+                Bench.Window(a, out lo, out hi);
+                Assert.That(lo, Is.EqualTo(mins[i]).Within(0.1f), "t0 " + t0s[i]);
+                Assert.That(hi, Is.EqualTo(maxs[i]).Within(0.1f), "t0 " + t0s[i]);
+                Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f, "해석 적분기와의 차이");
+            }
+        }
+
+        [Test]
+        public void Stage2_Ship_MatchesSpecAndAnalytic()
+        {
+            for (int k = 0; k < 8; k++)
+            {
+                RoundMods m = RoundMods.None;
+                m.env = EnvKind.Ship;
+                m.envPhase = Mathf.PI / 4f * k;
+                float[] a = RunBalanced(3f, m);
+                Report("밀수선 위상 " + k * 45 + "°", a);
+                Assert.IsTrue(Bench.Passes(a), "균형 배치는 어느 위상에서도 ±3° 안: ψ " + k * 45);
+                Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f, "해석 적분기와의 차이");
+            }
+            RoundMods good = RoundMods.None;
+            good.env = EnvKind.Ship;
+            good.envPhase = Mathf.PI * 0.75f;
+            float lo, hi;
+            Bench.Window(RunBalanced(3f, good), out lo, out hi);
+            Assert.That(lo, Is.EqualTo(-0.5f).Within(0.1f));
+            Assert.That(hi, Is.EqualTo(1.5f).Within(0.1f));
+        }
+
+        [Test]
+        public void Stage2_StethoscopeAndBoards_MatchAnalytic()
+        {
+            RoundMods probe = RoundMods.None;
+            probe.probeMassKg = 0.10f;
+            probe.probeFromStep = 100;
+            probe.probeToStep = 200;
+            float[] a = RunBalanced(3f, probe);
+            Report("청진기", a);
+            float peak = 0f;
+            for (int i = 0; i < a.Length; i++) peak = Math.Max(peak, Math.Abs(a[i]));
+            Assert.That(peak, Is.EqualTo(3.6f).Within(0.1f));
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f);
+
+            // 나무판 위의 자석: 판 무게와 0.4배 힘이 PhysX 쪽에도 그대로 들어간다
+            var b = new Bench();
+            b.Place(b.Bar(PrototypeContent.Lead), "B1");
+            b.Place(b.Bar(PrototypeContent.Lead), "B3", rotated: true);
+            b.Place(b.Add(PrototypeContent.Magnet), "C2");
+            RoundMods board = RoundMods.None;
+            board.magnetForceMul = 0.4f;
+            board.boardMassKg = 0.40f;
+            b.model.Build(b.boss.rounds[0], b.layout.placed, b.bag, b.rules, null, board);
+            sim.Begin(b.model, 1f);
+            for (int s = 0; s < ScaleGeometry.Steps; s++)
+                if (Math.Abs(sim.Step(s)) >= b.boss.collapseDeg) break;     // 리밋에 닿기 전까지만 비교한다
+            sim.Park();
+            Debug.Log("[PhysX] 나무판과 자석: 해석 적분기와 최대 차이 " + sim.MaxDiffDeg.ToString("0.0000") + "°");
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f);
+        }
+
         [Test]
         public void ManualDamping_AlsoSucceeds()
         {

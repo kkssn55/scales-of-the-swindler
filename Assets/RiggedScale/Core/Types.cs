@@ -21,6 +21,58 @@ namespace RiggedScale.Core
     public enum CounterKind { None, HeatLamp, Stethoscope, WoodPlank, HolyFire, SealTopTwoTags }
     public enum MaintenanceEvent { BasicShop, FenceHalfPrice, Intel, ActSettlement }
 
+    /// <summary>환경 기믹 (2단계 명세 2.5). 같은 방에서 토크만 달라진다.</summary>
+    public enum EnvKind { None, Basement, Ship }
+
+    /// <summary>
+    /// 한 거래에만 걸리는 보정값 (2단계 명세 2.4). DealIntro에서 보스 기억과 환경으로 채우고,
+    /// 3초 계산은 이 값만 읽는다. 기본값은 <see cref="None"/>으로 만든다 (배율 1, 소실 없음).
+    /// </summary>
+    [Serializable]
+    public struct RoundMods
+    {
+        public float meltRateMul;           // 기본 1, 백열등 3, 성화 1.5
+        public float magnetForceMul;        // 기본 1, 나무판 0.4
+        public float boardMassKg;           // 나무판: 양쪽 접시에 0.40 kg씩. 없으면 0
+        public int coverBurnStep;           // 성화 150, 없으면 -1
+        public bool smokeDisabled;          // 성화
+        public bool ghostRevealed;          // 성화
+        public float probeMassKg;           // 청진기 0.10
+        public int probeFromStep;           // 100
+        public int probeToStep;             // 200
+        public ItemTag sealedTags;          // 악마
+        public int inspectTraceBonus;       // 검사 강화 +1. 종을 칠 때 저울 위 태그로 정한다
+        public EnvKind env;
+        public float envT0;                 // 지하실: 전차 시작 시각 (초)
+        public float envPhase;              // 밀수선: DealIntro에서 정한 파도 위상 (rad)
+
+        public static RoundMods None
+        {
+            get
+            {
+                RoundMods m = default(RoundMods);
+                m.meltRateMul = 1f;
+                m.magnetForceMul = 1f;
+                m.coverBurnStep = -1;
+                return m;
+            }
+        }
+
+        /// <summary>손실 속도 배율만 다른 보정값. 1단계 호출부와 테스트가 쓴다.</summary>
+        public static RoundMods Melt(float meltRateMul)
+        {
+            RoundMods m = None;
+            m.meltRateMul = meltRateMul;
+            return m;
+        }
+
+        /// <summary>청진기가 접시를 누르고 있는 스텝인가.</summary>
+        public bool ProbeActive(int step)
+        {
+            return probeMassKg > 0f && step >= probeFromStep && step < probeToStep;
+        }
+    }
+
     /// <summary>접시 칸 (열, 행). x: 열 0~2 (A~C), y: 행 0~2.</summary>
     [Serializable]
     public struct Cell2

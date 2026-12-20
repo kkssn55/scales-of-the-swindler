@@ -88,9 +88,9 @@ namespace RiggedScale
         void OnGUI()
         {
             if (rc == null) return;
-            // 패널 크기는 화면 높이에 비례한다. 작은 화면에서도 배율을 1로 붙잡아 두면
-            // 오른쪽 패널이 플레이어 접시 끝을 가린다 (1280×720에서 확인).
-            float scale = Mathf.Max(0.6f, Screen.height / 900f);
+            // 패널 크기는 화면 높이에 비례하고, 글자를 읽을 수 있게 0.6배에서 멈춘다.
+            // 그래도 패널 사이가 좁은 창에서는 카메라 시야각을 넓혀 천칭을 그 사이에 넣는다 (HudLayout, SyncEnvironment).
+            float scale = HudLayout.Scale(Screen.height);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float w = Screen.width / scale, h = Screen.height / scale;
             Event e = Event.current;
@@ -111,8 +111,9 @@ namespace RiggedScale
                 return;
             }
 
-            var left = new Rect(10f, 10f, 310f, h - 20f);
-            var right = new Rect(w - 330f, 10f, 320f, h - 20f);
+            const float m = HudLayout.Margin;
+            var left = new Rect(m, m, HudLayout.LeftWidth, h - 2f * m);
+            var right = new Rect(w - m - HudLayout.RightWidth, m, HudLayout.RightWidth, h - 2f * m);
 
             GUILayout.BeginArea(left, GUI.skin.box);
             DrawStatus();
@@ -187,7 +188,7 @@ namespace RiggedScale
 
             GUILayout.BeginArea(new Rect(w * 0.5f - 170f, h * 0.5f - 130f, 340f, 260f), GUI.skin.box);
             GUILayout.Label("일시정지");
-            GUILayout.Label(rc.boss.displayName + "  거래 " + (rc.RoundIndex + 1) + "/" + rc.boss.rounds.Length + " · " + StateName());
+            GUILayout.Label(DealLine() + " · " + StateName());
             GUILayout.Label("현금 " + rc.bag.cashG + "G · 빚 " + rc.DebtG + "G · 의심 " + rc.Suspicion + "%");
             GUILayout.Label("멈춘 동안에는 3초도, 정비 60초도 흐르지 않는다.");
             GUILayout.Space(8f);
@@ -213,16 +214,72 @@ namespace RiggedScale
         void DrawStatus()
         {
             RoundDef round = rc.Round;
-            GUILayout.Label("사기꾼의 저울 · 1단계 프로토타입" + (pause.ByFocus ? "  [창이 비활성이라 멈춤]" : ""));
-            GUILayout.Label(rc.boss.displayName + "  거래 " + (rc.RoundIndex + 1) + "/" + rc.boss.rounds.Length + "  상태 " + StateName());
+            GUILayout.Label("사기꾼의 저울 · 2단계 (보스 5명 20거래)" + (pause.ByFocus ? "  [창이 비활성이라 멈춤]" : ""));
+            GUILayout.Label(DealLine() + "  상태 " + StateName());
             GUILayout.Label("요구 금괴 " + round.requiredBars + "개 · 지급 " + round.requiredBars * round.payoutPerBarG + "G"
-                + (rc.HeatLampOn ? " · 백열등 켜짐" : ""));
-            GUILayout.Label("의심 " + rc.Suspicion + "% · 빚 " + rc.DebtG + "G · 되감기 " + rc.RewindLeft + "회");
+                + (rc.ActiveCounter != CounterKind.None ? " · " + CounterName(rc.ActiveCounter) + " 켜짐" : ""));
+            string env = EnvLine();
+            if (env != null) GUILayout.Label(env);
+            if (rc.Mods.sealedTags != ItemTag.None) GUILayout.Label("봉인된 태그: " + TagNames(rc.Mods.sealedTags) + " (접시에 올릴 수 없다)");
+            if (rc.memory.inspectTags != ItemTag.None) GUILayout.Label("검사 강화: " + TagNames(rc.memory.inspectTags) + " 소품이 있으면 흔적 +1");
+            GUILayout.Label("의심 " + rc.Suspicion + "% · 빚 " + rc.DebtG + "G · 되감기 " + rc.RewindLeft + "회"
+                + (rc.CurseRustyAxis ? " · [녹슨 축]" : "") + (rc.CurseShakyHand ? " · [떨리는 손]" : ""));
             GUILayout.Label("현금 " + rc.bag.cashG + "G · 가방 " + rc.bag.SlotsUsed(rc.rules) + "/" + rc.rules.bagSlots + "칸 · "
                 + rc.bag.WeightKg(rc.rules).ToString("0.00") + "/" + rc.rules.bagMaxKg.ToString("0") + " kg");
             if (rc.BarShortageWarning && (rc.State == DealState.DealIntro || rc.State == DealState.Placement))
                 GUILayout.Label("! 가방의 금괴가 요구 수량보다 적다. 거래 포기만 가능하다.");
             if (!string.IsNullOrEmpty(message)) GUILayout.Label("→ " + message);
+        }
+
+        /// <summary>"액트 2/5 맹인 감정사 · 거래 6/20". 보스가 한 명뿐이면 액트는 적지 않는다.</summary>
+        string DealLine()
+        {
+            string act = rc.acts.Length > 1 ? "액트 " + (rc.ActIndex + 1) + "/" + rc.acts.Length + " " : "";
+            return act + rc.boss.displayName + " · 거래 " + rc.DealNumber + "/" + rc.TotalDeals;
+        }
+
+        static string CounterName(CounterKind kind)
+        {
+            switch (kind)
+            {
+                case CounterKind.HeatLamp: return "백열등";
+                case CounterKind.Stethoscope: return "청진기";
+                case CounterKind.WoodPlank: return "나무판";
+                case CounterKind.HolyFire: return "성화";
+                case CounterKind.SealTopTwoTags: return "봉인";
+                default: return "없음";
+            }
+        }
+
+        static string TagNames(ItemTag tags)
+        {
+            if (tags == ItemTag.None) return "없음";
+            string s = "";
+            if ((tags & ItemTag.IceHeat) != 0) s += "[얼음/열] ";
+            if ((tags & ItemTag.Magnetic) != 0) s += "[자성] ";
+            if ((tags & ItemTag.Living) != 0) s += "[생물] ";
+            if ((tags & ItemTag.Hollow) != 0) s += "[속 파내기] ";
+            if ((tags & ItemTag.Conceal) != 0) s += "[은폐/천] ";
+            return s.TrimEnd();
+        }
+
+        /// <summary>환경 기믹이 있으면 플레이어가 아는 만큼만 적는다 (2단계 명세 2.5). 없으면 null.</summary>
+        string EnvLine()
+        {
+            RoundMods mods = rc.Mods;
+            if (mods.env == EnvKind.Basement)
+            {
+                if (rc.EnvIntelKnown) return "지하실: 전차가 " + mods.envT0.ToString("0.0") + "초에 지나간다 (첩보)";
+                return "지하실: 전차가 " + (rc.TramIsEarly ? "일찍 (0.5초나 1.0초)" : "늦게 (1.5초나 2.0초)") + " 지나간다";
+            }
+            if (mods.env == EnvKind.Ship)
+            {
+                float tilt = EnvView.FloorTiltDeg(rc);
+                int dir = EnvView.FloorTiltDirection(rc);
+                return "밀수선: 바닥 " + tilt.ToString("+0.0;-0.0") + "° " + (dir > 0 ? "↗ 더 기우는 중" : "↘ 돌아오는 중")
+                    + " · 위상 " + Mathf.RoundToInt(mods.envPhase * Mathf.Rad2Deg) + "°";
+            }
+            return null;
         }
 
         string StateName()
@@ -330,13 +387,15 @@ namespace RiggedScale
             switch (rc.State)
             {
                 case DealState.DealIntro:
-                    GUILayout.Label("보스가 정품 추를 올린다.");
+                    GUILayout.Label(rc.boss.displayName + "가 정품 추를 올린다.");
                     DrawWeights(rc.Round);
+                    DrawCounterNotes();
                     if (GUILayout.Button("건너뛰기 (Space)")) Defer(PrimaryAction);
                     break;
 
                 case DealState.Placement:
                     DrawWeights(rc.Round);
+                    DrawCounterNotes();
                     DrawPreview();
                     float limit = rc.PlacementLimitSec;
                     if (limit > 0f) GUILayout.Label("남은 시간 " + Mathf.Max(0f, limit - rc.StateTime).ToString("0.0") + "초");
@@ -352,6 +411,10 @@ namespace RiggedScale
                     GUILayout.Label(rc.Phase == CountdownPhase.Inspection ? "보스가 저울을 살핀다…" : "각도 " + rc.CurrentThetaDeg.ToString("+0.00;-0.00") + "°");
                     if (rc.Knocked) GUILayout.Label("보스가 소품을 두드린다 (의심 +" + rc.boss.traceKnockAdd + ")");
                     if (rc.ClothStripped) GUILayout.Label("보스가 천을 벗겼다");
+                    if (EnvView.CoverBurnedNow(rc)) GUILayout.Label("성화에 천이 탔다");
+                    if (EnvView.ProbePressing(rc)) GUILayout.Label("청진기가 접시를 누르고 있다");
+                    if (rc.Phase == CountdownPhase.Running && rc.CountdownModel.InTram(rc.StepIndex * ScaleGeometry.Dt))
+                        GUILayout.Label("전차가 지나간다");
                     GUI.enabled = rc.CanRewind;
                     if (GUILayout.Button("되감기 (Backspace)", GUILayout.Height(30f))) rc.RequestRewind();
                     GUI.enabled = true;
@@ -367,11 +430,19 @@ namespace RiggedScale
 
                 case DealState.ActSettlement:
                     SettlementResult s = rc.Settlement;
-                    GUILayout.Label("액트 정산");
+                    GUILayout.Label("액트 " + s.actNumber + " 정산 · " + rc.boss.displayName);
                     GUILayout.Label("빚 " + s.debtBeforeG + "G × 1.35 = " + s.debtWithInterestG + "G");
-                    GUILayout.Label("의무 상환 " + s.mandatoryG + "G: " + (s.paid ? "냈다" : "못 냈다"));
+                    GUILayout.Label((s.fullRepay ? "전액 상환 " : "의무 상환 ") + s.mandatoryG + "G: " + (s.paid ? "냈다" : "못 냈다"));
                     GUILayout.Label("잔여 빚 " + s.remainingDebtG + "G · 남은 현금 " + s.cashAfterG + "G");
-                    GUILayout.Label(s.paid ? "프로토타입 클리어" : "연체 1회: " + s.curse + " 저주");
+                    if (!s.paid && s.curse != null) GUILayout.Label("연체 " + s.overdueCount + "회: " + s.curse + " 저주가 런 끝까지 남는다");
+                    if (s.runOver) GUILayout.Label("런 종료: " + rc.RunOverReason);
+                    else if (s.cleared) GUILayout.Label(rc.acts.Length > 1 ? "빚을 다 갚았다. 1회차 클리어" : "프로토타입 클리어");
+                    if (rc.CanContinueAfterSettlement)
+                    {
+                        GUILayout.Label("의심 " + s.suspicionBefore + "% → " + s.suspicionAfter + "% (절반만 이월)");
+                        GUILayout.Label("다음 보스: " + rc.acts[rc.ActIndex + 1].displayName);
+                        if (GUILayout.Button("장물아비를 거쳐 다음 액트로", GUILayout.Height(34f))) Defer(() => rc.ContinueAfterSettlement());
+                    }
                     if (GUILayout.Button("새 판")) Defer(StartRun);
                     break;
 
@@ -380,6 +451,23 @@ namespace RiggedScale
                     if (GUILayout.Button("새 판")) Defer(StartRun);
                     break;
             }
+        }
+
+        /// <summary>이 거래에 걸린 카운터를 한 줄씩 적는다.</summary>
+        void DrawCounterNotes()
+        {
+            RoundMods mods = rc.Mods;
+            switch (rc.ActiveCounter)
+            {
+                case CounterKind.HeatLamp: GUILayout.Label("백열등: 얼음이 " + mods.meltRateMul.ToString("0.#") + "배 빨리 녹는다"); break;
+                case CounterKind.Stethoscope: GUILayout.Label("청진기: 1.0~2.0초에 B열을 " + (mods.probeMassKg * 1000f).ToString("0") + " g으로 누르고 녹는 속을 듣는다"); break;
+                case CounterKind.WoodPlank: GUILayout.Label("나무판: 자석 힘 " + mods.magnetForceMul.ToString("0.#") + "배, 양쪽에 판 " + mods.boardMassKg.ToString("0.00") + " kg"); break;
+                case CounterKind.HolyFire: GUILayout.Label("성화: 천이 1.5초에 탄다. 얼음은 " + mods.meltRateMul.ToString("0.#") + "배"); break;
+            }
+            if (rc.boss.noExposure) GUILayout.Label("이 보스는 보지 못한다: 노출 없음, 생물 이동마다 +" + rc.boss.livingMoveAdd);
+            if (rc.boss.swingAdd > 0) GUILayout.Label(rc.boss.swingLimitDeg.ToString("0") + "° 넘게 흔들리면 성사여도 +" + rc.boss.swingAdd);
+            if (rc.boss.exposedLivingAdd > 0) GUILayout.Label("노출된 생물은 개당 +" + rc.boss.exposedLivingAdd);
+            if (rc.boss.suspicionMulPercent != 100) GUILayout.Label("의심 증가 " + (rc.boss.suspicionMulPercent / 100f).ToString("0.#") + "배 · 되감기 +" + rc.boss.rewindAdd);
         }
 
         void DrawWeights(RoundDef round)
@@ -401,7 +489,8 @@ namespace RiggedScale
             GUILayout.Label("무게중심 x " + (p.xCom * 100f).ToString("+0.0;-0.0") + " cm · 허용 ±" + (p.toleranceSx / 0.30f * 1000f).ToString("0") + " g (B열 기준)");
             if (p.unstable) GUILayout.Label("! 자석 때문에 불안정하다");
             if (p.magnetUncertain) GUILayout.Label("? 폭주 자석: 정상 극성으로 계산했다");
-            GUILayout.Label("보이는 금괴 " + rc.VisibleBars + "/" + rc.Round.requiredBars + " · 흔적 합 " + rc.layout.TraceSum());
+            GUILayout.Label("보이는 금괴 " + rc.VisibleBars + "/" + rc.Round.requiredBars + " · 흔적 합 " + rc.TraceSumNow
+                + (rc.InspectBonusNow > 0 ? " (검사 강화 +1)" : ""));
         }
 
         void DrawResult()
@@ -420,7 +509,15 @@ namespace RiggedScale
                 if (r.exposedCount > 0) GUILayout.Label("노출 " + r.exposedCount + "개");
                 if (r.knocked) GUILayout.Label("두드림");
                 if (r.lv1) GUILayout.Label("같은 태그 2거래 연속 (Lv.1)");
-                if (r.counterNewlyActive) GUILayout.Label("보스가 대응을 준비한다: 다음 거래부터 백열등");
+                if (r.counterNewlyActive) GUILayout.Label("보스가 대응을 준비한다: 다음 거래부터 " + CounterName(rc.boss.counter.kind));
+                if (r.coverBurned) GUILayout.Label("성화에 천이 탔다");
+                if (r.livingMoves > 0) GUILayout.Label("생물 이동 소리 " + r.livingMoves + "번");
+                if (r.probeDetected > 0) GUILayout.Label("청진기가 녹는 속 " + r.probeDetected + "개를 찾았다");
+                if (r.swung) GUILayout.Label("최대 " + r.maxAbsDeg.ToString("0.0") + "°까지 흔들렸다");
+                if (r.rewindPenalty) GUILayout.Label("되감기를 썼다");
+                if (r.inspectBonus > 0) GUILayout.Label("검사 강화로 흔적 +1");
+                if (r.newInspectTags != ItemTag.None) GUILayout.Label("다음 거래부터 검사 강화: " + TagNames(r.newInspectTags));
+                if (r.newSealedTags != ItemTag.None) GUILayout.Label("다음 거래부터 추가 봉인: " + TagNames(r.newSealedTags));
             }
             else
             {
@@ -457,8 +554,13 @@ namespace RiggedScale
             }
             if (rc.Intel != null)
             {
-                DrawWeights(rc.Intel.nextRound);
-                GUILayout.Label("다음 거래 요구 금괴 " + rc.Intel.nextRound.requiredBars + "개 · 백열등 " + (rc.Intel.heatLamp ? "켜짐" : "꺼짐"));
+                IntelInfo intel = rc.Intel;
+                GUILayout.Label("첩보: 다음 거래 (" + intel.nextBossName + ")");
+                DrawWeights(intel.nextRound);
+                GUILayout.Label("요구 금괴 " + intel.nextRound.requiredBars + "개 · 카운터 " + CounterName(intel.counter));
+                if (intel.env == EnvKind.Basement) GUILayout.Label("전차는 " + intel.envT0.ToString("0.0") + "초에 지나간다");
+                else if (intel.env == EnvKind.Ship) GUILayout.Label("파도 위상 " + Mathf.RoundToInt(intel.envPhase * Mathf.Rad2Deg) + "°");
+                if (intel.sealedTags != ItemTag.None) GUILayout.Label("봉인될 태그: " + TagNames(intel.sealedTags));
             }
 
             GUILayout.Label("상점");
@@ -509,6 +611,12 @@ namespace RiggedScale
             }
             rc.debugRustyAxis = GUILayout.Toggle(rc.debugRustyAxis, " [녹슨 축] 관성 1.5배");
             rc.debugShakyHand = GUILayout.Toggle(rc.debugShakyHand, " [떨리는 손] 배치 5초");
+            GUILayout.BeginHorizontal();
+            if (rc.acts.Length > 1 && GUILayout.Button("다음 보스"))
+                Defer(() => { rc.DebugJumpToAct((rc.ActIndex + 1) % rc.acts.Length); message = "디버그: " + rc.boss.displayName + "로 건너뛰었다"; });
+            if (rc.boss.counter.kind != CounterKind.None && rc.ActiveCounter == CounterKind.None && GUILayout.Button("카운터 켜기"))
+                Defer(() => { rc.DebugForceCounter(); message = "디버그: " + CounterName(rc.boss.counter.kind) + "을 켰다"; });
+            GUILayout.EndHorizontal();
             if (GUILayout.Button("일시정지 메뉴 (Esc)")) Defer(TogglePause);
         }
 

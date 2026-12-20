@@ -7,14 +7,15 @@ using UnityEngine;
 namespace RiggedScale
 {
     /// <summary>
-    /// 스크린샷 모드. 빌드한 플레이어를 `-rs-capture 폴더`로 실행하면 첫 거래를 정해진 순서로 진행하면서
-    /// 화면을 PNG로 저장하고 끝낸다. 사람 손 없이 지금 화면이 어떻게 보이는지 남기려고 쓴다.
+    /// 스크린샷 모드. 빌드한 플레이어를 `-rs-capture 폴더`로 실행하면 첫 거래를 정해진 순서로 진행하고,
+    /// 이어서 2단계의 보스 네 명과 정산, 작은 창을 차례로 보여 주면서 화면을 PNG로 저장하고 끝낸다.
+    /// 사람 손 없이 지금 화면이 어떻게 보이는지 남기려고 쓴다.
     /// 인자가 없으면 아무 일도 하지 않는다. 판정과 규칙은 건드리지 않고, 공개된 조작만 부른다.
     /// </summary>
     public sealed class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
-        const float TimeoutSec = 150f;
+        const float TimeoutSec = 280f;
 
         string dir;
         int shots;
@@ -124,8 +125,123 @@ namespace RiggedScale
                 yield return Shot("01-intro-boss-hand");
             }
 
+            yield return Stage2(game, rc);
+
             Debug.Log("[캡처] 끝. " + shots + "장을 " + dir + "에 저장했다");
             Application.Quit(0);
+        }
+
+        /// <summary>2단계: 디버그 건너뛰기로 보스 네 명을 차례로 찍는다. 규칙은 공개된 조작만 부른다.</summary>
+        IEnumerator Stage2(PrototypeGame game, RunController rc)
+        {
+            string why;
+
+            // 10. 액트 2 맹인 감정사: 지하실에서 청진기가 접시를 누르는 순간
+            rc.DebugJumpToAct(1);
+            rc.DebugForceCounter();
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 2, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 1, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 0, 0, false);
+            rc.bag.cashG = 100;
+            if (!rc.TryPlace(Bag.CashUid(0), 0, 2, false, 1, out why)) Fail("현금 자루를 놓지 못했다: " + why);
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 150));
+            yield return Shot("10-basement-stethoscope");
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+            yield return null;
+            yield return Shot("11-basement-result");
+
+            // 12. 액트 3 밀수선장: 배치 화면. 선실 등불이 멈춘 위상을 보여 주고 방이 기울어 있다
+            rc.bag.cashG = 600;
+            rc.DebugJumpToAct(2);
+            rc.DebugForceCounter();
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 2, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 2, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 1, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 0, 0, false);
+            Put(rc, rc.bag.Add(rc.FindDef(PrototypeContent.Magnet)), 0, 2, false);
+            yield return null;
+            yield return null;
+            yield return Shot("12-ship-placement-boards");
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 120));
+            yield return Shot("13-ship-countdown");
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+
+            // 14. 액트 4 광신도: 성화에 천이 타서 숨긴 납이 드러난 순간
+            rc.DebugJumpToAct(3);
+            rc.DebugForceCounter();
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, rc.bag.Add(rc.FindDef(PrototypeContent.Cloth)), 0, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 2, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 2, 0, false);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 0, 2, true);
+            Put(rc, GiveBar(rc, PrototypeContent.Lead), 0, 2, true);
+            Put(rc, rc.bag.Add(rc.FindDef(PrototypeContent.Lead)), 1, 0, false);
+            yield return null;
+            yield return null;
+            yield return Shot("14-zealot-placement-cloth");
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 175));
+            yield return Shot("15-holy-fire-cloth-burned");
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+
+            // 16. 액트 5 악마: 앞에서 많이 쓴 태그 두 가지가 봉인된 배치 화면
+            rc.DebugJumpToAct(4);
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, GiveBar(rc, null), 2, 0, false);
+            Put(rc, GiveBar(rc, null), 1, 0, false);
+            yield return null;
+            yield return null;
+            yield return Shot("16-devil-sealed-tags");
+
+            // 17~18. 작은 창과 4:3 창: 패널이 접시를 가리지 않는지
+            Screen.SetResolution(800, 450, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            yield return Shot("17-window-800x450");
+            Screen.SetResolution(1024, 768, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            yield return Shot("18-window-1024x768");
+            Screen.SetResolution(1280, 720, false);
+            for (int i = 0; i < 6; i++) yield return null;
+
+            // 19. 액트 정산: 새 판에서 네 거래를 포기하고 정산 화면까지 간다
+            game.NewRun();
+            rc = game.Run;
+            for (int deal = 0; deal < 4; deal++)
+            {
+                yield return Until(() => rc.State == DealState.Placement);
+                rc.Forfeit();
+                yield return null;
+                rc.bag.cashG = 900;
+                rc.ConfirmResult();
+                yield return null;
+                if (rc.State == DealState.Maintenance) rc.NextDeal();
+            }
+            yield return Until(() => rc.State == DealState.ActSettlement || rc.State == DealState.RunOver);
+            yield return null;
+            yield return null;
+            yield return Shot("19-act-settlement");
+        }
+
+        static ItemInstance GiveBar(RunController rc, string coreId)
+        {
+            ItemInstance bar = rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold));
+            if (coreId != null)
+            {
+                ItemInstance core = rc.bag.Add(rc.FindDef(coreId));
+                if (!bar.TryInsertCore(core)) Fail("속을 채우지 못했다: " + coreId);
+                rc.bag.Remove(core.uid);
+            }
+            return bar;
+        }
+
+        static void Put(RunController rc, ItemInstance it, int col, int row, bool rotated)
+        {
+            string why;
+            if (!rc.TryPlace(it.uid, col, row, rotated, 1, out why)) Fail(it.DisplayName + "을 놓지 못했다: " + why);
         }
 
         static IEnumerator Until(Func<bool> done)

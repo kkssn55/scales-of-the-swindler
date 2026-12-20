@@ -256,6 +256,86 @@ namespace RiggedScale.Tests
             yield return null;
         }
 
+        // ───────────── 2단계 ─────────────
+
+        static ItemInstance GiveLeadBar(RunController rc)
+        {
+            ItemInstance bar = rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold));
+            ItemInstance core = rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
+            Assert.IsTrue(bar.TryInsertCore(core));
+            rc.bag.Remove(core.uid);
+            return bar;
+        }
+
+        [UnityTest]
+        public IEnumerator Stage2_BossesEnvironmentAndCounters_ShowInTheScene()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            game.IgnoreFocus = true;
+            Assert.AreEqual(5, rc.acts.Length, "기본 런은 보스 5명이다");
+            Assert.AreEqual(20, rc.TotalDeals);
+            Camera cam = Camera.main;
+            Assert.IsNotNull(cam);
+            Assert.That(cam.fieldOfView, Is.EqualTo(HudLayout.FovDeg(Screen.width, Screen.height)).Within(0.01f), "창 크기에 맞춘 시야각");
+            Assert.IsFalse(Child(game, "Cabin Lamp").gameObject.activeSelf);
+            Assert.IsFalse(Child(game, "Basement Bulb").gameObject.activeSelf);
+
+            // 액트 3 밀수선: 등불이 보이고 카메라가 바닥 기울기만큼 돈다
+            rc.DebugJumpToAct(2);
+            yield return null;
+            yield return null;
+            Assert.AreEqual("밀수선장", rc.boss.displayName);
+            Assert.IsTrue(Child(game, "Cabin Lamp").gameObject.activeSelf);
+            float tilt = EnvView.FloorTiltDeg(rc);
+            Assert.That(Mathf.DeltaAngle(0f, cam.transform.eulerAngles.z), Is.EqualTo(-tilt).Within(0.02f), "카메라 롤");
+            rc.DebugForceCounter();
+            yield return null;
+            yield return null;
+            Assert.IsTrue(Child(game, "Wood Board L").gameObject.activeSelf, "나무판");
+            Assert.IsTrue(Child(game, "Wood Board R").gameObject.activeSelf);
+
+            // 액트 4 광신도: 성화
+            rc.DebugJumpToAct(3);
+            rc.DebugForceCounter();
+            yield return null;
+            yield return null;
+            Assert.IsFalse(Child(game, "Wood Board L").gameObject.activeSelf);
+            Assert.IsFalse(Child(game, "Cabin Lamp").gameObject.activeSelf);
+            Assert.IsTrue(Child(game, "Holy Fire").GetComponent<Light>().enabled, "성화");
+            Assert.That(Mathf.DeltaAngle(0f, cam.transform.eulerAngles.z), Is.EqualTo(0f).Within(0.02f), "배가 아니면 카메라는 돌지 않는다");
+
+            // 액트 2 지하실: 전차와 청진기 아래에서 PhysX로 3초를 돌린다
+            rc.DebugJumpToAct(1);
+            rc.DebugForceCounter();
+            game.UsePhysX = true;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            Assert.AreEqual("맹인 감정사", rc.boss.displayName);
+            Assert.IsTrue(Child(game, "Basement Bulb").gameObject.activeSelf);
+            Assert.IsTrue(Child(game, "Stethoscope").gameObject.activeSelf, "청진기");
+            Assert.IsFalse(Child(game, "Holy Fire").GetComponent<Light>().enabled);
+            string reason;
+            Assert.IsTrue(rc.TryPlace(GiveLeadBar(rc).uid, 2, 0, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(GiveLeadBar(rc).uid, 1, 0, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(GiveLeadBar(rc).uid, 0, 0, false, 1, out reason), reason);
+            rc.bag.cashG = 100;                                  // A열의 현금 100G(0.2 kg)로 0.948 대 0.951을 맞춘다
+            Assert.IsTrue(rc.TryPlace(Bag.CashUid(0), 0, 2, false, 1, out reason), reason);
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "판정과 커밋");
+            DealResult r = rc.Result;
+            Debug.Log("[PlayMode] 2단계 R5 PhysX: " + r.outcome + ", 전차 " + rc.Mods.envT0 + "초, 도장 구간 "
+                + r.windowMinDeg.ToString("+0.000;-0.000") + "° ~ " + r.windowMaxDeg.ToString("+0.000;-0.000")
+                + "°, 최대 " + r.maxAbsDeg.ToString("0.00") + "°, 해석 적분기와 최대 차이 " + game.Simulator.MaxDiffDeg.ToString("0.0000") + "°");
+            Assert.AreEqual(300, r.stepsRun, "균형 배치는 전차와 청진기 아래에서도 붕괴하지 않는다");
+            Assert.IsFalse(r.usedFallbackSolver);
+            Assert.LessOrEqual(game.Simulator.MaxDiffDeg, 0.1f, "전차와 청진기가 PhysX 쪽에도 같은 토크로 들어간다");
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator R1_WithAnalyticSolver_Succeeds() { yield return PlayR1(false); }
 

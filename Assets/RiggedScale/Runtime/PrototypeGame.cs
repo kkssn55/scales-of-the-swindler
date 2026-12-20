@@ -5,8 +5,9 @@ using UnityEngine;
 namespace RiggedScale
 {
     /// <summary>
-    /// 1단계 프로토타입 실행기. 빈 장면에서 Play를 누르면 테이블, 천칭, 보스 실루엣을 코드로 만들고
+    /// 프로토타입 실행기. 빈 장면에서 Play를 누르면 테이블, 천칭, 보스 실루엣을 코드로 만들고
     /// RunController를 돌린다. 화면은 임시 IMGUI다 (PrototypeGame.Hud.cs).
+    /// 2단계부터는 보스 5명 20거래를 이어서 돌린다. 방은 하나고, 환경 기믹은 카메라와 조명만 바꾼다.
     /// 판정과 규칙은 전부 RiggedScale.Core에 있고, 이 클래스는 입력을 넘기고 상태를 그리기만 한다.
     /// </summary>
     public sealed partial class PrototypeGame : MonoBehaviour
@@ -14,9 +15,10 @@ namespace RiggedScale
         /// <summary>장면에 PrototypeGame이 없으면 Play 때 자동으로 하나 만든다. 끄려면 false로.</summary>
         public static bool AutoStartEnabled = true;
 
-        [Header("데이터 (비워 두면 PrototypeContent의 기본값)")]
+        [Header("데이터 (비워 두면 PrototypeContent와 Stage2Content의 기본값)")]
         [SerializeField] ItemDataSO[] items;
-        [SerializeField] BossDataSO bossData;
+        [Tooltip("액트 순서대로의 보스. 비워 두면 보스 5명 20거래")]
+        [SerializeField] BossDataSO[] bosses;
         [SerializeField] RunRulesSO rulesData;
 
         [Header("실행")]
@@ -30,6 +32,13 @@ namespace RiggedScale
         Transform root;
         Transform beamView;
         Light heatLamp;
+        Light holyFire;                 // 성화 (광신도의 Lv.2 카운터)
+        GameObject holyFireBowl;
+        Transform cabinLamp;            // 밀수선의 선실 등불: 파도 위상을 보여 준다
+        GameObject tramLamp;            // 지하실의 알전구: 전차가 지나갈 때 떤다
+        GameObject probe;               // 청진기
+        GameObject boardL, boardR;      // 나무판
+        Quaternion camBaseRotation;
         GameObject ghost;
         Transform handL, handR;
         GameObject stamp, seal;
@@ -102,6 +111,9 @@ namespace RiggedScale
             StartRun();
         }
 
+        /// <summary>런을 처음부터 다시 시작한다 (임시 화면의 새 판 버튼과 같다).</summary>
+        public void NewRun() { StartRun(); }
+
         void StartRun()
         {
             ItemDef[] catalog;
@@ -114,7 +126,16 @@ namespace RiggedScale
             {
                 catalog = PrototypeContent.Items();
             }
-            BossDef boss = bossData != null ? bossData.ToDef() : PrototypeContent.Moneylender();
+            BossDef[] acts;
+            if (bosses != null && bosses.Length > 0)
+            {
+                acts = new BossDef[bosses.Length];
+                for (int i = 0; i < bosses.Length; i++) acts[i] = bosses[i].ToDef();
+            }
+            else
+            {
+                acts = Stage2Content.Campaign();
+            }
             RunRules rules = rulesData != null ? rulesData.rules : PrototypeContent.Rules();
 
             foreach (GameObject view in itemViews.Values) Destroy(view);
@@ -126,7 +147,7 @@ namespace RiggedScale
             debrisUids.Clear();
             collapseSpawned = false;
 
-            rc = new RunController(catalog, boss, rules, (uint)seed, usePhysX ? sim : null);
+            rc = new RunController(catalog, acts, rules, (uint)seed, usePhysX ? sim : null);
             drag = new DragSession(rc);
             rc.StateChanged += OnStateChanged;
             rc.Log += Debug.Log;
@@ -177,9 +198,10 @@ namespace RiggedScale
                 cam = camGo.AddComponent<Camera>();
                 camGo.transform.SetParent(transform, false);
             }
-            cam.transform.position = new Vector3(0f, 0.55f, -1.05f);
-            cam.transform.LookAt(new Vector3(0f, -0.08f, 0f));
-            cam.fieldOfView = 40f;
+            cam.transform.position = V(HudLayout.CameraPos);
+            cam.transform.LookAt(V(HudLayout.CameraTarget));
+            camBaseRotation = cam.transform.rotation;
+            cam.fieldOfView = HudLayout.BaseFovDeg;
             cam.nearClipPlane = 0.05f;
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.03f, 0.03f, 0.04f);     // 어두운 방
@@ -203,6 +225,16 @@ namespace RiggedScale
             heatLamp.intensity = 3f;
             heatLamp.color = new Color(1f, 0.55f, 0.15f);
             heatLamp.enabled = false;
+
+            holyFire = new GameObject("Holy Fire").AddComponent<Light>();        // 성화: 플레이어 접시 옆의 불
+            holyFire.transform.SetParent(transform, false);
+            holyFire.type = LightType.Point;
+            holyFire.transform.position = new Vector3(0.52f, -0.2f, -0.05f);
+            holyFire.range = 0.9f;
+            holyFire.intensity = 2.5f;
+            holyFire.color = new Color(1f, 0.35f, 0.08f);
+            holyFire.enabled = false;
+            holyFireBowl = Box("Holy Fire Bowl", holyFire.transform, new Vector3(0f, -0.07f, 0f), new Vector3(0.07f, 0.05f, 0.07f), new Color(0.9f, 0.3f, 0.05f));
 
             Box("Table", root, TableCenter, TableSize, new Color(0.16f, 0.1f, 0.07f));
             Box("Stand", root, new Vector3(0f, -0.155f, 0.03f), new Vector3(0.03f, 0.31f, 0.03f), new Color(0.3f, 0.26f, 0.2f));
@@ -240,6 +272,24 @@ namespace RiggedScale
             ghost = Box("Ghost", beamView, Vector3.zero, Vector3.one * 0.05f, Color.green);
             ghost.SetActive(false);
 
+            // 2단계 카운터와 환경 (임시 도형). 필요할 때만 보인다.
+            var wood = new Color(0.42f, 0.28f, 0.14f);
+            boardL = Box("Wood Board L", beamView, new Vector3(-ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop + 0.003f, 0f), new Vector3(0.196f, 0.006f, 0.196f), wood);
+            boardR = Box("Wood Board R", beamView, new Vector3(ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop + 0.003f, 0f), new Vector3(0.196f, 0.006f, 0.196f), wood);
+            boardL.SetActive(false);
+            boardR.SetActive(false);
+            probe = Box("Stethoscope", beamView, Vector3.zero, new Vector3(0.03f, 0.012f, 0.03f), new Color(0.75f, 0.75f, 0.8f));
+            probe.SetActive(false);
+
+            cabinLamp = new GameObject("Cabin Lamp").transform;                  // 천장의 한 점에 매달린 등불
+            cabinLamp.SetParent(root, false);
+            cabinLamp.localPosition = new Vector3(0f, 0.42f, 0.2f);
+            Box("Lamp Cord", cabinLamp, new Vector3(0f, -0.09f, 0f), new Vector3(0.004f, 0.18f, 0.004f), new Color(0.2f, 0.2f, 0.2f));
+            Box("Lamp Body", cabinLamp, new Vector3(0f, -0.2f, 0f), new Vector3(0.05f, 0.06f, 0.05f), new Color(1f, 0.8f, 0.35f));
+            cabinLamp.gameObject.SetActive(false);
+            tramLamp = Box("Basement Bulb", root, new Vector3(0f, 0.3f, 0.2f), new Vector3(0.03f, 0.045f, 0.03f), new Color(0.95f, 0.9f, 0.6f));
+            tramLamp.SetActive(false);
+
             sim = ScaleSimulator.Create(root);
             sim.transform.SetParent(transform, true);
             debris = DebrisPool.Create(transform, root.TransformPoint(TableCenter), TableSize);
@@ -271,6 +321,7 @@ namespace RiggedScale
             if (collapsing) theta = CollapsePlan.BeamAngle(theta, rc.StateTime);
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
             heatLamp.enabled = rc.HeatLampOn;
+            SyncEnvironment(countdown || judge);
             SyncBossWeights();
             SyncHands(judge && res.outcome == DealOutcome.Success);
 
@@ -282,7 +333,8 @@ namespace RiggedScale
                 collapseSpawned = false;
             }
 
-            bool stripped = rc.ClothStripped && (countdown || judge);
+            // 보스가 벗겼거나 성화에 탄 천은 보이지 않는다
+            bool stripped = (rc.ClothStripped || EnvView.CoverBurnedNow(rc)) && (countdown || judge);
             liveUids.Clear();
             PanLayout layout = rc.layout;
             for (int i = 0; i < layout.placed.Count; i++)
@@ -339,7 +391,7 @@ namespace RiggedScale
                 int taken = 0;
                 for (int i = 0; i < layout.placed.Count; i++)
                 {
-                    if (!layout.IsVisibleBar(i, res.clothStripped)) continue;
+                    if (!layout.IsVisibleBar(i, res.clothStripped || res.coverBurned)) continue;
                     GameObject view;
                     if (!itemViews.TryGetValue(layout.placed[i].uid, out view)) continue;
                     view.transform.position = Vector3.Lerp(view.transform.position, target + Vector3.up * (0.04f * taken), taking);
@@ -393,13 +445,55 @@ namespace RiggedScale
             seal.SetActive(sealVisible);
         }
 
+        /// <summary>
+        /// 환경 기믹과 카운터를 보이는 것으로 옮긴다 (2단계 명세 2.4, 2.5). 판정에는 영향이 없다.
+        /// 창 크기에 맞춘 시야각도 여기서 정한다: 좁은 창에서는 시야각을 넓혀 천칭을 패널 사이에 넣는다.
+        /// </summary>
+        void SyncEnvironment(bool simulated)
+        {
+            cam.fieldOfView = HudLayout.FovDeg(Screen.width, Screen.height);
+            RoundMods mods = rc.Mods;
+
+            // 밀수선: 바닥이 φ만큼 기운다. 카메라와 등불이 −φ만큼 돌아서 화면에서는 등불이 곧게 서고 방이 기운다.
+            float tilt = EnvView.FloorTiltDeg(rc);
+            float shake = EnvView.TramShakeNowDeg(rc);
+            cam.transform.rotation = camBaseRotation * Quaternion.Euler(0f, 0f, -tilt + shake);
+            bool ship = mods.env == EnvKind.Ship;
+            if (cabinLamp.gameObject.activeSelf != ship) cabinLamp.gameObject.SetActive(ship);
+            if (ship) cabinLamp.localRotation = Quaternion.Euler(0f, 0f, -tilt);
+
+            // 지하실: 알전구가 전차 구간에 떤다
+            bool basement = mods.env == EnvKind.Basement;
+            if (tramLamp.activeSelf != basement) tramLamp.SetActive(basement);
+            if (basement) tramLamp.transform.localPosition = new Vector3(shake * 0.02f, 0.3f, 0.2f);
+
+            // 나무판: 양쪽 접시에 깔려 있다
+            bool boards = mods.boardMassKg > 0f;
+            if (boardL.activeSelf != boards) { boardL.SetActive(boards); boardR.SetActive(boards); }
+
+            // 청진기: 켜져 있으면 접시 위에 떠 있다가 1.0~2.0초 동안 B열을 누른다
+            bool hasProbe = mods.probeMassKg > 0f;
+            if (probe.activeSelf != hasProbe) probe.SetActive(hasProbe);
+            if (hasProbe)
+            {
+                float y = EnvView.ProbePressing(rc) ? -ScaleGeometry.PanDrop + 0.05f : -ScaleGeometry.PanDrop + 0.11f;
+                probe.transform.localPosition = new Vector3(ScaleGeometry.PanCenterX, y, 0.085f);
+            }
+
+            // 성화: 켜져 있으면 접시 옆에서 탄다. 천이 타는 순간부터 더 밝다
+            bool fire = mods.coverBurnStep >= 0;
+            if (holyFire.enabled != fire) holyFire.enabled = fire;
+            if (holyFireBowl.activeSelf != fire) holyFireBowl.SetActive(fire);
+            if (fire) holyFire.intensity = simulated && EnvView.CoverBurnedNow(rc) ? 4f : 2.5f;
+        }
+
         void SyncBossWeights()
         {
             if (rc.State == DealState.ActSettlement || rc.State == DealState.RunOver) return;
             BossWeight[] weights = rc.Round.weights;
-            if (bossViewsRound != rc.RoundIndex)
+            if (bossViewsRound != rc.DealNumber)
             {
-                bossViewsRound = rc.RoundIndex;
+                bossViewsRound = rc.DealNumber;
                 for (int i = 0; i < bossViews.Count; i++) Destroy(bossViews[i]);
                 bossViews.Clear();
                 for (int i = 0; i < weights.Length; i++)

@@ -79,7 +79,7 @@ namespace RiggedScale.Core
             return new BossDef
             {
                 id = "moneylender", displayName = "고리대금업자",
-                counter = new CounterDef { kind = CounterKind.HeatLamp, triggerTag = ItemTag.IceHeat, meltRateMul = 3f },
+                counter = CounterDef.HeatLamp(),
                 rounds = new[]
                 {
                     new RoundDef

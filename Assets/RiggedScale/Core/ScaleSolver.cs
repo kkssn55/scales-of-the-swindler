@@ -15,7 +15,7 @@ namespace RiggedScale.Core
 
     /// <summary>
     /// 해석 적분기. 명세 3.3의 식을 0.01초 간격으로 그대로 적분한다.
-    /// I·θ'' = −g·(Sx·cosθ − Sy·sinθ) + τ_extra, 감쇠는 스텝마다 ω × (1 − 2.0·dt).
+    /// I·θ'' = −g·(Sx·cosθ − Sy·sinθ) + τ_extra + τ_env, 감쇠는 스텝마다 ω × (1 − 2.0·dt).
     /// </summary>
     public sealed class AnalyticScaleSolver : IScaleSolver
     {
@@ -53,6 +53,7 @@ namespace RiggedScale.Core
             float iz = c.Iz * (rustyActive ? rustyMul : 1f);
 
             float tau = -ScaleGeometry.G * (c.Sx * (float)Math.Cos(theta) - c.Sy * (float)Math.Sin(theta)) + c.TauExtra;
+            tau += model.EnvTorque(t, c, theta);            // 2단계: 전차, 파도
             omega += tau / iz * ScaleGeometry.Dt;
             omega *= 1f - ScaleGeometry.AngularDamping * ScaleGeometry.Dt;
             if (omega > ScaleGeometry.MaxAngularVelocity) omega = ScaleGeometry.MaxAngularVelocity;

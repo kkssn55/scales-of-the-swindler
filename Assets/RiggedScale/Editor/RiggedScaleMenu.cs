@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace RiggedScale.EditorTools
 {
-    /// <summary>코드에 적힌 1단계 기본값(PrototypeContent)을 ScriptableObject 에셋으로 내보낸다.</summary>
+    /// <summary>코드에 적힌 기본값(PrototypeContent, Stage2Content)을 ScriptableObject 에셋으로 내보낸다.</summary>
     public static class RiggedScaleMenu
     {
         const string Folder = "Assets/RiggedScale/Data";
@@ -28,15 +28,20 @@ namespace RiggedScale.EditorTools
                 EditorUtility.SetDirty(so);
             }
 
-            string bossPath = Folder + "/Boss_moneylender.asset";
-            var boss = AssetDatabase.LoadAssetAtPath<BossDataSO>(bossPath);
-            if (boss == null)
+            // 액트 순서대로의 보스 5명
+            BossDef[] acts = Stage2Content.Campaign();
+            for (int i = 0; i < acts.Length; i++)
             {
-                boss = ScriptableObject.CreateInstance<BossDataSO>();
-                AssetDatabase.CreateAsset(boss, bossPath);
+                string bossPath = Folder + "/Boss_" + (i + 1) + "_" + acts[i].id + ".asset";
+                var boss = AssetDatabase.LoadAssetAtPath<BossDataSO>(bossPath);
+                if (boss == null)
+                {
+                    boss = ScriptableObject.CreateInstance<BossDataSO>();
+                    AssetDatabase.CreateAsset(boss, bossPath);
+                }
+                boss.FromDef(acts[i]);
+                EditorUtility.SetDirty(boss);
             }
-            boss.FromDef(PrototypeContent.Moneylender());
-            EditorUtility.SetDirty(boss);
 
             string rulesPath = Folder + "/RunRules.asset";
             var rules = AssetDatabase.LoadAssetAtPath<RunRulesSO>(rulesPath);
@@ -49,7 +54,7 @@ namespace RiggedScale.EditorTools
             EditorUtility.SetDirty(rules);
 
             AssetDatabase.SaveAssets();
-            Debug.Log("RiggedScale: " + Folder + "에 소품 6종, 고리대금업자, 런 규칙 에셋을 만들었다.");
+            Debug.Log("RiggedScale: " + Folder + "에 소품 6종, 보스 5명, 런 규칙 에셋을 만들었다.");
         }
     }
 }

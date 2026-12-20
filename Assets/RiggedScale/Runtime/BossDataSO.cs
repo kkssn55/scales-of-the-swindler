@@ -35,8 +35,20 @@ namespace RiggedScale
         public int exposedAddPerItem = 20;
         public int forfeitAdd = 10;
 
+        [Header("2단계: 환경과 고유 의심 조건 (0이면 쓰지 않는다)")]
+        public EnvKind env;
+        public bool noExposure;                 // 맹인 감정사
+        public int livingMoveAdd;               // 맹인 감정사 5
+        public int collapseAdd;                 // 맹인 감정사 30
+        public float swingLimitDeg;             // 밀수선장 6
+        public int swingAdd;                    // 밀수선장 10
+        public int exposedLivingAdd;            // 광신도 40
+        public int suspicionMulPercent = 100;   // 악마 150
+        public int rewindAdd;                   // 악마 10
+        public bool fullRepay;                  // 마지막 액트
+
         [Header("거래")]
-        public RoundDef[] rounds;               // 액트1: 4개
+        public RoundDef[] rounds;               // 액트마다 4개
 
         public BossDef ToDef()
         {
@@ -50,6 +62,9 @@ namespace RiggedScale
                 breakAdd = breakAdd, traceKnockAdd = traceKnockAdd, traceKnockAt = traceKnockAt,
                 traceUncoverAt = traceUncoverAt, traceVoidAt = traceVoidAt,
                 failAdd = failAdd, exposedAddPerItem = exposedAddPerItem, forfeitAdd = forfeitAdd,
+                env = env, noExposure = noExposure, livingMoveAdd = livingMoveAdd, collapseAdd = collapseAdd,
+                swingLimitDeg = swingLimitDeg, swingAdd = swingAdd, exposedLivingAdd = exposedLivingAdd,
+                suspicionMulPercent = suspicionMulPercent, rewindAdd = rewindAdd, fullRepay = fullRepay,
                 rounds = rounds
             };
         }
@@ -64,6 +79,9 @@ namespace RiggedScale
             breakAdd = d.breakAdd; traceKnockAdd = d.traceKnockAdd; traceKnockAt = d.traceKnockAt;
             traceUncoverAt = d.traceUncoverAt; traceVoidAt = d.traceVoidAt;
             failAdd = d.failAdd; exposedAddPerItem = d.exposedAddPerItem; forfeitAdd = d.forfeitAdd;
+            env = d.env; noExposure = d.noExposure; livingMoveAdd = d.livingMoveAdd; collapseAdd = d.collapseAdd;
+            swingLimitDeg = d.swingLimitDeg; swingAdd = d.swingAdd; exposedLivingAdd = d.exposedLivingAdd;
+            suspicionMulPercent = d.suspicionMulPercent; rewindAdd = d.rewindAdd; fullRepay = d.fullRepay;
             rounds = d.rounds;
         }
     }
