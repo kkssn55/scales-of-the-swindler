@@ -503,5 +503,26 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(16384, BitConverter.ToInt16(wav, 50), 1);
             Assert.AreEqual(32767, BitConverter.ToInt16(wav, 52), "넘치는 값은 자른다");
         }
+
+        [Test]
+        public void Cut_ShowsTheDial_UntilTheMoneyPart_AndTheVerdictOnlyInTheCollapsePart()
+        {
+            // 눈금판과 바늘은 배치·카운트다운·도장·붕괴(0~9초)에만, 판정 표시는 붕괴 구간(6.5~9초)에만
+            Assert.IsTrue(ReplayCut.DialShown(0f));
+            Assert.IsTrue(ReplayCut.DialShown(5.9f));
+            Assert.IsTrue(ReplayCut.DialShown(8.999f));
+            Assert.IsFalse(ReplayCut.DialShown(ReplayCut.CollapseEnd), "돈 구간이 시작하면 숨긴다");
+            Assert.IsFalse(ReplayCut.DialShown(10.4f));
+            Assert.IsFalse(ReplayCut.DialShown(13.5f), "로고 구간");
+            Assert.IsFalse(ReplayCut.DialVerdict(6.1f), "도장 구간에는 아직 판정 표시가 없다");
+            Assert.IsTrue(ReplayCut.DialVerdict(ReplayCut.StampEnd));
+            Assert.IsTrue(ReplayCut.DialVerdict(8.99f));
+            Assert.IsFalse(ReplayCut.DialVerdict(9f));
+            Assert.IsFalse(ReplayCut.DialVerdict(13.5f));
+            for (float t = 0f; t < ReplayCut.TotalSec; t += 0.25f)
+                if (ReplayCut.DialVerdict(t)) Assert.IsTrue(ReplayCut.DialShown(t), "판정 표시는 눈금판이 보일 때만");
+            Assert.AreEqual(ReplayPart.Collapse, ReplayCut.PartAt(8.99f));
+            Assert.AreEqual(ReplayPart.Money, ReplayCut.PartAt(9f));
+        }
     }
 }

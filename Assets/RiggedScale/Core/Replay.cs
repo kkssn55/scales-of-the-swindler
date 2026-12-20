@@ -81,6 +81,16 @@ namespace RiggedScale.Core
         public const float StampEnd = 6.5f;
         public const float CollapseEnd = 9f;
         public const float MoneyEnd = 12f;
+
+        /// <summary>
+        /// 리플레이에서 눈금판과 바늘을 그리는가. 배치·카운트다운·도장·붕괴 구간(0~9초)에만 그린다.
+        /// 돈 구간(9~12초)과 로고 구간(12~15초)은 돈과 빚, 로고를 보여 주는 자리라 저울을 읽을 일이 없고,
+        /// 그대로 두면 붕괴로 기운 바늘과 흐린 구역, 판정 표시가 끝까지 남는다.
+        /// </summary>
+        public static bool DialShown(float t) { return t < CollapseEnd; }
+
+        /// <summary>리플레이에서 눈금판을 판정 표시로 바꾸는가: 붕괴 구간(6.5~9초)에만. 실제 판정 화면과 같은 표현이다.</summary>
+        public static bool DialVerdict(float t) { return t >= StampEnd && t < CollapseEnd; }
         public const float TotalSec = 15f;
         public const float PlacementSpeed = 4f;
         public const int Fps = 30;

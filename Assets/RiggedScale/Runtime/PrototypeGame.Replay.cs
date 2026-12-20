@@ -67,6 +67,7 @@ namespace RiggedScale
             if (heartSource != null) heartSource.Stop();
             // 실제 장면을 되돌린다: 소품과 추는 다음 SyncView가 다시 켜고 놓는다
             SetLiveViewsActive(true);
+            SetDialShown(true);
             handR.gameObject.SetActive(true);
             bossViewsRound = -1;
             cam.transform.position = camBasePosition;
@@ -210,8 +211,10 @@ namespace RiggedScale
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
             // 눈금판은 그 거래의 허용 띠, 붕괴 각도, 흔들림 한도로 그린다
             SyncDialZones(c.toleranceDeg, c.collapseDeg, c.swingLimitDeg);
-            // 도장 뒤 붕괴 구간부터는 실제 판정 화면처럼 구역을 흐리게 하고 판정이 본 마지막 각도에 흰 표시를 세운다
-            SetDialVerdict(t >= ReplayCut.StampEnd, c.finalDeg);
+            // 붕괴 구간(6.5~9초)에는 실제 판정 화면처럼 구역을 흐리게 하고 판정이 본 마지막 각도에 흰 표시를 세운다.
+            // 돈·로고 구간(9초부터)에는 눈금판과 바늘을 숨긴다: 저울을 읽는 자리가 아니고, 남겨 두면 흐린 구역과 판정 표시가 끝까지 남는다
+            SetDialVerdict(ReplayCut.DialVerdict(t), c.finalDeg);
+            SetDialShown(ReplayCut.DialShown(t));
 
             int step = ReplayCut.StepAt(c, t);
             bool collapsing = t >= ReplayCut.StampEnd;

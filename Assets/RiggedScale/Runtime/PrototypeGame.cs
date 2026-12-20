@@ -47,6 +47,7 @@ namespace RiggedScale
         readonly Transform[] dialSegs = new Transform[5];
         readonly Color[] dialSegColors = new Color[5];
         Transform dialVerdict;          // 판정 화면에서 판정이 본 마지막 각도에 서는 흰 표시
+        GameObject needle, needleTip;   // 빔에 붙은 바늘 (리플레이의 돈·로고 구간에서는 눈금판과 같이 숨긴다)
         bool dialDimmed;
         float dialTolDeg = -1f, dialCollapseDeg = -1f;
         SwingTrack swing;
@@ -486,8 +487,8 @@ namespace RiggedScale
         void BuildScaleDial(Transform root)
         {
             var ivory = new Color(0.95f, 0.9f, 0.72f);
-            Box("Needle", beamView, new Vector3(0f, ScaleDial.NeedleLength * 0.5f, -0.012f), new Vector3(0.006f, ScaleDial.NeedleLength, 0.004f), ivory);
-            Box("Needle Tip", beamView, new Vector3(0f, ScaleDial.NeedleLength - 0.009f, -0.013f), new Vector3(0.016f, 0.018f, 0.004f), new Color(1f, 0.75f, 0.2f));
+            needle = Box("Needle", beamView, new Vector3(0f, ScaleDial.NeedleLength * 0.5f, -0.012f), new Vector3(0.006f, ScaleDial.NeedleLength, 0.004f), ivory);
+            needleTip = Box("Needle Tip", beamView, new Vector3(0f, ScaleDial.NeedleLength - 0.009f, -0.013f), new Vector3(0.016f, 0.018f, 0.004f), new Color(1f, 0.75f, 0.2f));
 
             dialRoot = new GameObject("ScaleDial").transform;
             dialRoot.SetParent(root, false);
@@ -626,6 +627,18 @@ namespace RiggedScale
             for (int i = 0; i < dialSegs.Length; i++)
                 dialSegs[i].GetComponent<Renderer>().material.color = on ? Color.Lerp(dialSegColors[i], grey, ScaleDial.VerdictDim) : dialSegColors[i];
         }
+
+        /// <summary>눈금판과 바늘을 보이거나 숨긴다. 실제 플레이에서는 늘 보이고, 리플레이의 돈·로고 구간에서만 숨긴다.</summary>
+        void SetDialShown(bool on)
+        {
+            if (dialRoot == null || dialRoot.gameObject.activeSelf == on) return;
+            dialRoot.gameObject.SetActive(on);
+            needle.SetActive(on);
+            needleTip.SetActive(on);
+        }
+
+        /// <summary>눈금판이 보이는가 (테스트와 스크린샷 확인용).</summary>
+        public bool DialShown { get { return dialRoot != null && dialRoot.gameObject.activeSelf; } }
 
         /// <summary>판정 표시가 보이는가와 그 각도 (테스트와 스크린샷 확인용).</summary>
         public bool DialVerdictVisible { get { return dialVerdict != null && dialVerdict.gameObject.activeSelf; } }
