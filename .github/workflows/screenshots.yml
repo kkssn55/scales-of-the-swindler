@@ -54,7 +54,7 @@ jobs:
           ls -la build/StandaloneLinux64
           exe=$(find build/StandaloneLinux64 -maxdepth 1 -type f \( -name 'RiggedScale' -o -name 'RiggedScale.x86_64' \) | head -1)
           test -n "$exe"
-          chmod +x "$exe"
+          sudo chmod +x "$exe"
           mkdir -p captures
           code=0
           timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" "$exe" \
