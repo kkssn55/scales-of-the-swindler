@@ -6,40 +6,60 @@ namespace RiggedScale
     /// <summary>임시 화면 (IMGUI). 2D 가방, 프리뷰, 상점·수리·합성, 결과와 정산을 글자와 버튼으로 보여 준다.</summary>
     public sealed partial class PrototypeGame
     {
+        // 정비 단계의 합성에서만 쓰는 선택 (눌러서 고른다). 배치 단계는 드래그다.
         bool hasSelection;
         int selectedUid;
-        bool rotated;
-        int walkDir = 1;
         string message = "";
         Vector2 bagScroll;
-        System.Action pending;      // 버튼과 클릭은 GUI 패스 도중에 상태를 바꾸지 않고 다음 Update에서 실행한다
+        // 버튼과 마우스 입력은 GUI 패스 도중에 상태를 바꾸지 않고 다음 Update에서 순서대로 실행한다
+        readonly System.Collections.Generic.List<System.Action> pending = new System.Collections.Generic.List<System.Action>();
+        readonly System.Collections.Generic.List<System.Action> running = new System.Collections.Generic.List<System.Action>();
         readonly GridSnapper snapper = new GridSnapper();
+        readonly GUIContent rowContent = new GUIContent();
+
+        const int ZoneScene = 0, ZoneBag = 1, ZonePanel = 2;
 
         void ClearSelection()
         {
             hasSelection = false;
-            rotated = false;
-            walkDir = 1;
-            snapper.Reset();
-            if (ghost != null) ghost.SetActive(false);
         }
 
         void Select(int uid)
         {
             if (hasSelection && selectedUid == uid) { ClearSelection(); return; }
-            ClearSelection();
             hasSelection = true;
             selectedUid = uid;
         }
 
-        void Defer(System.Action action) { pending = action; }
+        void EndGhost()
+        {
+            snapper.Reset();
+            if (ghost != null) ghost.SetActive(false);
+        }
+
+        void Defer(System.Action action) { pending.Add(action); }
 
         void RunPending()
         {
-            if (pending == null) return;
-            System.Action action = pending;
-            pending = null;
-            action();
+            if (pending.Count == 0) return;
+            // 먼저 비우고 실행한다: 실행 도중에 새로 들어온 것은 다음 프레임에 돌고, 예외가 나도 같은 것을 되풀이하지 않는다
+            running.AddRange(pending);
+            pending.Clear();
+            try
+            {
+                for (int i = 0; i < running.Count; i++) running[i]();
+            }
+            finally
+            {
+                running.Clear();
+            }
+        }
+
+        void TogglePause()
+        {
+            // 메뉴를 열 때 드래그 중이면 취소한다 (명세 2.2)
+            if (drag.Active) CancelDrag();
+            pause.ToggleUser();
         }
 
         void OnGUI()
@@ -48,6 +68,20 @@ namespace RiggedScale
             float scale = Mathf.Max(1f, Screen.height / 900f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float w = Screen.width / scale, h = Screen.height / scale;
+            Event e = Event.current;
+
+            if (pause.ByUser)
+            {
+                // 일시정지 메뉴가 열려 있는 동안에는 다른 패널을 그리지 않는다: 메뉴 밖 입력은 없다
+                DrawPauseMenu(w, h);
+                if (e.type == EventType.KeyDown && (e.keyCode == KeyCode.Escape || e.keyCode == KeyCode.P))
+                {
+                    Defer(TogglePause);
+                    e.Use();
+                }
+                return;
+            }
+
             var left = new Rect(10f, 10f, 310f, h - 20f);
             var right = new Rect(w - 330f, 10f, 320f, h - 20f);
 
@@ -64,19 +98,31 @@ namespace RiggedScale
 
             DrawGauge(new Rect(w * 0.5f - 200f, h - 70f, 400f, 50f));
 
-            Event e = Event.current;
-            bool overPanel = left.Contains(e.mousePosition) || right.Contains(e.mousePosition);
+            int zone = left.Contains(e.mousePosition) ? ZoneBag : right.Contains(e.mousePosition) ? ZonePanel : ZoneScene;
             if (e.type == EventType.KeyDown) HandleKey(e);
-            if (rc.State == DealState.Placement && !overPanel)
+            if (rc.State == DealState.Placement)
             {
-                if (e.type == EventType.Repaint) UpdateGhost(e.mousePosition, scale);
-                else if (e.type == EventType.MouseDown && e.button == 0)
+                Vector2 mouse = e.mousePosition;
+                if (e.rawType == EventType.MouseUp && e.button == 0)
                 {
-                    Vector2 mouse = e.mousePosition;
-                    Defer(() => ClickPan(mouse, scale));
+                    // 놓기: 접시 칸이면 배치, 가방 위면 가방으로, 그 밖이면 취소
+                    Defer(() => EndDrag(mouse, scale, zone));
+                }
+                else if (e.type == EventType.MouseDown && e.button == 1)
+                {
+                    Defer(CancelDrag);
                     e.Use();
                 }
-                else if (e.type == EventType.MouseDown && e.button == 1) { Defer(ClearSelection); e.Use(); }
+                else if (e.type == EventType.MouseDown && e.button == 0 && zone == ZoneScene)
+                {
+                    Defer(() => BeginDragFromPan(mouse, scale));
+                    e.Use();
+                }
+                else if (e.type == EventType.Repaint)
+                {
+                    UpdateGhost(mouse, scale, zone);
+                    DrawDragLabel(mouse);
+                }
             }
             else if (ghost.activeSelf && e.type == EventType.Repaint)
             {
@@ -88,13 +134,40 @@ namespace RiggedScale
         {
             switch (e.keyCode)
             {
-                case KeyCode.R: rotated = !rotated; snapper.Reset(); e.Use(); break;
-                case KeyCode.F: walkDir = -walkDir; e.Use(); break;
-                case KeyCode.Escape: Defer(ClearSelection); e.Use(); break;
-                case KeyCode.P: paused = !paused; e.Use(); break;
+                case KeyCode.R: if (drag.Active) { drag.Rotate(); snapper.Reset(); } e.Use(); break;
+                case KeyCode.F: if (drag.Active) drag.FlipWalkDir(); e.Use(); break;
+                case KeyCode.Escape:
+                    if (drag.Active) Defer(CancelDrag);
+                    else Defer(TogglePause);
+                    e.Use();
+                    break;
+                case KeyCode.P: Defer(TogglePause); e.Use(); break;
                 case KeyCode.Backspace: rc.RequestRewind(); e.Use(); break;
                 case KeyCode.Space: Defer(PrimaryAction); e.Use(); break;
             }
+        }
+
+        // ───────────── 일시정지 메뉴 ─────────────
+
+        void DrawPauseMenu(float w, float h)
+        {
+            Color old = GUI.color;
+            GUI.color = new Color(0f, 0f, 0f, 0.65f);
+            GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
+            GUI.color = old;
+
+            GUILayout.BeginArea(new Rect(w * 0.5f - 170f, h * 0.5f - 130f, 340f, 260f), GUI.skin.box);
+            GUILayout.Label("일시정지");
+            GUILayout.Label(rc.boss.displayName + "  거래 " + (rc.RoundIndex + 1) + "/" + rc.boss.rounds.Length + " · " + StateName());
+            GUILayout.Label("현금 " + rc.bag.cashG + "G · 빚 " + rc.DebtG + "G · 의심 " + rc.Suspicion + "%");
+            GUILayout.Label("멈춘 동안에는 3초도, 정비 60초도 흐르지 않는다.");
+            GUILayout.Space(8f);
+            if (GUILayout.Button("계속 (Esc)", GUILayout.Height(36f))) Defer(TogglePause);
+            if (GUILayout.Button("새 판", GUILayout.Height(30f))) Defer(StartRun);
+            GUILayout.Space(8f);
+            GUILayout.Label("끌어서 놓기 · R 금괴 회전 · F 쥐 방향 · 우클릭 취소");
+            GUILayout.Label("Space 종/확인 · Backspace 되감기 · Esc/P 일시정지");
+            GUILayout.EndArea();
         }
 
         /// <summary>Space: 소개 건너뛰기, 거래 종, 결과 확인.</summary>
@@ -111,7 +184,7 @@ namespace RiggedScale
         void DrawStatus()
         {
             RoundDef round = rc.Round;
-            GUILayout.Label("사기꾼의 저울 · 1단계 프로토타입" + (paused ? "  [일시정지]" : ""));
+            GUILayout.Label("사기꾼의 저울 · 1단계 프로토타입" + (pause.ByFocus ? "  [창이 비활성이라 멈춤]" : ""));
             GUILayout.Label(rc.boss.displayName + "  거래 " + (rc.RoundIndex + 1) + "/" + rc.boss.rounds.Length + "  상태 " + StateName());
             GUILayout.Label("요구 금괴 " + round.requiredBars + "개 · 지급 " + round.requiredBars * round.payoutPerBarG + "G"
                 + (rc.HeatLampOn ? " · 백열등 켜짐" : ""));
@@ -143,10 +216,10 @@ namespace RiggedScale
         void DrawBag()
         {
             GUILayout.Space(6f);
-            GUILayout.Label("가방 (눌러서 집기 · R 금괴 회전 · F 쥐 방향 · 우클릭 놓기)");
-            bagScroll = GUILayout.BeginScrollView(bagScroll);
             bool placing = rc.State == DealState.Placement;
             bool maintenance = rc.State == DealState.Maintenance;
+            GUILayout.Label(maintenance ? "가방 (눌러서 고르기)" : "가방 (끌어서 접시에 놓기 · R 금괴 회전 · F 쥐 방향 · 우클릭 취소)");
+            bagScroll = GUILayout.BeginScrollView(bagScroll);
             string reason;
 
             for (int i = 0; i < rc.bag.items.Count; i++)
@@ -154,14 +227,10 @@ namespace RiggedScale
                 ItemInstance it = rc.bag.items[i];
                 bool onPan = rc.layout.IsPlaced(it.uid);
                 GUILayout.BeginHorizontal();
-                string label = (hasSelection && selectedUid == it.uid ? "▶ " : "") + ItemLabel(it) + (onPan ? "  [저울]" : "");
-                GUI.enabled = placing || maintenance;
                 int itemUid = it.uid;
-                if (GUILayout.Button(label, GUILayout.Height(24f)))
-                {
-                    if (placing && onPan) Defer(() => rc.RemoveFromPan(itemUid));
-                    else Defer(() => Select(itemUid));
-                }
+                bool marked = (drag.Active && drag.Uid == itemUid) || (maintenance && hasSelection && selectedUid == itemUid);
+                string label = (marked ? "▶ " : "") + ItemLabel(it) + (onPan ? "  [저울]" : "");
+                if (BagRow(label, itemUid, placing, maintenance)) Defer(() => Select(itemUid));
                 if (maintenance)
                 {
                     GUI.enabled = rc.CanRepair(it.uid, out reason);
@@ -177,25 +246,43 @@ namespace RiggedScale
             {
                 int uid = Bag.CashUid(s);
                 bool onPan = rc.layout.IsPlaced(uid);
-                GUI.enabled = placing;
-                string label = (hasSelection && selectedUid == uid ? "▶ " : "") + "현금 자루 " + rc.bag.CashSackG(s, rc.rules) + "G ("
+                string label = (drag.Active && drag.Uid == uid ? "▶ " : "") + "현금 자루 " + rc.bag.CashSackG(s, rc.rules) + "G ("
                     + rc.bag.CashSackKg(s, rc.rules).ToString("0.00") + " kg)" + (onPan ? "  [저울]" : "");
-                if (GUILayout.Button(label, GUILayout.Height(24f)))
-                {
-                    if (onPan) Defer(() => rc.RemoveFromPan(uid));
-                    else Defer(() => Select(uid));
-                }
+                BagRow(label, uid, placing, false);
                 GUI.enabled = true;
             }
             GUILayout.EndScrollView();
 
-            if (hasSelection && placing)
+            if (drag.Active)
             {
-                ItemDef def = rc.layout.DefOf(selectedUid);
+                ItemDef def = drag.Def;
                 if (def != null)
-                    GUILayout.Label("집은 소품: " + def.displayName + (def.countsAsBar ? (rotated ? " (가로)" : " (세로)") : "")
-                        + (def.curve == PhysicsCurve.GridWalk ? (walkDir > 0 ? " (바깥으로)" : " (안쪽으로)") : ""));
+                    GUILayout.Label("들고 있는 소품: " + def.displayName + (def.countsAsBar ? (drag.Rotated ? " (가로)" : " (세로)") : "")
+                        + (def.curve == PhysicsCurve.GridWalk ? (drag.WalkDir > 0 ? " (바깥으로)" : " (안쪽으로)") : ""));
             }
+        }
+
+        /// <summary>
+        /// 가방의 한 줄. 배치 단계에서는 드래그의 출발점이다 (누르는 순간 집는다).
+        /// 정비 단계에서는 버튼이고, 눌렸으면 true. 그 밖의 상태에서는 꺼져 있다.
+        /// </summary>
+        bool BagRow(string label, int uid, bool placing, bool clickable)
+        {
+            if (!placing)
+            {
+                GUI.enabled = clickable;
+                return GUILayout.Button(label, GUILayout.Height(24f));
+            }
+            rowContent.text = label;
+            Rect r = GUILayoutUtility.GetRect(rowContent, GUI.skin.button, GUILayout.Height(24f));
+            GUI.Label(r, rowContent, GUI.skin.button);
+            Event e = Event.current;
+            if (e.type == EventType.MouseDown && e.button == 0 && r.Contains(e.mousePosition))
+            {
+                Defer(() => BeginDrag(uid));
+                e.Use();
+            }
+            return false;
         }
 
         static string ItemLabel(ItemInstance it)
@@ -393,7 +480,7 @@ namespace RiggedScale
             }
             rc.debugRustyAxis = GUILayout.Toggle(rc.debugRustyAxis, " [녹슨 축] 관성 1.5배");
             rc.debugShakyHand = GUILayout.Toggle(rc.debugShakyHand, " [떨리는 손] 배치 5초");
-            if (GUILayout.Button(paused ? "계속 (P)" : "일시정지 (P)")) paused = !paused;
+            if (GUILayout.Button("일시정지 메뉴 (Esc)")) Defer(TogglePause);
         }
 
         // ───────────── 각도 게이지 ─────────────
@@ -446,64 +533,96 @@ namespace RiggedScale
             return true;
         }
 
-        void SelectionFootprint(out ItemDef def, out int cols, out int rows)
+        // ───────────── 드래그 ─────────────
+
+        void BeginDrag(int uid)
         {
-            def = hasSelection ? rc.layout.DefOf(selectedUid) : null;
-            cols = rows = 1;
-            if (def == null) return;
-            if (def.IsCover) { cols = def.coverSize.x; rows = def.coverSize.y; }
-            else PanLayout.Footprint(def, rotated && def.countsAsBar, out cols, out rows);
+            if (!drag.Begin(uid)) return;
+            snapper.Reset();
+            message = "";
         }
 
-        void UpdateGhost(Vector2 guiMouse, float scale)
+        /// <summary>접시 위 소품을 눌러서 집는다. 위에 있는 것부터: 천, 2층, 1층.</summary>
+        void BeginDragFromPan(Vector2 guiMouse, float scale)
         {
-            ItemDef def;
+            int col, row;
+            snapper.Reset();
+            if (!TryGetPanCell(guiMouse, scale, 1, 1, out col, out row)) return;
+            snapper.Reset();
+            PanLayout layout = rc.layout;
+            for (int i = 0; i < layout.placed.Count; i++)
+            {
+                PlacedItem p = layout.placed[i];
+                ItemDef d = layout.DefOf(p.uid);
+                if (d == null || !d.IsCover) continue;
+                if (col >= p.cell.x && col < p.cell.x + d.coverSize.x && row >= p.cell.y && row < p.cell.y + d.coverSize.y)
+                {
+                    BeginDrag(p.uid);
+                    return;
+                }
+            }
+            for (int layer = 1; layer >= 0; layer--)
+            {
+                int index = layout.OccupantAt(col, row, layer);
+                if (index < 0) continue;
+                BeginDrag(layout.placed[index].uid);
+                return;
+            }
+        }
+
+        void EndDrag(Vector2 guiMouse, float scale, int zone)
+        {
+            if (!drag.Active) return;
             int cols, rows, col, row;
-            SelectionFootprint(out def, out cols, out rows);
-            if (def == null || rc.layout.IsPlaced(selectedUid) || !TryGetPanCell(guiMouse, scale, cols, rows, out col, out row))
+            drag.Footprint(out cols, out rows);
+            if (zone == ZoneBag)
+            {
+                drag.DropOnBag();       // 접시에서 집은 소품이면 가방으로 돌아간다
+                message = "";
+            }
+            else if (zone == ZoneScene && TryGetPanCell(guiMouse, scale, cols, rows, out col, out row))
+            {
+                string reason;
+                if (drag.DropAt(col, row, out reason)) message = "";
+                else message = reason + " · 원래 자리로 돌렸다";
+            }
+            drag.Cancel();              // 격자 밖, 보스 접시, 다른 패널: 원래 자리 그대로
+            EndGhost();
+        }
+
+        void CancelDrag()
+        {
+            drag.Cancel();
+            EndGhost();
+        }
+
+        void UpdateGhost(Vector2 guiMouse, float scale, int zone)
+        {
+            ItemDef def = drag.Def;
+            int cols, rows, col, row;
+            drag.Footprint(out cols, out rows);
+            if (def == null || zone != ZoneScene || !TryGetPanCell(guiMouse, scale, cols, rows, out col, out row))
             {
                 ghost.SetActive(false);
                 return;
             }
             Cell3 cell;
             string reason;
-            bool ok = rc.layout.CanPlace(selectedUid, col, row, rotated && def.countsAsBar, out cell, out reason);
+            bool ok = drag.CanDropAt(col, row, out cell, out reason);
             Vector3 pos, size;
-            PoseOf(def, cell, rotated && def.countsAsBar, out pos, out size);
+            PoseOf(def, cell, drag.Rotated, out pos, out size);
             ghost.transform.localPosition = pos + Vector3.up * 0.002f;
             ghost.transform.localScale = size * 1.03f;
             ghost.GetComponent<Renderer>().material.color = ok ? new Color(0.2f, 0.9f, 0.3f) : new Color(0.9f, 0.15f, 0.15f);
             ghost.SetActive(true);
         }
 
-        void ClickPan(Vector2 guiMouse, float scale)
+        /// <summary>들고 있는 소품의 이름을 마우스 옆에 그린다.</summary>
+        void DrawDragLabel(Vector2 guiMouse)
         {
-            ItemDef def;
-            int cols, rows, col, row;
-            SelectionFootprint(out def, out cols, out rows);
-            if (!TryGetPanCell(guiMouse, scale, cols, rows, out col, out row)) return;
-            string reason;
-            if (def != null && !rc.layout.IsPlaced(selectedUid))
-            {
-                if (rc.TryPlace(selectedUid, col, row, rotated && def.countsAsBar, walkDir, out reason))
-                {
-                    message = "";
-                    ClearSelection();
-                }
-                else
-                {
-                    message = reason;       // 놓을 수 없는 위치: 소품은 손에 그대로 남는다
-                }
-                return;
-            }
-            // 빈손으로 접시를 누르면 그 칸의 소품을 가방으로 돌린다 (2층부터)
-            for (int layer = 1; layer >= 0; layer--)
-            {
-                int index = rc.layout.OccupantAt(col, row, layer);
-                if (index < 0) continue;
-                rc.RemoveFromPan(rc.layout.placed[index].uid);
-                return;
-            }
+            ItemDef def = drag.Def;
+            if (def == null) return;
+            GUI.Label(new Rect(guiMouse.x + 14f, guiMouse.y + 10f, 220f, 22f), def.displayName, GUI.skin.box);
         }
     }
 }

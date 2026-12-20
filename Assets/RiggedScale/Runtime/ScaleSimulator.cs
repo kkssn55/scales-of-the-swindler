@@ -98,6 +98,14 @@ namespace RiggedScale
             Physics.SyncTransforms();
         }
 
+        /// <summary>판정 화면: 마지막 각도 그대로 멈춘다. 붕괴 연출의 Physics.Simulate가 빔을 움직이지 않게 한다.</summary>
+        public void Hold()
+        {
+            if (beam.isKinematic) return;
+            beam.angularVelocity = Vector3.zero;
+            beam.isKinematic = true;
+        }
+
         public void Begin(ScaleModel model, float rustyInertiaMul)
         {
             this.model = model;

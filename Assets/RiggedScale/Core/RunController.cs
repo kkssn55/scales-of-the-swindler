@@ -239,7 +239,42 @@ namespace RiggedScale.Core
             return true;
         }
 
+        /// <summary>
+        /// 저울 위 소품을 다른 칸으로 옮긴다 (드래그). 옮길 수 없으면 아무것도 바뀌지 않는다.
+        /// 가방에 있던 소품이면 그냥 놓는다. 1층 금괴를 옮기면 그 위의 2층 금괴는 가방으로 돌아간다.
+        /// </summary>
+        public bool TryMove(int uid, int col, int row, bool rotated, int walkDir, out string reason)
+        {
+            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (!layout.IsPlaced(uid)) return TryPlace(uid, col, row, rotated, walkDir, out reason);
+            PlacedItem[] before = layout.Snapshot();
+            layout.Remove(uid);
+            if (layout.TryPlace(uid, col, row, rotated, walkDir, out reason))
+            {
+                RecomputePreview();
+                return true;
+            }
+            layout.Restore(before);
+            return false;
+        }
+
+        /// <summary>TryMove가 성공할지 미리 본다 (고스트 색). 배치는 바뀌지 않는다.</summary>
+        public bool CanMove(int uid, int col, int row, bool rotated, out Cell3 cell, out string reason)
+        {
+            cell = new Cell3(col, row, 0);
+            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (!layout.IsPlaced(uid)) return layout.CanPlace(uid, col, row, rotated, out cell, out reason);
+            PlacedItem[] before = layout.Snapshot();
+            layout.Remove(uid);
+            bool ok = layout.CanPlace(uid, col, row, rotated, out cell, out reason);
+            layout.Restore(before);
+            return ok;
+        }
+
         public int VisibleBars { get { return layout.VisibleBarCount(ClothStripped); } }
+
+        /// <summary>종을 칠 때 센 저울 위 흔적 합. 보스 검사 연출이 읽는다.</summary>
+        public int TraceSumAtBell { get { return traceSumAtBell; } }
 
         /// <summary>종 클릭 검증: 천 밖에 보이는 금괴 수가 요구 수량 이상이어야 한다.</summary>
         public bool CanRingBell(out string reason)
