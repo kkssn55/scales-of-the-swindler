@@ -316,7 +316,7 @@ namespace RiggedScale
             bool maintenance = rc.State == DealState.Maintenance;
             bool tidy = maintenance && rc.MaintPhase == MaintenancePhase.Tidy;
             bool reorder = tidy || (maintenance && rc.MaintPhase == MaintenancePhase.Open && rc.SearchNoticed);
-            GUILayout.Label(reorder ? "가방 (▲▼로 자리 바꾸기 · 3칸씩 한 가로줄)"
+            GUILayout.Label(reorder ? "가방 (▲▼로 자리 바꾸기 · 3칸씩 한 줄 · ◀ 열리는 칸)"
                 : maintenance ? "가방 (눌러서 고르기)" : "가방 (끌어서 접시에 놓기 · R 회전 · F 생물 방향 · 우클릭 취소)");
             bagScroll = GUILayout.BeginScrollView(bagScroll);
             string reason;
@@ -331,27 +331,22 @@ namespace RiggedScale
                 string label = (marked ? "▶ " : "") + ItemLabel(it) + (onPan ? "  [저울]" : "");
                 if (reorder)
                 {
-                    // 가방 칸 번호와, 열릴 줄에 든 소품의 수색 점수
+                    // 수색에 대비한 정리: ▲▼를 앞에 두고(긴 이름에 밀려 나가지 않게) 칸 번호, 이름, 수색 점수만 적는다
+                    int index = i;
+                    if (GUILayout.Button("▲", GUILayout.Width(24f), GUILayout.Height(24f))) Defer(() => rc.TryMoveInBag(itemUid, index - 1));
+                    if (GUILayout.Button("▼", GUILayout.Width(24f), GUILayout.Height(24f))) Defer(() => rc.TryMoveInBag(itemUid, index + 1));
                     int slot = rc.BagSlotOf(itemUid);
-                    label = "[" + (slot + 1) + (it.data.bagSlots > 1 ? "~" + (slot + it.data.bagSlots) : "") + "칸] " + label;
                     int score = rc.SearchScoreOf(it);
                     int knownLine = tidy ? rc.TidyLine : rc.SearchNoticeLine;
-                    if (knownLine != RunController.NoLine && rc.ItemInLine(itemUid, knownLine)) label += score > 0 ? "  ◀ 열린다, " + score + "점" : "  ◀ 열린다";
-                    else if (score > 0) label += "  (" + score + "점)";
+                    label = (slot + 1) + (it.data.bagSlots > 1 ? "~" + (slot + it.data.bagSlots) : "") + "칸 " + it.DisplayName
+                        + (score > 0 ? " · " + score + "점" : "") + (knownLine != RunController.NoLine && rc.ItemInLine(itemUid, knownLine) ? " ◀" : "");
                 }
                 if (BagRow(label, itemUid, placing, maintenance)) Defer(() => Select(itemUid));
-                if (reorder)
-                {
-                    // 수색에 대비한 정리: 자리를 바꾼다. 수색 직전 15초에는 버릴 수도 있다
-                    int index = i;
-                    if (GUILayout.Button("▲", GUILayout.Width(26f), GUILayout.Height(24f))) Defer(() => rc.TryMoveInBag(itemUid, index - 1));
-                    if (GUILayout.Button("▼", GUILayout.Width(26f), GUILayout.Height(24f))) Defer(() => rc.TryMoveInBag(itemUid, index + 1));
-                    if (tidy && GUILayout.Button("버림", GUILayout.Width(44f), GUILayout.Height(24f))) Defer(() => rc.TryDiscard(itemUid));
-                }
+                if (tidy && GUILayout.Button("버림", GUILayout.Width(40f), GUILayout.Height(24f))) Defer(() => rc.TryDiscard(itemUid));
                 if (maintenance && !tidy)
                 {
                     GUI.enabled = rc.CanRepair(it.uid, out reason);
-                    if (GUILayout.Button("수리 " + it.RepairCostG + "G", GUILayout.Width(82f), GUILayout.Height(24f)))
+                    if (GUILayout.Button(reorder ? "수리" : "수리 " + it.RepairCostG + "G", GUILayout.Width(reorder ? 40f : 82f), GUILayout.Height(24f)))
                         Defer(() => { string why; if (!rc.TryRepair(itemUid, out why)) message = why; });
                 }
                 GUI.enabled = true;
