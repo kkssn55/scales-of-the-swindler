@@ -308,7 +308,9 @@ namespace RiggedScale
             if (part != ReplayPart.Logo)
                 GUI.Label(new Rect(24f, 18f, w - 48f, 30f), "거래 " + c.dealNumber + " · " + c.bossName, replaySmallStyle);
             if (part == ReplayPart.Collapse)
-                GUI.Label(new Rect(0f, h * 0.12f, w, 50f), OutcomeName(c.outcome), replayTextStyle);
+                // 눈금판 오른쪽의 빈 어둠에 적는다. 전의 자리(가운데, 12%)는 눈금판과 바늘 끝에 겹쳤고,
+                // 눈금판 바로 아래 가운데는 무너지며 기운 바늘 줄기가 지나간다
+                GUI.Label(new Rect(w * 0.6f, h * 0.08f, w * 0.26f, 50f), OutcomeName(c.outcome), replayTextStyle);
 
             if (part == ReplayPart.Money)
             {

@@ -83,6 +83,7 @@ namespace RiggedScale
             DropPendingCoins();
             fxPlaced.Clear();
             fxSeen = false;
+            SaveSoundIfChanged();       // 일시정지 메뉴에서 소리를 바꾸고 바로 새 판을 누르면 메뉴가 닫히는 길을 거치지 않는다
         }
 
         /// <summary>남은 돈 소리를 버린다 (리플레이를 열거나 새 런을 시작할 때: 끝난 거래의 소리가 뒤늦게 이어지지 않게).</summary>
