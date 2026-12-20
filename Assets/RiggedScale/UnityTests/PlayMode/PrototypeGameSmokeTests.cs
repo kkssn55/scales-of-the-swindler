@@ -585,7 +585,7 @@ namespace RiggedScale.Tests
             Place(rc, PrototypeContent.FakeGold, 1, 2, true);
             Place(rc, PrototypeContent.Lead, 0, 0, false);
             Place(rc, PrototypeContent.Lead, 1, 0, false);
-            Assert.IsTrue(rc.TryPlace(ice.uid, 2, 2, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(ice.uid, 0, 2, false, 1, out reason), reason);
             rc.DebugSetSuspicion(80);
             Assert.AreEqual(1, WearFx.RampageOnPan(rc));
             yield return WaitFor(() => game.FxWearPulse > 0.85f, 3f, "붉은 맥동");

@@ -456,7 +456,7 @@ namespace RiggedScale
             Place(rc, PrototypeContent.FakeGold, 1, 2, true);
             Place(rc, PrototypeContent.Lead, 0, 0, false);
             Place(rc, PrototypeContent.Lead, 1, 0, false);
-            if (!rc.TryPlace(cracked.uid, 2, 2, false, 1, out why)) Fail("얼음을 놓지 못했다: " + why);
+            if (!rc.TryPlace(cracked.uid, 0, 2, false, 1, out why)) Fail("얼음을 놓지 못했다: " + why);
             yield return Until(() => game.FxWearPulse >= 0.9f);
             yield return Shot("39-wear-warning-and-snap");
             Debug.Log("[캡처] 연출 3: 저울 위 폭주 소품 " + WearFx.RampageOnPan(rc) + "개, 손가락 튕김 " + BossFx.Snapping(rc));

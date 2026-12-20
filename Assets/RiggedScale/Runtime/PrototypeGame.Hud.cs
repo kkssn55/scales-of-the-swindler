@@ -249,7 +249,7 @@ namespace RiggedScale
             string env = EnvLine();
             if (env != null) GUILayout.Label(env);
             if (BossFx.Snapping(rc)) GUILayout.Label("보스가 손가락을 탁탁 튕긴다 (의심 " + BossFx.SnapSuspicion + "% 이상)");
-            else if (BossFx.Presenting(rc) != CounterKind.None) GUILayout.Label("보스가 " + CounterName(rc.ActiveCounter) + "을(를) 꺼낸다");
+            else if (BossFx.Presenting(rc) != CounterKind.None) GUILayout.Label("보스가 " + WithObjectParticle(CounterName(rc.ActiveCounter)) + " 꺼낸다");
             if (rc.Mods.sealedTags != ItemTag.None) GUILayout.Label("봉인된 태그: " + TagNames(rc.Mods.sealedTags) + " (접시에 올릴 수 없다)");
             if (rc.memory.inspectTags != ItemTag.None) GUILayout.Label("검사 강화: " + TagNames(rc.memory.inspectTags) + " 소품이 있으면 흔적 +1");
             if (rc.CashDiscardedG > 0 && (rc.State == DealState.DealIntro || rc.State == DealState.Placement))
@@ -428,6 +428,16 @@ namespace RiggedScale
                 e.Use();
             }
             return false;
+        }
+
+        /// <summary>이름 뒤에 목적격 조사를 붙인다: 받침이 있으면 "을", 없으면 "를".</summary>
+        static string WithObjectParticle(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return name;
+            char last = name[name.Length - 1];
+            bool hangul = last >= 0xAC00 && last <= 0xD7A3;
+            bool batchim = hangul && (last - 0xAC00) % 28 != 0;
+            return name + (hangul && !batchim ? "를" : "을");
         }
 
         static string ItemLabel(ItemInstance it)
