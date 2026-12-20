@@ -41,7 +41,8 @@ namespace RiggedScale.Core
         Polish,         // 광택제: 정비에서 흔적 −1
         Ghost,          // 유령 추: 보이지 않는다
         Sponge,         // 스펀지: 인접 얼음이 잃는 무게를 흡수한다
-        UnderWeight     // 밑걸이 추: 접시 밑 고리에 건다
+        UnderWeight,     // 밑걸이 추: 접시 밑 고리에 건다
+        Compressed      // 압축 금괴: 현금 1,000G를 3 kg 1칸으로 바꾼 것 (명세 3.4)
     }
     public enum JudgeMode { StampWindow, WholeCountdown }
     public enum CounterKind { None, HeatLamp, Stethoscope, WoodPlank, HolyFire, SealTopTwoTags }

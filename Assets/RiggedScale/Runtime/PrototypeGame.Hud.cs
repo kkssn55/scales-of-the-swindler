@@ -314,7 +314,10 @@ namespace RiggedScale
             GUILayout.Space(6f);
             bool placing = rc.State == DealState.Placement;
             bool maintenance = rc.State == DealState.Maintenance;
-            GUILayout.Label(maintenance ? "가방 (눌러서 고르기)" : "가방 (끌어서 접시에 놓기 · R 회전 · F 생물 방향 · 우클릭 취소)");
+            bool tidy = maintenance && rc.MaintPhase == MaintenancePhase.Tidy;
+            bool reorder = tidy || (maintenance && rc.MaintPhase == MaintenancePhase.Open && rc.SearchNoticed);
+            GUILayout.Label(reorder ? "가방 (▲▼로 자리 바꾸기 · 3칸씩 한 줄 · ◀ 열리는 칸)"
+                : maintenance ? "가방 (눌러서 고르기)" : "가방 (끌어서 접시에 놓기 · R 회전 · F 생물 방향 · 우클릭 취소)");
             bagScroll = GUILayout.BeginScrollView(bagScroll);
             string reason;
 
@@ -326,11 +329,24 @@ namespace RiggedScale
                 int itemUid = it.uid;
                 bool marked = (drag.Active && drag.Uid == itemUid) || (maintenance && hasSelection && selectedUid == itemUid);
                 string label = (marked ? "▶ " : "") + ItemLabel(it) + (onPan ? "  [저울]" : "");
+                if (reorder)
+                {
+                    // 수색에 대비한 정리: ▲▼를 앞에 두고(긴 이름에 밀려 나가지 않게) 칸 번호, 이름, 수색 점수만 적는다
+                    int index = i;
+                    if (GUILayout.Button("▲", GUILayout.Width(24f), GUILayout.Height(24f))) Defer(() => rc.TryMoveInBag(itemUid, index - 1));
+                    if (GUILayout.Button("▼", GUILayout.Width(24f), GUILayout.Height(24f))) Defer(() => rc.TryMoveInBag(itemUid, index + 1));
+                    int slot = rc.BagSlotOf(itemUid);
+                    int score = rc.SearchScoreOf(it);
+                    int knownLine = tidy ? rc.TidyLine : rc.SearchNoticeLine;
+                    label = (slot + 1) + (it.data.bagSlots > 1 ? "~" + (slot + it.data.bagSlots) : "") + "칸 " + it.DisplayName
+                        + (score > 0 ? " · " + score + "점" : "") + (knownLine != RunController.NoLine && rc.ItemInLine(itemUid, knownLine) ? " ◀" : "");
+                }
                 if (BagRow(label, itemUid, placing, maintenance)) Defer(() => Select(itemUid));
-                if (maintenance)
+                if (tidy && GUILayout.Button("버림", GUILayout.Width(40f), GUILayout.Height(24f))) Defer(() => rc.TryDiscard(itemUid));
+                if (maintenance && !tidy)
                 {
                     GUI.enabled = rc.CanRepair(it.uid, out reason);
-                    if (GUILayout.Button("수리 " + it.RepairCostG + "G", GUILayout.Width(82f), GUILayout.Height(24f)))
+                    if (GUILayout.Button(reorder ? "수리" : "수리 " + it.RepairCostG + "G", GUILayout.Width(reorder ? 40f : 82f), GUILayout.Height(24f)))
                         Defer(() => { string why; if (!rc.TryRepair(itemUid, out why)) message = why; });
                 }
                 GUI.enabled = true;
@@ -565,14 +581,58 @@ namespace RiggedScale
             }
         }
 
+        static string LineName(int line)
+        {
+            return line < 3 ? "가방 " + (line + 1) + "번째 가로줄" : "가방 " + (line - 2) + "번째 세로줄";
+        }
+
+        /// <summary>가방 수색 (2단계 명세 3.3의 1회차 약식): 정리 15초, 그리고 결과.</summary>
+        void DrawSearch()
+        {
+            if (rc.MaintPhase == MaintenancePhase.Tidy)
+            {
+                GUILayout.Label("가방 수색! 정리할 시간 " + rc.MaintenanceTimeLeft.ToString("0") + "초");
+                int line = rc.TidyLine;
+                if (line != RunController.NoLine)
+                    GUILayout.Label("첩보로 안 것: " + LineName(line) + "을 연다. 지금 열면 " + rc.SearchScoreOfLine(line) + "점");
+                else
+                    GUILayout.Label("어느 줄을 열지 모른다 (가로 3줄, 세로 3줄 중 하나)");
+                GUILayout.Label("흔적 1당 1점, 밀수품 1개당 2점. 0점이면 의심 −20, 1점 이상이면 그 소품을 압수하고 의심 +25.");
+                GUILayout.Label("가방은 3칸씩 세 줄이다. 왼쪽 목록에서 ▲▼로 자리를 바꾸거나 버린다.");
+                if (GUILayout.Button("수색 받기", GUILayout.Height(34f))) Defer(() => rc.ConfirmSearch());
+                return;
+            }
+            SearchReport rep = rc.LastSearch;
+            if (rep != null)
+            {
+                GUILayout.Label("수색 결과: " + LineName(rep.line) + "을 열었다" + (rep.lineWasKnown ? " (첩보대로)" : ""));
+                GUILayout.Label(rep.passed ? "깨끗하다. 의심 " + rep.suspicionChange.ToString("+0;-0") + " → " + rep.suspicionAfter + "%"
+                    : rep.score + "점. 의심 " + rep.suspicionChange.ToString("+0;-0") + " → " + rep.suspicionAfter + "%");
+                for (int i = 0; i < rep.seizedNames.Count; i++) GUILayout.Label("압수: " + rep.seizedNames[i]);
+                if (rep.seizedCashG > 0) GUILayout.Label("압수: 현금 " + rep.seizedCashG + "G");
+            }
+            if (GUILayout.Button("확인", GUILayout.Height(34f))) Defer(() => rc.ConfirmSearch());
+        }
+
         void DrawMaintenance()
         {
             string reason;
+            if (rc.MaintPhase != MaintenancePhase.Open) { DrawSearch(); return; }
             switch (rc.CurrentEvent)
             {
-                case MaintenanceEvent.FenceHalfPrice: GUILayout.Label("장물아비: 상점 50% 할인, 밀수품 판매"); break;
+                case MaintenanceEvent.FenceHalfPrice: GUILayout.Label("장물아비: 진열 6칸 (3칸 반값, 칸마다 하나씩)"); break;
                 case MaintenanceEvent.Intel: GUILayout.Label("첩보"); break;
                 default: GUILayout.Label("기본 상점"); break;
+            }
+            if (rc.SearchNoticed)
+                GUILayout.Label("! 수색 예고: 다음 정비가 시작되면 가방 한 줄을 연다"
+                    + (rc.SearchNoticeLine != RunController.NoLine ? " (" + LineName(rc.SearchNoticeLine) + ")" : ". 어느 줄인지는 첩보를 사면 안다"));
+            if (rc.IntelOffered && !rc.IntelBought)
+            {
+                GUI.enabled = rc.CanBuyIntel(out reason);
+                if (GUILayout.Button("첩보 사기  " + rc.IntelPriceG + "G" + (GUI.enabled ? "" : "  (" + reason + ")")))
+                    Defer(() => { string why; if (!rc.TryBuyIntel(out why)) message = why; });
+                GUI.enabled = true;
             }
             if (rc.Intel != null)
             {
@@ -583,16 +643,41 @@ namespace RiggedScale
                 if (intel.env == EnvKind.Basement) GUILayout.Label("전차는 " + intel.envT0.ToString("0.0") + "초에 지나간다");
                 else if (intel.env == EnvKind.Ship) GUILayout.Label("파도 위상 " + Mathf.RoundToInt(intel.envPhase * Mathf.Rad2Deg) + "°");
                 if (intel.sealedTags != ItemTag.None) GUILayout.Label("봉인될 태그: " + TagNames(intel.sealedTags));
+                if (intel.searchLine != RunController.NoLine) GUILayout.Label("수색은 " + LineName(intel.searchLine) + "을 연다");
+            }
+
+            if (rc.fenceSlots.Count > 0)
+            {
+                GUILayout.Label("장물아비 진열 (밀수품은 할인하지 않고, 수리할 수 없다)");
+                for (int i = 0; i < rc.fenceSlots.Count; i++)
+                {
+                    FenceSlot slot = rc.fenceSlots[i];
+                    int index = i;
+                    bool can = rc.CanBuyFence(i, out reason);
+                    GUI.enabled = can;
+                    string text = (slot.contraband ? "[밀수품] " : "") + slot.def.displayName + "  " + slot.priceG + "G" + (slot.discounted ? " (반값)" : "");
+                    if (slot.sold) text += "  (팔림)";
+                    else if (!can) text += "  (" + reason + ")";
+                    if (GUILayout.Button(text)) Defer(() => { string why; if (!rc.TryBuyFence(index, out why)) message = why; });
+                    GUI.enabled = true;
+                }
+            }
+            if (rc.CompressOffered)
+            {
+                GUI.enabled = rc.CanCompress(out reason);
+                if (GUILayout.Button("현금 압축: " + Bag.CompressedGoldDef.cashValueG + "G → 압축 금괴 1칸 3 kg" + (GUI.enabled ? "" : "  (" + reason + ")")))
+                    Defer(() => { string why; if (!rc.TryCompress(out why)) message = why; });
+                GUI.enabled = true;
             }
 
             DrawSelectedTools();
             DrawTimers();
 
-            GUILayout.Label("상점" + (rc.FenceOpen ? " (밀수품은 할인하지 않고, 수리할 수 없다)" : ""));
+            GUILayout.Label("상점 (정가)");
             for (int i = 0; i < rc.catalog.Length; i++)
             {
                 ItemDef def = rc.catalog[i];
-                if (!rc.IsOnSale(def)) continue;        // 밀수품은 장물아비에서만, 처음 나오는 액트부터
+                if (!rc.IsOnSale(def)) continue;        // 밀수품은 장물아비의 진열 칸에만 나온다
                 bool can = rc.CanBuy(def.id, out reason);
                 GUI.enabled = can;
                 string itemId = def.id;

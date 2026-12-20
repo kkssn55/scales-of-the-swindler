@@ -458,8 +458,17 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(730, rc.bag.cashG);
             rc.ConfirmResult();
             Assert.AreEqual(MaintenanceEvent.FenceHalfPrice, rc.CurrentEvent);
-            Assert.AreEqual(13, rc.PriceOf(rc.FindDef(Ice)));
-            Assert.AreEqual(20, rc.PriceOf(rc.FindDef(FakeGold)));
+            // 2단계 명세 3.4: 장물아비는 진열 6칸 중 3칸만 반값(올림)이고, 기본 상점은 정가다
+            Assert.AreEqual(25, rc.PriceOf(rc.FindDef(Ice)));
+            Assert.AreEqual(6, rc.fenceSlots.Count);
+            int discounted = 0;
+            foreach (FenceSlot slot in rc.fenceSlots)
+            {
+                if (!slot.discounted) { Assert.AreEqual(slot.def.priceG, slot.priceG); continue; }
+                discounted++;
+                Assert.AreEqual((slot.def.priceG + 1) / 2, slot.priceG, slot.def.id + ": 반값 올림");
+            }
+            Assert.AreEqual(3, discounted);
         }
 
         [Test]
@@ -498,6 +507,10 @@ namespace RiggedScale.Core.Tests
                 {
                     Assert.AreEqual(MaintenanceEvent.Intel, rc.CurrentEvent);
                     Assert.IsTrue(rc.Result.counterNewlyActive);
+                    Assert.IsNull(rc.Intel, "첩보는 사야 보인다");
+                    Assert.IsFalse(rc.TryBuyIntel(out reason), "가진 돈으로는 60G를 못 낸다");
+                    rc.bag.cashG += 60;
+                    Assert.IsTrue(rc.TryBuyIntel(out reason), reason);
                     Assert.IsTrue(rc.Intel.heatLamp, "첩보: R4에 백열등");
                     Assert.AreEqual(5, rc.Intel.nextRound.requiredBars);
                 }
@@ -640,7 +653,8 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(730, rc.bag.cashG);
             Assert.AreEqual(15, rc.Suspicion, "천 2거래 연속");
 
-            // 정비 2 (장물아비 반값): 닳은 납 2개를 속으로 쓰고, 납 심 금괴 4개를 만든다
+            // 정비 2 (장물아비): 닳은 납 2개를 속으로 쓰고, 납 심 금괴 4개를 만든다.
+            // 2단계부터 반값은 진열 3칸뿐이라, 이 판은 기본 상점의 정가로만 산다
             Assert.AreEqual(MaintenanceEvent.FenceHalfPrice, rc.CurrentEvent);
             Buy(rc, FakeGold);
             Combine(rc, First(rc, FakeGold), First(rc, Lead));
@@ -648,7 +662,7 @@ namespace RiggedScale.Core.Tests
             Combine(rc, First(rc, FakeGold), First(rc, Lead));
             BuyBar(rc, Lead);
             BuyBar(rc, Lead);
-            Assert.AreEqual(730 - 4 * 20 - 2 * 30, rc.bag.cashG);
+            Assert.AreEqual(730 - 4 * 40 - 2 * 60, rc.bag.cashG);
             Assert.LessOrEqual(rc.bag.SlotsUsed(rc.rules), 9);
             rc.NextDeal();
 
@@ -664,11 +678,12 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(ItemTag.Hollow, r3.tags);
             Assert.IsFalse(r3.lv1);
             rc.ConfirmResult();
-            Assert.AreEqual(1030, rc.bag.cashG);
+            Assert.AreEqual(890, rc.bag.cashG);
 
             // 정비 3 (첩보): 닳은 얼음을 수리해 속으로 쓰고, 납 심 금괴 4개를 더 만든다
             Assert.AreEqual(MaintenanceEvent.Intel, rc.CurrentEvent);
-            Assert.IsFalse(rc.Intel.heatLamp, "얼음은 아직 한 번만 썼다");
+            Assert.IsTrue(rc.IntelOffered);
+            Assert.AreEqual(60, rc.IntelPriceG, "첩보는 60G × 액트 번호. 이 판에서는 사지 않는다");
             string reason;
             ItemInstance oldIce = First(rc, Ice);
             Assert.AreEqual(1, oldIce.durability);
@@ -680,7 +695,7 @@ namespace RiggedScale.Core.Tests
                 BuyBar(rc, Lead);
                 Assert.LessOrEqual(rc.bag.SlotsUsed(rc.rules), 9);
             }
-            Assert.AreEqual(1030 - 10 - 40 - 400, rc.bag.cashG);
+            Assert.AreEqual(890 - 10 - 40 - 400, rc.bag.cashG);
             rc.NextDeal();
 
             // R4: 얼음 심 금괴 A열, 납 심 금괴 B열 2층과 C열 2층. 1.560 → 1.534 kg·m
@@ -696,7 +711,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsFalse(r4.knocked, "흔적 합 1");
             Assert.IsTrue(r4.lv1, "[속 파내기] 2거래 연속");
             Assert.AreEqual(30, rc.Suspicion);
-            Assert.AreEqual(1130, rc.bag.cashG);
+            Assert.AreEqual(990, rc.bag.cashG);
             rc.ConfirmResult();
 
             // 액트 정산: 1,000G × 1.35 = 1,350G, 의무 상환 338G, 잔여 빚 1,012G
@@ -706,7 +721,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(338, s.mandatoryG);
             Assert.IsTrue(s.paid);
             Assert.AreEqual(1012, s.remainingDebtG);
-            Assert.AreEqual(792, s.cashAfterG);
+            Assert.AreEqual(652, s.cashAfterG);
             Assert.IsNull(s.curse);
         }
 

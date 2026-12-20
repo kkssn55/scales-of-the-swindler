@@ -33,7 +33,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(MaintenanceEvent.FenceHalfPrice, rc.CurrentEvent);
             Assert.IsTrue(rc.FenceOpen);
             Assert.AreEqual(20, rc.Suspicion, "의심은 절반만 이월");
-            Assert.AreEqual(30, rc.PriceOf(rc.FindDef(Lead)));
+            Assert.AreEqual(6, rc.fenceSlots.Count, "장물아비 진열 6칸");
             Assert.AreEqual("고리대금업자", rc.boss.displayName, "정비가 끝나야 다음 보스다");
 
             Assert.IsTrue(rc.NextDeal());
@@ -213,6 +213,11 @@ namespace RiggedScale.Core.Tests
             rc.NextDeal();
             S2.ForfeitDeal(rc);
             Assert.AreEqual(MaintenanceEvent.FenceHalfPrice, rc.CurrentEvent);
+            Assert.IsNull(rc.Intel, "첩보는 사야 보인다");
+            Assert.AreEqual(60, rc.IntelPriceG);
+            string reason;
+            Assert.IsTrue(rc.TryBuyIntel(out reason), reason);
+            Assert.AreEqual(240, rc.bag.cashG);
             IntelInfo intel = rc.Intel;
             Assert.IsNotNull(intel);
             Assert.AreEqual(EnvKind.Basement, intel.env);
@@ -231,10 +236,14 @@ namespace RiggedScale.Core.Tests
         {
             // R12 뒤: 정산, 그다음 장물아비에 첩보가 겹친다. 다음 거래는 광신도의 R13이다
             var rc = new RunController(PrototypeContent.Items(), new[] { Stage2Content.Captain(), Stage2Content.Zealot() },
-                PrototypeContent.Rules(), 1, null);
+                S2.Rules(), 1, null);
             rc.StartRun();
             S2.ForfeitToSettlement(rc, 1000);
             Assert.IsTrue(rc.ContinueAfterSettlement());
+            Assert.IsTrue(rc.IntelOffered);
+            Assert.AreEqual(120, rc.IntelPriceG, "다음 액트(2번째)의 값: 60G × 2");
+            string reason;
+            Assert.IsTrue(rc.TryBuyIntel(out reason), reason);
             Assert.IsNotNull(rc.Intel);
             Assert.AreEqual("광신도", rc.Intel.nextBossName);
             Assert.AreEqual(4, rc.Intel.nextRound.requiredBars);

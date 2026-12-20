@@ -9,16 +9,27 @@ namespace RiggedScale.Core.Tests
         public const string FakeGold = PrototypeContent.FakeGold, Ice = PrototypeContent.Ice, Magnet = PrototypeContent.Magnet,
             Rat = PrototypeContent.Rat, Lead = PrototypeContent.Lead, Cloth = PrototypeContent.Cloth;
 
+        /// <summary>
+        /// 테스트용 런 규칙. 수색 예고는 꺼 둔다: 40% 확률로 끼어들면 다른 규칙을 보는 테스트의 의심과 가방이 흔들린다.
+        /// 수색을 보는 테스트는 searchNoticePercent를 직접 올린다.
+        /// </summary>
+        public static RunRules Rules()
+        {
+            RunRules rules = PrototypeContent.Rules();
+            rules.searchNoticePercent = 0;
+            return rules;
+        }
+
         public static RunController Campaign(uint seed = 1)
         {
-            var rc = new RunController(PrototypeContent.Items(), Stage2Content.Campaign(), PrototypeContent.Rules(), seed, null);
+            var rc = new RunController(PrototypeContent.Items(), Stage2Content.Campaign(), Rules(), seed, null);
             rc.StartRun();
             return rc;
         }
 
         public static RunController Solo(BossDef boss, uint seed = 1)
         {
-            var rc = new RunController(PrototypeContent.Items(), boss, PrototypeContent.Rules(), seed, null);
+            var rc = new RunController(PrototypeContent.Items(), boss, Rules(), seed, null);
             rc.StartRun();
             return rc;
         }
@@ -26,7 +37,7 @@ namespace RiggedScale.Core.Tests
         /// <summary>소품 30종을 다 쓰는 런 (보스 한 명).</summary>
         public static RunController Full(BossDef boss, uint seed = 1)
         {
-            var rc = new RunController(Stage2Items.All(), boss, PrototypeContent.Rules(), seed, null);
+            var rc = new RunController(Stage2Items.All(), boss, Rules(), seed, null);
             rc.StartRun();
             return rc;
         }
@@ -34,7 +45,7 @@ namespace RiggedScale.Core.Tests
         /// <summary>소품 30종을 다 쓰는 5액트 런.</summary>
         public static RunController FullCampaign(uint seed = 1)
         {
-            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), seed, null);
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), Rules(), seed, null);
             rc.StartRun();
             return rc;
         }

@@ -62,6 +62,8 @@ namespace RiggedScale.Core
         public bool contraband;                    // 밀수품: 장물아비에서만, 수리 불가, 노출 +40
         public int firstAct = 1;                   // 밀수품이 처음 나오는 액트
         public bool sold = true;                   // 상점에 나오는가. C4는 3회차 액트 5에서만 풀린다
+        public int cashValueG;                     // 압축 금괴 1000: 돈으로 풀 때의 값
+        public bool noWear;                        // 저울에 올려도 내구도가 줄지 않는다 (압축 금괴)
         public bool placeable = true;              // 드릴, 광택제는 접시에 올릴 수 없다
         public int barCount;                       // 요구 수량으로 세는 개수. 0이면 countsAsBar를 따른다 (대형 틀 2)
         public int coreSlots;                      // 속칸 수. 0이면 isShell을 따른다 (대형 틀 2)

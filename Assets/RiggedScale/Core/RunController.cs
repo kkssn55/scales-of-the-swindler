@@ -96,6 +96,7 @@ namespace RiggedScale.Core
         public EnvKind env;
         public float envT0;                 // 지하실: 전차 시각
         public float envPhase;              // 밀수선: 파도 위상
+        public int searchLine = -1;         // 예고된 수색이 열 줄 (0~2 행, 3~5 열). 예고가 없으면 -1
     }
 
     /// <summary>
@@ -105,7 +106,7 @@ namespace RiggedScale.Core
     /// 엔진에 의존하지 않는다. 뷰는 매 프레임 Tick(실제 경과 시간)을 호출하고 상태를 읽어 그린다.
     /// 일시정지는 Tick을 호출하지 않는 것으로 처리한다.
     /// </summary>
-    public sealed class RunController
+    public sealed partial class RunController
     {
         public readonly RunRules rules;
         public readonly BossDef[] acts;                 // 액트 순서대로의 보스
@@ -226,6 +227,7 @@ namespace RiggedScale.Core
         public ItemDef FindDef(string id)
         {
             for (int i = 0; i < catalog.Length; i++) if (catalog[i].id == id) return catalog[i];
+            if (id == Bag.CompressedGoldDef.id) return Bag.CompressedGoldDef;      // 상점 목록에는 없는 압축 금괴
             return null;
         }
 
@@ -250,6 +252,7 @@ namespace RiggedScale.Core
             actAdvancePending = false;
             intelForDeal = 0;
             toolUses = 0;
+            ResetMaintenanceState();
             Settlement = null;
             RunOverReason = null;
             BeginAct();
@@ -298,13 +301,9 @@ namespace RiggedScale.Core
             SetState(DealState.DealIntro);
         }
 
-        /// <summary>
-        /// 거래 하나의 보정값. 환경 주사위는 가방과 상관없이 거래 번호로만 굴려서,
-        /// 첩보가 다음 거래의 전차 시각을 미리 알려 줄 수 있다.
-        /// </summary>
-        RoundMods BuildMods(int act, int round, bool counterActive, ItemTag sealedTags)
+        /// <summary>보스의 Lv.2 카운터만 반영한 보정값 (환경 주사위와 봉인은 뺀 것). 기준 해 탐색 도구도 이것을 쓴다.</summary>
+        public static RoundMods CounterMods(BossDef b, bool counterActive)
         {
-            BossDef b = acts[act];
             RoundMods m = RoundMods.None;
             CounterDef cd = b.counter;
             if (counterActive)
@@ -331,6 +330,17 @@ namespace RiggedScale.Core
                         break;
                 }
             }
+            return m;
+        }
+
+        /// <summary>
+        /// 거래 하나의 보정값. 환경 주사위는 가방과 상관없이 거래 번호로만 굴려서,
+        /// 첩보가 다음 거래의 전차 시각을 미리 알려 줄 수 있다.
+        /// </summary>
+        RoundMods BuildMods(int act, int round, bool counterActive, ItemTag sealedTags)
+        {
+            BossDef b = acts[act];
+            RoundMods m = CounterMods(b, counterActive);
             m.sealedTags = sealedTags;
             m.env = b.env;
             var envRng = new XorShift32(unchecked(runSeed * 0x85EBCA6Bu ^ ((uint)(DealsBefore(act) + round + 1) * 0xC2B2AE35u)));
@@ -383,6 +393,12 @@ namespace RiggedScale.Core
             RunOverReason = null;
             BeginAct();
             EnterDealIntro();
+        }
+
+        /// <summary>디버그: 의심을 정한다 (0~100). 테스트와 스크린샷 모드가 쓴다.</summary>
+        public void DebugSetSuspicion(int percent)
+        {
+            Suspicion = percent < 0 ? 0 : (percent > 100 ? 100 : percent);
         }
 
         /// <summary>디버그: 지금 보스의 Lv.2 카운터를 켜고 이 거래를 소개부터 다시 시작한다.</summary>
@@ -613,8 +629,7 @@ namespace RiggedScale.Core
                     break;
 
                 case DealState.Maintenance:
-                    stateTimer += dt;
-                    if (stateTimer >= rules.maintenanceSec) EndMaintenance();
+                    TickMaintenance(dt);
                     break;
             }
             rewindRequested = false;
@@ -1028,16 +1043,7 @@ namespace RiggedScale.Core
 
         // ───────────── Maintenance ─────────────
 
-        void EnterMaintenance(MaintenanceEvent ev, bool alsoIntel)
-        {
-            CurrentEvent = ev;
-            CashDiscardedG = 0;
-            Intel = null;
-            if (ev == MaintenanceEvent.Intel || alsoIntel) Intel = BuildIntel();
-            SetState(DealState.Maintenance);
-        }
-
-        /// <summary>장물아비가 열려 있는가 (상점 50% 할인).</summary>
+        /// <summary>장물아비가 와 있는가 (진열 6칸, 그중 3칸이 반값).</summary>
         public bool FenceOpen
         {
             get { return State == DealState.Maintenance && CurrentEvent == MaintenanceEvent.FenceHalfPrice; }
@@ -1078,70 +1084,62 @@ namespace RiggedScale.Core
 
         public float MaintenanceTimeLeft
         {
-            get { return State == DealState.Maintenance ? Math.Max(0f, rules.maintenanceSec - stateTimer) : 0f; }
+            get
+            {
+                if (State != DealState.Maintenance) return 0f;
+                float limit = MaintPhase == MaintenancePhase.Tidy ? rules.searchTidySec
+                    : MaintPhase == MaintenancePhase.SearchResult ? rules.searchResultSec : rules.maintenanceSec;
+                return Math.Max(0f, limit - stateTimer);
+            }
         }
 
-        /// <summary>상점 가격. 장물아비 사건이면 50% 할인 (올림).</summary>
+        /// <summary>기본 상점의 가격. 늘 정가다. 할인은 장물아비 진열(fenceSlots)의 세 칸에만 붙는다.</summary>
         public int PriceOf(ItemDef def)
         {
-            // 밀수품은 할인 대상이 아니다 (2단계 명세 1.2)
-            if (FenceOpen && !def.contraband)
-                return Money.CeilPercent(def.priceG, 100 - rules.fenceDiscountPercent);
             return def.priceG;
         }
 
         /// <summary>
-        /// 지금 상점에 나와 있는 소품인가. 밀수품은 장물아비가 열렸을 때만, 처음 나오는 액트부터 판다.
-        /// 지난 액트의 정산 뒤 정비는 다음 액트의 진열로 본다.
+        /// 기본 상점에 나와 있는 소품인가. 밀수품은 기본 상점에서 팔지 않고, 장물아비 진열의 밀수품 칸에만 나온다.
         /// </summary>
         public bool IsOnSale(ItemDef def)
         {
-            if (def == null || !def.sold) return false;
-            if (!def.contraband) return true;
-            int actNumber = ActIndex + 1 + (actAdvancePending ? 1 : 0);
-            return FenceOpen && actNumber >= def.firstAct;
+            return def != null && def.sold && !def.contraband;
         }
 
         public bool CanBuy(string itemId, out string reason)
         {
             ItemDef def = FindDef(itemId);
-            if (State != DealState.Maintenance || def == null) { reason = "정비 단계가 아니다"; return false; }
+            if (!ShopOpen || def == null) { reason = State == DealState.Maintenance ? SearchBusy : "정비 단계가 아니다"; return false; }
             if (!IsOnSale(def)) { reason = def.contraband ? "장물아비만 파는 밀수품이다" : "팔지 않는 소품이다"; return false; }
-            int price = PriceOf(def);
-            if (bag.cashG < price) { reason = "현금 부족"; return false; }
-            int cashAfter = bag.cashG - price;
-            if (bag.ItemSlots + def.bagSlots + Bag.CashSlots(cashAfter, rules) > rules.bagSlots) { reason = "빈칸 없음"; return false; }
-            float weightAfter = bag.ItemWeightKg + def.massKg + cashAfter / (float)rules.cashPerSlotG;
-            if (weightAfter > rules.bagMaxKg + 1e-4f) { reason = rules.bagMaxKg + " kg 초과"; return false; }
-            reason = null;
-            return true;
+            return CanPay(PriceOf(def), def, out reason);
         }
 
         public bool TryBuy(string itemId, out string reason)
         {
             if (!CanBuy(itemId, out reason)) return false;
             ItemDef def = FindDef(itemId);
-            bag.cashG -= PriceOf(def);          // 결제 직후 현금 자루 칸 수는 cashG에서 다시 계산된다
+            Pay(PriceOf(def));                  // 결제 직후 현금 자루 칸 수는 cashG에서 다시 계산된다
             bag.Add(def);
             return true;
         }
 
+        const string SearchBusy = "수색 중에는 자리 바꾸기와 버리기만 할 수 있다";
+
         public bool CanRepair(int uid, out string reason)
         {
             ItemInstance it = bag.Find(uid);
-            if (State != DealState.Maintenance || it == null) { reason = "정비 단계가 아니다"; return false; }
+            if (!ShopOpen || it == null) { reason = State == DealState.Maintenance ? SearchBusy : "정비 단계가 아니다"; return false; }
             if (it.IsContraband) { reason = "밀수품은 수리할 수 없다"; return false; }
             if (!it.CanRepair) { reason = "내구도가 최대"; return false; }
-            if (bag.cashG < it.RepairCostG) { reason = "현금 부족"; return false; }
-            reason = null;
-            return true;
+            return CanPay(it.RepairCostG, null, out reason);
         }
 
         public bool TryRepair(int uid, out string reason)
         {
             if (!CanRepair(uid, out reason)) return false;
             ItemInstance it = bag.Find(uid);
-            bag.cashG -= it.RepairCostG;
+            Pay(it.RepairCostG);
             it.Repair();
             return true;
         }
@@ -1151,7 +1149,7 @@ namespace RiggedScale.Core
         {
             ItemInstance shell = bag.Find(shellUid);
             ItemInstance core = bag.Find(coreUid);
-            if (State != DealState.Maintenance || shell == null || core == null) { reason = "정비 단계가 아니다"; return false; }
+            if (!ShopOpen || shell == null || core == null) { reason = State == DealState.Maintenance ? SearchBusy : "정비 단계가 아니다"; return false; }
             if (shell.Slots > 0 && shell.CoreCount >= shell.Slots) { reason = "이미 속이 찬 틀"; return false; }
             if (!shell.TryInsertCore(core)) { reason = "합성할 수 없는 조합"; return false; }
             bag.Remove(coreUid);
@@ -1170,7 +1168,7 @@ namespace RiggedScale.Core
         public bool CanHollow(int targetUid, out string reason)
         {
             ItemInstance target = bag.Find(targetUid);
-            if (State != DealState.Maintenance || target == null) { reason = "정비 단계가 아니다"; return false; }
+            if (!ShopOpen || target == null) { reason = State == DealState.Maintenance ? SearchBusy : "정비 단계가 아니다"; return false; }
             if (FindTool(ItemKind.Drill) == null) { reason = "수동 드릴이 없다"; return false; }
             if (!target.data.canHollow) { reason = "속을 팔 수 없는 소품이다"; return false; }
             if (target.hollowed) { reason = "이미 속을 팠다"; return false; }
@@ -1189,6 +1187,8 @@ namespace RiggedScale.Core
             ItemInstance drill = FindTool(ItemKind.Drill);
             target.hollowed = true;
             target.trace += drill.PartRampage ? 2 : 1;
+            // 압축 금괴를 파면 파낸 금 400G가 현금으로 돌아오고, 남은 금괴의 값은 600G가 된다
+            if (target.data.kind == ItemKind.Compressed) bag.cashG += target.data.cashValueG - target.CashValueG;
             UseTool(drill);
             return true;
         }
@@ -1196,7 +1196,7 @@ namespace RiggedScale.Core
         public bool CanPolish(int targetUid, out string reason)
         {
             ItemInstance target = bag.Find(targetUid);
-            if (State != DealState.Maintenance || target == null) { reason = "정비 단계가 아니다"; return false; }
+            if (!ShopOpen || target == null) { reason = State == DealState.Maintenance ? SearchBusy : "정비 단계가 아니다"; return false; }
             if (FindTool(ItemKind.Polish) == null) { reason = "광택제가 없다"; return false; }
             if (target.polished) { reason = "이미 광택제를 썼다"; return false; }
             if (target.TraceTotal <= 0) { reason = "지울 흔적이 없다"; return false; }
@@ -1264,9 +1264,18 @@ namespace RiggedScale.Core
 
         static float SnapHalf(float t) { return (float)Math.Round(t * 2f) / 2f; }
 
+        /// <summary>
+        /// 정비를 끝내고 다음 거래로 간다. 수색 정리 중이었으면 그 자리에서 수색을 받고 넘어간다
+        /// (수색에서 의심이 100%가 되면 런이 끝난다).
+        /// </summary>
         public bool NextDeal()
         {
             if (State != DealState.Maintenance) return false;
+            if (MaintPhase == MaintenancePhase.Tidy)
+            {
+                RunSearch();
+                if (State != DealState.Maintenance) return true;
+            }
             EndMaintenance();
             return true;
         }
@@ -1306,10 +1315,11 @@ namespace RiggedScale.Core
             s.debtWithInterestG = DebtG + Money.CeilPercent(DebtG, rules.compoundPercent);
             // 마지막 보스는 빚 전액을, 그 전에는 25%를 받아 간다
             s.mandatoryG = s.fullRepay ? s.debtWithInterestG : Money.CeilPercent(s.debtWithInterestG, rules.mandatoryPercent);
-            s.paid = bag.cashG >= s.mandatoryG;
+            // 압축 금괴도 1,000G 단위로 풀어 낸다
+            s.paid = FundsG >= s.mandatoryG;
             if (s.paid)
             {
-                bag.cashG -= s.mandatoryG;
+                Pay(s.mandatoryG);
                 s.remainingDebtG = s.debtWithInterestG - s.mandatoryG;
             }
             else

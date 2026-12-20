@@ -89,6 +89,8 @@ namespace RiggedScale
         public int rampageTraceAdd;
         public float jumpAtSec;
         public int jumpCells;
+        public int cashValueG;                     // 압축 금괴: 현금으로 풀 때의 값
+        public bool noWear;                        // 닳지 않는다
 
         public ItemDef ToDef()
         {
@@ -119,7 +121,7 @@ namespace RiggedScale
                 timerDefault = timerDefault, timer2Default = timer2Default, timerMin = timerMin, timerMax = timerMax, rampageTimerShift = rampageTimerShift,
                 impulseNms = impulseNms, acidRatePerSec = acidRatePerSec, acidAuraRatePerSec = acidAuraRatePerSec, rampageForceN = rampageForceN, absorbFactor = absorbFactor,
                 rampageAbsorbFactor = rampageAbsorbFactor, smokeRadius = smokeRadius, rampageRevealSec = rampageRevealSec, rampageChance = rampageChance, rampageTraceAdd = rampageTraceAdd,
-                jumpAtSec = jumpAtSec, jumpCells = jumpCells
+                jumpAtSec = jumpAtSec, jumpCells = jumpCells, cashValueG = cashValueG, noWear = noWear
             };
         }
 
@@ -150,7 +152,7 @@ namespace RiggedScale
             timerDefault = d.timerDefault; timer2Default = d.timer2Default; timerMin = d.timerMin; timerMax = d.timerMax; rampageTimerShift = d.rampageTimerShift;
             impulseNms = d.impulseNms; acidRatePerSec = d.acidRatePerSec; acidAuraRatePerSec = d.acidAuraRatePerSec; rampageForceN = d.rampageForceN; absorbFactor = d.absorbFactor;
             rampageAbsorbFactor = d.rampageAbsorbFactor; smokeRadius = d.smokeRadius; rampageRevealSec = d.rampageRevealSec; rampageChance = d.rampageChance; rampageTraceAdd = d.rampageTraceAdd;
-            jumpAtSec = d.jumpAtSec; jumpCells = d.jumpCells;
+            jumpAtSec = d.jumpAtSec; jumpCells = d.jumpCells; cashValueG = d.cashValueG; noWear = d.noWear;
         }
 
         // AnimationCurve를 0.05초 간격으로 표본화해 구간 선형 곡선으로 바꾼다

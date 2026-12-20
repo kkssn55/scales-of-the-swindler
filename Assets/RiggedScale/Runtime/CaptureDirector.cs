@@ -15,7 +15,7 @@ namespace RiggedScale
     public sealed class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
-        const float TimeoutSec = 330f;
+        const float TimeoutSec = 360f;
 
         string dir;
         int shots;
@@ -228,6 +228,7 @@ namespace RiggedScale
             // 20. 정산 뒤 장물아비: 소품 30종의 상점(밀수품 포함)과, 고른 납에 쓰는 드릴·광택제
             if (!rc.ContinueAfterSettlement()) Fail("정산 뒤로 넘어가지 못했다");
             yield return null;
+            SkipSearch(rc);                                                         // 시드에 따라 수색이 먼저 올 수 있다
             rc.bag.Remove(FirstInBag(rc, PrototypeContent.Ice).uid);
             rc.bag.Remove(FirstInBag(rc, PrototypeContent.Cloth).uid);
             rc.bag.Add(rc.FindDef(Stage2Items.Drill));
@@ -240,16 +241,18 @@ namespace RiggedScale
             yield return Shot("20-fence-shop-tools");
 
             // 21~23. 액트 2 첫 거래: 2단계 소품을 올린 배치, 3초 중 연기가 걷힌 순간, 결과
+            // 금괴는 거래가 시작되기 전에 가방에 넣는다 (요구 수량 경고가 거래 소개에서 정해진다)
             rc.bag.items.Clear();
             rc.bag.cashG = 300;
-            if (!rc.NextDeal()) Fail("다음 거래로 넘어가지 못했다");
-            yield return Until(() => rc.State == DealState.Placement);
             ItemInstance big = rc.bag.Add(rc.FindDef(Stage2Items.BigGold));
             ItemInstance bigCore = rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
             if (!big.TryInsertCore(bigCore)) Fail("대형 틀에 속을 채우지 못했다");
             rc.bag.Remove(bigCore.uid);
+            ItemInstance flat = GiveBar(rc, null);
+            if (!rc.NextDeal()) Fail("다음 거래로 넘어가지 못했다");
+            yield return Until(() => rc.State == DealState.Placement);
             Put(rc, big, 2, 0, false);                                              // C1~C2, 금괴 2개분
-            Put(rc, GiveBar(rc, null), 0, 0, true);                                 // A1~B1 가로
+            Put(rc, flat, 0, 0, true);                                              // A1~B1 가로
             ItemInstance smoke = rc.bag.Add(rc.FindDef(Stage2Items.Smoke));
             smoke.durability = 1;                                                   // 폭주: 1.5초에 연기가 걷힌다
             Put(rc, smoke, 0, 2, false);                                            // A3: A2~B3을 가린다
@@ -267,6 +270,49 @@ namespace RiggedScale
             yield return Until(() => rc.Result != null && rc.Result.committed);
             yield return null;
             yield return Shot("23-stage2-items-result");
+
+            // 24. 정비에서 수색 예고를 받은 화면: 줄을 알고, 가방 자리를 바꿀 수 있다
+            rc.DebugSetSuspicion(30);
+            rc.ConfirmResult();
+            yield return Until(() => rc.State == DealState.Maintenance || rc.State == DealState.RunOver);
+            if (rc.State != DealState.Maintenance) Fail("정비로 가지 못했다: " + rc.State);
+            SkipSearch(rc);
+            rc.DebugSetSuspicion(40);
+            rc.bag.items.Clear();
+            rc.bag.cashG = 700;
+            GiveBar(rc, PrototypeContent.Lead);
+            ItemInstance marked = GiveBar(rc, PrototypeContent.Lead);
+            marked.trace = 2;                                                       // 흔적 2: 수색에서 2점
+            rc.bag.Add(rc.FindDef(Stage2Items.Gunpowder));                          // 밀수품: 2점
+            rc.bag.Add(rc.FindDef(PrototypeContent.Cloth));
+            rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight));
+            rc.DebugNoticeSearch(0, true);                                          // 첫 가로줄(1~3칸)을 연다
+            yield return null;
+            yield return null;
+            yield return Shot("24-search-notice");
+
+            // 25~26. 다음 정비가 시작되면 정리 15초, 그리고 수색 결과
+            if (!rc.NextDeal()) Fail("다음 거래로 넘어가지 못했다");
+            yield return Until(() => rc.State == DealState.Placement);
+            rc.Forfeit();
+            yield return null;
+            rc.ConfirmResult();
+            yield return Until(() => rc.State == DealState.Maintenance || rc.State == DealState.RunOver);
+            if (rc.MaintPhase != MaintenancePhase.Tidy) Fail("수색 정리 단계가 아니다: " + rc.State + " " + rc.MaintPhase);
+            yield return null;
+            yield return null;
+            yield return Shot("25-search-tidy");
+            rc.ConfirmSearch();
+            yield return null;
+            yield return null;
+            if (rc.LastSearch == null) Fail("수색 결과가 없다");
+            yield return Shot("26-search-result");
+        }
+
+        /// <summary>자연스럽게 걸린 수색이 있으면 넘긴다 (정리 → 결과 → 정비).</summary>
+        static void SkipSearch(RunController rc)
+        {
+            for (int i = 0; i < 2 && rc.State == DealState.Maintenance && rc.MaintPhase != MaintenancePhase.Open; i++) rc.ConfirmSearch();
         }
 
         static ItemInstance GiveBar(RunController rc, string coreId)
