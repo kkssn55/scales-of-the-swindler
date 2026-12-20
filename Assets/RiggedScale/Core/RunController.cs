@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace RiggedScale.Core
 {
-    public enum DealState { DealIntro, Placement, Countdown, CollapseJudge, Maintenance, ActSettlement, RunOver }
+    public enum DealState { DealIntro, Placement, Countdown, CollapseJudge, Maintenance, ActSettlement, RunOver, TrueEnding }
     public enum CountdownPhase { Inspection, Running, RewindPlayback }
     public enum DealOutcome { None, Forfeit, Voided, Collapse, BarShortage, Unlevel, Success }
 
@@ -43,6 +43,9 @@ namespace RiggedScale.Core
         public ItemTag newInspectTags;      // 이번 거래로 검사 강화 대상이 된 태그
         public ItemTag newSealedTags;       // 이번 거래로 추가 봉인된 태그
         public int exposedContraband;       // 노출된 밀수품 수 (exposedCount에 포함)
+        public bool thrown;                 // 도굴꾼이 던졌다
+        public bool burned;                 // 방화범이 태웠다
+        public bool suspicionReset;         // 방화범: 의심을 0으로 되돌렸다
         public bool contrabandVoid;         // 광신도: 밀수품이 보여서 그 자리에서 파기됐다
         public int acidCorroded;            // 폭주한 염산이 가방에서 삭인 소품 수
         public int suspicionAfter;
@@ -58,7 +61,7 @@ namespace RiggedScale.Core
             tags = newInspectTags = newSealedTags = ItemTag.None;
             coverBurned = swung = rewindPenalty = false;
             inspectBonus = livingMoves = probeDetected = exposedContraband = acidCorroded = 0;
-            contrabandVoid = false;
+            contrabandVoid = thrown = burned = suspicionReset = false;
             brokenNames.Clear();
         }
     }
@@ -79,6 +82,7 @@ namespace RiggedScale.Core
         public bool final;                  // 마지막 액트의 정산이다. 다음 액트가 없다
         public bool fullRepay;              // 전액 상환을 요구하는 정산 (액트 5)
         public bool cleared;                // 런 클리어: 마지막 정산을 냈다
+        public bool demoEnd;                // 데모의 끝: 풀버전을 안내한다 (2단계 명세 4.2)
         public bool runOver;                // 연체 누적이나 전액 미상환으로 런이 끝났다
         public int suspicionBefore;
         public int suspicionAfter;          // 다음 액트로 이월되는 의심 (절반, 내림)
@@ -97,6 +101,7 @@ namespace RiggedScale.Core
         public float envT0;                 // 지하실: 전차 시각
         public float envPhase;              // 밀수선: 파도 위상
         public int searchLine = -1;         // 예고된 수색이 열 줄 (0~2 행, 3~5 열). 예고가 없으면 -1
+        public int inspectorMask;           // 감찰관이 열 두 줄 (비트). 감찰관 예고가 없으면 0
     }
 
     /// <summary>
@@ -253,6 +258,7 @@ namespace RiggedScale.Core
             intelForDeal = 0;
             toolUses = 0;
             ResetMaintenanceState();
+            ResetCycleState();
             Settlement = null;
             RunOverReason = null;
             BeginAct();
@@ -291,6 +297,7 @@ namespace RiggedScale.Core
             }
             Rolls = rolls;
 
+            ResetJobPlan();
             // 카운터와 환경을 이 거래의 보정값으로 채운다 (2단계 명세 2.4)
             Mods = BuildMods(ActIndex, RoundIndex, memory.counterActive, memory.sealedTags);
             EnvIntelKnown = intelForDeal == DealNumber;
@@ -357,6 +364,8 @@ namespace RiggedScale.Core
         void BeginAct()
         {
             memory.ResetAct();
+            inspectorMask = inspectorKnownMask = 0;
+            tidyInspector = false;
             CounterDef cd = boss.counter;
             if (cd.kind == CounterKind.SealTopTwoTags)
             {
@@ -435,7 +444,7 @@ namespace RiggedScale.Core
             if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
             if (IsSealed(uid)) { reason = SealedReason; return false; }
             if (!layout.TryPlace(uid, col, row, rotated, walkDir, out reason)) return false;
-            RecomputePreview();
+            ApplyJobPlan();         // 던지기로 한 소품을 제 접시에 올리면 예약이 풀린다
             return true;
         }
 
@@ -443,7 +452,7 @@ namespace RiggedScale.Core
         {
             if (State != DealState.Placement) return false;
             if (layout.Remove(uid) == 0) return false;
-            RecomputePreview();
+            ApplyJobPlan();         // 태우기로 한 소품을 내렸으면 불도 꺼진다. 프리뷰도 여기서 다시 계산한다
             return true;
         }
 
@@ -459,7 +468,7 @@ namespace RiggedScale.Core
             layout.Remove(uid);
             if (layout.TryPlace(uid, col, row, rotated, walkDir, out reason))
             {
-                RecomputePreview();
+                ApplyJobPlan();
                 return true;
             }
             layout.Restore(before);
@@ -553,7 +562,7 @@ namespace RiggedScale.Core
 
         void RecomputePreview()
         {
-            PreviewNow = Preview.Compute(Round, layout, bag, rules, Mods, boss.toleranceDeg, previewModel);
+            PreviewNow = Preview.Compute(Round, layout, bag, rules, Mods, ToleranceDeg, previewModel);
         }
 
         // ───────────── Countdown ─────────────
@@ -567,6 +576,7 @@ namespace RiggedScale.Core
             snapshot.rolls = Rolls;
             snapshot.rewindLeft = RewindLeft;
             hasSnapshot = true;
+            ApplyJobPlan();
             inspectBonusAtBell = InspectBonusNow;
             traceSumAtBell = layout.TraceSum() + inspectBonusAtBell;
             RoundMods mods = Mods;
@@ -631,6 +641,10 @@ namespace RiggedScale.Core
                 case DealState.Maintenance:
                     TickMaintenance(dt);
                     break;
+
+                case DealState.TrueEnding:
+                    TickEnding(dt);
+                    break;
             }
             rewindRequested = false;
         }
@@ -666,7 +680,7 @@ namespace RiggedScale.Core
                     // 벽시계가 아니라 스텝 수로 진행한다. 한 프레임에 최대 5스텝.
                     accumulator += dt;
                     int budget = 5;
-                    while (accumulator >= ScaleGeometry.Dt - 1e-6f && StepIndex < ScaleGeometry.Steps && budget-- > 0)
+                    while (accumulator >= ScaleGeometry.Dt - 1e-6f && StepIndex < CountdownSteps && budget-- > 0)
                     {
                         accumulator -= ScaleGeometry.Dt;
                         float th = StepOnce();
@@ -683,7 +697,7 @@ namespace RiggedScale.Core
                             return;
                         }
                     }
-                    if (StepIndex >= ScaleGeometry.Steps) EnterJudge(JudgeAfterCountdown());
+                    if (StepIndex >= CountdownSteps) EnterJudge(JudgeAfterCountdown());
                     break;
 
                 case CountdownPhase.RewindPlayback:
@@ -720,9 +734,9 @@ namespace RiggedScale.Core
         DealOutcome JudgeAfterCountdown()
         {
             if (model.VisibleBarCount(ClothStripped) < Round.requiredBars) return DealOutcome.BarShortage;
-            int start = boss.judgeMode == JudgeMode.StampWindow ? boss.stampWindowStartStep : 0;
-            float limit = boss.toleranceDeg + 0.01f;        // 정확히 3.0°는 성사에 포함
-            for (int s = start; s < ScaleGeometry.Steps; s++)
+            int start = boss.judgeMode == JudgeMode.StampWindow ? StampStartStep : 0;
+            float limit = ToleranceDeg + 0.01f;             // 정확히 3.0°는 성사에 포함
+            for (int s = start; s < CountdownSteps; s++)
                 if (Math.Abs(recorder.ThetaAt(s)) > limit) return DealOutcome.Unlevel;
             return DealOutcome.Success;
         }
@@ -799,7 +813,7 @@ namespace RiggedScale.Core
             if (recorder.Count > 0)
             {
                 r.finalDeg = recorder.ThetaAt(recorder.Count - 1);
-                int start = Math.Min(boss.stampWindowStartStep, recorder.Count - 1);
+                int start = Math.Min(StampStartStep, recorder.Count - 1);
                 float min = float.MaxValue, max = float.MinValue;
                 for (int s = start; s < recorder.Count; s++)
                 {
@@ -874,6 +888,10 @@ namespace RiggedScale.Core
 
             for (int i = 0; i < handed.Count; i++) bag.Remove(handed[i]);
 
+            // 직군: 3초가 진행됐으면 던진 소품과 태운 소품은 돌아오지 않는다
+            if (r.countdownRan && throwUid != 0) { r.thrown = true; bag.Remove(throwUid); }
+            if (r.countdownRan && burnUid != 0) { r.burned = true; bag.Remove(burnUid); }
+
             // 2. 3초가 진행된 거래라면 저울에 올렸던 소품의 내구도를 1씩 깎는다
             // 3. 내구도 0인 소품을 제거한다
             int added = 0;
@@ -901,7 +919,7 @@ namespace RiggedScale.Core
                 {
                     if (k < 0 || k >= bag.items.Count) continue;
                     ItemInstance n = bag.items[k];
-                    if (n.data.kind == ItemKind.Acid || n.durability <= 1) continue;
+                    if (n.data.kind == ItemKind.Acid || n.data.noWear || n.durability <= 1) continue;     // 압축 금괴는 삭지 않는다
                     n.durability--;
                     r.acidCorroded++;
                 }
@@ -950,6 +968,7 @@ namespace RiggedScale.Core
                     added += boss.swingAdd;
                 }
             }
+            if (r.thrown) added += ThrowSuspicionAdd;              // 도굴꾼: 투척 1회에 +10, 맹인 감정사는 +20
             if (boss.rewindAdd > 0 && RewindLeft < rules.rewindsPerRound)
             {
                 r.rewindPenalty = true;
@@ -998,11 +1017,19 @@ namespace RiggedScale.Core
 
             // 6. 의심 100% 검사. 지급은 유지한다.
             r.suspicionAdded = added;
+            // 방화범: 3초를 끝까지 진행했으면 의심을 0으로 되돌린 뒤 이번 거래의 증가분만 더한다
+            if (r.burned && r.stepsRun >= CountdownSteps)
+            {
+                r.suspicionReset = true;
+                Suspicion = 0;
+            }
             Suspicion = Math.Min(100, Suspicion + added);
             r.suspicionAfter = Suspicion;
             r.busted = Suspicion >= 100;
             r.committed = true;
             layout.Clear();
+            ResetJobPlan();         // 직군의 예약은 거래와 함께 끝난다
+            ApplyJobPlan();
             RecomputePreview();
             Emit("거래 " + DealNumber + " 커밋: " + r.outcome + ", 지급 " + r.payoutG + "G, 의심 +" + added + " → " + Suspicion + "%");
         }
@@ -1131,6 +1158,7 @@ namespace RiggedScale.Core
             ItemInstance it = bag.Find(uid);
             if (!ShopOpen || it == null) { reason = State == DealState.Maintenance ? SearchBusy : "정비 단계가 아니다"; return false; }
             if (it.IsContraband) { reason = "밀수품은 수리할 수 없다"; return false; }
+            if (it.data.noWear) { reason = "닳지 않는 소품이다"; return false; }      // 압축 금괴: 제 값을 풀어 제 수리비를 낼 수 없다
             if (!it.CanRepair) { reason = "내구도가 최대"; return false; }
             return CanPay(it.RepairCostG, null, out reason);
         }
@@ -1172,6 +1200,15 @@ namespace RiggedScale.Core
             if (FindTool(ItemKind.Drill) == null) { reason = "수동 드릴이 없다"; return false; }
             if (!target.data.canHollow) { reason = "속을 팔 수 없는 소품이다"; return false; }
             if (target.hollowed) { reason = "이미 속을 팠다"; return false; }
+            if (target.data.kind == ItemKind.Compressed)
+            {
+                // 파낸 금 400G가 현금으로 돌아온다. 넣을 칸이 없으면 거부한다 (넘친 현금은 정비가 끝날 때 버려진다)
+                int refund = target.data.cashValueG - (int)Math.Round(target.data.cashValueG * ItemInstance.HollowMassFactor);
+                int cashAfter = bag.cashG + refund;
+                if (bag.ItemSlots + Bag.CashSlots(cashAfter, rules) > rules.bagSlots
+                    || bag.ItemWeightKg + cashAfter / (float)rules.cashPerSlotG > rules.bagMaxKg + 1e-4f)
+                { reason = "돌려받을 " + refund + "G를 넣을 칸이 없다"; return false; }
+            }
             reason = null;
             return true;
         }
@@ -1248,11 +1285,11 @@ namespace RiggedScale.Core
             ItemInstance target = it == null ? null : (part == 0 ? it : it.CoreAt(part - 1));
             if (target == null || !target.data.hasTimer) { reason = "시각을 정하는 소품이 아니다"; return false; }
             ItemDef d = target.data;
-            t = SnapHalf(t);
+            t = SnapTimer(t);
             if (t < d.timerMin - 1e-4f || t > d.timerMax + 1e-4f) { reason = d.timerMin + "~" + d.timerMax + "초 사이여야 한다"; return false; }
             if (d.hasTimer2)
             {
-                t2 = SnapHalf(t2);
+                t2 = SnapTimer(t2);
                 if (t2 > ScaleGeometry.Steps * ScaleGeometry.Dt + 1e-4f || t2 <= t + 1e-4f) { reason = "끄는 시각은 켜는 시각보다 늦어야 한다"; return false; }
                 target.timer2 = t2;
             }
@@ -1353,6 +1390,7 @@ namespace RiggedScale.Core
                 }
             }
             s.cleared = s.final && s.paid;
+            s.demoEnd = rules.demo && s.final;
             s.cashAfterG = bag.cashG;
             s.suspicionBefore = Suspicion;
             s.suspicionAfter = rules.halveSuspicionBetweenActs ? Suspicion / 2 : Suspicion;
@@ -1377,6 +1415,7 @@ namespace RiggedScale.Core
             Suspicion = Settlement.suspicionAfter;
             actAdvancePending = true;
             EnterMaintenance(MaintenanceEvent.FenceHalfPrice, Round.intelAfter);
+            BeginInspectorIfDue();          // 2회차부터 액트 2와 4의 정산 직후
             return true;
         }
 

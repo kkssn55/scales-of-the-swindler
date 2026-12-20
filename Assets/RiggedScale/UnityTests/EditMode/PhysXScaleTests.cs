@@ -282,6 +282,42 @@ namespace RiggedScale.Tests
         }
 
         [Test]
+        public void Stage2_Jobs_ThrowAndBurn_MatchAnalytic()
+        {
+            // 도굴꾼: 1.0초에 0.2 kg이 보스 접시에 떨어진다 (질량이 갑자기 생기고 각충격이 한 번 들어간다)
+            var lab = new Lab();
+            lab.round = new RoundDef { weights = new[] { new BossWeight(1.5f, 1, 0), new BossWeight(1.5f, 1, 1) } };
+            lab.Place(lab.Weight(1.5f), "B1");
+            lab.Place(lab.Weight(1.5f), "B2");
+            lab.Place(lab.Weight(0.2f), "B3");
+            ItemInstance thrown = lab.Weight(0.2f);
+            lab.mods.throwUid = thrown.uid;
+            lab.mods.throwCol = 1;
+            lab.mods.throwRow = 2;
+            lab.mods.throwT = 1.0f;
+            lab.mods.throwSpeed = lab.rules.throwSpeedMps;
+            float[] a = RunLab(lab);
+            Report("도굴꾼 0.2 kg, T=1.0", a);
+            Assert.IsTrue(Lab.WindowOk(a), "도장 구간 ±3° 안");
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f, "해석 적분기와의 차이");
+
+            // 방화범: 0.3 kg이 2.0초에 걸쳐 탄다. 최대 흔들림 7.9°
+            lab = new Lab();
+            lab.round = new RoundDef { weights = new[] { new BossWeight(1.5f, 1, 0), new BossWeight(1.5f, 1, 1) } };
+            lab.Place(lab.Weight(1.5f), "B1");
+            lab.Place(lab.Weight(1.5f), "B2");
+            ItemInstance fuel = lab.Place(lab.Weight(0.3f), "B3");
+            lab.mods.burnUid = fuel.uid;
+            lab.mods.burnSec = lab.rules.burnSec;
+            lab.mods.burnCoverSec = lab.rules.burnCoverSec;
+            a = RunLab(lab);
+            Report("방화범 0.3 kg", a);
+            Assert.AreEqual(7.9f, S2.Peak(a), 0.15f, "최대 흔들림");
+            Assert.IsTrue(Lab.WindowOk(a), "도장 구간 ±3° 안");
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f, "해석 적분기와의 차이");
+        }
+
+        [Test]
         public void Stage2_MixedItems_MatchAnalytic()
         {
             // 게, 두꺼비, 염산 심 금괴, 화약이 같이 도는 배치

@@ -384,6 +384,186 @@ namespace RiggedScale.Tests
         }
 
         [UnityTest]
+        public IEnumerator Stage2_Inspector_And_TrueEnding_Play()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            game.IgnoreFocus = true;
+            game.unlockAllCycles = true;
+
+            // 2회차: 액트 2 정산 뒤에 감찰관의 정리 화면이 뜬다
+            game.cycle = 2;
+            game.NewRun();
+            RunController rc = game.Run;
+            Assert.AreEqual(2, rc.Cycle);
+            rc.bag.items.Clear();
+            rc.DebugJumpToAct(1);
+            for (int deal = 0; deal < 4; deal++)
+            {
+                yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+                Assert.IsTrue(rc.Forfeit());
+                rc.bag.cashG = 900;
+                Assert.IsTrue(rc.ConfirmResult());
+                if (rc.State == DealState.Maintenance)
+                {
+                    if (rc.MaintPhase != MaintenancePhase.Open) { rc.ConfirmSearch(); rc.ConfirmSearch(); }
+                    Assert.IsTrue(rc.NextDeal());
+                }
+            }
+            Assert.AreEqual(DealState.ActSettlement, rc.State);
+            rc.DebugSetSuspicion(30);
+            yield return null;
+            Assert.IsTrue(rc.ContinueAfterSettlement());
+            Assert.IsTrue(rc.InspectorSearch, "감찰관의 정리 15초");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(rc.ConfirmSearch());
+            Assert.IsTrue(rc.LastSearch.inspector);
+            Debug.Log("[PlayMode] 감찰관: " + rc.LastSearch.score + "점, 통과 " + rc.LastSearch.passed + ", 의심 " + rc.LastSearch.suspicionAfter + "%");
+            yield return null;
+            yield return null;
+
+            // 3회차: 마지막 거래에서 기폭하면 진엔딩 시퀀스가 엔딩 카드까지 간다
+            game.cycle = 3;
+            game.NewRun();
+            rc = game.Run;
+            Assert.AreEqual(3, rc.Cycle);
+            rc.bag.items.Clear();
+            rc.DebugJumpToAct(4);
+            for (int deal = 0; deal < 3; deal++)
+            {
+                yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+                Assert.IsTrue(rc.Forfeit());
+                Assert.IsTrue(rc.ConfirmResult());
+                if (rc.MaintPhase != MaintenancePhase.Open) { rc.ConfirmSearch(); rc.ConfirmSearch(); }
+                Assert.IsTrue(rc.NextDeal());
+            }
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "R20의 배치 단계");
+            rc.DebugSetSuspicion(40);
+            string reason;
+            Assert.IsTrue(rc.TryPlace(rc.bag.Add(rc.FindDef(Stage2Items.C4)).uid, 0, 2, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)).uid, 1, 2, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)).uid, 2, 2, false, 1, out reason), reason);
+            yield return null;
+            yield return null;
+            Assert.IsTrue(rc.Detonate(out reason), reason);
+            yield return WaitFor(() => rc.Ending >= EndingPhase.Blast, 5f, "기폭");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(game.EndingBlastDone, "빔 조각과 소품이 파편으로 날아갔다");
+            Assert.GreaterOrEqual(game.Debris.ActiveCount, EndingPlan.BeamPieces);
+            yield return WaitFor(() => rc.EndingReached, 8f, "엔딩 카드");
+            yield return null;
+            Debug.Log("[PlayMode] 진엔딩: 최종 점수 " + rc.EndingScoreG + "G, 파편 " + game.Debris.ActiveCount + "개");
+
+            // 새 판을 시작하면 저울이 다시 보인다
+            game.cycle = 1;
+            game.NewRun();
+            yield return null;
+            yield return null;
+            Assert.IsFalse(game.EndingBlastDone);
+            Assert.AreEqual(DealState.DealIntro, game.Run.State);
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Stage2_Jobs_PlayInTheScene()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            game.IgnoreFocus = true;
+            game.unlockAllCycles = true;
+            game.cycle = 1;
+            string reason;
+
+            foreach (JobKind job in new[] { JobKind.Watchmaker, JobKind.GraveRobber, JobKind.Arsonist })
+            {
+                game.job = job;
+                game.NewRun();
+                RunController rc = game.Run;
+                Assert.AreEqual(job, rc.Job);
+                rc.bag.items.Clear();
+                ItemInstance b1 = rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold)), b2 = rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold));
+                foreach (ItemInstance bar in new[] { b1, b2 })
+                {
+                    ItemInstance core = rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
+                    Assert.IsTrue(bar.TryInsertCore(core));
+                    rc.bag.Remove(core.uid);
+                }
+                rc.DebugJumpToAct(0);
+                yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+                Assert.IsTrue(rc.TryPlace(b1.uid, 1, 0, false, 1, out reason), reason);
+                Assert.IsTrue(rc.TryPlace(b2.uid, 1, 0, false, 1, out reason), reason);
+
+                if (job == JobKind.GraveRobber)
+                {
+                    ItemInstance stone = rc.bag.Add(rc.FindDef(Stage2Items.HollowWeight));
+                    int col = -1, row = -1;
+                    for (int i = 0; i < 9 && col < 0; i++)
+                        if (!rc.BossCellTaken(i / 3, i % 3)) { col = i / 3; row = i % 3; }
+                    Assert.IsTrue(rc.TryPlanThrow(stone.uid, col, row, 0.5f, out reason), reason);
+                }
+                else if (job == JobKind.Arsonist)
+                {
+                    ItemInstance fuel = rc.bag.Add(rc.FindDef(Stage2Items.Coolant));
+                    Assert.IsTrue(rc.TryPlace(fuel.uid, 1, 2, false, 1, out reason), reason);
+                    Assert.IsTrue(rc.TryPlanBurn(fuel.uid, out reason), reason);
+                }
+                yield return null;
+                yield return null;                       // 직군 패널을 한 번 그린다
+
+                Assert.IsTrue(rc.RingBell(out reason), reason);
+                if (job == JobKind.GraveRobber)
+                {
+                    yield return WaitFor(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 80), 20f, "착지 뒤");
+                    if (rc.State == DealState.Countdown)
+                    {
+                        yield return null;
+                        Transform thrown = Child(game, "Thrown Item");
+                        Assert.IsTrue(thrown.gameObject.activeSelf, "던진 소품이 보인다");
+                        Assert.Less(thrown.localPosition.x, 0f, "보스 접시 쪽에 있다");
+                    }
+                }
+                yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "판정과 커밋");
+                DealResult r = rc.Result;
+                Debug.Log("[PlayMode] " + job + ": " + r.outcome + ", " + r.stepsRun + "스텝, 구간 " + r.windowMinDeg.ToString("F2") + "~" + r.windowMaxDeg.ToString("F2")
+                    + ", 의심 +" + r.suspicionAdded + " → " + r.suspicionAfter + "%");
+                Assert.IsFalse(r.usedFallbackSolver);
+                if (job == JobKind.Watchmaker) Assert.AreEqual(150, r.stepsRun);
+                if (job == JobKind.GraveRobber) Assert.IsTrue(r.thrown);
+                if (job == JobKind.Arsonist) Assert.IsTrue(r.burned);
+            }
+
+            game.job = JobKind.None;
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Demo_RunsActOne_WithTwelveItems()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            game.IgnoreFocus = true;
+            game.demo = true;
+            game.NewRun();
+            RunController rc = game.Run;
+            Assert.AreEqual(12, rc.catalog.Length);
+            Assert.AreEqual(1, rc.acts.Length);
+            Assert.IsTrue(rc.rules.demo);
+            yield return null;
+            yield return null;
+            game.demo = false;
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Stage2_NewItems_ShowInTheScene()
         {
             PrototypeGame game = FindOrCreate();

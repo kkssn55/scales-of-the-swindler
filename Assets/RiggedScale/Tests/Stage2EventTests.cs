@@ -446,7 +446,9 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
             Assert.AreEqual(60f, rc.MaintenanceTimeLeft, 0.2f, "60초는 수색이 끝난 뒤에 시작한다");
             Assert.IsTrue(rc.ShopOpen);
-            Assert.IsTrue(rc.TryDiscard(lead[2].uid), "정비 중에도 버릴 수 있다");
+            Assert.IsFalse(rc.TryDiscard(lead[2].uid), "버리기는 정리 15초에만 된다");
+            Assert.IsTrue(rc.TryMoveInBag(lead[2].uid, 0), "자리 바꾸기는 정비 중에도 된다");
+            rc.bag.Remove(lead[2].uid);                     // 살 자리를 낸다
             Assert.IsTrue(rc.CanBuy(S2.Ice, out reason), reason);
             Assert.IsFalse(rc.SearchNoticed, "수색은 한 번으로 끝난다");
         }
@@ -615,6 +617,63 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(rc.ConfirmSearch());
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
             Assert.IsFalse(rc.ConfirmSearch());
+        }
+        // ───── 압축 금괴의 가장자리 (묶음 3 QA 권고) ─────
+
+        [Test]
+        public void CompressedGold_IsNeverRepaired_NorCorroded()
+        {
+            RunController rc = S2.FullCampaign();
+            S2.ToMaintenance(rc);
+            rc.bag.items.Clear();
+            ItemInstance gold = rc.bag.Add(Bag.CompressedGoldDef);
+            gold.durability = gold.data.maxDurability - 1;         // 있을 수 없는 상태를 억지로 만든다
+            rc.bag.cashG = 0;
+            string reason;
+            Assert.IsFalse(rc.CanRepair(gold.uid, out reason), "제 값을 풀어 제 수리비를 내지 않는다");
+            Assert.IsNotNull(rc.bag.Find(gold.uid));
+        }
+
+        [Test]
+        public void PayingWithCompressedGold_NeedsRoomForTheChange()
+        {
+            RunController rc = S2.FullCampaign();
+            S2.ToMaintenance(rc);
+            rc.bag.items.Clear();
+            rc.bag.Add(Bag.CompressedGoldDef);
+            var lead = new ItemInstance[8];
+            for (int i = 0; i < 8; i++) lead[i] = S2.Give(rc, S2.Lead);
+            lead[0].durability = 1;
+            rc.bag.cashG = 0;
+            string reason;
+            // 9칸이 찼다: 금괴를 풀면 거스름 976G(2칸)가 들어갈 자리가 없다
+            Assert.IsFalse(rc.CanRepair(lead[0].uid, out reason));
+            StringAssert.Contains("거스름", reason);
+            Assert.AreEqual(1000, rc.bag.CompressedValueG, "금괴는 그대로다");
+            // 한 칸을 비우면 된다: 8소품 − 금괴 1 + 현금 2칸 = 9칸
+            rc.bag.Remove(lead[7].uid);
+            Assert.IsTrue(rc.TryRepair(lead[0].uid, out reason), reason);
+            Assert.IsFalse(rc.bag.Overflowing(rc.rules));
+        }
+
+        [Test]
+        public void HollowingCompressedGold_NeedsRoomForTheRefund()
+        {
+            RunController rc = S2.FullCampaign();
+            S2.ToMaintenance(rc);
+            rc.bag.items.Clear();
+            ItemInstance gold = rc.bag.Add(Bag.CompressedGoldDef);
+            S2.Give(rc, Stage2Items.Drill);
+            var lead = new ItemInstance[7];
+            for (int i = 0; i < 7; i++) lead[i] = S2.Give(rc, S2.Lead);
+            rc.bag.cashG = 0;
+            string reason;
+            Assert.IsFalse(rc.CanHollow(gold.uid, out reason), "9칸이 찼다: 400G를 넣을 칸이 없다");
+            StringAssert.Contains("400", reason);
+            rc.bag.Remove(lead[6].uid);
+            Assert.IsTrue(rc.TryHollow(gold.uid, out reason), reason);
+            Assert.AreEqual(400, rc.bag.cashG);
+            Assert.IsFalse(rc.bag.Overflowing(rc.rules));
         }
     }
 }

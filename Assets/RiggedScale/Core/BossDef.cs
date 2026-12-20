@@ -102,6 +102,7 @@ namespace RiggedScale.Core
         public int failAdd = 20;
         public int exposedAddPerItem = 20;
         public int forfeitAdd = 10;
+        public int throwAdd;                    // 도굴꾼의 투척 1회에 붙는 의심. 0이면 런 규칙의 기본값 (맹인 감정사 20)
 
         // 2단계: 환경과 보스 고유 의심 조건 (명세 2.1). 0이나 false면 쓰지 않는다
         public EnvKind env;
@@ -233,5 +234,27 @@ namespace RiggedScale.Core
         public int searchCashSlots = 4;         // 현금이 이 칸 수 이상이면 +1
         public int searchPassRelief = 20;       // 0점: 의심 −20
         public int searchFailAdd = 25;          // 1점 이상: 압수와 의심 +25
+
+        // 2단계: 다회차 (명세 2.6, 3.1, 3.3, 4.2)
+        public int searchNoticePercentLater = 25;   // 2회차부터의 수색 예고 확률 (감찰관이 없는 자리)
+        public int[] inspectorActs = { 2, 4 };      // 2회차부터 이 액트들의 정산 직후에 감찰관이 온다
+        public int c4FenceRoundIndex = 1;           // 3회차 액트 5: 이 거래(0부터, R18) 뒤 장물아비에 C4가 확정으로 나온다
+        public int endingLeadShots = 2;             // 기폭에 필요한 초중량 납탄 수
+        public float endingBlastSec = 1f;           // 진엔딩: C4 기폭
+        public float endingRetreatSec = 2f;         // 악마의 손이 물러난다
+        public float endingCardSec = 4f;            // 엔딩 카드
+        public bool demo;                           // 무료 데모: 액트 정산에서 풀버전을 안내하고 끝난다
+
+        // 2단계: 직군 (명세 3.2)
+        public int watchSteps = 150;                // 시계공: 카운트다운 1.5초
+        public int watchStampStartStep = 100;       // 도장 구간 스텝 100~149
+        public float watchToleranceDeg = 1.2f;      // 허용 ±1.2°
+        public float watchTimerUnitSec = 0.1f;      // 시각 설정 단위
+        public int throwSuspicionAdd = 10;          // 도굴꾼: 투척 1회의 의심
+        public float throwSpeedMps = 1.5f;          // 착지 속도
+        public float throwTimeUnitSec = 0.5f;       // 던지는 시각의 단위
+        public float throwTimeMaxSec = 2.5f;
+        public float burnSec = 2f;                  // 방화범: 다 타는 시간
+        public float burnCoverSec = 1.5f;           // 옆의 천·융단이 타는 시각
     }
 }

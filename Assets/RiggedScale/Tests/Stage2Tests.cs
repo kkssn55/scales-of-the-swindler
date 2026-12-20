@@ -17,6 +17,7 @@ namespace RiggedScale.Core.Tests
         {
             RunRules rules = PrototypeContent.Rules();
             rules.searchNoticePercent = 0;
+            rules.searchNoticePercentLater = 0;
             return rules;
         }
 

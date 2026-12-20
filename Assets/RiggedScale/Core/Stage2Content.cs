@@ -28,7 +28,7 @@ namespace RiggedScale.Core
                 id = AppraiserId, displayName = "맹인 감정사",
                 env = EnvKind.Basement,
                 counter = CounterDef.Stethoscope(),
-                noExposure = true, livingMoveAdd = 5, collapseAdd = 30,
+                noExposure = true, livingMoveAdd = 5, collapseAdd = 30, throwAdd = 20,
                 rounds = new[]
                 {
                     // R5: 3.15 kg, 0.951 kg·m
