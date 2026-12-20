@@ -32,6 +32,10 @@ jobs:
           path: Library
           key: Library-player-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/**') }}
           restore-keys: Library-player-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}-
+      # 캐시된 Library에는 지난 실행의 스크립트 빌드 목록이 들어 있다. 그대로 두면 새로 생긴 .cs를 모르는 채로
+      # 첫 컴파일이 돌아 "없는 이름" 오류가 찍힌 뒤 다시 컴파일한다. 목록을 지우고 시작하게 한다
+      - name: 캐시된 스크립트 빌드 목록 지우기
+        run: rm -rf Library/Bee
       - uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
