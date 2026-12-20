@@ -1,0 +1,88 @@
+name: screenshots
+
+# Linux 플레이어를 빌드해 가상 화면에서 스크린샷 모드(-rs-capture)로 돌리고 PNG를 아티팩트로 올린다.
+# 사람 눈으로 볼 화면을 남기는 용도이고, 합격·불합격 검사가 아니다.
+# Actions에서 직접 돌리거나, 이름에 screenshots가 든 브랜치에 push하면 돈다.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**screenshots**']
+
+# unity-tests와 같은 Unity Personal 좌석을 쓰므로 같은 그룹에서 한 번에 하나만 돈다.
+concurrency:
+  group: unity-personal-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    name: 플레이어 빌드와 화면 캡처
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Cache Unity Library
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: Library
+          key: Library-player-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/**') }}
+          restore-keys: Library-player-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/ProjectVersion.txt') }}-
+      - uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          cliVersion: v0.1.82
+          targetPlatform: StandaloneLinux64
+          buildName: RiggedScale
+          buildMethod: RiggedScale.EditorTools.CaptureBuild.BuildLinux
+          versioning: None
+          allowDirtyBuild: true
+      - name: 가상 화면에서 스크린샷 찍기
+        shell: bash
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa fonts-nanum
+          fc-cache -f >/dev/null 2>&1 || true
+          sudo chmod -R a+rwX build
+          ls -la build/StandaloneLinux64
+          exe=$(find build/StandaloneLinux64 -maxdepth 1 -type f \( -name 'RiggedScale' -o -name 'RiggedScale.x86_64' \) | head -1)
+          test -n "$exe"
+          sudo chmod +x "$exe"
+          mkdir -p captures
+          code=0
+          timeout 300 xvfb-run -a -s "-screen 0 1280x720x24" "$exe" \
+            -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
+            -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
+          echo "플레이어 종료 코드 $code"
+          grep -E "캡처|Renderer:|Exception|Error" captures/player.log | head -60 || true
+          ls -la captures
+          if [ "$code" -ne 0 ]; then
+            echo "::group::player.log 끝부분"
+            tail -n 120 captures/player.log || true
+            echo "::endgroup::"
+          fi
+          # 아티팩트를 내려받지 못하는 환경에서도 그림을 볼 수 있게 작은 JPG를 base64로 로그에 남긴다
+          for f in captures/jpg/*.jpg; do
+            [ -f "$f" ] || continue
+            echo "::group::$(basename "$f")"
+            echo "@@IMG-BEGIN $(basename "$f")"
+            base64 -w 120 "$f"
+            echo "@@IMG-END"
+            echo "::endgroup::"
+          done
+          test "$code" -eq 0
+          test "$(ls captures/*.png | wc -l)" -ge 9
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: screenshots
+          path: captures
+          if-no-files-found: warn
+          retention-days: 7

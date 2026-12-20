@@ -33,3 +33,8 @@ sysinfo.txt
 /tests/**/bin/
 /tests/**/obj/
 /tests/**/TestResults/
+
+# 스크린샷용 빌드가 만드는 것 (커밋하지 않는다)
+/Assets/_CaptureBuild/
+/Assets/_CaptureBuild.meta
+/captures/
