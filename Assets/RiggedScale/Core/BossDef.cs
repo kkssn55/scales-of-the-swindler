@@ -111,6 +111,8 @@ namespace RiggedScale.Core
         public float swingLimitDeg;             // 밀수선장: 3초 중 한 번이라도 6°를 넘으면
         public int swingAdd;                    // 성사여도 +10
         public int exposedLivingAdd;            // 광신도: 노출된 생물은 개당 +40
+        public int exposedContrabandAdd = 40;   // 노출된 밀수품은 개당 +40 (2단계 명세 1.2)
+        public bool voidOnExposedContraband;    // 광신도: 밀수품이 노출되면 그 자리에서 파기
         public int suspicionMulPercent = 100;   // 악마: 모든 의심 증가량 1.5배 (올림)
         public int rewindAdd;                   // 악마: 되감기를 쓰면 +10
         public bool fullRepay;                  // 마지막 액트: 정산에서 빚 전액을 갚아야 한다

@@ -9,6 +9,7 @@ namespace RiggedScale.Core
         public const byte Exposed = 2;
         public const byte Flipped = 4;      // 역극성
         public const byte Boss = 8;
+        public const byte Core = 16;        // 속 아이템의 점: 겉 소품과 같은 자리, 따로 그리지 않는다
 
         public float mass;
         public Vec3f localPos;
@@ -18,7 +19,7 @@ namespace RiggedScale.Core
     /// <summary>시작할 때 1회 할당한다. 스텝마다 각도와 소품 상태를 기록하고, 되감기는 이 기록을 거꾸로 재생한다.</summary>
     public sealed class RewindBuffer
     {
-        public const int MaxItems = 32;     // 보스 추 9 + 나무판 2 + 플레이어 접시 18칸
+        public const int MaxItems = 48;     // 보스 추 9 + 나무판 2 + 플레이어 접시 18칸 + 밑걸이 추 + 속 아이템
         readonly float[] thetaDeg = new float[ScaleGeometry.Steps];
         readonly ItemFrame[] items = new ItemFrame[ScaleGeometry.Steps * MaxItems];
         public int Count;                   // 기록된 스텝 수

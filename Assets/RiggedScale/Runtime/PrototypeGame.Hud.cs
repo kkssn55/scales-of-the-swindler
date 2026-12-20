@@ -18,6 +18,7 @@ namespace RiggedScale
         readonly GUIContent rowContent = new GUIContent();
 
         const int ZoneScene = 0, ZoneBag = 1, ZonePanel = 2;
+        Vector2 panelScroll;
 
         void ClearSelection()
         {
@@ -27,6 +28,13 @@ namespace RiggedScale
         void Select(int uid)
         {
             if (hasSelection && selectedUid == uid) { ClearSelection(); return; }
+            hasSelection = true;
+            selectedUid = uid;
+        }
+
+        /// <summary>정비 화면에서 가방의 소품을 고른다 (눌러서 고르는 것과 같다). 스크린샷 모드가 쓴다.</summary>
+        public void SelectInBag(int uid)
+        {
             hasSelection = true;
             selectedUid = uid;
         }
@@ -121,8 +129,10 @@ namespace RiggedScale
             GUILayout.EndArea();
 
             GUILayout.BeginArea(right, GUI.skin.box);
+            // 소품이 30종이라 상점과 정비 도구가 길다. 패널 안에서 스크롤한다
+            panelScroll = GUILayout.BeginScrollView(panelScroll);
             DrawStatePanel();
-            GUILayout.FlexibleSpace();
+            GUILayout.EndScrollView();
             DrawDebug();
             GUILayout.EndArea();
 
@@ -195,7 +205,7 @@ namespace RiggedScale
             if (GUILayout.Button("계속 (Esc)", GUILayout.Height(36f))) Defer(TogglePause);
             if (GUILayout.Button("새 판", GUILayout.Height(30f))) Defer(StartRun);
             GUILayout.Space(8f);
-            GUILayout.Label("끌어서 놓기 · R 금괴 회전 · F 쥐 방향 · 우클릭 취소");
+            GUILayout.Label("끌어서 놓기 · R 회전 (금괴, 뱀) · F 생물 방향 · 우클릭 취소");
             GUILayout.Label("Space 종/확인 · Backspace 되감기 · Esc/P 일시정지");
             GUILayout.EndArea();
         }
@@ -304,7 +314,7 @@ namespace RiggedScale
             GUILayout.Space(6f);
             bool placing = rc.State == DealState.Placement;
             bool maintenance = rc.State == DealState.Maintenance;
-            GUILayout.Label(maintenance ? "가방 (눌러서 고르기)" : "가방 (끌어서 접시에 놓기 · R 금괴 회전 · F 쥐 방향 · 우클릭 취소)");
+            GUILayout.Label(maintenance ? "가방 (눌러서 고르기)" : "가방 (끌어서 접시에 놓기 · R 회전 · F 생물 방향 · 우클릭 취소)");
             bagScroll = GUILayout.BeginScrollView(bagScroll);
             string reason;
 
@@ -343,8 +353,9 @@ namespace RiggedScale
             {
                 ItemDef def = drag.Def;
                 if (def != null)
-                    GUILayout.Label("들고 있는 소품: " + def.displayName + (def.countsAsBar ? (drag.Rotated ? " (가로)" : " (세로)") : "")
-                        + (def.curve == PhysicsCurve.GridWalk ? (drag.WalkDir > 0 ? " (바깥으로)" : " (안쪽으로)") : ""));
+                    GUILayout.Label("들고 있는 소품: " + def.displayName + (def.CanRotate ? (drag.Rotated ? " (가로)" : " (세로)") : "")
+                        + (def.HasDirection ? (drag.WalkDir > 0 ? " (바깥으로)" : " (안쪽으로)") : "")
+                        + (def.kind == ItemKind.UnderWeight ? " (접시 밑 고리: 열만 고른다)" : ""));
             }
         }
 
@@ -376,6 +387,13 @@ namespace RiggedScale
             string s = it.DisplayName + "  내구 " + it.Durability + "/" + it.data.maxDurability;
             if (it.TraceTotal > 0) s += " · 흔적 " + it.TraceTotal;
             if (it.IsRampage) s += " · 폭주!";
+            if (it.IsContraband) s += " · 밀수품";
+            for (int part = 0; part <= 2; part++)
+            {
+                ItemInstance p = part == 0 ? it : it.CoreAt(part - 1);
+                if (p == null || !p.data.hasTimer) continue;
+                s += p.data.hasTimer2 ? " · " + p.Timer.ToString("0.0") + "~" + p.Timer2.ToString("0.0") + "초" : " · T " + p.Timer.ToString("0.0") + "초";
+            }
             return s;
         }
 
@@ -397,6 +415,7 @@ namespace RiggedScale
                     DrawWeights(rc.Round);
                     DrawCounterNotes();
                     DrawPreview();
+                    DrawTimers();
                     float limit = rc.PlacementLimitSec;
                     if (limit > 0f) GUILayout.Label("남은 시간 " + Mathf.Max(0f, limit - rc.StateTime).ToString("0.0") + "초");
                     bool canRing = rc.CanRingBell(out reason);
@@ -467,6 +486,7 @@ namespace RiggedScale
             if (rc.boss.noExposure) GUILayout.Label("이 보스는 보지 못한다: 노출 없음, 생물 이동마다 +" + rc.boss.livingMoveAdd);
             if (rc.boss.swingAdd > 0) GUILayout.Label(rc.boss.swingLimitDeg.ToString("0") + "° 넘게 흔들리면 성사여도 +" + rc.boss.swingAdd);
             if (rc.boss.exposedLivingAdd > 0) GUILayout.Label("노출된 생물은 개당 +" + rc.boss.exposedLivingAdd);
+            if (rc.boss.voidOnExposedContraband) GUILayout.Label("밀수품이 보이면 그 자리에서 파기한다");
             if (rc.boss.suspicionMulPercent != 100) GUILayout.Label("의심 증가 " + (rc.boss.suspicionMulPercent / 100f).ToString("0.#") + "배 · 되감기 +" + rc.boss.rewindAdd);
         }
 
@@ -506,7 +526,9 @@ namespace RiggedScale
                 GUILayout.Label("지급 " + r.payoutG + "G · 가져간 금괴 " + r.barsTaken + "개");
                 GUILayout.Label("의심 +" + r.suspicionAdded + " → " + r.suspicionAfter + "%");
                 if (r.brokenCount > 0) GUILayout.Label("파손: " + string.Join(", ", r.brokenNames.ToArray()));
-                if (r.exposedCount > 0) GUILayout.Label("노출 " + r.exposedCount + "개");
+                if (r.exposedCount > 0) GUILayout.Label("노출 " + r.exposedCount + "개" + (r.exposedContraband > 0 ? " (밀수품 " + r.exposedContraband + "개는 +" + rc.boss.exposedContrabandAdd + "씩)" : ""));
+                if (r.contrabandVoid) GUILayout.Label("밀수품이 보여서 그 자리에서 파기됐다");
+                if (r.acidCorroded > 0) GUILayout.Label("폭주한 염산이 가방의 옆 소품 " + r.acidCorroded + "개를 삭였다 (내구도 −1)");
                 if (r.knocked) GUILayout.Label("두드림");
                 if (r.lv1) GUILayout.Label("같은 태그 2거래 연속 (Lv.1)");
                 if (r.counterNewlyActive) GUILayout.Label("보스가 대응을 준비한다: 다음 거래부터 " + CounterName(rc.boss.counter.kind));
@@ -548,7 +570,7 @@ namespace RiggedScale
             string reason;
             switch (rc.CurrentEvent)
             {
-                case MaintenanceEvent.FenceHalfPrice: GUILayout.Label("장물아비: 상점 50% 할인"); break;
+                case MaintenanceEvent.FenceHalfPrice: GUILayout.Label("장물아비: 상점 50% 할인, 밀수품 판매"); break;
                 case MaintenanceEvent.Intel: GUILayout.Label("첩보"); break;
                 default: GUILayout.Label("기본 상점"); break;
             }
@@ -563,26 +585,30 @@ namespace RiggedScale
                 if (intel.sealedTags != ItemTag.None) GUILayout.Label("봉인될 태그: " + TagNames(intel.sealedTags));
             }
 
-            GUILayout.Label("상점");
+            DrawSelectedTools();
+            DrawTimers();
+
+            GUILayout.Label("상점" + (rc.FenceOpen ? " (밀수품은 할인하지 않고, 수리할 수 없다)" : ""));
             for (int i = 0; i < rc.catalog.Length; i++)
             {
                 ItemDef def = rc.catalog[i];
+                if (!rc.IsOnSale(def)) continue;        // 밀수품은 장물아비에서만, 처음 나오는 액트부터
                 bool can = rc.CanBuy(def.id, out reason);
                 GUI.enabled = can;
                 string itemId = def.id;
-                if (GUILayout.Button(def.displayName + "  " + rc.PriceOf(def) + "G" + (can ? "" : "  (" + reason + ")")))
+                if (GUILayout.Button((def.contraband ? "[밀수품] " : "") + def.displayName + "  " + rc.PriceOf(def) + "G" + (can ? "" : "  (" + reason + ")")))
                     Defer(() => { string why; if (!rc.TryBuy(itemId, out why)) message = why; });
                 GUI.enabled = true;
             }
 
-            GUILayout.Label("합성: 가방에서 빈 금괴 틀을 고른 뒤 속을 누른다");
+            GUILayout.Label("합성: 가방에서 속칸이 빈 틀을 고른 뒤 속을 누른다");
             ItemInstance shell = hasSelection ? rc.bag.Find(selectedUid) : null;
-            if (shell != null && shell.data.isShell && !shell.IsFilled)
+            if (shell != null && shell.Slots > shell.CoreCount)
             {
                 for (int i = 0; i < rc.bag.items.Count; i++)
                 {
                     ItemInstance core = rc.bag.items[i];
-                    if (!core.data.canBeCore || core.IsFilled) continue;
+                    if (!shell.CanInsertCore(core)) continue;
                     int shellUid = shell.uid, coreUid = core.uid;
                     if (GUILayout.Button("속 채우기: " + ItemLabel(core)))
                     {
@@ -597,6 +623,81 @@ namespace RiggedScale
             }
             if (rc.bag.Overflowing(rc.rules)) GUILayout.Label("! 가방이 넘쳤다. 정리하지 못하면 넘친 만큼 현금을 버린다.");
             if (GUILayout.Button("다음 거래", GUILayout.Height(34f))) Defer(() => rc.NextDeal());
+        }
+
+        /// <summary>정비: 고른 소품에 드릴과 광택제를 쓴다 (2단계 명세 1.3).</summary>
+        void DrawSelectedTools()
+        {
+            ItemInstance target = hasSelection ? rc.bag.Find(selectedUid) : null;
+            if (target == null) return;
+            string reason;
+            int uid = target.uid;
+            bool hasDrill = rc.FindTool(ItemKind.Drill) != null, hasPolish = rc.FindTool(ItemKind.Polish) != null;
+            if (!hasDrill && !hasPolish) return;
+            GUILayout.Label("고른 소품: " + target.DisplayName);
+            GUILayout.BeginHorizontal();
+            if (hasDrill)
+            {
+                bool can = rc.CanHollow(uid, out reason);
+                GUI.enabled = can;
+                if (GUILayout.Button(can ? "속 파내기 (무게 ×0.6, 흔적 +" + (rc.FindTool(ItemKind.Drill).PartRampage ? 2 : 1) + ")" : "속 파내기: " + reason))
+                    Defer(() => { string why; if (!rc.TryHollow(uid, out why)) message = why; else message = "속을 팠다. 되돌릴 수 없다"; });
+                GUI.enabled = true;
+            }
+            if (hasPolish)
+            {
+                bool can = rc.CanPolish(uid, out reason);
+                GUI.enabled = can;
+                if (GUILayout.Button(can ? "광택제 (흔적 −1)" : "광택제: " + reason))
+                {
+                    Defer(() =>
+                    {
+                        string why;
+                        bool worked;
+                        if (!rc.TryPolish(uid, out worked, out why)) message = why;
+                        else message = worked ? "흔적을 하나 지웠다" : "광택제가 듣지 않았다. 이 소품에는 다시 못 쓴다";
+                    });
+                }
+                GUI.enabled = true;
+            }
+            GUILayout.EndHorizontal();
+        }
+
+        /// <summary>화약의 T, 전자석의 켜고 끄는 시각 (0.5초 단위). 배치와 정비에서 바꾼다. 틀 속에 든 것도 나온다.</summary>
+        void DrawTimers()
+        {
+            bool any = false;
+            for (int i = 0; i < rc.bag.items.Count; i++)
+            {
+                ItemInstance it = rc.bag.items[i];
+                for (int part = 0; part <= 2; part++)
+                {
+                    ItemInstance p = part == 0 ? it : it.CoreAt(part - 1);
+                    if (p == null || !p.data.hasTimer) continue;
+                    if (!any) GUILayout.Label("시각 설정 (0.5초 단위)");
+                    any = true;
+                    int uid = it.uid, partIndex = part;
+                    float t = p.Timer, t2 = p.Timer2;
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label(p.data.displayName + (part > 0 ? " (" + it.data.displayName + " 속)" : "")
+                        + (p.data.hasTimer2 ? " 켬 " : " T ") + t.ToString("0.0"), GUILayout.Width(150f));
+                    if (GUILayout.Button("−", GUILayout.Width(26f))) Defer(() => SetTimer(uid, partIndex, t - 0.5f, t2));
+                    if (GUILayout.Button("+", GUILayout.Width(26f))) Defer(() => SetTimer(uid, partIndex, t + 0.5f, t2));
+                    if (p.data.hasTimer2)
+                    {
+                        GUILayout.Label("끔 " + t2.ToString("0.0"), GUILayout.Width(50f));
+                        if (GUILayout.Button("−", GUILayout.Width(26f))) Defer(() => SetTimer(uid, partIndex, t, t2 - 0.5f));
+                        if (GUILayout.Button("+", GUILayout.Width(26f))) Defer(() => SetTimer(uid, partIndex, t, t2 + 0.5f));
+                    }
+                    GUILayout.EndHorizontal();
+                }
+            }
+        }
+
+        void SetTimer(int uid, int part, float t, float t2)
+        {
+            string why;
+            if (!rc.TrySetTimer(uid, part, t, t2, out why)) message = why;
         }
 
         void DrawDebug()
@@ -703,6 +804,13 @@ namespace RiggedScale
                 int index = layout.OccupantAt(col, row, layer);
                 if (index < 0) continue;
                 BeginDrag(layout.placed[index].uid);
+                return;
+            }
+            // 빈 칸을 눌렀으면 그 열의 접시 밑에 건 추를 집는다
+            for (int i = 0; i < layout.placed.Count; i++)
+            {
+                if (layout.placed[i].cell.z != PlacedItem.HangLayer || layout.placed[i].cell.x != col) continue;
+                BeginDrag(layout.placed[i].uid);
                 return;
             }
         }

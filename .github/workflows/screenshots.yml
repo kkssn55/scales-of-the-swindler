@@ -78,7 +78,7 @@ jobs:
             echo "::endgroup::"
           done
           test "$code" -eq 0
-          test "$(ls captures/*.png | wc -l)" -ge 19
+          test "$(ls captures/*.png | wc -l)" -ge 23
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

@@ -43,6 +43,8 @@ namespace RiggedScale
         public float swingLimitDeg;             // 밀수선장 6
         public int swingAdd;                    // 밀수선장 10
         public int exposedLivingAdd;            // 광신도 40
+        public int exposedContrabandAdd = 40;   // 노출된 밀수품 개당
+        public bool voidOnExposedContraband;    // 광신도
         public int suspicionMulPercent = 100;   // 악마 150
         public int rewindAdd;                   // 악마 10
         public bool fullRepay;                  // 마지막 액트
@@ -65,6 +67,7 @@ namespace RiggedScale
                 env = env, noExposure = noExposure, livingMoveAdd = livingMoveAdd, collapseAdd = collapseAdd,
                 swingLimitDeg = swingLimitDeg, swingAdd = swingAdd, exposedLivingAdd = exposedLivingAdd,
                 suspicionMulPercent = suspicionMulPercent, rewindAdd = rewindAdd, fullRepay = fullRepay,
+                exposedContrabandAdd = exposedContrabandAdd, voidOnExposedContraband = voidOnExposedContraband,
                 rounds = rounds
             };
         }
@@ -82,6 +85,7 @@ namespace RiggedScale
             env = d.env; noExposure = d.noExposure; livingMoveAdd = d.livingMoveAdd; collapseAdd = d.collapseAdd;
             swingLimitDeg = d.swingLimitDeg; swingAdd = d.swingAdd; exposedLivingAdd = d.exposedLivingAdd;
             suspicionMulPercent = d.suspicionMulPercent; rewindAdd = d.rewindAdd; fullRepay = d.fullRepay;
+            exposedContrabandAdd = d.exposedContrabandAdd; voidOnExposedContraband = d.voidOnExposedContraband;
             rounds = d.rounds;
         }
     }

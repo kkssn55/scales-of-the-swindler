@@ -17,6 +17,32 @@ namespace RiggedScale.Core
     }
 
     public enum PhysicsCurve { Constant, MassOverTime, ExtraForce, GridWalk, Cover }
+
+    /// <summary>
+    /// 2단계 소품의 특수 동작 (2단계 명세 1.1). 무게 곡선, 자석 힘, 쥐식 이동처럼 1단계 곡선으로 되는 것은 None이다.
+    /// 수치는 ItemDef의 필드에 있고, 여기에는 저울 모델이 갈라서 처리할 종류만 적는다.
+    /// </summary>
+    public enum ItemKind
+    {
+        None,
+        HotIron,        // 달군 쇳덩이: 인접 얼음류 손실 2배. 폭주면 인접 덮개가 1.5초에 탄다
+        Coolant,        // 냉각 스프레이: 인접 얼음류 손실 0 (카운터가 켜져 있으면 1배까지만). 폭주면 인접 생물이 언다
+        Gunpowder,      // 화약: 설정 시각에 폭발. 각충격, 자기 무게 0, 인접 얼음 0
+        IronPlate,      // 쇠 받침: 인접 자석류의 각도 이득 0. 폭주면 스스로 당긴다
+        Electromagnet,  // 전자석: 설정 구간에만 당긴다
+        MilitaryMagnet, // 군용 자석: 폭주로 뒤집히면 인접 자석류도 뒤집힌다
+        Crab,           // 게: 막히면 방향을 바꿔 왕복한다
+        Snail,          // 달팽이: 3초에 걸쳐 1칸
+        Toad,           // 두꺼비: 1.5초에 2칸 점프, 착지 각충격
+        Snake,          // 뱀: 인접 칸에 들어온 생물을 멈춘다
+        Drill,          // 수동 드릴: 정비에서 속을 판다
+        Acid,           // 염산: 틀 속에서는 틀째로, 밖에서는 인접 소품을 녹인다
+        Smoke,          // 연막 향: 자신과 주변 8칸을 가린다
+        Polish,         // 광택제: 정비에서 흔적 −1
+        Ghost,          // 유령 추: 보이지 않는다
+        Sponge,         // 스펀지: 인접 얼음이 잃는 무게를 흡수한다
+        UnderWeight     // 밑걸이 추: 접시 밑 고리에 건다
+    }
     public enum JudgeMode { StampWindow, WholeCountdown }
     public enum CounterKind { None, HeatLamp, Stethoscope, WoodPlank, HolyFire, SealTopTwoTags }
     public enum MaintenanceEvent { BasicShop, FenceHalfPrice, Intel, ActSettlement }

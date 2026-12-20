@@ -56,6 +56,40 @@ namespace RiggedScale
         public bool isShell;                           // 금괴 틀
         public bool canBeCore;                         // 납, 얼음, 자석
 
+        [Header("2단계 (명세 1.1). 뜻은 ItemDef의 같은 이름 필드에 적혀 있다")]
+        public ItemKind kind;
+        public bool contraband;
+        public int firstAct = 1;
+        public bool sold = true;
+        public bool placeable = true;
+        public int barCount;
+        public int coreSlots;
+        public bool tall;
+        public bool canHollow;
+        public bool absorbable;
+        public bool meltsFromHeat;
+        public float hangY = -0.25f;
+        public float rampageHangY = -0.08f;
+        public bool hasTimer;
+        public bool hasTimer2;
+        public float timerDefault;
+        public float timer2Default;
+        public float timerMin = 0.5f;
+        public float timerMax = 2.5f;
+        public float rampageTimerShift;
+        public float impulseNms;
+        public float acidRatePerSec;
+        public float acidAuraRatePerSec;
+        public float rampageForceN;
+        public float absorbFactor = 1f;
+        public float rampageAbsorbFactor = 0.5f;
+        public int smokeRadius;
+        public float rampageRevealSec;
+        public float rampageChance;
+        public int rampageTraceAdd;
+        public float jumpAtSec;
+        public int jumpCells;
+
         public ItemDef ToDef()
         {
             return new ItemDef
@@ -78,7 +112,14 @@ namespace RiggedScale
                 rampageMassMultiplier = rampageMassMultiplier != null && rampageMassMultiplier.length > 0
                     ? Sample(rampageMassMultiplier, 1f) : null,
                 rampageFlipChance = rampageFlipChance, rampageWalkIntervalSec = rampageWalkIntervalSec,
-                isShell = isShell, canBeCore = canBeCore
+                isShell = isShell, canBeCore = canBeCore,
+                kind = kind, contraband = contraband, firstAct = firstAct, sold = sold, placeable = placeable,
+                barCount = barCount, coreSlots = coreSlots, tall = tall, canHollow = canHollow, absorbable = absorbable,
+                meltsFromHeat = meltsFromHeat, hangY = hangY, rampageHangY = rampageHangY, hasTimer = hasTimer, hasTimer2 = hasTimer2,
+                timerDefault = timerDefault, timer2Default = timer2Default, timerMin = timerMin, timerMax = timerMax, rampageTimerShift = rampageTimerShift,
+                impulseNms = impulseNms, acidRatePerSec = acidRatePerSec, acidAuraRatePerSec = acidAuraRatePerSec, rampageForceN = rampageForceN, absorbFactor = absorbFactor,
+                rampageAbsorbFactor = rampageAbsorbFactor, smokeRadius = smokeRadius, rampageRevealSec = rampageRevealSec, rampageChance = rampageChance, rampageTraceAdd = rampageTraceAdd,
+                jumpAtSec = jumpAtSec, jumpCells = jumpCells
             };
         }
 
@@ -103,6 +144,13 @@ namespace RiggedScale
             rampageMassMultiplier = d.rampageMassMultiplier != null ? ToAnimationCurve(d.rampageMassMultiplier) : new AnimationCurve();
             rampageFlipChance = d.rampageFlipChance; rampageWalkIntervalSec = d.rampageWalkIntervalSec;
             isShell = d.isShell; canBeCore = d.canBeCore;
+            kind = d.kind; contraband = d.contraband; firstAct = d.firstAct; sold = d.sold; placeable = d.placeable;
+            barCount = d.barCount; coreSlots = d.coreSlots; tall = d.tall; canHollow = d.canHollow; absorbable = d.absorbable;
+            meltsFromHeat = d.meltsFromHeat; hangY = d.hangY; rampageHangY = d.rampageHangY; hasTimer = d.hasTimer; hasTimer2 = d.hasTimer2;
+            timerDefault = d.timerDefault; timer2Default = d.timer2Default; timerMin = d.timerMin; timerMax = d.timerMax; rampageTimerShift = d.rampageTimerShift;
+            impulseNms = d.impulseNms; acidRatePerSec = d.acidRatePerSec; acidAuraRatePerSec = d.acidAuraRatePerSec; rampageForceN = d.rampageForceN; absorbFactor = d.absorbFactor;
+            rampageAbsorbFactor = d.rampageAbsorbFactor; smokeRadius = d.smokeRadius; rampageRevealSec = d.rampageRevealSec; rampageChance = d.rampageChance; rampageTraceAdd = d.rampageTraceAdd;
+            jumpAtSec = d.jumpAtSec; jumpCells = d.jumpCells;
         }
 
         // AnimationCurve를 0.05초 간격으로 표본화해 구간 선형 곡선으로 바꾼다

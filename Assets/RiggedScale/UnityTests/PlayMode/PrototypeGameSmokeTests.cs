@@ -337,6 +337,53 @@ namespace RiggedScale.Tests
         }
 
         [UnityTest]
+        public IEnumerator Stage2_NewItems_ShowInTheScene()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            game.IgnoreFocus = true;
+            Assert.AreEqual(30, rc.catalog.Length, "기본 소품은 30종이다");
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+
+            ItemInstance smoke = rc.bag.Add(rc.FindDef(Stage2Items.Smoke));
+            ItemInstance under = rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight));
+            ItemInstance big = rc.bag.Add(rc.FindDef(Stage2Items.BigGold));
+            ItemInstance snake = rc.bag.Add(rc.FindDef(Stage2Items.Snake));
+            ItemInstance powder = rc.bag.Add(rc.FindDef(Stage2Items.Gunpowder));
+            string reason;
+            Assert.IsTrue(rc.TryPlace(smoke.uid, 0, 0, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(under.uid, 1, 0, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(big.uid, 2, 0, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(snake.uid, 0, 2, true, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(powder.uid, 2, 2, false, 1, out reason), reason);
+            Assert.IsTrue(rc.TrySetTimer(powder.uid, 0, 1.0f, 0f, out reason), reason);
+            yield return null;
+            yield return null;
+
+            Assert.IsTrue(Child(game, "Smoke " + smoke.uid).gameObject.activeSelf, "연기가 보인다");
+            Transform hung = Child(game, Stage2Items.UnderWeight + " " + under.uid);
+            Assert.Less(hung.localPosition.y, -ScaleGeometry.PanDrop, "밑걸이 추는 접시 밑에 있다");
+            Transform tall = Child(game, Stage2Items.BigGold + " " + big.uid);
+            Assert.Greater(tall.localScale.y, 0.07f, "대형 틀은 두 층 높이다");
+            Transform long_ = Child(game, Stage2Items.Snake + " " + snake.uid);
+            Assert.Greater(long_.localScale.x, long_.localScale.z, "가로로 놓은 뱀");
+            Assert.AreEqual(2, rc.VisibleBars, "대형 틀은 금괴 2개");
+
+            // 3초를 돌린다: 화약이 1.0초에 터지고 오류 없이 판정까지 간다
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "판정과 커밋");
+            DealResult r = rc.Result;
+            Debug.Log("[PlayMode] 2단계 소품 장면: " + r.outcome + ", " + r.stepsRun + "스텝, 노출 " + r.exposedCount + "개 (밀수품 " + r.exposedContraband + "개)");
+            Assert.IsFalse(r.usedFallbackSolver);
+            Assert.GreaterOrEqual(r.exposedContraband, 1, "화약은 천 밖에 있었다");
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator R1_WithAnalyticSolver_Succeeds() { yield return PlayR1(false); }
 
         [UnityTest]

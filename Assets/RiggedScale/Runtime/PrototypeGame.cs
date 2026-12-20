@@ -46,6 +46,7 @@ namespace RiggedScale
         DragSession drag;
         readonly PauseState pause = new PauseState();
         bool collapseSpawned;
+        readonly Dictionary<int, GameObject> smokeViews = new Dictionary<int, GameObject>();   // 연막 향의 연기
 
         static readonly Vector3 TableCenter = new Vector3(0f, -0.33f, 0.05f);
         static readonly Vector3 TableSize = new Vector3(1.5f, 0.05f, 0.9f);
@@ -124,7 +125,7 @@ namespace RiggedScale
             }
             else
             {
-                catalog = PrototypeContent.Items();
+                catalog = Stage2Items.All();
             }
             BossDef[] acts;
             if (bosses != null && bosses.Length > 0)
@@ -140,6 +141,8 @@ namespace RiggedScale
 
             foreach (GameObject view in itemViews.Values) Destroy(view);
             itemViews.Clear();
+            foreach (GameObject cloud in smokeViews.Values) Destroy(cloud);
+            smokeViews.Clear();
             bossViewsRound = -1;
             ClearSelection();
             pause.Clear();
@@ -333,8 +336,8 @@ namespace RiggedScale
                 collapseSpawned = false;
             }
 
-            // 보스가 벗겼거나 성화에 탄 천은 보이지 않는다
-            bool stripped = (rc.ClothStripped || EnvView.CoverBurnedNow(rc)) && (countdown || judge);
+            // 보스가 벗겼거나 탄 덮개는 보이지 않는다 (성화, 옆에서 폭주한 달군 쇳덩이)
+            bool stripped = rc.ClothStripped && (countdown || judge);
             liveUids.Clear();
             PanLayout layout = rc.layout;
             for (int i = 0; i < layout.placed.Count; i++)
@@ -344,9 +347,10 @@ namespace RiggedScale
                 if (def == null) continue;
                 GameObject view = ViewOf(p.uid, def);
                 liveUids.Add(p.uid);
-                if (debrisUids.Contains(p.uid) || (def.IsCover && stripped))
+                if (def.smokeRadius > 0) SyncSmoke(p, def, !debrisUids.Contains(p.uid));
+                if (debrisUids.Contains(p.uid) || (def.IsCover && (stripped || EnvView.CoverGoneNow(rc, p.uid))))
                 {
-                    view.SetActive(false);      // 파편으로 바뀌었거나, 보스가 벗긴 천
+                    view.SetActive(false);      // 파편으로 바뀌었거나, 보스가 벗겼거나 타 버린 덮개
                     continue;
                 }
                 Vector3 pos, size;
@@ -369,7 +373,8 @@ namespace RiggedScale
                 ScaleModel model = rc.CountdownModel;
                 for (int i = 0; i < model.PointCount && i < rc.recorder.ItemCount; i++)
                 {
-                    if (model.IsBossPoint(i)) continue;
+                    // 속 아이템은 겉 소품과 같은 자리에 있고 따로 그리지 않는다
+                    if (model.IsBossPoint(i) || model.IsBoardPoint(i) || model.IsCorePoint(i)) continue;
                     GameObject view;
                     if (!itemViews.TryGetValue(model.UidOf(i), out view) || !liveUids.Contains(model.UidOf(i))) continue;
                     if (!view.activeSelf) continue;
@@ -391,7 +396,7 @@ namespace RiggedScale
                 int taken = 0;
                 for (int i = 0; i < layout.placed.Count; i++)
                 {
-                    if (!layout.IsVisibleBar(i, res.clothStripped || res.coverBurned)) continue;
+                    if (!rc.IsBarVisibleNow(layout.placed[i].uid)) continue;
                     GameObject view;
                     if (!itemViews.TryGetValue(layout.placed[i].uid, out view)) continue;
                     view.transform.position = Vector3.Lerp(view.transform.position, target + Vector3.up * (0.04f * taken), taking);
@@ -407,6 +412,35 @@ namespace RiggedScale
                 Destroy(itemViews[deadUids[i]]);
                 itemViews.Remove(deadUids[i]);
             }
+
+            deadUids.Clear();
+            foreach (KeyValuePair<int, GameObject> kv in smokeViews)
+                if (!liveUids.Contains(kv.Key)) deadUids.Add(kv.Key);
+            for (int i = 0; i < deadUids.Count; i++)
+            {
+                Destroy(smokeViews[deadUids[i]]);
+                smokeViews.Remove(deadUids[i]);
+            }
+        }
+
+        /// <summary>연막 향의 연기: 향과 주변 8칸 위에 낮게 깔린다. 성화 앞에서는 없고, 폭주한 향은 1.5초에 걷힌다.</summary>
+        void SyncSmoke(PlacedItem p, ItemDef def, bool alive)
+        {
+            GameObject cloud;
+            if (!smokeViews.TryGetValue(p.uid, out cloud))
+            {
+                cloud = Box("Smoke " + p.uid, beamView, Vector3.zero, Vector3.one * 0.05f, new Color(0.62f, 0.58f, 0.66f));
+                smokeViews[p.uid] = cloud;
+            }
+            bool shown = alive && p.cell.z == 0 && EnvView.SmokeShownNow(rc, p.uid);
+            if (cloud.activeSelf != shown) cloud.SetActive(shown);
+            if (!shown) return;
+            const float c = ScaleGeometry.CellSize;
+            int c0 = System.Math.Max(0, p.cell.x - def.smokeRadius), c1 = System.Math.Min(ScaleGeometry.Columns - 1, p.cell.x + def.smokeRadius);
+            int r0 = System.Math.Max(0, p.cell.y - def.smokeRadius), r1 = System.Math.Min(ScaleGeometry.Rows - 1, p.cell.y + def.smokeRadius);
+            cloud.transform.localPosition = new Vector3(ScaleGeometry.PanCenterX + ((c0 + c1) * 0.5f - 1f) * c,
+                -ScaleGeometry.PanDrop + 0.058f, ((r0 + r1) * 0.5f - 1f) * c);
+            cloud.transform.localScale = new Vector3((c1 - c0 + 1) * c + 0.006f, 0.014f, (r1 - r0 + 1) * c + 0.006f);
         }
 
         /// <summary>
@@ -527,26 +561,31 @@ namespace RiggedScale
                 size = new Vector3(def.coverSize.x * c + 0.004f, 0.003f, def.coverSize.y * c + 0.004f);
                 return;
             }
+            if (cell.z == PlacedItem.HangLayer)
+            {
+                // 밑걸이 추: 접시 밑 고리에 매달려 있다. 고른 열의 가운데
+                pos = new Vector3(ScaleGeometry.PanCenterX + (cell.x - 1) * c, -ScaleGeometry.PanDrop - 0.045f, 0f);
+                size = new Vector3(0.034f, 0.06f, 0.034f);
+                return;
+            }
             int cols, rows;
             PanLayout.Footprint(def, rotated, out cols, out rows);
             Vec3f center = ScaleGeometry.PanLocalCenter(cell, cols, rows);
             pos = new Vector3(ScaleGeometry.PanCenterX + center.x, -ScaleGeometry.PanDrop + center.y, center.z);
             size = new Vector3(cols * c - 0.008f, 0.036f, rows * c - 0.008f);
+            if (def.tall)
+            {
+                // 대형 틀: 두 층 높이
+                pos.y += ScaleGeometry.LayerHeight * 0.5f;
+                size.y = 0.036f + ScaleGeometry.LayerHeight;
+            }
         }
 
         Color ColorOf(int uid, ItemDef def)
         {
             if (Bag.IsCashUid(uid)) return new Color(0.25f, 0.55f, 0.3f);
-            switch (def.id)
-            {
-                case PrototypeContent.FakeGold: return new Color(0.95f, 0.78f, 0.2f);
-                case PrototypeContent.Ice: return new Color(0.6f, 0.85f, 1f);
-                case PrototypeContent.Magnet: return new Color(0.8f, 0.12f, 0.12f);
-                case PrototypeContent.Rat: return new Color(0.45f, 0.38f, 0.33f);
-                case PrototypeContent.Lead: return new Color(0.32f, 0.33f, 0.38f);
-                case PrototypeContent.Cloth: return new Color(0.35f, 0.08f, 0.12f);
-                default: return Color.gray;
-            }
+            Vec3f rgb = ItemLook.Rgb(def);
+            return new Color(rgb.x, rgb.y, rgb.z);
         }
     }
 }

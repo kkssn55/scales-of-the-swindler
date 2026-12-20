@@ -33,7 +33,8 @@ namespace RiggedScale.Core
                     massMultiplier = Curve.Linear(0f, 1f, 3f, 0.82f),           // m(t) = 0.60 × (1 − 0.06t)
                     hasRampage = true,
                     rampageMassMultiplier = Curve.Linear(0f, 1f, 2f, 0f),       // 2초에 전부 녹는다
-                    canBeCore = true
+                    canBeCore = true,
+                    meltsFromHeat = true, absorbable = true                     // 2단계: 달군 쇳덩이, 스펀지의 대상
                 },
                 new ItemDef
                 {
@@ -60,7 +61,8 @@ namespace RiggedScale.Core
                     exposedIfUncovered = true, massKg = 0.60f,
                     category = ItemCategory.General, maxDurability = 3, priceG = 60,
                     tags = ItemTag.None,
-                    curve = PhysicsCurve.Constant, canBeCore = true
+                    curve = PhysicsCurve.Constant, canBeCore = true,
+                    canHollow = true                                            // 2단계: 드릴로 속을 팔 수 있다
                 },
                 new ItemDef
                 {

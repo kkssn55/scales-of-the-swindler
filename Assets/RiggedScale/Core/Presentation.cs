@@ -47,7 +47,7 @@ namespace RiggedScale.Core
         public void Rotate()
         {
             ItemDef def = Def;
-            if (def != null && def.countsAsBar) Rotated = !Rotated;
+            if (def != null && def.CanRotate) Rotated = !Rotated;
         }
 
         /// <summary>쥐가 걸어갈 방향을 뒤집는다.</summary>
@@ -267,7 +267,7 @@ namespace RiggedScale.Core
             PanLayout layout = rc.layout;
             for (int i = 0; i < layout.placed.Count; i++)
             {
-                if (r.outcome == DealOutcome.Success && layout.IsVisibleBar(i, r.clothStripped)) continue;
+                if (r.outcome == DealOutcome.Success && rc.IsBarVisibleNow(layout.placed[i].uid)) continue;
                 uids.Add(layout.placed[i].uid);
             }
             return uids.Count;
@@ -386,11 +386,14 @@ namespace RiggedScale.Core
             return fov > MaxFovDeg ? MaxFovDeg : fov;
         }
 
-        /// <summary>이 창 크기에서 패널이 접시를 가리지 않는가. 가로가 아주 좁은 창에서는 false다.</summary>
+        /// <summary>
+        /// 이 창 크기에서 패널이 접시를 가리지 않고 틈(Pad)까지 남는가. 가로가 아주 좁은 창에서는 false다.
+        /// 시야각을 정하는 식(FovDeg)과 같은 기준이다.
+        /// </summary>
         public static bool Fits(float screenWidth, float screenHeight)
         {
             float fov = FovDeg(screenWidth, screenHeight);
-            return StageEdgePx(screenHeight, fov) <= screenWidth * 0.5f - PanelPx(screenHeight) + 0.5f;
+            return StageEdgePx(screenHeight, fov) <= screenWidth * 0.5f - PanelPx(screenHeight) - Pad * Scale(screenHeight) + 0.5f;
         }
     }
 
@@ -457,6 +460,67 @@ namespace RiggedScale.Core
         {
             int step = ShownStep(rc);
             return rc.Mods.coverBurnStep >= 0 && step >= rc.Mods.coverBurnStep;
+        }
+
+        /// <summary>그 덮개(천, 융단)가 지금 타서 없는가: 성화, 또는 옆에서 폭주한 달군 쇳덩이.</summary>
+        public static bool CoverGoneNow(RunController rc, int coverUid)
+        {
+            int step = ShownStep(rc);
+            return step >= 0 && step * ScaleGeometry.Dt >= rc.CountdownModel.CoverBurnTimeOf(coverUid) - 1e-4f;
+        }
+
+        /// <summary>
+        /// 그 연막 향이 지금 연기를 내고 있는가. 성화 앞에서는 처음부터 피어오르지 않고,
+        /// 폭주한 향은 1.5초에 걷힌다. 3초가 돌기 전에는 놓인 대로 보여 준다.
+        /// </summary>
+        public static bool SmokeShownNow(RunController rc, int smokeUid)
+        {
+            if (rc.Mods.smokeDisabled) return false;
+            int step = ShownStep(rc);
+            if (step < 0) return true;
+            return step * ScaleGeometry.Dt < rc.CountdownModel.SmokeEndTimeOf(smokeUid) - 1e-4f;
+        }
+    }
+
+    /// <summary>임시 화면에서 소품을 구분하는 색 (0~1). 정식 모델이 들어오면 필요 없다.</summary>
+    public static class ItemLook
+    {
+        public static Vec3f Rgb(ItemDef def)
+        {
+            switch (def.id)
+            {
+                case PrototypeContent.FakeGold: return new Vec3f(0.95f, 0.78f, 0.20f);
+                case PrototypeContent.Ice: return new Vec3f(0.60f, 0.85f, 1.00f);
+                case PrototypeContent.Magnet: return new Vec3f(0.80f, 0.12f, 0.12f);
+                case PrototypeContent.Rat: return new Vec3f(0.45f, 0.38f, 0.33f);
+                case PrototypeContent.Lead: return new Vec3f(0.32f, 0.33f, 0.38f);
+                case PrototypeContent.Cloth: return new Vec3f(0.35f, 0.08f, 0.12f);
+                case Stage2Items.DryIce: return new Vec3f(0.88f, 0.94f, 0.97f);
+                case Stage2Items.HotIron: return new Vec3f(0.95f, 0.40f, 0.10f);
+                case Stage2Items.Coolant: return new Vec3f(0.20f, 0.60f, 0.85f);
+                case Stage2Items.Gunpowder: return new Vec3f(0.14f, 0.13f, 0.12f);
+                case Stage2Items.IronPlate: return new Vec3f(0.50f, 0.52f, 0.55f);
+                case Stage2Items.Electromagnet: return new Vec3f(0.85f, 0.45f, 0.15f);
+                case Stage2Items.RepelMagnet: return new Vec3f(0.20f, 0.30f, 0.85f);
+                case Stage2Items.MilitaryMagnet: return new Vec3f(0.30f, 0.40f, 0.20f);
+                case Stage2Items.Crab: return new Vec3f(0.90f, 0.35f, 0.30f);
+                case Stage2Items.Snail: return new Vec3f(0.75f, 0.65f, 0.45f);
+                case Stage2Items.Toad: return new Vec3f(0.35f, 0.55f, 0.25f);
+                case Stage2Items.Snake: return new Vec3f(0.55f, 0.70f, 0.20f);
+                case Stage2Items.BigGold: return new Vec3f(1.00f, 0.84f, 0.30f);
+                case Stage2Items.HollowWeight: return new Vec3f(0.75f, 0.60f, 0.25f);    // 보스의 정품 추와 같은 색
+                case Stage2Items.Acid: return new Vec3f(0.70f, 0.90f, 0.20f);
+                case Stage2Items.Drill: return new Vec3f(0.60f, 0.62f, 0.70f);         // 도구는 접시에 오르지 않지만 색은 둔다
+                case Stage2Items.Polish: return new Vec3f(0.95f, 0.95f, 0.80f);
+                case Stage2Items.Rug: return new Vec3f(0.45f, 0.12f, 0.30f);
+                case Stage2Items.Smoke: return new Vec3f(0.60f, 0.50f, 0.65f);
+                case Stage2Items.Ghost: return new Vec3f(0.80f, 0.90f, 0.95f);
+                case Stage2Items.Sponge: return new Vec3f(0.95f, 0.85f, 0.35f);
+                case Stage2Items.UnderWeight: return new Vec3f(0.40f, 0.30f, 0.20f);
+                case Stage2Items.C4: return new Vec3f(0.80f, 0.75f, 0.60f);
+                case Stage2Items.LeadShot: return new Vec3f(0.18f, 0.19f, 0.24f);
+                default: return new Vec3f(0.50f, 0.50f, 0.50f);
+            }
         }
     }
 }

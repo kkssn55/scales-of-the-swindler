@@ -15,7 +15,7 @@ namespace RiggedScale
     public sealed class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
-        const float TimeoutSec = 280f;
+        const float TimeoutSec = 330f;
 
         string dir;
         int shots;
@@ -224,6 +224,49 @@ namespace RiggedScale
             yield return null;
             yield return null;
             yield return Shot("19-act-settlement");
+
+            // 20. 정산 뒤 장물아비: 소품 30종의 상점(밀수품 포함)과, 고른 납에 쓰는 드릴·광택제
+            if (!rc.ContinueAfterSettlement()) Fail("정산 뒤로 넘어가지 못했다");
+            yield return null;
+            rc.bag.Remove(FirstInBag(rc, PrototypeContent.Ice).uid);
+            rc.bag.Remove(FirstInBag(rc, PrototypeContent.Cloth).uid);
+            rc.bag.Add(rc.FindDef(Stage2Items.Drill));
+            rc.bag.Add(rc.FindDef(Stage2Items.Polish));
+            ItemInstance worn = FirstInBag(rc, PrototypeContent.Lead);
+            worn.trace = 1;
+            game.SelectInBag(worn.uid);
+            yield return null;
+            yield return null;
+            yield return Shot("20-fence-shop-tools");
+
+            // 21~23. 액트 2 첫 거래: 2단계 소품을 올린 배치, 3초 중 연기가 걷힌 순간, 결과
+            rc.bag.items.Clear();
+            rc.bag.cashG = 300;
+            if (!rc.NextDeal()) Fail("다음 거래로 넘어가지 못했다");
+            yield return Until(() => rc.State == DealState.Placement);
+            ItemInstance big = rc.bag.Add(rc.FindDef(Stage2Items.BigGold));
+            ItemInstance bigCore = rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
+            if (!big.TryInsertCore(bigCore)) Fail("대형 틀에 속을 채우지 못했다");
+            rc.bag.Remove(bigCore.uid);
+            Put(rc, big, 2, 0, false);                                              // C1~C2, 금괴 2개분
+            Put(rc, GiveBar(rc, null), 0, 0, true);                                 // A1~B1 가로
+            ItemInstance smoke = rc.bag.Add(rc.FindDef(Stage2Items.Smoke));
+            smoke.durability = 1;                                                   // 폭주: 1.5초에 연기가 걷힌다
+            Put(rc, smoke, 0, 2, false);                                            // A3: A2~B3을 가린다
+            ItemInstance powder = rc.bag.Add(rc.FindDef(Stage2Items.Gunpowder));
+            Put(rc, powder, 0, 1, false);                                           // 연기 속 A2
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.Crab)), 1, 2, false);         // 연기 속 B3에서 바깥으로
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight)), 1, 0, false);  // 접시 밑 고리, B열
+            if (!rc.TrySetTimer(powder.uid, 0, 2.0f, 0f, out why)) Fail("화약 시각을 정하지 못했다: " + why);
+            yield return null;
+            yield return null;
+            yield return Shot("21-stage2-items-placement");
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 165));
+            yield return Shot("22-stage2-items-smoke-cleared");
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+            yield return null;
+            yield return Shot("23-stage2-items-result");
         }
 
         static ItemInstance GiveBar(RunController rc, string coreId)
