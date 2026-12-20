@@ -15,7 +15,7 @@ namespace RiggedScale
     public sealed class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
-        const float TimeoutSec = 360f;
+        const float TimeoutSec = 540f;
 
         string dir;
         int shots;
@@ -307,6 +307,147 @@ namespace RiggedScale
             yield return null;
             if (rc.LastSearch == null) Fail("수색 결과가 없다");
             yield return Shot("26-search-result");
+
+            // ───── 2단계 묶음 4: 감찰관, 직군, 진엔딩, 데모 ─────
+            game.unlockAllCycles = true;
+
+            // 27~28. 2회차: 액트 2 정산 뒤 감찰관의 정리 화면과 결과
+            game.cycle = 2;
+            game.job = JobKind.None;
+            game.NewRun();
+            rc = game.Run;
+            rc.bag.items.Clear();
+            rc.DebugJumpToAct(1);
+            yield return ForfeitDeals(rc, 4);
+            if (rc.State != DealState.ActSettlement) Fail("액트 2 정산으로 가지 못했다: " + rc.State);
+            rc.DebugSetSuspicion(30);
+            for (int i = 0; i < 4; i++) GiveBar(rc, PrototypeContent.Lead);
+            rc.bag.Add(rc.FindDef(PrototypeContent.Cloth));
+            rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight)).trace = 1;                   // 흔적 1: 열리면 1점
+            if (!rc.ContinueAfterSettlement()) Fail("정산 뒤로 넘어가지 못했다");
+            if (!rc.InspectorSearch) Fail("감찰관이 오지 않았다");
+            yield return null;
+            yield return null;
+            yield return Shot("27-inspector-tidy");
+            rc.ConfirmSearch();
+            yield return null;
+            yield return null;
+            yield return Shot("28-inspector-result");
+
+            // 29. 시계공: 1.5초 궤적 곡선
+            game.cycle = 1;
+            game.job = JobKind.Watchmaker;
+            game.NewRun();
+            rc = game.Run;
+            rc.bag.items.Clear();
+            ItemInstance w1 = GiveBar(rc, PrototypeContent.Lead), w2 = GiveBar(rc, PrototypeContent.Lead);
+            rc.DebugJumpToAct(0);
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, w1, 1, 0, false);
+            Put(rc, w2, 1, 0, false);                                                   // B1 2층
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.Snail)), 0, 2, false);            // 조금 무겁게: 곡선이 내려간다
+            yield return null;
+            yield return null;
+            yield return Shot("29-watchmaker-trajectory");
+
+            // 30~31. 도굴꾼: 던지기 예약, 그리고 착지한 뒤
+            game.job = JobKind.GraveRobber;
+            game.NewRun();
+            rc = game.Run;
+            rc.bag.items.Clear();
+            ItemInstance g1 = GiveBar(rc, PrototypeContent.Lead), g2 = GiveBar(rc, PrototypeContent.Lead);
+            rc.DebugJumpToAct(0);
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, g1, 1, 0, false);
+            Put(rc, g2, 1, 0, false);
+            ItemInstance stone = rc.bag.Add(rc.FindDef(Stage2Items.HollowWeight));
+            int freeCol = -1, freeRow = -1;
+            for (int i = 0; i < 9 && freeCol < 0; i++)
+                if (!rc.BossCellTaken(i / 3, i % 3)) { freeCol = i / 3; freeRow = i % 3; }
+            if (!rc.TryPlanThrow(stone.uid, freeCol, freeRow, 1.0f, out why)) Fail("던지기를 예약하지 못했다: " + why);
+            yield return null;
+            yield return null;
+            yield return Shot("30-graverobber-plan");
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 140));
+            yield return Shot("31-graverobber-thrown");
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+
+            // 32~33. 방화범: 태울 소품 지정, 그리고 결과
+            game.job = JobKind.Arsonist;
+            game.NewRun();
+            rc = game.Run;
+            rc.bag.items.Clear();
+            ItemInstance a1 = GiveBar(rc, PrototypeContent.Lead), a2 = GiveBar(rc, PrototypeContent.Lead);
+            rc.DebugJumpToAct(0);
+            yield return Until(() => rc.State == DealState.Placement);
+            rc.DebugSetSuspicion(60);
+            Put(rc, a1, 1, 0, false);
+            Put(rc, a2, 1, 0, false);
+            ItemInstance fuel = rc.bag.Add(rc.FindDef(Stage2Items.Coolant));
+            Put(rc, fuel, 1, 2, false);                                                 // B3의 냉각 스프레이(0.15 kg)를 태운다
+            if (!rc.TryPlanBurn(fuel.uid, out why)) Fail("태울 소품을 지정하지 못했다: " + why);
+            yield return null;
+            yield return null;
+            yield return Shot("32-arsonist-plan");
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+            yield return null;
+            yield return Shot("33-arsonist-result");
+
+            // 34~36. 3회차 진엔딩: [기폭] 버튼, 기폭 직후, 엔딩 카드
+            game.cycle = 3;
+            game.job = JobKind.None;
+            game.NewRun();
+            rc = game.Run;
+            rc.bag.items.Clear();
+            rc.DebugJumpToAct(4);
+            yield return ForfeitDeals(rc, 3);
+            yield return Until(() => rc.State == DealState.Placement);
+            rc.DebugSetSuspicion(40);
+            rc.bag.cashG = 900;
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.C4)), 0, 2, false);
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)), 1, 2, false);
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)), 2, 2, false);
+            yield return null;
+            yield return null;
+            yield return Shot("34-detonate-button");
+            if (!rc.Detonate(out why)) Fail("기폭하지 못했다: " + why);
+            yield return Until(() => rc.EndingTime >= 1.45f);
+            yield return Shot("35-ending-blast");
+            yield return Until(() => rc.EndingReached);
+            yield return null;
+            yield return Shot("36-ending-card");
+
+            // 37. 데모의 끝: 액트 1 정산에서 풀버전을 안내한다
+            game.cycle = 1;
+            game.demo = true;
+            game.NewRun();
+            rc = game.Run;
+            yield return ForfeitDeals(rc, 4);
+            if (rc.State != DealState.ActSettlement) Fail("데모 정산으로 가지 못했다: " + rc.State);
+            yield return null;
+            yield return null;
+            yield return Shot("37-demo-end");
+            game.demo = false;
+        }
+
+        /// <summary>거래 n개를 포기하고 넘어간다. 마지막이 액트의 끝이면 정산 화면에서 멈춘다. 중간의 수색은 넘긴다.</summary>
+        static IEnumerator ForfeitDeals(RunController rc, int n)
+        {
+            for (int deal = 0; deal < n; deal++)
+            {
+                yield return Until(() => rc.State == DealState.Placement || rc.State == DealState.RunOver);
+                if (rc.State == DealState.RunOver) Fail("판이 끝났다: " + rc.RunOverReason);
+                rc.Forfeit();
+                yield return null;
+                rc.bag.cashG = 900;
+                rc.ConfirmResult();
+                yield return null;
+                if (rc.State != DealState.Maintenance) continue;
+                SkipSearch(rc);
+                rc.NextDeal();
+            }
         }
 
         /// <summary>자연스럽게 걸린 수색이 있으면 넘긴다 (정리 → 결과 → 정비).</summary>

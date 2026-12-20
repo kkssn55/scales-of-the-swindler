@@ -34,6 +34,7 @@ namespace RiggedScale
         public int failAdd = 20;
         public int exposedAddPerItem = 20;
         public int forfeitAdd = 10;
+        public int throwAdd;                    // 도굴꾼의 투척 1회에 붙는 의심. 0이면 런 규칙의 기본값
 
         [Header("2단계: 환경과 고유 의심 조건 (0이면 쓰지 않는다)")]
         public EnvKind env;
@@ -63,7 +64,7 @@ namespace RiggedScale
                 lv2UsesInAct = lv2UsesInAct, counter = counter,
                 breakAdd = breakAdd, traceKnockAdd = traceKnockAdd, traceKnockAt = traceKnockAt,
                 traceUncoverAt = traceUncoverAt, traceVoidAt = traceVoidAt,
-                failAdd = failAdd, exposedAddPerItem = exposedAddPerItem, forfeitAdd = forfeitAdd,
+                failAdd = failAdd, exposedAddPerItem = exposedAddPerItem, forfeitAdd = forfeitAdd, throwAdd = throwAdd,
                 env = env, noExposure = noExposure, livingMoveAdd = livingMoveAdd, collapseAdd = collapseAdd,
                 swingLimitDeg = swingLimitDeg, swingAdd = swingAdd, exposedLivingAdd = exposedLivingAdd,
                 suspicionMulPercent = suspicionMulPercent, rewindAdd = rewindAdd, fullRepay = fullRepay,
@@ -81,7 +82,7 @@ namespace RiggedScale
             lv2UsesInAct = d.lv2UsesInAct; counter = d.counter;
             breakAdd = d.breakAdd; traceKnockAdd = d.traceKnockAdd; traceKnockAt = d.traceKnockAt;
             traceUncoverAt = d.traceUncoverAt; traceVoidAt = d.traceVoidAt;
-            failAdd = d.failAdd; exposedAddPerItem = d.exposedAddPerItem; forfeitAdd = d.forfeitAdd;
+            failAdd = d.failAdd; exposedAddPerItem = d.exposedAddPerItem; forfeitAdd = d.forfeitAdd; throwAdd = d.throwAdd;
             env = d.env; noExposure = d.noExposure; livingMoveAdd = d.livingMoveAdd; collapseAdd = d.collapseAdd;
             swingLimitDeg = d.swingLimitDeg; swingAdd = d.swingAdd; exposedLivingAdd = d.exposedLivingAdd;
             suspicionMulPercent = d.suspicionMulPercent; rewindAdd = d.rewindAdd; fullRepay = d.fullRepay;

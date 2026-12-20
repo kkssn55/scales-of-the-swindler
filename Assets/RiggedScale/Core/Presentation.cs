@@ -523,4 +523,92 @@ namespace RiggedScale.Core
             }
         }
     }
+    /// <summary>도굴꾼이 던지는 소품이 보이는 자리 (2단계 명세 3.2). 판정과 무관하다.</summary>
+    public static class ThrowView
+    {
+        public const float ArcSec = 0.25f;          // 착지 전 이만큼 동안 날아간다
+        public const float ArcHeight = 0.12f;
+
+        /// <summary>던진 소품을 지금 그려야 하는가: 예약한 배치 단계, 3초, 3초가 진행된 판정 화면.</summary>
+        public static bool Visible(RunController rc)
+        {
+            if (!rc.ThrowPlanned) return false;
+            if (rc.State == DealState.Placement || rc.State == DealState.Countdown) return true;
+            return rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan && !rc.Result.committed;
+        }
+
+        /// <summary>착지했는가. 그 뒤에는 보스 접시 칸에 있다.</summary>
+        public static bool Landed(RunController rc)
+        {
+            if (rc.State == DealState.CollapseJudge) return rc.Result != null && rc.Result.stepsRun * ScaleGeometry.Dt >= rc.ThrowT;
+            return rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection && rc.StepIndex * ScaleGeometry.Dt >= rc.ThrowT;
+        }
+
+        /// <summary>빔 좌표에서의 위치. 착지 전에는 플레이어 접시 위에서 보스 접시 칸으로 호를 그린다.</summary>
+        public static Vec3f Position(RunController rc)
+        {
+            var cell = new Vec3f(-ScaleGeometry.ArmOfColumn(rc.ThrowCol), -ScaleGeometry.PanDrop + 0.02f, (rc.ThrowRow - 1) * ScaleGeometry.CellSize);
+            if (Landed(rc)) return cell;
+            // 던지기 전에는 플레이어 접시 위쪽에 들고 있다. 접시 바깥(오른쪽)에 두면 오른쪽 패널에 가려진다.
+            var hand = new Vec3f(ScaleGeometry.PanCenterX - 0.02f, 0.14f, -0.12f);
+            float t = rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection ? rc.StepIndex * ScaleGeometry.Dt : 0f;
+            float k = 1f - (rc.ThrowT - t) / ArcSec;
+            if (k <= 0f) return hand;
+            if (k > 1f) k = 1f;
+            return new Vec3f(hand.x + (cell.x - hand.x) * k, hand.y + (cell.y - hand.y) * k + ArcHeight * (float)Math.Sin(Math.PI * k), hand.z + (cell.z - hand.z) * k);
+        }
+    }
+
+    /// <summary>진엔딩 연출의 계획 (2단계 명세 3.3). 판정과 무관한 보이는 것만 정한다.</summary>
+    public static class EndingPlan
+    {
+        public const float DropSec = 0.35f;         // 접시가 리밋까지 떨어지는 시간
+        public const float LimitDeg = 15f;
+        public const float FlashSec = 0.2f;         // 기폭 때 화면이 하얗게 날아가는 시간
+        public const int BeamPieces = 3;            // 미리 잘라 둔 빔 조각
+        public const float BlastForce = 40f;
+        public const float BlastRadius = 1.5f;
+        public const float MaxSpeed = 6f;
+        public const float FixedStep = 0.02f;       // Unity의 기본 물리 스텝
+        public const float RetreatSec = 1f;         // 손이 테이블 밖으로 물러나는 시간
+        public const float RetreatDistance = 0.6f;
+
+        /// <summary>0초부터: 납탄 무게로 플레이어 접시가 −15°까지 떨어진다.</summary>
+        public static float BeamAngle(float t)
+        {
+            float k = t <= 0f ? 0f : (t >= DropSec ? 1f : t / DropSec);
+            return -LimitDeg * k * k;
+        }
+
+        /// <summary>기폭 순간 1, 0.2초에 걸쳐 0으로.</summary>
+        public static float FlashAlpha(float t, float blastSec)
+        {
+            if (t < blastSec) return 0f;
+            float k = 1f - (t - blastSec) / FlashSec;
+            return k < 0f ? 0f : k;
+        }
+
+        /// <summary>손이 물러난 정도 (0~1).</summary>
+        public static float HandRetreat(float t, float retreatSec)
+        {
+            float k = (t - retreatSec) / RetreatSec;
+            return k < 0f ? 0f : (k > 1f ? 1f : k);
+        }
+
+        /// <summary>
+        /// 폭발이 조각에 주는 속도. Unity의 AddExplosionForce처럼 거리에 따라 줄고(1 − 거리/반경),
+        /// 힘 40이 물리 한 스텝(0.02초) 동안 걸린 만큼의 속도다. 위로 조금 띄우고 6 m/s를 넘지 않게 한다.
+        /// </summary>
+        public static Vec3f BlastVelocity(Vec3f pos, Vec3f center, float massKg)
+        {
+            float dx = pos.x - center.x, dy = pos.y - center.y + 0.05f, dz = pos.z - center.z;
+            float dist = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist < 1e-4f) { dy = 1f; dist = 1f; dx = dz = 0f; }
+            float falloff = 1f - dist / BlastRadius;
+            if (falloff <= 0f) return new Vec3f(0f, 0f, 0f);
+            float speed = BlastForce * falloff * FixedStep / (massKg < 0.1f ? 0.1f : massKg);
+            if (speed > MaxSpeed) speed = MaxSpeed;
+            return new Vec3f(dx / dist * speed, dy / dist * speed + 1.5f, dz / dist * speed);
+        }
+    }
 }

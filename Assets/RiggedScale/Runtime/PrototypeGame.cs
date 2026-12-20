@@ -109,11 +109,99 @@ namespace RiggedScale
         {
             ScaleSimulator.ConfigureProject();
             BuildScene();
+            LoadMeta();
             StartRun();
         }
 
         /// <summary>런을 처음부터 다시 시작한다 (임시 화면의 새 판 버튼과 같다).</summary>
         public void NewRun() { StartRun(); }
+
+        // ───── 2단계 묶음 4: 회차, 데모 ─────
+        const string MetaKey = "rigged-scale.meta";
+
+        /// <summary>새 판의 회차 (1~3). 열리지 않은 회차는 가장 높은 열린 회차로 내린다.</summary>
+        public int cycle = 1;
+        /// <summary>무료 데모의 경계로 돌린다 (액트 1, 소품 12종). 실행 인자 -rs-demo로도 켠다.</summary>
+        public bool demo;
+        /// <summary>회차 잠금을 무시한다 (디버그, 스크린샷, 테스트).</summary>
+        public bool unlockAllCycles;
+        /// <summary>새 판의 직군. 1회차를 깨야 고를 수 있다 (잠금을 무시하면 언제나).</summary>
+        public JobKind job;
+        GameObject throwView;
+
+        MetaProgress meta = new MetaProgress();
+        bool runRecorded;
+        bool endingBlastDone;
+
+        public MetaProgress Meta { get { return meta; } }
+        public bool EndingBlastDone { get { return endingBlastDone; } }
+
+        void LoadMeta()
+        {
+            meta = MetaProgress.FromText(PlayerPrefs.GetString(MetaKey, ""));
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++) if (args[i] == "-rs-demo") demo = true;
+        }
+
+        /// <summary>끝난 런을 회차 기록에 남긴다 (한 판에 한 번).</summary>
+        void RecordRunIfOver()
+        {
+            if (runRecorded) return;
+            bool over = rc.State == DealState.RunOver || rc.EndingReached
+                || (rc.State == DealState.ActSettlement && rc.Settlement != null && (rc.Settlement.final || rc.Settlement.runOver));
+            if (!over) return;
+            runRecorded = true;
+            if (unlockAllCycles) return;            // 잠금을 무시하고 도는 판(디버그, 스크린샷, 테스트)은 기록하지 않는다
+            if (!meta.Record(rc)) return;
+            PlayerPrefs.SetString(MetaKey, meta.ToText());
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>진엔딩: 기폭 순간에 빔 세 조각과 접시 위 소품을 파편으로 날리고, 빔과 접시를 숨긴다.</summary>
+        void SyncEnding()
+        {
+            if (rc.State != DealState.TrueEnding)
+            {
+                if (endingBlastDone) { endingBlastDone = false; beamView.gameObject.SetActive(true); }
+                return;
+            }
+            if (endingBlastDone || rc.Ending < EndingPhase.Blast) return;
+            endingBlastDone = true;
+
+            // 폭심: 접시 위 C4. 없으면 플레이어 접시 가운데
+            Vector3 centerLocal = new Vector3(ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop, 0f);
+            Vector3 center = beamView.TransformPoint(centerLocal);
+            foreach (KeyValuePair<int, GameObject> kv in itemViews)
+            {
+                ItemInstance it = rc.bag.Find(kv.Key);
+                if (it != null && it.data.id == Stage2Items.C4 && kv.Value.activeSelf) center = kv.Value.transform.position;
+            }
+            // 미리 잘라 둔 빔 세 조각
+            float piece = ScaleGeometry.BeamLength / EndingPlan.BeamPieces;
+            for (int i = 0; i < EndingPlan.BeamPieces; i++)
+            {
+                Vector3 pos = beamView.TransformPoint(new Vector3((i - (EndingPlan.BeamPieces - 1) * 0.5f) * piece, 0f, 0f));
+                SpawnBlastPiece(pos, beamView.rotation, new Vector3(piece, 0.02f, 0.03f), new Color(0.72f, 0.60f, 0.30f), center, 1.5f);
+            }
+            foreach (KeyValuePair<int, GameObject> kv in itemViews)
+            {
+                GameObject view = kv.Value;
+                if (!view.activeSelf) continue;
+                ItemInstance it = rc.bag.Find(kv.Key);
+                SpawnBlastPiece(view.transform.position, view.transform.rotation, view.transform.lossyScale,
+                    view.GetComponent<Renderer>().material.color, center, it != null ? it.data.massKg : 0.5f);
+                debrisUids.Add(kv.Key);
+                view.SetActive(false);
+            }
+            beamView.gameObject.SetActive(false);
+        }
+
+        void SpawnBlastPiece(Vector3 pos, Quaternion rot, Vector3 size, Color color, Vector3 center, float massKg)
+        {
+            Vec3f v = EndingPlan.BlastVelocity(new Vec3f(pos.x, pos.y, pos.z), new Vec3f(center.x, center.y, center.z), massKg);
+            var velocity = new Vector3(v.x, v.y, v.z);
+            debris.Spawn(pos, rot, size, color, velocity, new Vector3(velocity.z * 4f, velocity.x * 2f, -velocity.x * 4f));
+        }
 
         void StartRun()
         {
@@ -138,6 +226,13 @@ namespace RiggedScale
                 acts = Stage2Content.Campaign();
             }
             RunRules rules = rulesData != null ? rulesData.rules : PrototypeContent.Rules();
+            if (demo)
+            {
+                // 데모의 경계 (2단계 명세 4.2): 액트 1의 4거래, 소품 12종, 수색 예고와 현금 압축 없음
+                catalog = DemoContent.Items();
+                acts = DemoContent.Campaign();
+                rules = DemoContent.Rules();
+            }
 
             foreach (GameObject view in itemViews.Values) Destroy(view);
             itemViews.Clear();
@@ -154,6 +249,12 @@ namespace RiggedScale
             drag = new DragSession(rc);
             rc.StateChanged += OnStateChanged;
             rc.Log += Debug.Log;
+            int highest = unlockAllCycles ? 3 : meta.HighestCycle;
+            rc.SetCycle(demo ? 1 : System.Math.Max(1, System.Math.Min(cycle, highest)));
+            rc.SetJob(!demo && (unlockAllCycles || meta.JobsUnlocked) ? job : JobKind.None);
+            runRecorded = false;
+            endingBlastDone = false;
+            if (beamView != null) beamView.gameObject.SetActive(true);
             rc.StartRun();
         }
 
@@ -173,6 +274,7 @@ namespace RiggedScale
             // 일시정지: 스텝과 모든 타이머, 붕괴 연출을 멈춘다. timeScale은 건드리지 않는다.
             RunPending();
             if (!pause.IsPaused) rc.Tick(Time.unscaledDeltaTime);
+            RecordRunIfOver();
             SyncView();
             if (!pause.IsPaused) debris.Step(Time.unscaledDeltaTime);
         }
@@ -322,13 +424,22 @@ namespace RiggedScale
             bool collapsing = judge && res.countdownRan;
             float theta = rc.CurrentThetaDeg;
             if (collapsing) theta = CollapsePlan.BeamAngle(theta, rc.StateTime);
+            bool ending = rc.State == DealState.TrueEnding;
+            if (ending) theta = EndingPlan.BeamAngle(rc.EndingTime);
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
             heatLamp.enabled = rc.HeatLampOn;
             SyncEnvironment(countdown || judge);
             SyncBossWeights();
             SyncHands(judge && res.outcome == DealOutcome.Success);
+            if (ending)
+            {
+                // 2.0초: 악마의 양손이 테이블 밖(보스 쪽, +z)으로 물러난다
+                Vector3 back = new Vector3(0f, 0f, EndingPlan.RetreatDistance * EndingPlan.HandRetreat(rc.EndingTime, rc.rules.endingRetreatSec));
+                handL.localPosition += back;
+                handR.localPosition += back;
+            }
 
-            if (!judge && (collapseSpawned || debris.ActiveCount > 0))
+            if (!judge && !ending && (collapseSpawned || debris.ActiveCount > 0))
             {
                 // 판정 화면을 떠났거나 되감았다: 파편을 치우고 소품을 다시 보인다
                 debris.Clear();
@@ -421,6 +532,25 @@ namespace RiggedScale
                 Destroy(smokeViews[deadUids[i]]);
                 smokeViews.Remove(deadUids[i]);
             }
+            SyncEnding();
+            SyncThrow();
+        }
+
+        /// <summary>도굴꾼이 던지는 소품: 예약하면 손 위치에, 착지 뒤에는 보스 접시 칸에 보인다.</summary>
+        void SyncThrow()
+        {
+            bool show = ThrowView.Visible(rc);
+            if (!show)
+            {
+                if (throwView != null) throwView.SetActive(false);
+                return;
+            }
+            ItemInstance it = rc.bag.Find(rc.ThrowUid);
+            if (it == null) return;
+            if (throwView == null) throwView = Box("Thrown Item", beamView, Vector3.zero, new Vector3(0.04f, 0.04f, 0.04f), Color.white);
+            throwView.SetActive(true);
+            throwView.GetComponent<Renderer>().material.color = ColorOf(it.uid, it.data);
+            throwView.transform.localPosition = V(ThrowView.Position(rc));
         }
 
         /// <summary>연막 향의 연기: 향과 주변 8칸 위에 낮게 깔린다. 성화 앞에서는 없고, 폭주한 향은 1.5초에 걷힌다.</summary>

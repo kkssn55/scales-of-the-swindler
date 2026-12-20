@@ -24,6 +24,10 @@ namespace RiggedScale.Core
         public int suspicionAfter;
         public int seizedCashG;
         public bool busted;
+        public bool inspector;              // 감찰관의 전체 수색 (두 줄)
+        public int mask;                    // 감찰관이 연 줄 (비트)
+        public int knownMask;               // 그중 미리 안 줄
+        public bool arrested;               // 2점 이상: 체포
         public readonly List<string> seizedNames = new List<string>();
     }
 
@@ -105,8 +109,13 @@ namespace RiggedScale.Core
             BuildFenceStock(ev == MaintenanceEvent.FenceHalfPrice, ref rng);
 
             // 수색 예고: 첩보 상인이 온 정비에서 확률로 걸린다 (1회차 40%)
-            if (IntelOffered && rng.NextFloat() * 100f < rules.searchNoticePercent)
-                pendingLine = (int)(rng.NextUInt() % 6u);
+            // 2회차부터는 25%이고, 다음 정비에 감찰관이 오는 자리에서는 걸리지 않는다
+            float noticeRoll = rng.NextFloat() * 100f;
+            int noticeLine = (int)(rng.NextUInt() % 6u);
+            bool inspectorNext = InspectorDueThisAct && !actAdvancePending && RoundIndex == boss.rounds.Length - 2;
+            int noticePercent = Cycle >= 2 ? rules.searchNoticePercentLater : rules.searchNoticePercent;
+            if (IntelOffered && !inspectorNext && noticeRoll < noticePercent) pendingLine = noticeLine;
+            NoticeInspectorIfDue();
 
             MaintPhase = tidyLine != NoLine ? MaintenancePhase.Tidy : MaintenancePhase.Open;
             SetState(DealState.Maintenance);
@@ -159,6 +168,12 @@ namespace RiggedScale.Core
                 ItemDef d = smuggled[(int)(pick % (uint)smuggled.Count)];
                 fenceSlots.Add(new FenceSlot { def = d, priceG = d.priceG, contraband = true });
             }
+            // 3회차: 액트 5의 R18 뒤 장물아비에 C4가 확정으로 나온다 (2단계 명세 3.3)
+            if (TrueEndingOn && IsLastAct && !actAdvancePending && RoundIndex == rules.c4FenceRoundIndex)
+            {
+                ItemDef c4 = FindDef(Stage2Items.C4);
+                if (c4 != null) fenceSlots.Add(new FenceSlot { def = c4, priceG = c4.priceG, contraband = true });
+            }
         }
 
         // ───────────── 돈 내기 ─────────────
@@ -181,11 +196,19 @@ namespace RiggedScale.Core
                 weight -= it.BagMassKg;
             }
             if (cash < price) { reason = "현금 부족"; return false; }
+            bool unpacked = slots != bag.ItemSlots;
             if (def != null)
             {
                 int cashAfter = cash - price;
                 if (slots + def.bagSlots + Bag.CashSlots(cashAfter, rules) > rules.bagSlots) { reason = "빈칸 없음"; return false; }
                 if (weight + def.massKg + cashAfter / (float)rules.cashPerSlotG > rules.bagMaxKg + 1e-4f) { reason = rules.bagMaxKg + " kg 초과"; return false; }
+            }
+            else if (unpacked)
+            {
+                // 물건이 늘지 않는 지불(수리, 첩보)이라도 압축 금괴를 풀면 거스름이 생긴다. 넣을 칸이 없으면 거부한다
+                int change = cash - price;
+                if (slots + Bag.CashSlots(change, rules) > rules.bagSlots || weight + change / (float)rules.cashPerSlotG > rules.bagMaxKg + 1e-4f)
+                { reason = "압축 금괴를 풀면 거스름 " + change + "G를 넣을 칸이 없다"; return false; }
             }
             reason = null;
             return true;
@@ -244,6 +267,11 @@ namespace RiggedScale.Core
                 info.searchLine = pendingLine;
                 pendingKnown = true;
             }
+            if (inspectorMask != 0 && !actAdvancePending)
+            {
+                inspectorKnownMask = inspectorMask;     // 감찰관의 두 줄을 다 안다
+                info.inspectorMask = inspectorMask;
+            }
             Intel = info;
             return true;
         }
@@ -274,7 +302,10 @@ namespace RiggedScale.Core
 
         bool CanTidy { get { return State == DealState.Maintenance && MaintPhase != MaintenancePhase.SearchResult; } }
 
-        /// <summary>가방 안에서 자리를 바꾼다. 수색 정리 15초 동안에도 된다.</summary>
+        /// <summary>버리기는 수색 전 정리 15초 동안에만 된다 (2단계 명세 2.6).</summary>
+        public bool CanDiscard { get { return State == DealState.Maintenance && MaintPhase == MaintenancePhase.Tidy; } }
+
+        /// <summary>가방 안에서 자리를 바꾼다. 정비 중에는 언제나 되고, 수색 정리 15초 동안에도 된다. 수색 결과 화면에서는 안 된다.</summary>
         public bool TryMoveInBag(int uid, int newIndex)
         {
             if (!CanTidy) return false;
@@ -290,7 +321,7 @@ namespace RiggedScale.Core
         /// <summary>소품을 버린다. 되돌릴 수 없다.</summary>
         public bool TryDiscard(int uid)
         {
-            if (!CanTidy) return false;
+            if (!CanDiscard) return false;
             return bag.Remove(uid);
         }
 
@@ -345,25 +376,31 @@ namespace RiggedScale.Core
 
         int ScoreLine(int line, List<ItemInstance> scoring, out bool cashScored)
         {
+            return ScoreMask(1 << line, scoring, out cashScored);
+        }
+
+        /// <summary>mask의 줄들을 열었을 때의 점수. 두 줄이 겹치는 칸은 한 번만 센다.</summary>
+        int ScoreMask(int mask, List<ItemInstance> scoring, out bool cashScored)
+        {
             int score = 0, slot = 0;
             for (int i = 0; i < bag.items.Count; i++)
             {
                 ItemInstance it = bag.items[i];
                 bool inLine = false;
                 for (int k = 0; k < it.data.bagSlots; k++)
-                    if (SlotInLine(line, slot + k)) inLine = true;
+                    if (SlotInMask(mask, slot + k)) inLine = true;
                 slot += it.data.bagSlots;
                 if (!inLine) continue;
                 int s = SearchScoreOf(it);
                 score += s;
                 if (s > 0 && scoring != null) scoring.Add(it);
             }
-            // 현금이 4칸 이상이고 그 줄에 현금 칸이 있으면 +1
+            // 현금이 4칸 이상이고 열린 칸에 현금 칸이 있으면 +1
             int cashSlots = Bag.CashSlots(bag.cashG, rules);
             cashScored = false;
             if (cashSlots >= rules.searchCashSlots)
                 for (int k = 0; k < cashSlots; k++)
-                    if (SlotInLine(line, slot + k)) cashScored = true;
+                    if (SlotInMask(mask, slot + k)) cashScored = true;
             if (cashScored) score++;
             return score;
         }
@@ -397,6 +434,7 @@ namespace RiggedScale.Core
         /// </summary>
         void RunSearch()
         {
+            if (tidyInspector) { RunInspectorSearch(); return; }
             var rep = new SearchReport { line = tidyLine, lineWasKnown = tidyKnown };
             var scoring = new List<ItemInstance>();
             bool cashScored;

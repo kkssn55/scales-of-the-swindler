@@ -73,6 +73,15 @@ namespace RiggedScale.Core
         public float envT0;                 // 지하실: 전차 시작 시각 (초)
         public float envPhase;              // 밀수선: DealIntro에서 정한 파도 위상 (rad)
 
+        // 직군 (2단계 명세 3.2). uid 0은 "없음"이다 (소품 uid는 1부터, 현금 자루는 음수)
+        public int burnUid;                 // 방화범: 0초에 불이 붙는 소품
+        public float burnSec;               // 다 타는 데 걸리는 시간 (2.0초)
+        public float burnCoverSec;          // 옆의 천·융단이 타는 시각 (1.5초)
+        public int throwUid;                // 도굴꾼: 보스 접시에 던지는 소품
+        public int throwCol, throwRow;      // 보스 접시의 칸
+        public float throwT;                // 착지 시각 (초)
+        public float throwSpeed;            // 착지 속도 (1.5 m/s)
+
         public static RoundMods None
         {
             get
