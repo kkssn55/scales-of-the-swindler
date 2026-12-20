@@ -124,6 +124,16 @@ namespace RiggedScale.Core
 
         public void SetVolume(float v) { volume = Clamp(v); }
 
+        /// <summary>일시정지 메뉴의 크기 글. 음소거면 크기 대신 꺼졌다고 적는다.</summary>
+        public static string VolumeText(float volume, bool muted)
+        {
+            if (muted) return "소리 꺼짐";
+            return "소리 " + ((int)Math.Round(Clamp(volume) * 100f)).ToString(CultureInfo.InvariantCulture) + "%";
+        }
+
+        /// <summary>음소거 버튼의 글: 누르면 할 일을 적는다. 지금 상태는 옆의 크기 글이 적는다("소리 꺼짐").</summary>
+        public static string MuteButtonText(bool muted) { return muted ? "소리 켜기" : "소리 끄기"; }
+
         public string ToText()
         {
             return Clamp(volume).ToString("0.00", CultureInfo.InvariantCulture) + (muted ? ",1" : ",0");

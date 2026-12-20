@@ -24,6 +24,19 @@ namespace RiggedScale.Core
         // 눈금판은 바늘(z −0.012) 바로 뒤에 선다. 카메라가 위에서 내려다봐서, 뒤로 멀수록 화면에서 바늘 끝과 띠가 벌어져 보인다
         public const float DialZ = 0f;
 
+        /// <summary>
+        /// 판정 화면에서 눈금판을 판정 표시로 바꾸는가. 3초가 진행된 거래의 판정 화면에서는 붕괴 연출로 빔과 바늘이
+        /// 경첩 끝까지 넘어간다(2단계 명세 4.1, 성사여도 재생한다). 그때 구역의 색을 흐리게 하고 판정이 본 마지막 각도에
+        /// 흰 표시를 세워, 넘어가는 바늘이 판정처럼 읽히지 않게 한다.
+        /// </summary>
+        public static bool ShowsVerdict(DealState state, bool countdownRan)
+        {
+            return state == DealState.CollapseJudge && countdownRan;
+        }
+
+        /// <summary>판정 화면에서 구역 색을 흐리게 하는 정도: 원래 색과 어두운 회색을 이 비율로 섞는다.</summary>
+        public const float VerdictDim = 0.7f;
+
         /// <summary>눈금과 띠가 차지하는 가장 바깥 반지름 (0° 눈금의 끝).</summary>
         public const float OuterRadius = DialRadius + BandThickness + MajorTickLength;
 

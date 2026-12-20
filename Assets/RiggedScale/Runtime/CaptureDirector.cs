@@ -138,7 +138,8 @@ namespace RiggedScale
             yield return Shot("06-stamp");
             yield return Until(() => rc.State == DealState.CollapseJudge && rc.StateTime >= 0.75f);
             Debug.Log("[캡처] 판정 화면(성사): 바늘 " + game.NeedleDeg.ToString("0.00") + "°, 아래 게이지 " + game.GaugeDeg.ToString("0.00") + "° ("
-                + GaugeText.Readout(game.GaugeDeg) + "), 판정이 본 마지막 각도 " + (rc.Result != null ? rc.Result.finalDeg.ToString("0.00") : "?") + "°");
+                + GaugeText.Readout(game.GaugeDeg) + "), 판정이 본 마지막 각도 " + (rc.Result != null ? rc.Result.finalDeg.ToString("0.00") : "?") + "°, 판정 표시 "
+                + game.DialVerdictVisible + ", 구역 흐림 " + game.DialZonesDimmed);
             yield return Shot("07-success-take");
             yield return Until(() => rc.Result != null && rc.Result.committed);
             rc.ConfirmResult();
@@ -152,6 +153,17 @@ namespace RiggedScale
             yield return null;
             yield return null;
             yield return Shot("09-pause-menu");
+            // 53. 음소거를 켠 일시정지 메뉴를 작은 창(800×450)에서: 음소거 버튼이 글과 색으로 상태를 적는다. 설정은 찍은 뒤 되돌린다
+            float volumeBefore = game.SoundVolume;
+            bool mutedBefore = game.SoundMuted;
+            game.SetSound(0.4f, true);
+            Screen.SetResolution(800, 450, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            Debug.Log("[캡처] 일시정지 메뉴(음소거): " + SoundSettings.VolumeText(game.SoundVolume, game.SoundMuted) + ", 버튼 " + SoundSettings.MuteButtonText(game.SoundMuted));
+            yield return Shot("53-pause-muted-800x450");
+            Screen.SetResolution(1280, 720, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            game.SetSound(volumeBefore, mutedBefore);
             game.Pause.SetUser(false);
 
             if (!introShot)
@@ -503,7 +515,8 @@ namespace RiggedScale
             if (!rc.TryPlace(cracked.uid, 0, 2, false, 1, out why)) Fail("얼음을 놓지 못했다: " + why);
             yield return Until(() => game.FxWearPulse >= 0.9f);
             yield return Shot("39-wear-warning-and-snap");
-            Debug.Log("[캡처] 연출 3: 저울 위 폭주 소품 " + WearFx.RampageOnPan(rc) + "개, 손가락 튕김 " + BossFx.Snapping(rc));
+            Debug.Log("[캡처] 연출 3: 저울 위 폭주 소품 " + WearFx.RampageOnPan(rc) + "개, 손가락 튕김 " + BossFx.Snapping(rc) + ", 외곽선 셰이더 "
+                + (game.WearOutlineSupported ? "사용" : "못 씀") + ", 켜진 외곽선 " + game.WearOutlinesShown + "개");
             rc.RemoveFromPan(cracked.uid);
             cracked.durability = cracked.data.maxDurability;
 
