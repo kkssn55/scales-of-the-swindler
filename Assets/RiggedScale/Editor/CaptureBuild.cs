@@ -17,7 +17,12 @@ namespace RiggedScale.EditorTools
         [MenuItem("RiggedScale/스크린샷용 플레이어 빌드 (Linux)")]
         public static void BuildLinux()
         {
-            Build(BuildTarget.StandaloneLinux64, "build/StandaloneLinux64/RiggedScale");
+            // CI(GameCI)는 결과물 경로를 -customBuildPath로 넘긴다. 없으면 기본 경로에 만든다.
+            string path = "build/StandaloneLinux64/RiggedScale.x86_64";
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-customBuildPath" && !string.IsNullOrEmpty(args[i + 1])) path = args[i + 1];
+            Build(BuildTarget.StandaloneLinux64, path);
         }
 
         static void Build(BuildTarget target, string path)
