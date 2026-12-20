@@ -297,6 +297,7 @@ namespace RiggedScale.Core
             }
             Rolls = rolls;
 
+            ResetReplayLog();
             ResetJobPlan();
             // 카운터와 환경을 이 거래의 보정값으로 채운다 (2단계 명세 2.4)
             Mods = BuildMods(ActIndex, RoundIndex, memory.counterActive, memory.sealedTags);
@@ -444,6 +445,7 @@ namespace RiggedScale.Core
             if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
             if (IsSealed(uid)) { reason = SealedReason; return false; }
             if (!layout.TryPlace(uid, col, row, rotated, walkDir, out reason)) return false;
+            NotePlaced(uid);
             ApplyJobPlan();         // 던지기로 한 소품을 제 접시에 올리면 예약이 풀린다
             return true;
         }
@@ -468,6 +470,7 @@ namespace RiggedScale.Core
             layout.Remove(uid);
             if (layout.TryPlace(uid, col, row, rotated, walkDir, out reason))
             {
+                NotePlaced(uid);
                 ApplyJobPlan();
                 return true;
             }
@@ -569,6 +572,7 @@ namespace RiggedScale.Core
 
         void BeginCountdown()
         {
+            CloseReplayPlacement();
             int n = layout.placed.Count;
             if (snapshot.placed == null || snapshot.placed.Length != n) snapshot.placed = new PlacedItem[n];
             layout.placed.CopyTo(snapshot.placed);
@@ -839,6 +843,7 @@ namespace RiggedScale.Core
             }
             r.maxAbsDeg = maxAbs;
             Result = r;
+            if (r.countdownRan) CaptureReplay(r);
 
             bool failed = outcome == DealOutcome.Unlevel || outcome == DealOutcome.Collapse || outcome == DealOutcome.Voided;
             rewindWindowOpen = failed && RewindLeft > 0 && hasSnapshot;
@@ -873,6 +878,7 @@ namespace RiggedScale.Core
         {
             DealResult r = Result;
             RoundDef round = Round;
+            BeginReplayCommit();
             PlacedItem[] onScale = layout.Snapshot();
 
             // 1. 성사면 지급하고, 천 밖의 금괴를 속 아이템째 가방에서 제거한다
@@ -1030,6 +1036,7 @@ namespace RiggedScale.Core
             r.suspicionAfter = Suspicion;
             r.busted = Suspicion >= 100;
             r.committed = true;
+            FinishReplay(r);
             layout.Clear();
             ResetJobPlan();         // 직군의 예약은 거래와 함께 끝난다
             ApplyJobPlan();

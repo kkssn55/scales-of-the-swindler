@@ -15,7 +15,7 @@ namespace RiggedScale
     public sealed class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
-        const float TimeoutSec = 600f;
+        const float TimeoutSec = 780f;
 
         string dir;
         int shots;
@@ -495,6 +495,42 @@ namespace RiggedScale
             Debug.Log("[캡처] 연출 2: 판정 " + rc.StateTime.ToString("0.000") + "초, 셰이크 " + game.FxShakeM.ToString("0.0000") + " m, 붕괴 속도 "
                 + game.FxTimeScale.ToString("0.0") + "배, 도장 소리 " + game.FxPlayed(FxSound.StampImpact) + "번");
             game.HoldTime = false;
+
+            // ───── 2단계 묶음 6: 리플레이 내보내기 (명세 4.1) ─────
+            // 43. 방금 끝난 거래의 결과 패널: 리플레이 보기와 내보내기 버튼
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+            yield return null;
+            yield return null;
+            if (!game.CanReplay) Fail("리플레이가 준비되지 않았다");
+            yield return Shot("43-replay-buttons");
+
+            // 15초 컷 전체를 파일로 내보낸다: 그림 450장과 audio.wav
+            string replayDir = Path.Combine(dir, "replay");
+            float exportStart = Time.realtimeSinceStartup;
+            yield return game.ExportReplay(replayDir);
+            int frames = Directory.Exists(replayDir) ? Directory.GetFiles(replayDir, "frame_*.jpg").Length : 0;
+            long bytes = 0;
+            if (Directory.Exists(replayDir))
+                foreach (string f in Directory.GetFiles(replayDir)) bytes += new FileInfo(f).Length;
+            string wav = Path.Combine(replayDir, "audio.wav");
+            Debug.Log("[캡처] 리플레이 내보내기: 그림 " + frames + "장, audio.wav " + (File.Exists(wav) ? new FileInfo(wav).Length : 0) + "바이트, 폴더 "
+                + (bytes / 1024 / 1024) + " MB, " + (Time.realtimeSinceStartup - exportStart).ToString("0.0") + "초 걸림");
+            if (frames != ReplayCut.FrameCount || !File.Exists(wav) || game.ReplayActive) Fail("리플레이 내보내기가 끝나지 않았다: 그림 " + frames + "장");
+
+            // 44~49. 컷의 여섯 구간을 한 장씩: 배치, 카운트다운, 도장, 붕괴, 돈, 로고
+            string[] partNames = { "44-replay-placement", "45-replay-countdown", "46-replay-stamp", "47-replay-collapse", "48-replay-money", "49-replay-logo" };
+            float[] partTimes = { 1.0f, 5.3f, 6.1f, 7.4f, 10.4f, 13.5f };
+            game.HoldTime = true;
+            for (int i = 0; i < partNames.Length; i++)
+            {
+                if (!game.SeekReplay(partTimes[i])) Fail("리플레이를 열지 못했다");
+                yield return null;
+                yield return null;
+                yield return Shot(partNames[i]);
+            }
+            game.StopReplay();
+            game.HoldTime = false;
+            yield return null;
         }
 
         /// <summary>거래 n개를 포기하고 넘어간다. 마지막이 액트의 끝이면 정산 화면에서 멈춘다. 중간의 수색은 넘긴다.</summary>

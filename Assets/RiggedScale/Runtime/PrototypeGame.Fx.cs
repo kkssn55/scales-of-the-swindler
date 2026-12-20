@@ -114,6 +114,7 @@ namespace RiggedScale
             if (fxClips != null)
                 for (int i = 0; i < fxClips.Length; i++)
                     if (fxClips[i] != null) Destroy(fxClips[i]);
+            if (replayAudio != null) Destroy(replayAudio);
             if (fxPost != null) fxPost.enabled = false;
             if (cam != null) cam.transform.position = camBasePosition;
         }

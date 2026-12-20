@@ -110,6 +110,13 @@ namespace RiggedScale
             // 연출: 3초의 비네트, 되감기의 스캔라인과 플래시. 패널보다 먼저 그려 그 아래에 깔린다
             DrawFxOverlay(w, h);
 
+            // 리플레이: 게임의 패널은 그리지 않고 리플레이의 글만 그린다
+            if (replaying)
+            {
+                DrawReplayOverlay(w, h);
+                return;
+            }
+
             // 진엔딩: 기폭 순간 화면이 0.2초 동안 하얗게 날아간다
             if (rc.State == DealState.TrueEnding)
             {
@@ -646,6 +653,7 @@ namespace RiggedScale
             if (GUILayout.Button("되감기 (Backspace)", GUILayout.Height(30f))) rc.RequestRewind();
             GUI.enabled = true;
             if (GUILayout.Button("확인 (Space)", GUILayout.Height(30f))) Defer(PrimaryAction);
+            DrawReplayButtons();        // 3초가 진행된 거래가 커밋됐으면: 리플레이 보기, 내보내기
         }
 
         static string OutcomeName(DealOutcome outcome)
@@ -899,6 +907,7 @@ namespace RiggedScale
         {
             string reason;
             if (rc.MaintPhase != MaintenancePhase.Open) { DrawSearch(); return; }
+            DrawReplayButtons();        // 앞 거래의 리플레이. 보는 동안 정비 시간은 흐르지 않는다
             switch (rc.CurrentEvent)
             {
                 case MaintenanceEvent.FenceHalfPrice: GUILayout.Label("장물아비: 진열 6칸 (3칸 반값, 칸마다 하나씩)"); break;

@@ -1,0 +1,311 @@
+using System;
+using System.Collections.Generic;
+
+namespace RiggedScale.Core
+{
+    // 리플레이 내보내기 (2단계 명세 4.1). 15초 컷의 시간표와, 한 거래를 다시 그리는 데 필요한 기록이다.
+    // 3초 구간은 되감기 버퍼(스텝별 각도와 소품 프레임)를 그대로 복사해 쓴다. 판정에는 영향이 없다.
+
+    public enum ReplayPart { Placement, Countdown, Stamp, Collapse, Money, Logo, Done }
+
+    /// <summary>리플레이에 나오는 소품 하나. 종을 친 순간의 배치다.</summary>
+    public struct ReplayItem
+    {
+        public int uid;
+        public ItemDef def;
+        public Cell3 cell;
+        public bool rotated;
+        public float placedAt;          // 배치 단계가 시작된 뒤 몇 초에 놓았는가 (되감기 전후를 이어 붙인 시계)
+        public bool collapses;          // 판정 뒤에 떨어지는가 (성사면 보스가 가져갈 금괴는 남는다)
+        public float goneAtSec;         // 덮개: 보스가 벗겼으면 0, 탔으면 그 시각. 아니면 아주 큰 값
+    }
+
+    /// <summary>
+    /// 한 거래의 리플레이 기록. 3초가 진행된 거래의 판정에서 채우고, 커밋에서 돈과 의심을 채우면 <see cref="ready"/>가 된다.
+    /// 배열은 처음 한 번만 할당한다.
+    /// </summary>
+    public sealed class ReplayClip
+    {
+        public bool ready;                      // 커밋까지 끝나 재생할 수 있다
+        public int dealNumber;
+        public string bossName;
+        public uint launchSeed;                 // 파편이 튀는 방향의 시드 (붕괴 연출과 같은 식)
+        public readonly List<ReplayItem> items = new List<ReplayItem>(RewindBuffer.MaxItems);
+        public BossWeight[] weights = new BossWeight[0];
+        public float placementSec;              // 배치에 걸린 시간
+        public int steps;                       // 실제로 진행한 스텝 수
+        public int countdownSteps;              // 끝까지 가면 몇 스텝인가 (300, 시계공 150)
+        public int stampStartStep;
+        public readonly float[] thetaDeg = new float[ScaleGeometry.Steps];
+        public readonly ItemFrame[] frames = new ItemFrame[ScaleGeometry.Steps * RewindBuffer.MaxItems];
+        public readonly int[] pointUid = new int[RewindBuffer.MaxItems];
+        public readonly bool[] pointDrawn = new bool[RewindBuffer.MaxItems];    // 플레이어 접시의 겉 소품인가 (보스 추, 나무판, 속 아이템은 아니다)
+        public int pointCount;
+        public DealOutcome outcome;
+        public bool stamped;                    // 도장이 찍혔는가 (3초를 끝까지 갔다)
+        public float finalDeg;
+        public bool clothStripped;
+        public int payoutG;
+        public int cashBeforeG, cashAfterG;
+        public int debtG;
+        public int suspicionBefore, suspicionAfter;
+        public int barsTaken;
+
+        public float ThetaAt(int step)
+        {
+            if (steps <= 0) return 0f;
+            if (step < 0) step = 0;
+            if (step >= steps) step = steps - 1;
+            return thetaDeg[step];
+        }
+
+        public ItemFrame FrameAt(int step, int point)
+        {
+            if (step < 0) step = 0;
+            if (step >= steps) step = steps - 1;
+            return frames[step * RewindBuffer.MaxItems + point];
+        }
+    }
+
+    /// <summary>
+    /// 15초 컷의 시간표 (명세 4.1): 0~3초 배치 4배속, 3~6초 카운트다운, 6~6.5초 도장, 6.5~9초 붕괴 슬로모,
+    /// 9~12초 돈이 들어오고 빚 숫자가 줄어드는 UI, 12~15초 로고. 30 fps, 450프레임.
+    /// </summary>
+    public static class ReplayCut
+    {
+        public const float PlacementEnd = 3f;
+        public const float CountdownEnd = 6f;
+        public const float StampEnd = 6.5f;
+        public const float CollapseEnd = 9f;
+        public const float MoneyEnd = 12f;
+        public const float TotalSec = 15f;
+        public const float PlacementSpeed = 4f;
+        public const int Fps = 30;
+        public const int FrameCount = 450;
+        public const float MoneyCountSec = 2f;          // 숫자가 2초 동안 움직이고 1초 머문다
+        public const float LogoFadeSec = 0.5f;
+        public const float Gravity = 9.81f;
+
+        static float Clamp01(float v) { return v < 0f ? 0f : (v > 1f ? 1f : v); }
+
+        public static float FrameTime(int frame) { return frame / (float)Fps; }
+
+        public static ReplayPart PartAt(float t)
+        {
+            if (t < PlacementEnd) return ReplayPart.Placement;
+            if (t < CountdownEnd) return ReplayPart.Countdown;
+            if (t < StampEnd) return ReplayPart.Stamp;
+            if (t < CollapseEnd) return ReplayPart.Collapse;
+            if (t < MoneyEnd) return ReplayPart.Money;
+            if (t < TotalSec) return ReplayPart.Logo;
+            return ReplayPart.Done;
+        }
+
+        /// <summary>그 구간이 시작한 뒤로 흐른 시간 (초).</summary>
+        public static float PartTime(float t)
+        {
+            switch (PartAt(t))
+            {
+                case ReplayPart.Placement: return t;
+                case ReplayPart.Countdown: return t - PlacementEnd;
+                case ReplayPart.Stamp: return t - CountdownEnd;
+                case ReplayPart.Collapse: return t - StampEnd;
+                case ReplayPart.Money: return t - CollapseEnd;
+                case ReplayPart.Logo: return t - MoneyEnd;
+                default: return t - TotalSec;
+            }
+        }
+
+        /// <summary>
+        /// 배치 구간의 재생 속도. 기본 4배속이고, 배치가 12초보다 길었으면 3초 안에 다 들어가게 더 빨리 돌린다.
+        /// </summary>
+        public static float PlacementRate(ReplayClip clip)
+        {
+            float need = clip.placementSec / PlacementEnd;
+            return need > PlacementSpeed ? need : PlacementSpeed;
+        }
+
+        /// <summary>컷의 t초에 그 소품이 저울에 놓여 있는가. 배치 구간이 끝나면 전부 놓여 있다.</summary>
+        public static bool Placed(ReplayClip clip, ReplayItem item, float t)
+        {
+            if (t >= PlacementEnd) return true;
+            return item.placedAt <= t * PlacementRate(clip) + 1e-4f;
+        }
+
+        /// <summary>
+        /// 컷의 t초에 보여 줄 스텝. 3~6초에 기록한 스텝 전부를 고르게 편다 (시계공의 150스텝이나 도중에 무너진 거래도 3초에 맞춘다).
+        /// 그 전에는 −1 (아직 3초 전), 그 뒤에는 마지막 스텝.
+        /// </summary>
+        public static int StepAt(ReplayClip clip, float t)
+        {
+            if (clip.steps <= 0 || t < PlacementEnd) return -1;
+            if (t >= CountdownEnd) return clip.steps - 1;
+            int s = (int)((t - PlacementEnd) / (CountdownEnd - PlacementEnd) * clip.steps);
+            return s >= clip.steps ? clip.steps - 1 : s;
+        }
+
+        /// <summary>스텝 s가 컷에서 나오는 시각 (초).</summary>
+        public static float TimeOfStep(ReplayClip clip, int step)
+        {
+            if (clip.steps <= 0) return PlacementEnd;
+            return PlacementEnd + (CountdownEnd - PlacementEnd) * step / clip.steps;
+        }
+
+        /// <summary>조여 온 정도 (0~1): 비네트와 시야각. 3초 구간에서 오르고, 도장 뒤 0.3초에 풀린다.</summary>
+        public static float Tension(ReplayClip clip, float t)
+        {
+            if (clip.countdownSteps <= 0 || t < PlacementEnd) return 0f;
+            float full = Clamp01(clip.steps / (float)clip.countdownSteps);
+            if (t < CountdownEnd) return full * (t - PlacementEnd) / (CountdownEnd - PlacementEnd);
+            return full * (1f - Clamp01((t - CountdownEnd) / CountdownFx.RecoverSec));
+        }
+
+        /// <summary>컷의 t초에 보여 줄 빔 각도. 도장 구간에서는 마지막 각도에 멈춰 있고, 붕괴 구간에서 0.3배속으로 넘어간다.</summary>
+        public static float BeamDeg(ReplayClip clip, float t)
+        {
+            if (t < PlacementEnd) return 0f;
+            if (t < CountdownEnd) return clip.ThetaAt(StepAt(clip, t));
+            return CollapsePlan.BeamAngle(clip.finalDeg, CollapseTime(t));
+        }
+
+        /// <summary>붕괴 연출 쪽에서 흐른 시간: 6.5초부터 0.3배속. 2.5초 동안 0.75초 분량이 흐른다.</summary>
+        public static float CollapseTime(float t)
+        {
+            if (t <= StampEnd) return 0f;
+            float end = t < CollapseEnd ? t : CollapseEnd;
+            return (end - StampEnd) * ImpactFx.SlowScale;
+        }
+
+        /// <summary>도장 구간의 카메라 셰이크 (6초부터 0.3초).</summary>
+        public static Vec3f Shake(ReplayClip clip, float t)
+        {
+            if (t < CountdownEnd) return new Vec3f(0f, 0f, 0f);
+            return ImpactFx.ShakeOffset(t - CountdownEnd, clip.launchSeed);
+        }
+
+        /// <summary>파편 index가 붕괴 시작 뒤 tau초에 처음 자리에서 옮겨 간 양. 부딪힘 없이 포물선으로 떨어진다.</summary>
+        public static Vec3f DebrisOffset(ReplayClip clip, int index, float tau)
+        {
+            Vec3f v = CollapsePlan.LaunchVelocity(clip.launchSeed, index);
+            return new Vec3f(v.x * tau, v.y * tau - 0.5f * Gravity * tau * tau, v.z * tau);
+        }
+
+        /// <summary>돈 구간에서 숫자가 움직인 정도 (0~1). 9초에 0, 11초에 1.</summary>
+        public static float MoneyProgress(float t)
+        {
+            float k = Clamp01((t - CollapseEnd) / MoneyCountSec);
+            return k * k * (3f - 2f * k);
+        }
+
+        /// <summary>돈 구간에 보여 줄 현금.</summary>
+        public static int CashShown(ReplayClip clip, float t)
+        {
+            return clip.cashBeforeG + (int)Math.Round((clip.cashAfterG - clip.cashBeforeG) * (double)MoneyProgress(t));
+        }
+
+        /// <summary>
+        /// 돈 구간에 보여 줄 "남은 빚": 빚에서 지금 현금을 뺀 값 (0 아래로는 내려가지 않는다).
+        /// 빚 자체는 액트 정산에서만 줄어서, 현금이 들어오는 만큼 갚을 돈이 줄어드는 것으로 보여 준다.
+        /// </summary>
+        public static int DebtLeftShown(ReplayClip clip, float t)
+        {
+            int left = clip.debtG - CashShown(clip, t);
+            return left < 0 ? 0 : left;
+        }
+
+        public static float LogoAlpha(float t)
+        {
+            return Clamp01((t - MoneyEnd) / LogoFadeSec);
+        }
+    }
+
+    /// <summary>
+    /// 리플레이의 소리 15초를 한 줄로 섞는다 (모노, 44.1 kHz). 화면과 같은 시간표로 심박, 도장, 붕괴음, 돈 소리, 로고의 종을 놓는다.
+    /// 프레임 그림과 따로 WAV 파일로 내보내고, 영상으로 묶을 때 같이 넣는다.
+    /// </summary>
+    public static class ReplayAudio
+    {
+        public const float CoinGapSec = 0.125f;         // 돈이 들어오는 동안 1초에 여덟 번 딸깍
+
+        public static float[] Mix(ReplayClip clip)
+        {
+            var mix = new float[(int)(ReplayCut.TotalSec * FxSynth.SampleRate)];
+            float[] beat = FxSynth.Make(FxSound.Heartbeat);
+            for (int s = 0; s < clip.steps; s++)
+                if (CountdownFx.IsBeatStep(s, clip.countdownSteps, clip.stampStartStep))
+                    Add(mix, beat, ReplayCut.TimeOfStep(clip, s), 1f);
+            if (clip.stamped) Add(mix, FxSynth.Make(FxSound.StampImpact), ReplayCut.CountdownEnd, 1f);
+            Add(mix, FxSynth.Make(FxSound.MetalCollapse), ReplayCut.CountdownEnd + ImpactFx.HitStopSec, 0.9f);
+            if (clip.cashAfterG > clip.cashBeforeG)
+            {
+                float[] coin = FxSynth.Make(FxSound.Snap);
+                for (float t = ReplayCut.CollapseEnd; t < ReplayCut.CollapseEnd + ReplayCut.MoneyCountSec - 1e-3f; t += CoinGapSec)
+                    Add(mix, coin, t, 0.5f);
+            }
+            Add(mix, FxSynth.Make(FxSound.CounterSeal), ReplayCut.MoneyEnd, 0.9f);
+
+            // 겹친 곳이 넘치지 않게 가장 큰 값을 0.95로 맞춘다 (원래 0.95 아래면 그대로)
+            float peak = FxSynth.Peak(mix);
+            if (peak > 0.95f)
+            {
+                float k = 0.95f / peak;
+                for (int i = 0; i < mix.Length; i++) mix[i] *= k;
+            }
+            return mix;
+        }
+
+        static void Add(float[] mix, float[] sound, float atSec, float gain)
+        {
+            int at = (int)(atSec * FxSynth.SampleRate);
+            for (int i = 0; i < sound.Length && at + i < mix.Length; i++)
+                if (at + i >= 0) mix[at + i] += gain * sound[i];
+        }
+
+        /// <summary>16비트 PCM 모노 WAV 파일의 바이트.</summary>
+        public static byte[] ToWav(float[] samples, int sampleRate)
+        {
+            int dataBytes = samples.Length * 2;
+            var b = new byte[44 + dataBytes];
+            WriteAscii(b, 0, "RIFF");
+            WriteInt(b, 4, 36 + dataBytes);
+            WriteAscii(b, 8, "WAVE");
+            WriteAscii(b, 12, "fmt ");
+            WriteInt(b, 16, 16);                // fmt 청크 길이
+            WriteShort(b, 20, 1);               // PCM
+            WriteShort(b, 22, 1);               // 모노
+            WriteInt(b, 24, sampleRate);
+            WriteInt(b, 28, sampleRate * 2);    // 초당 바이트
+            WriteShort(b, 32, 2);               // 블록 크기
+            WriteShort(b, 34, 16);              // 비트
+            WriteAscii(b, 36, "data");
+            WriteInt(b, 40, dataBytes);
+            for (int i = 0; i < samples.Length; i++)
+            {
+                float v = samples[i];
+                if (v > 1f) v = 1f;
+                if (v < -1f) v = -1f;
+                WriteShort(b, 44 + i * 2, (short)Math.Round(v * 32767f));
+            }
+            return b;
+        }
+
+        static void WriteAscii(byte[] b, int at, string s)
+        {
+            for (int i = 0; i < s.Length; i++) b[at + i] = (byte)s[i];
+        }
+
+        static void WriteInt(byte[] b, int at, int v)
+        {
+            b[at] = (byte)v;
+            b[at + 1] = (byte)(v >> 8);
+            b[at + 2] = (byte)(v >> 16);
+            b[at + 3] = (byte)(v >> 24);
+        }
+
+        static void WriteShort(byte[] b, int at, int v)
+        {
+            b[at] = (byte)v;
+            b[at + 1] = (byte)(v >> 8);
+        }
+    }
+}

@@ -685,6 +685,103 @@ namespace RiggedScale.Tests
             yield return null;
         }
 
+        /// <summary>
+        /// 리플레이 (2단계 명세 4.1): R1을 성사시킨 뒤 15초 컷의 여러 시각으로 옮겨 장면이 그 구간대로 그려지는지 보고,
+        /// 소리 파일을 쓴다. 프레임 그림을 찍는 내보내기는 화면이 있는 실행에서만 돌린다 (CI의 스크린샷 모드가 450장을 내보낸다).
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Stage2_Replay_PlaysTheCut_AndWritesTheSound()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            Assert.IsFalse(game.CanReplay, "아직 3초가 진행된 거래가 없다");
+            float baseFov = game.FxFovDeg;
+
+            // 천을 먼저 놓고 0.6초 뒤에 나머지를 놓는다
+            Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            float placedCloth = rc.StateTime;
+            yield return WaitFor(() => rc.StateTime >= placedCloth + 0.6f, 5f, "0.6초");
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            Place(rc, PrototypeContent.Lead, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 1, 0, false);
+            string reason;
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "커밋");
+            yield return null;
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            Assert.IsTrue(game.CanReplay);
+            ReplayClip clip = rc.LastReplay;
+            float stateTime = rc.StateTime;
+
+            // 0.05초 (배치 4배속): 천만 놓여 있다
+            game.HoldTime = true;
+            Assert.IsTrue(game.SeekReplay(0.05f));
+            yield return null;
+            Assert.IsTrue(game.ReplayActive);
+            Assert.AreEqual(1, game.ReplayVisibleItems, "천을 놓은 직후");
+            Assert.IsFalse(game.CanReplay, "재생 중에는 또 열 수 없다");
+
+            // 4.5초 (3초 구간의 가운데): 다섯 개가 다 있고, 빔은 기록의 스텝 150, 시야각은 2° 좁다
+            Assert.IsTrue(game.SeekReplay(4.5f));
+            yield return null;
+            Assert.AreEqual(5, game.ReplayVisibleItems);
+            Transform beam = GameObject.Find("BeamView").transform;
+            Assert.AreEqual(clip.ThetaAt(150), Mathf.DeltaAngle(0f, beam.localEulerAngles.z), 0.01f);
+            Assert.AreEqual(baseFov - 2f, game.FxFovDeg, 0.01f);
+            Assert.AreEqual(0.175f, game.FxVignette, 1e-4f);
+
+            // 8.99초 (붕괴 구간의 끝): 천과 납 둘은 테이블 아래로 떨어져 사라졌고 금괴 둘이 남았다
+            Assert.IsTrue(game.SeekReplay(8.99f));
+            yield return null;
+            Assert.AreEqual(2, game.ReplayVisibleItems);
+            Assert.AreEqual(baseFov, game.FxFovDeg, 0.01f);
+            Assert.AreEqual(stateTime, rc.StateTime, "리플레이 동안 게임의 시간은 흐르지 않는다");
+
+            // 시간을 풀면 컷이 흐르고, 닫으면 실제 장면으로 돌아온다
+            game.HoldTime = false;
+            yield return null;
+            yield return null;
+            Assert.Greater(game.ReplayTime, 8.99f);
+            game.StopReplay();
+            yield return null;
+            yield return null;
+            Assert.IsFalse(game.ReplayActive);
+            Assert.IsNull(GameObject.Find("Replay " + PrototypeContent.FakeGold), "리플레이용 소품은 치운다");
+            Assert.Greater(rc.StateTime, stateTime, "게임의 시간이 다시 흐른다");
+            Debug.Log("[PlayMode] 리플레이: 거래 " + clip.dealNumber + ", " + clip.outcome + ", 소품 " + clip.items.Count + "개, 현금 " + clip.cashBeforeG + " → " + clip.cashAfterG + "G");
+
+            // 소리 한 줄: 15초, 16비트 모노 WAV
+            string dir = System.IO.Path.Combine(Application.temporaryCachePath, "rs-replay-test");
+            PrototypeGame.WriteReplaySound(clip, dir);
+            string wav = System.IO.Path.Combine(dir, "audio.wav");
+            Assert.IsTrue(System.IO.File.Exists(wav));
+            Assert.AreEqual(44 + 15 * FxSynth.SampleRate * 2, new System.IO.FileInfo(wav).Length);
+            System.IO.File.Delete(wav);
+
+            // 프레임 그림 내보내기: 화면이 있는 실행에서만 (프레임 끝을 기다려 화면을 읽는다). 90장마다 한 장, 다섯 장
+            if (!Application.isBatchMode && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                yield return game.ExportReplay(dir, 90);
+                Assert.AreEqual(5, game.LastReplayFrames);
+                Assert.IsTrue(System.IO.File.Exists(System.IO.Path.Combine(dir, "frame_0005.jpg")));
+                Assert.IsTrue(System.IO.File.Exists(System.IO.Path.Combine(dir, "README.txt")));
+                Assert.IsFalse(game.ReplayActive);
+                foreach (string f in System.IO.Directory.GetFiles(dir)) System.IO.File.Delete(f);
+            }
+            else
+            {
+                Debug.Log("[PlayMode] 화면이 없는 실행이라 프레임 그림 내보내기는 건너뛴다");
+            }
+            if (System.IO.Directory.Exists(dir) && System.IO.Directory.GetFiles(dir).Length == 0) System.IO.Directory.Delete(dir);
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator Stage2_NewItems_ShowInTheScene()
         {
