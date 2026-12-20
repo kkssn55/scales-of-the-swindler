@@ -21,7 +21,8 @@ Unity 6로 만드는 스팀 인디 게임. 저울 한쪽에 위조 금괴를 올
 | `Assets/RiggedScale/Core` | 엔진 참조가 없는 순수 C#. 소품·보스 데이터, 저울 식과 해석 적분기, 프리뷰, 되감기 버퍼, 판정·커밋, 상태 머신, 가방·정비·정산 |
 | `Assets/RiggedScale/Runtime` | Unity 쪽. ScriptableObject 정의, PhysX 빔 시뮬레이터, 코드로 만드는 장면과 임시 화면 |
 | `Assets/RiggedScale/Editor` | 기본 데이터 에셋을 만드는 메뉴 |
-| `Assets/RiggedScale/Tests` | Core 테스트. dotnet으로 돌린다. Unity Test Runner(EditMode)에서도 돌도록 asmdef를 넣어 뒀지만 에디터에서는 아직 확인하지 않았다 |
+| `Assets/RiggedScale/Tests` | Core 테스트. dotnet과 Unity Test Runner(EditMode) 양쪽에서 돈다 |
+| `Assets/RiggedScale/UnityTests` | Unity가 있어야 도는 테스트. EditMode: PhysX 저울을 명세 1.8의 완료 기준과 대조. PlayMode: 장면을 만들어 R1 한 거래를 끝까지 돌려 본다 |
 | `tests/RiggedScale.Core.Tests` | 위 테스트를 Unity 없이 돌리는 dotnet 프로젝트 |
 
 규칙과 판정은 전부 `Core`에 있고 `RunController` 하나가 한 판을 돌린다. Unity 쪽은 입력을 넘기고 상태를 그리기만 한다.
@@ -37,7 +38,7 @@ dotnet test tests/RiggedScale.Core.Tests
 GitHub에서는 워크플로 두 개가 돈다.
 
 - `core-tests`: 위 dotnet 테스트. push마다 돈다.
-- `unity-tests`: Unity 에디터로 스크립트를 컴파일하고 EditMode 테스트를 돌린다. 저장소 시크릿 `UNITY_EMAIL`, `UNITY_PASSWORD`가 있을 때만 돌고, 없으면 건너뛴다. 다른 저장소의 CI와 같은 Unity Personal 계정을 쓰면 두 검사가 동시에 돌 때 라이선스 활성화가 부딪칠 수 있다.
+- `unity-tests`: Unity 에디터로 스크립트를 컴파일하고 EditMode와 PlayMode 테스트를 돌린다. 저장소 시크릿 `UNITY_EMAIL`, `UNITY_PASSWORD`가 있을 때만 돌고, 없으면 건너뛴다. 다른 저장소의 CI와 같은 Unity Personal 계정을 쓰면 두 검사가 동시에 돌 때 라이선스 활성화가 부딪칠 수 있다.
 
 ## 구현하며 정한 것
 

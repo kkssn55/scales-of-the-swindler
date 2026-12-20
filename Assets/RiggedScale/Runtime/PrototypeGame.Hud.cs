@@ -385,11 +385,7 @@ namespace RiggedScale
         {
             GUILayout.Label("디버그");
             bool physx = GUILayout.Toggle(usePhysX, " PhysX로 계산 (끄면 해석 적분기)");
-            if (physx != usePhysX)
-            {
-                usePhysX = physx;
-                Defer(() => rc.SetSolver(usePhysX ? sim : null));
-            }
+            if (physx != usePhysX) Defer(() => UsePhysX = physx);
             if (usePhysX)
             {
                 sim.manualDamping = GUILayout.Toggle(sim.manualDamping, " 감쇠 토크 직접 넣기 (명세 3.7)");

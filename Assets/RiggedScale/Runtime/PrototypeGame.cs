@@ -33,6 +33,21 @@ namespace RiggedScale
         GameObject ghost;
         bool paused;
 
+        /// <summary>지금 돌고 있는 런. 테스트와 디버그용.</summary>
+        public RunController Run { get { return rc; } }
+        public ScaleSimulator Simulator { get { return sim; } }
+
+        /// <summary>3초 계산을 PhysX로 할지 해석 적분기로 할지. 다음 Countdown부터 적용된다.</summary>
+        public bool UsePhysX
+        {
+            get { return usePhysX; }
+            set
+            {
+                usePhysX = value;
+                if (rc != null) rc.SetSolver(usePhysX ? sim : null);
+            }
+        }
+
         readonly Dictionary<int, GameObject> itemViews = new Dictionary<int, GameObject>();
         readonly List<GameObject> bossViews = new List<GameObject>();
         readonly HashSet<int> liveUids = new HashSet<int>();
@@ -108,6 +123,7 @@ namespace RiggedScale
                 var camGo = new GameObject("Main Camera");
                 camGo.tag = "MainCamera";
                 cam = camGo.AddComponent<Camera>();
+                camGo.transform.SetParent(transform, false);
             }
             cam.transform.position = new Vector3(0f, 0.55f, -1.05f);
             cam.transform.LookAt(new Vector3(0f, -0.08f, 0f));
@@ -116,7 +132,9 @@ namespace RiggedScale
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.03f, 0.03f, 0.04f);     // 어두운 방
 
+            // 만든 것은 전부 이 오브젝트 아래에 둔다. 이 오브젝트를 지우면 함께 사라진다.
             var key = new GameObject("Key Light").AddComponent<Light>();
+            key.transform.SetParent(transform, false);
             key.type = LightType.Spot;
             key.transform.position = new Vector3(0f, 1.2f, -0.2f);
             key.transform.LookAt(Vector3.zero);
@@ -126,6 +144,7 @@ namespace RiggedScale
             key.color = new Color(1f, 0.93f, 0.8f);
 
             heatLamp = new GameObject("Heat Lamp").AddComponent<Light>();       // 백열등 (Lv.2 카운터)
+            heatLamp.transform.SetParent(transform, false);
             heatLamp.type = LightType.Point;
             heatLamp.transform.position = new Vector3(0.3f, 0.35f, 0f);
             heatLamp.range = 1.2f;
@@ -163,6 +182,7 @@ namespace RiggedScale
             ghost.SetActive(false);
 
             sim = ScaleSimulator.Create(root);
+            sim.transform.SetParent(transform, true);
         }
 
         static GameObject Box(string name, Transform parent, Vector3 localPos, Vector3 size, Color color)

@@ -1,6 +1,6 @@
 name: unity-tests
 
-# Unity 에디터에서 프로젝트를 열어 스크립트를 컴파일하고 EditMode 테스트를 돌린다.
+# Unity 에디터에서 프로젝트를 열어 스크립트를 컴파일하고 EditMode와 PlayMode 테스트를 돌린다.
 # 저장소 시크릿 UNITY_EMAIL, UNITY_PASSWORD가 있을 때만 돈다. 없으면 건너뛰고 통과로 끝난다.
 
 on:
@@ -36,7 +36,7 @@ jobs:
           fi
 
   editmode:
-    name: Unity 컴파일과 EditMode 테스트
+    name: Unity 컴파일과 테스트
     needs: license
     if: needs.license.outputs.ready == 'true'
     runs-on: ubuntu-latest
@@ -58,13 +58,13 @@ jobs:
         with:
           unityVersion: auto
           cliVersion: v0.1.82
-          testMode: editmode
+          testMode: all
           artifactsPath: test-results
           githubToken: ''
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: editmode-results
+          name: unity-test-results
           path: test-results
           if-no-files-found: warn
           retention-days: 3
