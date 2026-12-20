@@ -13,12 +13,19 @@ namespace RiggedScale.Core
     /// </summary>
     public static class ScaleDial
     {
-        public const float NeedleLength = 0.26f;        // 피벗에서 바늘 끝까지 (m). 3°에 끝이 13.6 mm, 10°에 45 mm 움직인다
-        public const float DialRadius = 0.27f;          // 눈금 띠의 안쪽 반지름: 바늘 끝 바로 바깥
+        public const float NeedleLength = 0.258f;       // 피벗에서 바늘 끝까지 (m). 3°에 끝이 13.5 mm, 10°에 45 mm 움직인다
+        public const float DialRadius = 0.26f;          // 눈금 띠의 안쪽 반지름: 바늘 끝 바로 바깥
         public const float BandThickness = 0.018f;      // 눈금 띠의 두께 (반지름 방향)
+        public const float MajorTickLength = 0.014f;    // 0° 눈금의 길이 (띠 바깥으로)
+        public const float MinorTickLength = 0.008f;    // 5°마다의 눈금
+        public const float PlateMargin = 0.012f;        // 눈금 뒤 어두운 판이 눈금 밖으로 나온 폭
         public const float RangeDeg = ScaleGeometry.HingeLimitDeg;
         public const float TickStepDeg = 5f;            // 눈금은 5°마다
-        public const float DialZ = 0.035f;              // 눈금판은 빔보다 보스 쪽(뒤)에 선다
+        // 눈금판은 바늘(z −0.012) 바로 뒤에 선다. 카메라가 위에서 내려다봐서, 뒤로 멀수록 화면에서 바늘 끝과 띠가 벌어져 보인다
+        public const float DialZ = 0f;
+
+        /// <summary>눈금과 띠가 차지하는 가장 바깥 반지름 (0° 눈금의 끝).</summary>
+        public const float OuterRadius = DialRadius + BandThickness + MajorTickLength;
 
         /// <summary>
         /// 각도 deg, 반지름 radius인 점 (피벗 기준). 빔이 도는 방향과 같다: 양수(보스 쪽이 내려감)면 왼쪽(−x)으로 간다.
@@ -81,6 +88,22 @@ namespace RiggedScale.Core
             float pxPerM = screenHeight * 0.5f / (float)Math.Tan(fovDeg * 0.5 * Math.PI / 180.0) / depth;
             return TipShift(deg) * pxPerM;
         }
+
+        /// <summary>
+        /// 피벗 위 radius 높이의 점이 화면 세로의 어디에 보이는가 (0 가운데, 1 위쪽 끝, 1을 넘으면 화면 밖).
+        /// 3초의 끝에 시야각이 좁아져도 눈금이 화면 안에 남는지 숫자로 보려고 둔다.
+        /// </summary>
+        public static float ScreenHeight01(float radius, float fovDeg)
+        {
+            float fy = HudLayout.CameraTarget.y - HudLayout.CameraPos.y, fz = HudLayout.CameraTarget.z - HudLayout.CameraPos.z;
+            float len = (float)Math.Sqrt(fy * fy + fz * fz);
+            fy /= len;
+            fz /= len;
+            // 카메라는 x = 0에서 yz 평면 안으로만 기울어 본다: 위쪽 방향은 (0, fz, −fy)
+            float dy = radius - HudLayout.CameraPos.y, dz = DialZ - HudLayout.CameraPos.z;
+            float depth = dy * fy + dz * fz, up = dy * fz - dz * fy;
+            return up / depth / (float)Math.Tan(fovDeg * 0.5 * Math.PI / 180.0);
+        }
     }
 
     /// <summary>
@@ -136,7 +159,6 @@ namespace RiggedScale.Core
     {
         public const float HalfLength = 0.36f;          // 빔 길이의 절반
         public const float TickStepM = 0.06f;           // 칸 하나의 폭마다 눈금
-        public const float DropM = 0.045f;              // 빔보다 이만큼 아래
 
         /// <summary>점의 x (m). 자 밖으로는 나가지 않는다.</summary>
         public static float DotX(PreviewResult p)

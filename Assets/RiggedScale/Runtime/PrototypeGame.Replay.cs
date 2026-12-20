@@ -139,6 +139,7 @@ namespace RiggedScale
             replaying = true;
             replayExporting = exporting;
             if (drag.Active) { drag.Cancel(); EndGhost(); }
+            DropPendingCoins();
             debris.Clear();
             debrisUids.Clear();
             collapseSpawned = false;
@@ -207,6 +208,8 @@ namespace RiggedScale
 
             float theta = ReplayCut.BeamDeg(c, t);
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
+            // 눈금판은 그 거래의 허용 띠, 붕괴 각도, 흔들림 한도로 그린다
+            SyncDialZones(c.toleranceDeg, c.collapseDeg, c.swingLimitDeg);
 
             int step = ReplayCut.StepAt(c, t);
             bool collapsing = t >= ReplayCut.StampEnd;

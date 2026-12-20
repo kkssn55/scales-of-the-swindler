@@ -356,9 +356,14 @@ namespace RiggedScale.Core.Tests
         {
             RunController rc;
             ReplayClip c = PlayR1(out rc);
-            float[] mix = ReplayAudio.Mix(c);
+            float scale;
+            float[] mix = ReplayAudio.Mix(c, out scale);
             Assert.AreEqual(15 * FxSynth.SampleRate, mix.Length);
             Assert.LessOrEqual(FxSynth.Peak(mix), 0.951f);
+            // 성사한 거래에서는 도장과 붕괴음이 늘 겹친다. 그래도 전체를 줄이지 않아서, 내보낸 소리의 크기가 크기 표 그대로다
+            Assert.AreEqual(1f, scale, "도장과 붕괴음이 겹쳐도 0.95를 넘지 않는다");
+            Assert.AreEqual(SoundMix.PeakOf(FxSound.Heartbeat), Loudest(mix, 3f, 3.3f), 1e-3f, "첫 심박이 표의 크기 그대로다");
+            Assert.AreEqual(SoundMix.PeakOf(FxSound.CounterSeal), Loudest(mix, 12f, 12.8f), 1e-3f, "로고의 종도 그대로다");
 
             // 배치 구간(0~3초): 1초에 하나씩 놓은 소품 다섯이 4배속으로 0.25초마다 나타나고, 그때마다 올리는 소리가 난다
             Assert.AreEqual(0f, Loudest(mix, 0f, 0.24f), "첫 소품 전에는 조용하다");
@@ -378,7 +383,8 @@ namespace RiggedScale.Core.Tests
             // 실패한 거래: 돈 소리가 없다
             c.cashAfterG = c.cashBeforeG;
             c.stamped = false;
-            float[] fail = ReplayAudio.Mix(c);
+            float[] fail = ReplayAudio.Mix(c, out scale);
+            Assert.AreEqual(1f, scale);
             Assert.AreEqual(0f, Loudest(fail, 9.7f, 11.9f), "붕괴음이 끝난 뒤에는 조용하다");
             Assert.Less(Loudest(fail, 6f, 6.07f), 0.05f, "도장이 없으면 6초의 임팩트도 없다 (마지막 심박의 꼬리만 남는다)");
             Assert.Greater(Loudest(fail, 6.08f, 6.4f), 0.2f, "붕괴음은 난다");
@@ -407,6 +413,32 @@ namespace RiggedScale.Core.Tests
             float lone = 0f;
             for (int i = 0; i < one.Length; i++) lone = Math.Max(lone, Math.Abs(one[i]));
             Assert.LessOrEqual(Difference(quiet, jitter, 3.6f, 3.84f), lone * SoundMix.Gain(FxSound.BeamCreak) + 1e-3f, "겹쳐 쌓이지 않는다");
+        }
+
+        [Test]
+        public void Audio_Mix_HasTheClothSnatch_WhenTheBossStrippedTheCloth()
+        {
+            // 실제 플레이에서는 3초에 들어서는 프레임에 천을 걷는 소리가 난다. 리플레이에도 3초 구간이 시작하는 순간에 있다
+            RunController rc;
+            ReplayClip c = PlayR1(out rc);
+            Assert.IsFalse(c.clothStripped, "기준 해는 흔적이 없어 천이 그대로다");
+            float[] plain = ReplayAudio.Mix(c);
+            c.clothStripped = true;
+            float[] stripped = ReplayAudio.Mix(c);
+            Assert.AreEqual(0f, Difference(plain, stripped, 0f, 2.999f), "배치 구간은 그대로다");
+            Assert.Greater(Difference(plain, stripped, 3f, 3.3f), 0.05f, "3초가 시작하는 순간 천 소리가 더해진다");
+            Assert.LessOrEqual(Difference(plain, stripped, 3f, 3.3f), SoundMix.PeakOf(FxSound.ClothSwish) + 1e-3f, "크기는 표를 넘지 않는다 (로우패스를 거쳐 조금 작다)");
+            Assert.AreEqual(0f, Difference(plain, stripped, 3.31f, 15f), "천 소리 0.3초가 끝난 뒤는 그대로다");
+        }
+
+        [Test]
+        public void Clip_RecordsTheDialZones_OfItsOwnDeal()
+        {
+            RunController rc;
+            ReplayClip c = PlayR1(out rc);
+            Assert.AreEqual(rc.boss.collapseDeg, c.collapseDeg, "그 거래의 붕괴 각도");
+            Assert.AreEqual(0f, c.swingLimitDeg, "고리대금업자에게는 흔들림 한도가 없다");
+            Assert.AreEqual(rc.ToleranceDeg, c.toleranceDeg);
         }
 
         static float Difference(float[] a, float[] b, float fromSec, float toSec)

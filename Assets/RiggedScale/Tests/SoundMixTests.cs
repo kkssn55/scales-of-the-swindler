@@ -26,6 +26,19 @@ namespace RiggedScale.Core.Tests
             Assert.Less(SoundMix.PeakOf(FxSound.Remove), SoundMix.PeakOf(FxSound.Place));
             Assert.Less(SoundMix.PeakOf(FxSound.BeamCreak), SoundMix.PeakOf(FxSound.Place));
             Assert.Less(SoundMix.PeakOf(FxSound.Snap), SoundMix.PeakOf(FxSound.Remove));
+            // 도장과 붕괴음은 거래마다 겹친다 (도장 0.08초 뒤에 붕괴음). 둘을 더해도 0.95를 넘지 않는다
+            float[] stampWave = FxSynth.Make(FxSound.StampImpact), collapseWave = FxSynth.Make(FxSound.MetalCollapse);
+            int offset = (int)(ImpactFx.HitStopSec * FxSynth.SampleRate);
+            float together = 0f;
+            for (int i = 0; i < offset + collapseWave.Length; i++)
+            {
+                float v = (i < stampWave.Length ? stampWave[i] * SoundMix.Gain(FxSound.StampImpact) : 0f)
+                    + (i >= offset ? collapseWave[i - offset] * SoundMix.Gain(FxSound.MetalCollapse) : 0f);
+                together = Math.Max(together, Math.Abs(v));
+            }
+            Console.WriteLine("[소리] 도장과 붕괴음이 겹친 가장 큰 순간: " + together.ToString("0.000"));
+            Assert.LessOrEqual(together, 0.95f);
+            Assert.Greater(stamp, heart, "도장이 심박보다 크다");
             // 리플레이의 돈 구간: 2초 동안 0.125초마다 열여섯 번
             Assert.AreEqual(ReplayCut.MoneyCountSec, SoundMix.CoinCount * SoundMix.CoinGapSec, 1e-6f);
         }
@@ -84,7 +97,12 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(TiltCue.IsCreakStep(2.9f, 3.1f, 3f, 40, -1));
             Assert.IsFalse(TiltCue.IsCreakStep(3.1f, 2.9f, 3f, 50, 40), "0.25초 안에는 다시 나지 않는다");
             Assert.IsTrue(TiltCue.IsCreakStep(3.1f, 2.9f, 3f, 65, 40));
-            Assert.AreEqual(0.25f, SoundMix.MinGapSec(FxSound.BeamCreak), 1e-6f);
+            Assert.AreEqual(25, TiltCue.MinGapSteps, "0.25초");
+            // 삐걱의 간격은 스텝으로만 센다. 화면 시간의 문으로 한 번 더 막으면 프레임이 밀릴 때 리플레이에 있는 삐걱이 빠진다
+            Assert.AreEqual(0f, SoundMix.MinGapSec(FxSound.BeamCreak));
+            var gate = new SoundGate();
+            Assert.IsTrue(gate.TryPlay(FxSound.BeamCreak, 1f));
+            Assert.IsTrue(gate.TryPlay(FxSound.BeamCreak, 1.01f), "같은 프레임에 처리한 두 스텝의 삐걱도 문이 막지 않는다");
         }
 
         [Test]

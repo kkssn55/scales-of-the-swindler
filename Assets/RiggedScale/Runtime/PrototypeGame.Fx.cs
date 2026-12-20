@@ -36,7 +36,9 @@ namespace RiggedScale
         int coinsLeft;
         float coinTimer;
         SoundSettings sound = new SoundSettings();
-        const string SoundKey = "RiggedScale.Sound";
+        bool soundDirty;
+        /// <summary>소리 설정을 저장하는 PlayerPrefs 키.</summary>
+        public const string SoundKey = "RiggedScale.Sound";
 
         /// <summary>지금 화면에 걸린 비네트의 세기 (0~0.35).</summary>
         public float FxVignette { get; private set; }
@@ -64,7 +66,52 @@ namespace RiggedScale
             sound.muted = muted;
             AudioListener.volume = sound.Effective;
             PlayerPrefs.SetString(SoundKey, sound.ToText());
+            soundDirty = true;
+        }
+
+        /// <summary>바뀐 소리 설정을 디스크에 쓴다. 슬라이더를 끄는 동안 프레임마다 쓰지 않게, 일시정지 메뉴를 닫을 때와 게임이 치워질 때 한 번 쓴다.</summary>
+        void SaveSoundIfChanged()
+        {
+            if (!soundDirty) return;
+            soundDirty = false;
             PlayerPrefs.Save();
+        }
+
+        /// <summary>새 런: 앞 런의 남은 돈 소리와 기억해 둔 배치를 버린다 (새 런의 첫 프레임에 내리는 소리가 나지 않게).</summary>
+        void ResetFxSounds()
+        {
+            DropPendingCoins();
+            fxPlaced.Clear();
+            fxSeen = false;
+        }
+
+        /// <summary>남은 돈 소리를 버린다 (리플레이를 열거나 새 런을 시작할 때: 끝난 거래의 소리가 뒤늦게 이어지지 않게).</summary>
+        void DropPendingCoins()
+        {
+            coinsLeft = 0;
+            coinTimer = 0f;
+        }
+
+        /// <summary>
+        /// 3초의 스텝 소리: fxStep부터 upTo 앞까지의 스텝에서 박동 스텝마다 심박, 빔이 허용 띠의 경계를 넘는 스텝에 삐걱 (리플레이의 소리와 같은 규칙).
+        /// 3초가 끝난 프레임에 처리한 마지막 스텝들도 판정 화면의 첫 프레임에서 마저 센다.
+        /// </summary>
+        void SyncStepSounds(int upTo)
+        {
+            int steps = rc.CountdownSteps, stampStart = rc.StampStartStep;
+            float tol = rc.ToleranceDeg;
+            if (upTo > rc.recorder.Count) upTo = rc.recorder.Count;
+            for (int s = fxStep; s < upTo; s++)
+            {
+                if (CountdownFx.IsBeatStep(s, steps, stampStart)) PlayFx(FxSound.Heartbeat, heart: true);
+                float was = s == 0 ? 0f : rc.recorder.ThetaAt(s - 1);
+                if (TiltCue.IsCreakStep(was, rc.recorder.ThetaAt(s), tol, s, fxCreakStep))
+                {
+                    PlayFx(FxSound.BeamCreak);
+                    fxCreakStep = s;
+                }
+            }
+            if (upTo > fxStep) fxStep = upTo;
         }
 
         /// <summary>내구도 1 경고의 붉은 정도 (0~1). 배치와 정비에서만 뛴다.</summary>
@@ -143,6 +190,7 @@ namespace RiggedScale
                 for (int i = 0; i < fxClips.Length; i++)
                     if (fxClips[i] != null) Destroy(fxClips[i]);
             if (replayAudio != null) Destroy(replayAudio);
+            SaveSoundIfChanged();
             if (fxPost != null) fxPost.enabled = false;
             if (cam != null) cam.transform.position = camBasePosition;
         }
@@ -266,26 +314,10 @@ namespace RiggedScale
                             fxCreakStep = -1;
                             if (rc.ClothStripped) PlayFx(FxSound.ClothSwish);      // 5. 천을 잡아챈다
                         }
-                        // 1. 심박: 지난 프레임 뒤로 진행한 스텝 가운데 박동 스텝마다 한 번
-                        int steps = rc.CountdownSteps, stampStart = rc.StampStartStep;
-                        float tol = rc.ToleranceDeg;
-                        for (int s = fxStep; s < rc.StepIndex; s++)
-                        {
-                            if (CountdownFx.IsBeatStep(s, steps, stampStart)) PlayFx(FxSound.Heartbeat, heart: true);
-                            // 기울기 변화: 빔이 허용 띠의 경계를 넘는 스텝에 삐걱 (리플레이의 소리와 같은 규칙)
-                            if (s < rc.recorder.Count)
-                            {
-                                float was = s == 0 ? 0f : rc.recorder.ThetaAt(s - 1);
-                                if (TiltCue.IsCreakStep(was, rc.recorder.ThetaAt(s), tol, s, fxCreakStep))
-                                {
-                                    PlayFx(FxSound.BeamCreak);
-                                    fxCreakStep = s;
-                                }
-                            }
-                        }
-                        fxStep = rc.StepIndex;
+                        // 1. 심박과 기울기 변화의 삐걱: 지난 프레임 뒤로 진행한 스텝마다
+                        SyncStepSounds(rc.StepIndex);
                         // 도장 구간이 시작하는 스텝부터 0.1초는 모든 소리가 멎는다
-                        silent = rc.StepIndex > 0 && CountdownFx.IsSilentStep(rc.StepIndex - 1, stampStart);
+                        silent = rc.StepIndex > 0 && CountdownFx.IsSilentStep(rc.StepIndex - 1, rc.StampStartStep);
                     }
                     else if (entered)
                     {
@@ -297,6 +329,19 @@ namespace RiggedScale
                     break;
 
                 case DealState.CollapseJudge:
+                    // 3초가 이번 프레임에 끝났으면, 끝나기 직전에 처리한 스텝의 심박과 삐걱을 마저 낸다 (리플레이에는 그 스텝의 소리가 있다)
+                    if (entered && fxSeen && fxState == DealState.Countdown && fxPhase != CountdownPhase.RewindPlayback && fxRound == rc.RoundIndex
+                        && rc.Result != null && rc.Result.countdownRan)
+                    {
+                        if (fxPhase != CountdownPhase.Running)
+                        {
+                            // 검사에서 판정까지 한 프레임에 넘어왔다 (프레임이 아주 길었다): 3초의 소리를 처음부터 센다
+                            fxStep = 0;
+                            fxCreakStep = -1;
+                            if (rc.ClothStripped) PlayFx(FxSound.ClothSwish);
+                        }
+                        SyncStepSounds(rc.recorder.Count);
+                    }
                     if (ImpactFx.Applies(rc))
                     {
                         // 2. 도장 임팩트(50 Hz 서브 베이스)는 도장이 찍혔을 때만, 금속 붕괴음은 히트스톱이 끝나는 순간

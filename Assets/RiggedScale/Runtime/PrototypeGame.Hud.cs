@@ -91,6 +91,7 @@ namespace RiggedScale
             // 메뉴를 열 때 드래그 중이면 취소한다 (명세 2.2)
             if (drag.Active) CancelDrag();
             pause.ToggleUser();
+            SaveSoundIfChanged();
         }
 
         void OnGUI()
@@ -230,8 +231,8 @@ namespace RiggedScale
             GUILayout.Space(8f);
             // 소리: 전체 크기와 음소거. 바꾸면 바로 적용하고 저장한다
             GUILayout.BeginHorizontal();
-            GUILayout.Label("소리 " + Mathf.RoundToInt(SoundVolume * 100f) + "%" + (SoundMuted ? " (음소거)" : ""), GUILayout.Width(120f));
-            float volume = GUILayout.HorizontalSlider(SoundVolume, 0f, 1f, GUILayout.Width(110f));
+            GUILayout.Label("소리 " + Mathf.RoundToInt(SoundVolume * 100f) + "%", GUILayout.Width(90f));
+            float volume = GUILayout.HorizontalSlider(SoundVolume, 0f, 1f, GUILayout.Width(130f));
             bool muted = GUILayout.Toggle(SoundMuted, "음소거", GUILayout.Width(80f));
             GUILayout.EndHorizontal();
             if (!Mathf.Approximately(volume, SoundVolume) || muted != SoundMuted) SetSound(volume, muted);
@@ -1129,8 +1130,9 @@ namespace RiggedScale
             }
             else
             {
-                Tick(r, NeedleDeg, range, Color.yellow);
-                now = GaugeText.Readout(NeedleDeg);
+                // 판정 화면에서는 빔이 연출로 끝까지 넘어가도, 게이지는 판정이 본 마지막 각도에 머문다
+                Tick(r, GaugeDeg, range, Color.yellow);
+                now = GaugeText.Readout(GaugeDeg);
             }
             GUI.color = old;
             // 눈금판과 같은 방향: 왼쪽이 보스 쪽이 내려가는 쪽이다. 가운데 줄에는 지금 각도를 글로 적는다 (작은 창에서도 방향과 정도가 읽히게)

@@ -57,6 +57,24 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(2.0 * mid * Math.Sin(3.0 * Math.PI / 180.0), ScaleDial.SegmentLength(-3f, 3f), 1e-6);
             Assert.Less(ScaleDial.SegmentCenter(10f, 15f).x, 0f, "양수 각도의 조각은 왼쪽에 있다");
             Assert.Greater(ScaleDial.DialRadius, ScaleDial.NeedleLength, "눈금 띠는 바늘 끝 바깥에 있다");
+            Assert.Less(ScaleDial.DialRadius - ScaleDial.NeedleLength, 0.005f, "바늘 끝과 띠 사이가 벌어지지 않는다");
+        }
+
+        [Test]
+        public void Dial_StaysOnScreen_WhenTheCountdownNarrowsTheView()
+        {
+            // 3초의 끝에는 시야각이 40°에서 36°로 좁아진다. 그때도 가장 바깥의 0° 눈금 끝이 화면 안에 남는다
+            float wide = ScaleDial.ScreenHeight01(ScaleDial.OuterRadius, HudLayout.BaseFovDeg);
+            float narrow = ScaleDial.ScreenHeight01(ScaleDial.OuterRadius, HudLayout.BaseFovDeg - CountdownFx.FovNarrowDeg);
+            float band = ScaleDial.ScreenHeight01(ScaleDial.DialRadius + ScaleDial.BandThickness, HudLayout.BaseFovDeg - CountdownFx.FovNarrowDeg);
+            Console.WriteLine("[눈금판] 0° 눈금 끝의 화면 높이: 시야각 40°에서 " + wide.ToString("0.000") + ", 36°에서 " + narrow.ToString("0.000")
+                + " (1이 화면 위쪽 끝). 띠의 위쪽은 36°에서 " + band.ToString("0.000"));
+            Assert.Less(wide, 0.9f);
+            Assert.Less(narrow, 0.97f, "좁아진 시야에서도 눈금 끝이 화면 안이다");
+            Assert.Less(band, 0.93f);
+            Assert.Greater(wide, 0.5f, "피벗보다는 한참 위다");
+            // 피벗(반지름 0)은 화면 가운데보다 위, 눈금보다 아래
+            Assert.Less(ScaleDial.ScreenHeight01(0f, HudLayout.BaseFovDeg), wide);
         }
 
         [Test]

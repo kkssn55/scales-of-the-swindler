@@ -16,6 +16,7 @@ namespace RiggedScale
     {
         const string Arg = "-rs-capture";
         const float TimeoutSec = 780f;
+        const int DialShotStep = 16;        // 금괴만 올린 3초에서 약 5°인 순간 (24스텝에 10°를 넘어 무너진다)
 
         string dir;
         int shots;
@@ -92,9 +93,11 @@ namespace RiggedScale
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
 
             // 51~52. 저울 시각: 3초 도중의 바늘과 눈금판, 흔들림 표시, 아래 게이지의 글. 같은 순간을 800×450 창에서도 찍는다
-            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 30));
-            if (rc.State != DealState.Countdown) Fail("3초가 30스텝 전에 끝났다");
+            // 금괴만 올리면 0.24초(24스텝) 만에 10°를 넘어 무너진다. 화면 시간에 맡기면 놓치므로 게임 시간을 멈추고 스텝을 직접 넘긴다
             game.HoldTime = true;
+            for (int i = 0; i < 2000 && rc.State == DealState.Countdown && !(rc.Phase == CountdownPhase.Running && rc.StepIndex >= DialShotStep); i++)
+                rc.Tick(ScaleGeometry.Dt);
+            if (rc.State != DealState.Countdown) Fail("3초가 " + DialShotStep + "스텝 전에 끝났다");
             yield return null;
             yield return null;
             Debug.Log("[캡처] 눈금판: 스텝 " + rc.StepIndex + ", 바늘 " + game.NeedleDeg.ToString("0.00") + "° (" + GaugeText.Readout(game.NeedleDeg) + "), 흔들림 "
@@ -134,6 +137,8 @@ namespace RiggedScale
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 265));
             yield return Shot("06-stamp");
             yield return Until(() => rc.State == DealState.CollapseJudge && rc.StateTime >= 0.75f);
+            Debug.Log("[캡처] 판정 화면(성사): 바늘 " + game.NeedleDeg.ToString("0.00") + "°, 아래 게이지 " + game.GaugeDeg.ToString("0.00") + "° ("
+                + GaugeText.Readout(game.GaugeDeg) + "), 판정이 본 마지막 각도 " + (rc.Result != null ? rc.Result.finalDeg.ToString("0.00") : "?") + "°");
             yield return Shot("07-success-take");
             yield return Until(() => rc.Result != null && rc.Result.committed);
             rc.ConfirmResult();

@@ -50,6 +50,8 @@ namespace RiggedScale.Core
             c.countdownSteps = CountdownSteps;
             c.stampStartStep = StampStartStep;
             c.toleranceDeg = ToleranceDeg;
+            c.collapseDeg = boss.collapseDeg;
+            c.swingLimitDeg = boss.swingAdd > 0 ? boss.swingLimitDeg : 0f;
             c.outcome = r.outcome;
             c.stamped = r.stepsRun >= CountdownSteps;
             c.finalDeg = r.finalDeg;

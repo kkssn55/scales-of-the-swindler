@@ -36,7 +36,9 @@ namespace RiggedScale.Core
         public int steps;                       // 실제로 진행한 스텝 수
         public int countdownSteps;              // 끝까지 가면 몇 스텝인가 (300, 시계공 150)
         public int stampStartStep;
-        public float toleranceDeg = 3f;         // 허용 띠 (시계공 1.2°). 삐걱 소리를 내는 경계다
+        public float toleranceDeg = 3f;         // 허용 띠 (시계공 1.2°). 삐걱 소리를 내는 경계이고, 눈금판의 초록 띠다
+        public float collapseDeg = 10f;         // 그 거래의 보스가 무너뜨리는 각도 (눈금판의 붉은 구역이 시작하는 곳)
+        public float swingLimitDeg;             // 흔들림 한도가 있는 보스면 그 각도 (밀수선장 6°), 없으면 0
         public readonly float[] thetaDeg = new float[ScaleGeometry.Steps];
         public readonly ItemFrame[] frames = new ItemFrame[ScaleGeometry.Steps * RewindBuffer.MaxItems];
         public readonly int[] pointUid = new int[RewindBuffer.MaxItems];
@@ -251,9 +253,11 @@ namespace RiggedScale.Core
 
     /// <summary>
     /// 리플레이의 소리 한 줄. 실제 플레이에서 나는 소리를 컷의 시간표로 옮긴다: 같은 파형, 같은 크기(<see cref="SoundMix"/>), 같은 규칙이다.
-    /// 배치 구간에는 소품이 나타날 때마다 올리는 소리, 3초 구간에는 심박과 삐걱(실제 플레이처럼 1 kHz 로우패스)과 도장 구간 시작의 0.1초 무음,
-    /// 6초에 도장, 6.08초에 붕괴음, 돈이 들어오는 2초에 딸깍, 12초에 낮은 종.
-    /// 검사 0.8초의 소리(경고음, 두드림, 천)는 컷에 그 구간이 없어서 넣지 않는다. 12초의 종은 로고에 붙인 것이라 컷에만 있다.
+    /// 배치 구간에는 소품이 나타날 때마다 올리는 소리, 3초 구간에는 시작하는 순간 천을 걷는 소리(천이 벗겨진 거래만), 심박과 삐걱,
+    /// 도장 구간이 시작하는 10스텝의 무음, 6초에 도장, 6.08초에 붕괴음, 돈이 들어오는 2초에 딸깍, 12초에 낮은 종.
+    /// 3초 구간의 소리는 심박 말고는 실제 플레이처럼 1 kHz 로우패스를 거친다.
+    /// 검사 0.8초의 소리(경고음, 두드림)는 컷에 그 구간이 없어서 넣지 않는다. 12초의 종은 로고에 붙인 것이라 컷에만 있다.
+    /// 컷은 진행한 스텝을 3초에 펴서 보여 주므로(시계공의 150스텝도 3초), 스텝으로 정한 소리의 시각과 무음의 길이도 같이 늘어난다.
     /// 15초를 한 줄로 섞어(모노, 44.1 kHz) 프레임 그림과 따로 WAV 파일로 내보내고, 영상으로 묶을 때 같이 넣는다.
     /// </summary>
     public static class ReplayAudio
@@ -261,6 +265,16 @@ namespace RiggedScale.Core
         public const float CoinGapSec = SoundMix.CoinGapSec;
 
         public static float[] Mix(ReplayClip clip)
+        {
+            float scale;
+            return Mix(clip, out scale);
+        }
+
+        /// <summary>
+        /// scale: 겹친 소리가 0.95를 넘어서 전체를 줄였으면 그 배율, 아니면 1. 크기 표는 늘 겹치는 도장과 붕괴음이 0.95 아래에 들게 잡혀 있어서
+        /// 보통은 1이다. 1보다 작으면 내보낸 소리 전체가 표보다 그만큼 작다.
+        /// </summary>
+        public static float[] Mix(ReplayClip clip, out float scale)
         {
             var mix = new float[(int)(ReplayCut.TotalSec * FxSynth.SampleRate)];
 
@@ -283,6 +297,10 @@ namespace RiggedScale.Core
                 }
             }
 
+            // 3초가 시작하는 순간: 보스가 천을 잡아챈 거래면 천을 걷는 소리 (실제 플레이에서는 3초에 들어서는 프레임에 난다)
+            if (clip.clothStripped && clip.steps > 0)
+                Add(mix, FxSynth.LowPass(FxSynth.Make(FxSound.ClothSwish), CountdownFx.LowPassHz), ReplayCut.TimeOfStep(clip, 0), SoundMix.Gain(FxSound.ClothSwish));
+
             // 3초 구간: 심박, 그리고 빔이 허용 띠의 경계를 넘을 때의 삐걱 (실제 플레이에서는 심박 말고는 1 kHz 로우패스를 거친다)
             float[] beat = FxSynth.Make(FxSound.Heartbeat);
             float[] creak = FxSynth.LowPass(FxSynth.Make(FxSound.BeamCreak), CountdownFx.LowPassHz);
@@ -298,7 +316,7 @@ namespace RiggedScale.Core
                     lastCreak = s;
                 }
             }
-            // 도장 구간이 시작하는 스텝부터 0.1초(10스텝)는 모든 소리가 멎는다 (명세 4.1). 끊기지 않게 3 ms에 걸쳐 줄이고 올린다
+            // 도장 구간이 시작하는 스텝부터 10스텝(실제 플레이의 0.1초)은 모든 소리가 멎는다 (명세 4.1). 끊기지 않게 3 ms에 걸쳐 줄이고 올린다
             if (clip.steps > clip.stampStartStep)
             {
                 int quietEnd = Math.Min(clip.steps, clip.stampStartStep + (int)Math.Round(CountdownFx.SilenceSec / ScaleGeometry.Dt));
@@ -317,10 +335,11 @@ namespace RiggedScale.Core
 
             // 겹친 곳이 넘치지 않게 가장 큰 값을 0.95로 맞춘다 (원래 0.95 아래면 그대로)
             float peak = FxSynth.Peak(mix);
+            scale = 1f;
             if (peak > 0.95f)
             {
-                float k = 0.95f / peak;
-                for (int i = 0; i < mix.Length; i++) mix[i] *= k;
+                scale = 0.95f / peak;
+                for (int i = 0; i < mix.Length; i++) mix[i] *= scale;
             }
             return mix;
         }

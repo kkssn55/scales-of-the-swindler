@@ -13,6 +13,35 @@ namespace RiggedScale.Tests
     /// </summary>
     public class PrototypeGameSmokeTests
     {
+        string soundPrefsBefore;
+        bool soundPrefsHad;
+        float listenerBefore;
+
+        /// <summary>테스트가 소리 설정을 바꿔도 다음 테스트와 이 컴퓨터의 저장값에 남지 않게, 시작할 때의 값을 들어 둔다.</summary>
+        [SetUp]
+        public void RememberSoundSettings()
+        {
+            soundPrefsHad = PlayerPrefs.HasKey(PrototypeGame.SoundKey);
+            soundPrefsBefore = PlayerPrefs.GetString(PrototypeGame.SoundKey, "");
+            listenerBefore = AudioListener.volume;
+        }
+
+        /// <summary>
+        /// 테스트가 중간에 실패해도 그 게임이 다음 테스트로 넘어가지 않게 치운다 (남아 있으면 FindOrCreate가 끝난 거래의 게임을 다시 쓴다).
+        /// 소리 설정도 시작할 때의 값으로 돌린다.
+        /// </summary>
+        [UnityTearDown]
+        public IEnumerator DestroyLeftoverGame_AndRestoreSoundSettings()
+        {
+            PrototypeGame left = Object.FindFirstObjectByType<PrototypeGame>();
+            if (left != null) Object.Destroy(left.gameObject);
+            yield return null;
+            if (soundPrefsHad) PlayerPrefs.SetString(PrototypeGame.SoundKey, soundPrefsBefore);
+            else PlayerPrefs.DeleteKey(PrototypeGame.SoundKey);
+            PlayerPrefs.Save();
+            AudioListener.volume = listenerBefore;
+        }
+
         static PrototypeGame FindOrCreate()
         {
             PrototypeGame game = Object.FindFirstObjectByType<PrototypeGame>();
@@ -256,12 +285,15 @@ namespace RiggedScale.Tests
             Assert.Less(game.ComDotX, 0f);
             Assert.AreEqual(ScaleGeometry.HingeLimitDeg, game.PreviewBeamDeg, 0.01f);
 
-            // 종을 친다: 3초 도중 바늘이 빔과 같이 돌고, 흔들림 표시가 나타난다
+            // 종을 친다: 3초 도중 바늘이 빔과 같이 돌고, 흔들림 표시가 나타난다.
+            // 금괴만 올린 3초는 24스텝(0.24초) 만에 10°를 넘어 무너지므로, 게임 시간을 멈추고 스텝 16(약 5°)까지 직접 넘긴다
             string reason;
             Assert.IsTrue(rc.RingBell(out reason), reason);
-            yield return WaitFor(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 30), 10f, "3초의 30스텝");
-            Assert.AreEqual(DealState.Countdown, rc.State);
             game.HoldTime = true;
+            for (int i = 0; i < 2000 && rc.State == DealState.Countdown && !(rc.Phase == CountdownPhase.Running && rc.StepIndex >= 16); i++)
+                rc.Tick(ScaleGeometry.Dt);
+            Assert.AreEqual(DealState.Countdown, rc.State);
+            Assert.AreEqual(16, rc.StepIndex);
             yield return null;
             yield return null;
             float drawn = Mathf.DeltaAngle(0f, beam.localEulerAngles.z);
@@ -269,7 +301,9 @@ namespace RiggedScale.Tests
                 + game.Swing.maxDeg.ToString("0.00") + "°, " + GaugeText.Readout(game.NeedleDeg));
             Assert.AreEqual(rc.CurrentThetaDeg, game.NeedleDeg, 0.01f);
             Assert.AreEqual(game.NeedleDeg, drawn, 0.01f);
-            Assert.Greater(game.NeedleDeg, 0f, "보스 쪽이 무겁다: 양수");
+            Assert.Greater(game.NeedleDeg, 3f, "보스 쪽이 무겁다: 양수이고 허용 띠를 벗어났다");
+            Assert.Less(game.NeedleDeg, 10f);
+            Assert.AreEqual(game.NeedleDeg, game.GaugeDeg, 1e-4f, "3초 도중에는 아래 게이지도 바늘과 같은 각도다");
             // 바늘 끝은 왼쪽(−x)으로 갔다
             Vector3 tip = beam.TransformPoint(new Vector3(0f, ScaleDial.NeedleLength, 0f)) - beam.position;
             Assert.Less(tip.x, 0f);
@@ -284,6 +318,12 @@ namespace RiggedScale.Tests
             yield return null;
             Assert.IsTrue(game.SwingMarksVisible);
             Assert.AreEqual(rc.Result.maxAbsDeg, game.Swing.MaxAbs, 1e-3f);
+            // 붕괴 연출로 빔과 바늘은 경첩 끝(15°)까지 넘어가지만, 아래 게이지는 판정이 본 마지막 각도에 머문다
+            yield return WaitFor(() => game.NeedleDeg > ScaleGeometry.HingeLimitDeg - 0.1f, 10f, "붕괴 연출의 끝");
+            Assert.AreEqual(rc.Result.finalDeg, game.GaugeDeg, 0.01f);
+            Assert.Less(game.GaugeDeg, game.NeedleDeg - 1f);
+            Debug.Log("[눈금판] 판정 화면: 바늘 " + game.NeedleDeg.ToString("0.00") + "°, 게이지 " + game.GaugeDeg.ToString("0.00") + "° (판정이 본 마지막 각도 "
+                + rc.Result.finalDeg.ToString("0.00") + "°)");
 
             Object.Destroy(game.gameObject);
             yield return null;

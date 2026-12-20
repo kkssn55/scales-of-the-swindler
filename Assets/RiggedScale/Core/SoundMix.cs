@@ -15,15 +15,16 @@ namespace RiggedScale.Core
 
         /// <summary>
         /// 소리마다의 크기 (0~1). 파형 자체의 최대가 0.5~0.95라서, 여기서는 사건의 무게에 맞춰 다시 깎는다:
-        /// 심박과 도장이 가장 크고, 붕괴음과 종이 그다음, 소품을 올리고 내리는 소리와 삐걱은 그 아래, 돈 소리는 작게 여러 번.
+        /// 도장이 가장 크고 심박이 그다음, 종과 되감기가 그 아래, 소품을 올리고 내리는 소리와 삐걱은 더 아래, 돈 소리는 작게 여러 번.
+        /// 도장(0.08초 뒤에도 0.56이 남는다)과 붕괴음은 거래마다 겹치므로, 둘을 더한 가장 큰 순간이 0.95를 넘지 않게 잡았다 (0.94).
         /// </summary>
         public static float Gain(FxSound sound)
         {
             switch (sound)
             {
-                case FxSound.Heartbeat: return 1f;
-                case FxSound.StampImpact: return 1f;
-                case FxSound.MetalCollapse: return 0.9f;
+                case FxSound.Heartbeat: return 0.9f;
+                case FxSound.StampImpact: return 0.9f;
+                case FxSound.MetalCollapse: return 0.6f;
                 case FxSound.CounterSeal: return 0.9f;
                 case FxSound.TapeScrub: return 0.9f;
                 case FxSound.Warning: return 0.85f;
@@ -39,7 +40,8 @@ namespace RiggedScale.Core
 
         /// <summary>
         /// 같은 소리를 이보다 촘촘히 내지 않는다 (초). 한 프레임에 소품 둘이 놓이거나, 놓기와 옮기기가 겹쳐도 한 번만 난다.
-        /// 심박과 돈 소리는 박자가 정해져 있어서 막지 않는다.
+        /// 심박과 돈 소리는 박자가 정해져 있어서 막지 않는다. 삐걱은 스텝으로 세는 간격(<see cref="TiltCue.MinGapSteps"/>)이 따로 있어서
+        /// 여기서 한 번 더 막지 않는다 (화면 시간으로 또 막으면 프레임이 밀릴 때 리플레이에는 있는 삐걱이 빠진다).
         /// </summary>
         public static float MinGapSec(FxSound sound)
         {
@@ -47,12 +49,11 @@ namespace RiggedScale.Core
             {
                 case FxSound.Heartbeat:
                 case FxSound.Snap:
+                case FxSound.BeamCreak:
                     return 0f;
                 case FxSound.Place:
                 case FxSound.Remove:
                     return 0.06f;
-                case FxSound.BeamCreak:
-                    return TiltCue.MinGapSteps * ScaleGeometry.Dt;
                 default:
                     return 0.1f;
             }
