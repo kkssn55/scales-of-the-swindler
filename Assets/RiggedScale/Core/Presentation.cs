@@ -544,12 +544,13 @@ namespace RiggedScale.Core
             return rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection && rc.StepIndex * ScaleGeometry.Dt >= rc.ThrowT;
         }
 
-        /// <summary>빔 좌표에서의 위치. 착지 전에는 플레이어 쪽 손 위치에서 보스 접시 칸으로 호를 그린다.</summary>
+        /// <summary>빔 좌표에서의 위치. 착지 전에는 플레이어 접시 위에서 보스 접시 칸으로 호를 그린다.</summary>
         public static Vec3f Position(RunController rc)
         {
             var cell = new Vec3f(-ScaleGeometry.ArmOfColumn(rc.ThrowCol), -ScaleGeometry.PanDrop + 0.02f, (rc.ThrowRow - 1) * ScaleGeometry.CellSize);
             if (Landed(rc)) return cell;
-            var hand = new Vec3f(ScaleGeometry.PanCenterX + 0.12f, 0.10f, -0.10f);
+            // 던지기 전에는 플레이어 접시 위쪽에 들고 있다. 접시 바깥(오른쪽)에 두면 오른쪽 패널에 가려진다.
+            var hand = new Vec3f(ScaleGeometry.PanCenterX - 0.02f, 0.14f, -0.12f);
             float t = rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection ? rc.StepIndex * ScaleGeometry.Dt : 0f;
             float k = 1f - (rc.ThrowT - t) / ArcSec;
             if (k <= 0f) return hand;
