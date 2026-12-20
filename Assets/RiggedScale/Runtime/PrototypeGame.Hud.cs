@@ -55,6 +55,29 @@ namespace RiggedScale
             }
         }
 
+        static Font hudFont;
+        static bool hudFontTried;
+
+        /// <summary>
+        /// Linux에서는 기본 글꼴이 한글을 못 그리는 일이 있어, 설치된 한글 글꼴이 있으면 그것을 쓴다.
+        /// Windows와 macOS는 기본 글꼴이 시스템 한글 글꼴로 넘어가므로 건드리지 않는다.
+        /// </summary>
+        static void UseKoreanFontOnLinux()
+        {
+            if (!hudFontTried)
+            {
+                hudFontTried = true;
+                if (Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.LinuxEditor)
+                {
+                    string[] wanted = { "NanumGothic", "Noto Sans CJK KR", "NanumBarunGothic", "UnDotum" };
+                    string[] installed = Font.GetOSInstalledFontNames();
+                    for (int i = 0; i < wanted.Length && hudFont == null; i++)
+                        if (System.Array.IndexOf(installed, wanted[i]) >= 0) hudFont = Font.CreateDynamicFontFromOSFont(wanted[i], 13);
+                }
+            }
+            if (hudFont != null) GUI.skin.font = hudFont;
+        }
+
         void TogglePause()
         {
             // 메뉴를 열 때 드래그 중이면 취소한다 (명세 2.2)
@@ -69,6 +92,10 @@ namespace RiggedScale
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1f));
             float w = Screen.width / scale, h = Screen.height / scale;
             Event e = Event.current;
+            UseKoreanFontOnLinux();
+            Vector2 pointer = e.mousePosition;
+            if (PointerOverride.HasValue)
+                pointer = new Vector2(PointerOverride.Value.x / scale, (Screen.height - PointerOverride.Value.y) / scale);
 
             if (pause.ByUser)
             {
@@ -98,11 +125,11 @@ namespace RiggedScale
 
             DrawGauge(new Rect(w * 0.5f - 200f, h - 70f, 400f, 50f));
 
-            int zone = left.Contains(e.mousePosition) ? ZoneBag : right.Contains(e.mousePosition) ? ZonePanel : ZoneScene;
+            int zone = left.Contains(pointer) ? ZoneBag : right.Contains(pointer) ? ZonePanel : ZoneScene;
             if (e.type == EventType.KeyDown) HandleKey(e);
             if (rc.State == DealState.Placement)
             {
-                Vector2 mouse = e.mousePosition;
+                Vector2 mouse = pointer;
                 if (e.rawType == EventType.MouseUp && e.button == 0)
                 {
                     // 놓기: 접시 칸이면 배치, 가방 위면 가방으로, 그 밖이면 취소

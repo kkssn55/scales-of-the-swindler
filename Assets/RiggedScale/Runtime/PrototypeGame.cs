@@ -57,6 +57,17 @@ namespace RiggedScale
         /// <summary>켜면 창 포커스를 잃어도 멈추지 않는다 (자동 테스트용).</summary>
         public bool IgnoreFocus { get; set; }
 
+        /// <summary>마우스 대신 쓸 화면 좌표 (픽셀, 왼쪽 아래가 원점). 스크린샷 모드가 드래그 고스트를 보이려고 쓴다.</summary>
+        public Vector3? PointerOverride { get; set; }
+
+        /// <summary>플레이어 접시의 칸 (열, 행; 소수면 칸 사이)이 화면에서 어디인지.</summary>
+        public Vector3 PanScreenPoint(float col, float row)
+        {
+            Vector3 world = root.TransformPoint(new Vector3(ScaleGeometry.PanCenterX + (col - 1f) * ScaleGeometry.CellSize,
+                -ScaleGeometry.PanDrop, (row - 1f) * ScaleGeometry.CellSize));
+            return cam.WorldToScreenPoint(world);
+        }
+
         /// <summary>3초 계산을 PhysX로 할지 해석 적분기로 할지. 다음 Countdown부터 적용된다.</summary>
         public bool UsePhysX
         {
