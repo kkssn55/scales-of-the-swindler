@@ -6,7 +6,7 @@ using RiggedScale.Core;
 namespace RiggedScale.Tools
 {
     /// <summary>
-    /// 임시 효과음 13개와 리플레이 소리 두 줄(성사, 붕괴)을 WAV로 쓰고, 파형의 숫자를 표로 찍는다.
+    /// 임시 효과음 전부(지금 16개)와 리플레이 소리 두 줄(성사, 붕괴)을 WAV로 쓰고, 파형의 숫자를 표로 찍는다.
     /// CI에는 소리 장치가 없어서 게임 안에서 난 소리를 들을 수 없다. 이 도구는 게임이 쓰는 것과 같은 식으로
     /// 같은 파형을 파일로 만들어, 사람이 재생기로 들어 볼 수 있게 한다.
     /// </summary>
@@ -18,6 +18,16 @@ namespace RiggedScale.Tools
             Directory.CreateDirectory(dir);
             int bad = 0;
 
+            Console.WriteLine("소리 | 게임에서의 크기 | 가장 큰 순간(파형 최대 × 크기) | 같은 소리의 최소 간격(초)");
+            Console.WriteLine("--- | --- | --- | ---");
+            for (int i = 0; i < FxSynth.SoundCount; i++)
+            {
+                var sound = (FxSound)i;
+                Console.WriteLine(sound + " | " + SoundMix.Gain(sound).ToString("0.00", CultureInfo.InvariantCulture)
+                    + " | " + SoundMix.PeakOf(sound).ToString("0.000", CultureInfo.InvariantCulture)
+                    + " | " + SoundMix.MinGapSec(sound).ToString("0.00", CultureInfo.InvariantCulture));
+            }
+            Console.WriteLine();
             Console.WriteLine("파일 | 길이(초) | 최대 | RMS | 포화 샘플 | DC | 처음 | 끝 | 가장 센 음(Hz)");
             Console.WriteLine("--- | --- | --- | --- | --- | --- | --- | --- | ---");
             float[] all = new float[0];
@@ -29,7 +39,18 @@ namespace RiggedScale.Tools
                 bad += Report(dir, name, b);
                 all = Append(all, b, 0.4f);
             }
-            bad += Report(dir, "all-13-in-order.wav", all);
+            bad += Report(dir, "all-sounds-in-order.wav", all);
+
+            // 게임에서 나는 크기 그대로 이은 것: 소리끼리의 크기 균형을 들어 보는 용도
+            float[] mixed = new float[0];
+            for (int i = 0; i < FxSynth.SoundCount; i++)
+            {
+                float[] b = FxSynth.Make((FxSound)i);
+                float gain = SoundMix.Gain((FxSound)i);
+                for (int k = 0; k < b.Length; k++) b[k] *= gain;
+                mixed = Append(mixed, b, 0.4f);
+            }
+            bad += Report(dir, "all-sounds-at-game-volume.wav", mixed);
 
             ReplayClip ok = PlayR1(true);
             ReplayClip fail = PlayR1(false);

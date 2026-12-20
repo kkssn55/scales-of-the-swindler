@@ -175,6 +175,10 @@ namespace RiggedScale
                 if (snatchCloth != null) snatchCloth.SetActive(false);
                 if (ghost != null) ghost.SetActive(false);
                 if (previewBeam != null) previewBeam.gameObject.SetActive(false);
+                // 흔들림 표시와 무게중심 점은 실제 플레이의 것이다. 바늘과 눈금판은 리플레이에서도 그대로 보인다
+                if (comDot != null) comDot.gameObject.SetActive(false);
+                if (peakMin != null) peakMin.gameObject.SetActive(false);
+                if (peakMax != null) peakMax.gameObject.SetActive(false);
                 seal.SetActive(false);
             }
             else

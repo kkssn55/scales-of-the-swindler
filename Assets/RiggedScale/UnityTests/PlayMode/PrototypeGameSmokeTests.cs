@@ -222,6 +222,184 @@ namespace RiggedScale.Tests
         }
 
         [UnityTest]
+        public IEnumerator ScaleDial_NeedleSwingMarksAndComDot_FollowTheGame()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            yield return null;
+            yield return null;
+
+            // 바늘은 빔에 붙어 있고, 눈금판과 자는 저울 밑동에 고정돼 있다
+            Transform beam = GameObject.Find("BeamView").transform;
+            GameObject needle = GameObject.Find("Needle");
+            Assert.IsNotNull(needle);
+            Assert.AreSame(beam, needle.transform.parent);
+            Assert.IsNotNull(GameObject.Find("ScaleDial"));
+            Assert.IsNotNull(GameObject.Find("Com Ruler"));
+            GameObject band = GameObject.Find("Dial Band");
+            Assert.IsNotNull(band);
+            // 허용 띠 조각의 길이는 ±3°의 현이다
+            Assert.AreEqual(ScaleDial.SegmentLength(-rc.ToleranceDeg, rc.ToleranceDeg), band.transform.localScale.x, 1e-4f);
+            Assert.IsNotNull(GameObject.Find("Preview Needle"), "예측 빔에도 바늘이 있다");
+            Assert.AreEqual(0f, game.NeedleDeg, 0.01f);
+            Assert.IsFalse(game.SwingMarksVisible, "배치 중에는 흔들림 표시가 없다");
+            Assert.IsTrue(game.ComDotVisible);
+
+            // 금괴 둘만: 무게중심 점이 보스 쪽(왼쪽)으로 간다. 예측 빔의 바늘은 15°를 가리킨다
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            yield return null;
+            Assert.AreEqual(ComRuler.DotX(rc.PreviewNow), game.ComDotX, 1e-4f);
+            Assert.Less(game.ComDotX, 0f);
+            Assert.AreEqual(ScaleGeometry.HingeLimitDeg, game.PreviewBeamDeg, 0.01f);
+
+            // 종을 친다: 3초 도중 바늘이 빔과 같이 돌고, 흔들림 표시가 나타난다
+            string reason;
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 30), 10f, "3초의 30스텝");
+            Assert.AreEqual(DealState.Countdown, rc.State);
+            game.HoldTime = true;
+            yield return null;
+            yield return null;
+            float drawn = Mathf.DeltaAngle(0f, beam.localEulerAngles.z);
+            Debug.Log("[눈금판] 스텝 " + rc.StepIndex + ": 바늘 " + game.NeedleDeg.ToString("0.00") + "°, 흔들림 " + game.Swing.minDeg.ToString("0.00") + "° ~ "
+                + game.Swing.maxDeg.ToString("0.00") + "°, " + GaugeText.Readout(game.NeedleDeg));
+            Assert.AreEqual(rc.CurrentThetaDeg, game.NeedleDeg, 0.01f);
+            Assert.AreEqual(game.NeedleDeg, drawn, 0.01f);
+            Assert.Greater(game.NeedleDeg, 0f, "보스 쪽이 무겁다: 양수");
+            // 바늘 끝은 왼쪽(−x)으로 갔다
+            Vector3 tip = beam.TransformPoint(new Vector3(0f, ScaleDial.NeedleLength, 0f)) - beam.position;
+            Assert.Less(tip.x, 0f);
+            Assert.AreEqual(ScaleDial.NeedleTip(game.NeedleDeg).x, tip.x, 1e-3f);
+            Assert.IsTrue(game.SwingMarksVisible);
+            Assert.AreEqual(game.NeedleDeg, game.Swing.maxDeg, 0.01f, "한쪽으로만 기울었으니 지금 각도가 가장 먼 각도다");
+            Assert.IsFalse(game.ComDotVisible, "프리뷰가 없는 동안에는 무게중심 점도 없다");
+            game.HoldTime = false;
+
+            // 판정 화면: 3초 동안 가장 멀리 간 각도가 판정이 본 값과 같다
+            yield return WaitFor(() => rc.State == DealState.CollapseJudge, 10f, "판정");
+            yield return null;
+            Assert.IsTrue(game.SwingMarksVisible);
+            Assert.AreEqual(rc.Result.maxAbsDeg, game.Swing.MaxAbs, 1e-3f);
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Sounds_FollowPlacingRemovingTiltPayoutAndForfeit()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            float volumeBefore = game.SoundVolume;
+            bool mutedBefore = game.SoundMuted;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            yield return null;
+            yield return null;
+            int place = game.FxPlayed(FxSound.Place), remove = game.FxPlayed(FxSound.Remove);
+
+            // 한 프레임에 소품 둘을 놓아도 올리는 소리는 한 번
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(place + 1, game.FxPlayed(FxSound.Place));
+            Assert.AreEqual(remove, game.FxPlayed(FxSound.Remove));
+
+            // 조금 뒤에 하나를 내리면 내리는 소리, 다시 올리면 올리는 소리
+            float t0 = Time.unscaledTime;
+            yield return WaitFor(() => Time.unscaledTime - t0 > 0.15f, 5f, "0.15초");
+            ItemInstance bar = null;
+            foreach (ItemInstance it in rc.bag.items)
+                if (it.data.id == PrototypeContent.FakeGold && rc.layout.IsPlaced(it.uid)) { bar = it; break; }
+            Assert.IsNotNull(bar);
+            PlacedItem was = default(PlacedItem);
+            foreach (PlacedItem p in rc.layout.placed) if (p.uid == bar.uid) was = p;
+            Assert.IsTrue(rc.RemoveFromPan(bar.uid));
+            yield return null;
+            yield return null;
+            Assert.AreEqual(remove + 1, game.FxPlayed(FxSound.Remove));
+            Assert.AreEqual(place + 1, game.FxPlayed(FxSound.Place));
+            t0 = Time.unscaledTime;
+            yield return WaitFor(() => Time.unscaledTime - t0 > 0.15f, 5f, "0.15초");
+            string reason;
+            Assert.IsTrue(rc.TryPlace(bar.uid, was.cell.x, was.cell.y, was.rotated, 1, out reason), reason);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(place + 2, game.FxPlayed(FxSound.Place));
+
+            // 납 없이 종을 친다: 빔이 허용 띠를 넘는 순간 삐걱 소리가 한 번 넘게 난다. 종을 친 프레임에 올리는 소리가 더 나지 않는다
+            int creak = game.FxPlayed(FxSound.BeamCreak);
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.State == DealState.CollapseJudge, 10f, "판정");
+            yield return null;
+            Assert.GreaterOrEqual(game.FxPlayed(FxSound.BeamCreak), creak + 1);
+            Assert.AreEqual(place + 2, game.FxPlayed(FxSound.Place));
+            Debug.Log("[소리] 납 없는 3초: 삐걱 " + (game.FxPlayed(FxSound.BeamCreak) - creak) + "번, 흔들림 최대 " + rc.Result.maxAbsDeg.ToString("0.00") + "°");
+
+            // 되감아 돌아온 배치는 소리 없이 기억만 한다. 기준 해를 마저 놓고 성사시키면 돈 소리가 열여섯 번 난다
+            rc.RequestRewind();
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "되감기");
+            yield return null;
+            yield return null;
+            Assert.AreEqual(place + 2, game.FxPlayed(FxSound.Place), "되감아 돌아온 소품에는 올리는 소리가 없다");
+            Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 1, 0, false);
+            yield return null;
+            int creakBeforeGood = game.FxPlayed(FxSound.BeamCreak);
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.State == DealState.CollapseJudge, 15f, "판정");
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            Assert.AreEqual(creakBeforeGood, game.FxPlayed(FxSound.BeamCreak), "띠 안에 머문 3초에는 삐걱 소리가 없다");
+            int coins = game.FxPlayed(FxSound.Snap);
+            Assert.IsTrue(rc.ConfirmResult());
+            yield return WaitFor(() => game.FxPlayed(FxSound.Snap) - coins >= SoundMix.CoinCount, 6f, "돈 소리 열여섯 번");
+            t0 = Time.unscaledTime;
+            yield return WaitFor(() => Time.unscaledTime - t0 > 0.4f, 5f, "0.4초");
+            Assert.AreEqual(coins + SoundMix.CoinCount, game.FxPlayed(FxSound.Snap), "열여섯 번에서 멎는다");
+
+            // 소리 크기와 음소거: 바로 적용된다
+            game.SetSound(0.4f, false);
+            Assert.AreEqual(0.4f, AudioListener.volume, 1e-4f);
+            game.SetSound(0.4f, true);
+            Assert.AreEqual(0f, AudioListener.volume, 1e-6f);
+            Assert.IsTrue(game.SoundMuted);
+            game.SetSound(volumeBefore, mutedBefore);
+            Assert.AreEqual(mutedBefore ? 0f : volumeBefore, AudioListener.volume, 1e-4f);
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Sounds_ForfeitGetsOneLowWarning()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            yield return null;
+            int warning = game.FxPlayed(FxSound.Warning), collapse = game.FxPlayed(FxSound.MetalCollapse);
+            Assert.IsTrue(rc.Forfeit());
+            yield return null;
+            yield return null;
+            yield return null;
+            Assert.AreEqual(DealState.CollapseJudge, rc.State);
+            Assert.AreEqual(warning + 1, game.FxPlayed(FxSound.Warning), "3초 없이 끝난 거래는 낮은 경고음 한 번");
+            Assert.AreEqual(collapse, game.FxPlayed(FxSound.MetalCollapse), "무너질 것이 없으니 붕괴음은 없다");
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Collapse_DebrisFalls_AndRewindPutsPropsBack()
         {
             PrototypeGame game = FindOrCreate();

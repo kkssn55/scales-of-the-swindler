@@ -49,6 +49,7 @@ namespace RiggedScale.Core
             c.steps = recorder.Count;
             c.countdownSteps = CountdownSteps;
             c.stampStartStep = StampStartStep;
+            c.toleranceDeg = ToleranceDeg;
             c.outcome = r.outcome;
             c.stamped = r.stepsRun >= CountdownSteps;
             c.finalDeg = r.finalDeg;

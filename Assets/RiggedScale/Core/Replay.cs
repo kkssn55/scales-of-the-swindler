@@ -36,6 +36,7 @@ namespace RiggedScale.Core
         public int steps;                       // 실제로 진행한 스텝 수
         public int countdownSteps;              // 끝까지 가면 몇 스텝인가 (300, 시계공 150)
         public int stampStartStep;
+        public float toleranceDeg = 3f;         // 허용 띠 (시계공 1.2°). 삐걱 소리를 내는 경계다
         public readonly float[] thetaDeg = new float[ScaleGeometry.Steps];
         public readonly ItemFrame[] frames = new ItemFrame[ScaleGeometry.Steps * RewindBuffer.MaxItems];
         public readonly int[] pointUid = new int[RewindBuffer.MaxItems];
@@ -219,10 +220,6 @@ namespace RiggedScale.Core
         }
     }
 
-    /// <summary>
-    /// 리플레이의 소리 15초를 한 줄로 섞는다 (모노, 44.1 kHz). 화면과 같은 시간표로 심박, 도장, 붕괴음, 돈 소리, 로고의 종을 놓는다.
-    /// 프레임 그림과 따로 WAV 파일로 내보내고, 영상으로 묶을 때 같이 넣는다.
-    /// </summary>
     /// <summary>내보낸 폴더(그림 450장과 audio.wav)에 대한 약속: 파일 이름과, 영상 하나로 묶는 ffmpeg 한 줄.</summary>
     public static class ReplayExport
     {
@@ -252,26 +249,71 @@ namespace RiggedScale.Core
         }
     }
 
+    /// <summary>
+    /// 리플레이의 소리 한 줄. 실제 플레이에서 나는 소리를 컷의 시간표로 옮긴다: 같은 파형, 같은 크기(<see cref="SoundMix"/>), 같은 규칙이다.
+    /// 배치 구간에는 소품이 나타날 때마다 올리는 소리, 3초 구간에는 심박과 삐걱(실제 플레이처럼 1 kHz 로우패스)과 도장 구간 시작의 0.1초 무음,
+    /// 6초에 도장, 6.08초에 붕괴음, 돈이 들어오는 2초에 딸깍, 12초에 낮은 종.
+    /// 검사 0.8초의 소리(경고음, 두드림, 천)는 컷에 그 구간이 없어서 넣지 않는다. 12초의 종은 로고에 붙인 것이라 컷에만 있다.
+    /// 15초를 한 줄로 섞어(모노, 44.1 kHz) 프레임 그림과 따로 WAV 파일로 내보내고, 영상으로 묶을 때 같이 넣는다.
+    /// </summary>
     public static class ReplayAudio
     {
-        public const float CoinGapSec = 0.125f;         // 돈이 들어오는 동안 1초에 여덟 번 딸깍
+        public const float CoinGapSec = SoundMix.CoinGapSec;
 
         public static float[] Mix(ReplayClip clip)
         {
             var mix = new float[(int)(ReplayCut.TotalSec * FxSynth.SampleRate)];
+
+            // 배치 구간: 소품이 나타나는 순간마다 올리는 소리. 같은 순간에 여럿이면 한 번만 (실제 플레이의 문과 같은 간격)
+            float[] place = FxSynth.Make(FxSound.Place);
+            float lastPlace = float.NegativeInfinity;
+            for (float t = 0f; t < ReplayCut.PlacementEnd; t += 1f / ReplayCut.Fps)
+            {
+                bool appeared = false;
+                for (int i = 0; i < clip.items.Count; i++)
+                {
+                    ReplayItem item = clip.items[i];
+                    float before = t - 1f / ReplayCut.Fps;
+                    if (ReplayCut.Placed(clip, item, t) && (before < 0f || !ReplayCut.Placed(clip, item, before))) appeared = true;
+                }
+                if (appeared && t - lastPlace >= SoundMix.MinGapSec(FxSound.Place))
+                {
+                    Add(mix, place, t, SoundMix.Gain(FxSound.Place));
+                    lastPlace = t;
+                }
+            }
+
+            // 3초 구간: 심박, 그리고 빔이 허용 띠의 경계를 넘을 때의 삐걱 (실제 플레이에서는 심박 말고는 1 kHz 로우패스를 거친다)
             float[] beat = FxSynth.Make(FxSound.Heartbeat);
+            float[] creak = FxSynth.LowPass(FxSynth.Make(FxSound.BeamCreak), CountdownFx.LowPassHz);
+            int lastCreak = -1;
             for (int s = 0; s < clip.steps; s++)
+            {
                 if (CountdownFx.IsBeatStep(s, clip.countdownSteps, clip.stampStartStep))
-                    Add(mix, beat, ReplayCut.TimeOfStep(clip, s), 1f);
-            if (clip.stamped) Add(mix, FxSynth.Make(FxSound.StampImpact), ReplayCut.CountdownEnd, 1f);
-            Add(mix, FxSynth.Make(FxSound.MetalCollapse), ReplayCut.CountdownEnd + ImpactFx.HitStopSec, 0.9f);
+                    Add(mix, beat, ReplayCut.TimeOfStep(clip, s), SoundMix.Gain(FxSound.Heartbeat));
+                float before = s == 0 ? 0f : clip.thetaDeg[s - 1];
+                if (TiltCue.IsCreakStep(before, clip.thetaDeg[s], clip.toleranceDeg, s, lastCreak))
+                {
+                    Add(mix, creak, ReplayCut.TimeOfStep(clip, s), SoundMix.Gain(FxSound.BeamCreak));
+                    lastCreak = s;
+                }
+            }
+            // 도장 구간이 시작하는 스텝부터 0.1초(10스텝)는 모든 소리가 멎는다 (명세 4.1). 끊기지 않게 3 ms에 걸쳐 줄이고 올린다
+            if (clip.steps > clip.stampStartStep)
+            {
+                int quietEnd = Math.Min(clip.steps, clip.stampStartStep + (int)Math.Round(CountdownFx.SilenceSec / ScaleGeometry.Dt));
+                Silence(mix, ReplayCut.TimeOfStep(clip, clip.stampStartStep), ReplayCut.TimeOfStep(clip, quietEnd));
+            }
+
+            if (clip.stamped) Add(mix, FxSynth.Make(FxSound.StampImpact), ReplayCut.CountdownEnd, SoundMix.Gain(FxSound.StampImpact));
+            Add(mix, FxSynth.Make(FxSound.MetalCollapse), ReplayCut.CountdownEnd + ImpactFx.HitStopSec, SoundMix.Gain(FxSound.MetalCollapse));
             if (clip.cashAfterG > clip.cashBeforeG)
             {
                 float[] coin = FxSynth.Make(FxSound.Snap);
-                for (float t = ReplayCut.CollapseEnd; t < ReplayCut.CollapseEnd + ReplayCut.MoneyCountSec - 1e-3f; t += CoinGapSec)
-                    Add(mix, coin, t, 0.5f);
+                for (int k = 0; k < SoundMix.CoinCount; k++)
+                    Add(mix, coin, ReplayCut.CollapseEnd + k * SoundMix.CoinGapSec, SoundMix.Gain(FxSound.Snap));
             }
-            Add(mix, FxSynth.Make(FxSound.CounterSeal), ReplayCut.MoneyEnd, 0.9f);
+            Add(mix, FxSynth.Make(FxSound.CounterSeal), ReplayCut.MoneyEnd, SoundMix.Gain(FxSound.CounterSeal));
 
             // 겹친 곳이 넘치지 않게 가장 큰 값을 0.95로 맞춘다 (원래 0.95 아래면 그대로)
             float peak = FxSynth.Peak(mix);
@@ -281,6 +323,20 @@ namespace RiggedScale.Core
                 for (int i = 0; i < mix.Length; i++) mix[i] *= k;
             }
             return mix;
+        }
+
+        /// <summary>fromSec부터 toSec까지 0으로 만든다. 양 끝은 RampSec에 걸쳐 줄이고 올린다.</summary>
+        static void Silence(float[] mix, float fromSec, float toSec)
+        {
+            int from = (int)(fromSec * FxSynth.SampleRate), to = (int)(toSec * FxSynth.SampleRate);
+            int ramp = (int)(SoundMix.RampSec * FxSynth.SampleRate);
+            for (int i = Math.Max(0, from - ramp); i < to + ramp && i < mix.Length; i++)
+            {
+                float k = 0f;
+                if (i < from) k = (from - i) / (float)ramp;
+                else if (i >= to) k = (i - to) / (float)ramp;
+                mix[i] *= k;
+            }
         }
 
         static void Add(float[] mix, float[] sound, float atSec, float gain)

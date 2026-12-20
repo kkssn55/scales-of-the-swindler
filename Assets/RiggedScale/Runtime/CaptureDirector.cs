@@ -90,6 +90,27 @@ namespace RiggedScale
 
             // 3. 실패와 붕괴 연출: 납 없이 금괴만 올리고 종을 친다
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+
+            // 51~52. 저울 시각: 3초 도중의 바늘과 눈금판, 흔들림 표시, 아래 게이지의 글. 같은 순간을 800×450 창에서도 찍는다
+            yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 30));
+            if (rc.State != DealState.Countdown) Fail("3초가 30스텝 전에 끝났다");
+            game.HoldTime = true;
+            yield return null;
+            yield return null;
+            Debug.Log("[캡처] 눈금판: 스텝 " + rc.StepIndex + ", 바늘 " + game.NeedleDeg.ToString("0.00") + "° (" + GaugeText.Readout(game.NeedleDeg) + "), 흔들림 "
+                + game.Swing.minDeg.ToString("0.00") + "° ~ " + game.Swing.maxDeg.ToString("0.00") + "°, 표시 보임 " + game.SwingMarksVisible
+                + ", 구역 " + ScaleDial.ZoneOf(game.NeedleDeg, rc.ToleranceDeg, rc.boss.collapseDeg)
+                + ", 바늘 끝 이동 " + ScaleDial.TipShiftPx(game.NeedleDeg, Screen.height, game.FxFovDeg).ToString("0.0") + "픽셀");
+            yield return Shot("51-scale-dial-countdown");
+            Screen.SetResolution(800, 450, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            Debug.Log("[캡처] 눈금판(800×450): 바늘 끝 이동 " + ScaleDial.TipShiftPx(game.NeedleDeg, Screen.height, game.FxFovDeg).ToString("0.0") + "픽셀, 시야각 "
+                + game.FxFovDeg.ToString("0.0") + "°");
+            yield return Shot("52-scale-dial-800x450");
+            Screen.SetResolution(1280, 720, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            game.HoldTime = false;
+
             // 도장 직후 0.08초 멈추고 0.5초 동안 0.3배속이라, 파편이 떨어진 모습은 0.9초쯤에 보인다
             yield return Until(() => rc.State == DealState.CollapseJudge && rc.StateTime >= 0.9f);
             yield return Shot("03-collapse-fail");
@@ -549,6 +570,12 @@ namespace RiggedScale
             game.StopReplay();
             game.HoldTime = false;
             yield return null;
+
+            // 소리 통합: 이 실행에서 사건마다 소리를 몇 번 냈는가 (가상 화면에는 소리 장치가 없어서 횟수만 남긴다)
+            Debug.Log("[캡처] 소리를 낸 횟수: 올리기 " + game.FxPlayed(FxSound.Place) + ", 내리기 " + game.FxPlayed(FxSound.Remove) + ", 삐걱 " + game.FxPlayed(FxSound.BeamCreak)
+                + ", 심박 " + game.FxPlayed(FxSound.Heartbeat) + ", 도장 " + game.FxPlayed(FxSound.StampImpact) + ", 붕괴음 " + game.FxPlayed(FxSound.MetalCollapse)
+                + ", 되감기 " + game.FxPlayed(FxSound.TapeScrub) + ", 경고음 " + game.FxPlayed(FxSound.Warning) + ", 돈·손가락 튕김 " + game.FxPlayed(FxSound.Snap)
+                + ". 소리 크기 " + game.SoundVolume.ToString("0.00") + (game.SoundMuted ? " (음소거)" : ""));
         }
 
         /// <summary>거래 n개를 포기하고 넘어간다. 마지막이 액트의 끝이면 정산 화면에서 멈춘다. 중간의 수색은 넘긴다.</summary>
