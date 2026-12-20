@@ -9,6 +9,9 @@ namespace RiggedScale.Core
         readonly Bag bag;
         readonly RunRules rules;
 
+        /// <summary>성화가 켜진 거래: 연막 향이 아무것도 가리지 못한다.</summary>
+        public bool SmokeDisabled;
+
         public PanLayout(Bag bag, RunRules rules)
         {
             this.bag = bag;
@@ -49,14 +52,29 @@ namespace RiggedScale.Core
             return false;
         }
 
-        /// <summary>그 칸, 그 층을 차지한 배치의 번호. 없으면 -1. 천은 칸을 차지하지 않는다.</summary>
+        /// <summary>연막 향이 가리는 칸인가: 향 자신과 주변 8칸. 성화가 켜져 있으면 가리지 못한다.</summary>
+        public bool IsSmoked(int col, int row)
+        {
+            if (SmokeDisabled) return false;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                ItemDef d = DefOf(placed[i].uid);
+                if (d == null || d.smokeRadius <= 0 || placed[i].cell.z != 0) continue;
+                Cell3 a = placed[i].cell;
+                if (System.Math.Abs(col - a.x) <= d.smokeRadius && System.Math.Abs(row - a.y) <= d.smokeRadius) return true;
+            }
+            return false;
+        }
+
+        /// <summary>그 칸, 그 층을 차지한 배치의 번호. 없으면 -1. 천은 칸을 차지하지 않는다. 대형 틀은 두 층을 다 차지한다.</summary>
         public int OccupantAt(int col, int row, int layer)
         {
             for (int i = 0; i < placed.Count; i++)
             {
                 PlacedItem p = placed[i];
                 ItemDef d = DefOf(p.uid);
-                if (d == null || d.IsCover || p.cell.z != layer) continue;
+                if (d == null || d.IsCover || p.cell.z == PlacedItem.HangLayer) continue;
+                if (p.cell.z != layer && !(d.tall && p.cell.z == 0 && layer == 1)) continue;
                 int cols, rows;
                 Footprint(d, p.rotated, out cols, out rows);
                 if (col >= p.cell.x && col < p.cell.x + cols && row >= p.cell.y && row < p.cell.y + rows) return i;
@@ -74,6 +92,18 @@ namespace RiggedScale.Core
             if (Bag.IsCashUid(uid) && bag.CashSackG(Bag.CashSackIndex(uid), rules) <= 0)
             {
                 reason = "빈 현금 자루"; return false;
+            }
+            if (!def.placeable) { reason = "접시에 올릴 수 없는 도구다"; return false; }
+
+            if (def.kind == ItemKind.UnderWeight)
+            {
+                // 밑걸이 추: 접시 밑 고리에 건다. 열만 고르고 칸은 차지하지 않는다. 접시당 1개
+                if (col < 0 || col >= ScaleGeometry.Columns) { reason = "격자 밖"; return false; }
+                for (int i = 0; i < placed.Count; i++)
+                    if (placed[i].cell.z == PlacedItem.HangLayer) { reason = "고리에는 추를 하나만 건다"; return false; }
+                cell = new Cell3(col, 1, PlacedItem.HangLayer);
+                reason = null;
+                return true;
             }
 
             if (def.IsCover)
@@ -96,7 +126,18 @@ namespace RiggedScale.Core
             for (int c = col; c < col + cols; c++)
                 for (int r = row; r < row + rows; r++)
                     if (OccupantAt(c, r, 0) >= 0) layer0Free = false;
-            if (layer0Free) { reason = null; return true; }
+            if (layer0Free)
+            {
+                if (def.tall)
+                {
+                    // 두 층을 다 차지하므로 천이나 융단이 덮은 칸에는 놓을 수 없다
+                    for (int c = col; c < col + cols; c++)
+                        for (int r = row; r < row + rows; r++)
+                            if (IsCovered(c, r)) { reason = "천이 덮은 칸에는 놓을 수 없다"; return false; }
+                }
+                reason = null;
+                return true;
+            }
 
             if (!def.allowLayer2) { reason = "점유된 칸"; return false; }
             for (int c = col; c < col + cols; c++)
@@ -144,7 +185,7 @@ namespace RiggedScale.Core
                     for (int r = p.cell.y; r < p.cell.y + rows; r++)
                     {
                         int above = OccupantAt(c, r, 1);
-                        if (above < 0) continue;
+                        if (above < 0 || placed[above].uid == uid) continue;        // 대형 틀은 2층도 자기 자신이다
                         placed.RemoveAt(above);
                         removed++;
                         index = IndexOf(uid);
@@ -157,12 +198,15 @@ namespace RiggedScale.Core
 
         public void Clear() { placed.Clear(); }
 
-        /// <summary>천 밖에 보이는 금괴 수. 한 칸이라도 덮이면 세지 않는다. 천이 벗겨졌으면 전부 센다.</summary>
+        /// <summary>
+        /// 천 밖에 보이는 금괴 수. 한 칸이라도 덮이거나 연막에 들면 세지 않는다.
+        /// 천이 벗겨졌으면 천 아래 금괴도 센다 (연막은 그대로다). 대형 틀은 2개로 센다.
+        /// </summary>
         public int VisibleBarCount(bool clothStripped)
         {
             int n = 0;
             for (int i = 0; i < placed.Count; i++)
-                if (IsVisibleBar(i, clothStripped)) n++;
+                if (IsVisibleBar(i, clothStripped)) n += DefOf(placed[i].uid).Bars;
             return n;
         }
 
@@ -170,26 +214,40 @@ namespace RiggedScale.Core
         {
             PlacedItem p = placed[index];
             ItemDef d = DefOf(p.uid);
-            if (d == null || !d.countsAsBar) return false;
-            if (clothStripped) return true;
+            if (d == null || d.Bars <= 0) return false;
             int cols, rows;
             Footprint(d, p.rotated, out cols, out rows);
             for (int c = p.cell.x; c < p.cell.x + cols; c++)
                 for (int r = p.cell.y; r < p.cell.y + rows; r++)
-                    if (IsCovered(c, r)) return false;
+                    if ((!clothStripped && IsCovered(c, r)) || IsSmoked(c, r)) return false;
             return true;
         }
 
-        /// <summary>저울 위 흔적 합.</summary>
+        /// <summary>저울 위 흔적 합. 폭주한 달팽이의 점액과 초중량 납탄에 눌린 접시는 이 거래에만 +1씩이다.</summary>
         public int TraceSum()
         {
             int sum = 0;
             for (int i = 0; i < placed.Count; i++)
             {
                 ItemInstance inst = bag.Find(placed[i].uid);
-                if (inst != null) sum += inst.TraceTotal;
+                if (inst == null) continue;
+                sum += inst.TraceTotal;
+                if (inst.PartRampage) sum += inst.data.rampageTraceAdd;
+                if (inst.core != null && inst.core.PartRampage) sum += inst.core.data.rampageTraceAdd;
+                if (inst.core2 != null && inst.core2.PartRampage) sum += inst.core2.data.rampageTraceAdd;
             }
             return sum;
+        }
+
+        /// <summary>저울에 올린 밀수품이 있는가 (속에 숨긴 것 포함).</summary>
+        public bool HasContraband()
+        {
+            for (int i = 0; i < placed.Count; i++)
+            {
+                ItemInstance inst = bag.Find(placed[i].uid);
+                if (inst != null && inst.IsContraband) return true;
+            }
+            return false;
         }
 
         /// <summary>저울에 올린 소품의 태그 합집합. 빈 금괴 틀은 태그가 없다.</summary>

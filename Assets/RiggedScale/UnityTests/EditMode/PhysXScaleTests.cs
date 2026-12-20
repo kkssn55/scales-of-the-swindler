@@ -257,6 +257,57 @@ namespace RiggedScale.Tests
             Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f);
         }
 
+        float[] RunLab(Lab lab)
+        {
+            lab.Build();
+            sim.Begin(lab.model, 1f);
+            var angles = new float[ScaleGeometry.Steps];
+            for (int s = 0; s < ScaleGeometry.Steps; s++) angles[s] = sim.Step(s);
+            sim.Park();
+            return angles;
+        }
+
+        [Test]
+        public void Stage2_Gunpowder_HidesShortageUnderPhysXToo()
+        {
+            // 150 g 모자란 배치에서 T = 2.0의 각충격이 PhysX에도 같은 크기로 들어간다
+            var lab = new Lab();
+            lab.Boss(1f).Boss(1f).Boss(1f);
+            lab.Place(lab.Weight(3f - 0.15f - 0.30f), "B1");
+            lab.Place(lab.Add(Stage2Items.Gunpowder), "B2");
+            float[] a = RunLab(lab);
+            Report("화약 T=2.0, 150 g 부족", a);
+            Assert.IsTrue(Lab.WindowOk(a), "도장 구간 ±3° 안");
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f, "해석 적분기와의 차이");
+        }
+
+        [Test]
+        public void Stage2_MixedItems_MatchAnalytic()
+        {
+            // 게, 두꺼비, 염산 심 금괴, 화약이 같이 도는 배치
+            float[] a = RunLab(Stage2ItemTests.Zoo());
+            Report("게·두꺼비·염산·화약", a);
+            Assert.Less(S2.Peak(a), 10f);
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f, "해석 적분기와의 차이");
+
+            // 자석류: 전자석이 1~2초만 켜지고, 반발 자석과 쇠 받침이 같이 있다
+            var lab = new Lab();
+            lab.Boss(1f).Boss(0.2f);
+            ItemInstance em = lab.Place(lab.Add(Stage2Items.Electromagnet), "A1");
+            em.timer = 1.0f;
+            em.timer2 = 2.0f;
+            lab.Place(lab.Add(Stage2Items.RepelMagnet), "B2");
+            lab.Place(lab.Add(Stage2Items.IronPlate), "B3");
+            lab.Place(lab.Weight(0.6f), "C1");
+            lab.Build();
+            sim.Begin(lab.model, 1f);
+            for (int s = 0; s < ScaleGeometry.Steps; s++)
+                if (Math.Abs(sim.Step(s)) >= 10f) break;        // 리밋에 닿기 전까지만 비교한다
+            sim.Park();
+            Debug.Log("[PhysX] 전자석·반발 자석·쇠 받침: 해석 적분기와 최대 차이 " + sim.MaxDiffDeg.ToString("0.0000") + "°");
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f);
+        }
+
         [Test]
         public void ManualDamping_AlsoSucceeds()
         {

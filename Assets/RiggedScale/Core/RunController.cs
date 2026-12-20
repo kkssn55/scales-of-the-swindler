@@ -42,6 +42,9 @@ namespace RiggedScale.Core
         public bool rewindPenalty;          // 악마: 되감기를 썼다
         public ItemTag newInspectTags;      // 이번 거래로 검사 강화 대상이 된 태그
         public ItemTag newSealedTags;       // 이번 거래로 추가 봉인된 태그
+        public int exposedContraband;       // 노출된 밀수품 수 (exposedCount에 포함)
+        public bool contrabandVoid;         // 광신도: 밀수품이 보여서 그 자리에서 파기됐다
+        public int acidCorroded;            // 폭주한 염산이 가방에서 삭인 소품 수
         public int suspicionAfter;
         public bool busted;
 
@@ -54,7 +57,8 @@ namespace RiggedScale.Core
             windowMinDeg = windowMaxDeg = finalDeg = maxAbsDeg = 0f;
             tags = newInspectTags = newSealedTags = ItemTag.None;
             coverBurned = swung = rewindPenalty = false;
-            inspectBonus = livingMoves = probeDetected = 0;
+            inspectBonus = livingMoves = probeDetected = exposedContraband = acidCorroded = 0;
+            contrabandVoid = false;
             brokenNames.Clear();
         }
     }
@@ -165,6 +169,8 @@ namespace RiggedScale.Core
         bool actAdvancePending;     // 정산 뒤 정비 중: 정비가 끝나면 다음 액트로 간다
         int intelForDeal;           // 첩보가 알려 준 거래 번호. 없으면 0
         int inspectBonusAtBell;
+        bool contrabandVoidNow;
+        int toolUses;
         readonly DealResult resultStore = new DealResult();     // 재사용한다
 
         /// <summary>보스 한 명짜리 런 (1단계 프로토타입, 데모).</summary>
@@ -243,6 +249,7 @@ namespace RiggedScale.Core
             CurseRustyAxis = CurseShakyHand = false;
             actAdvancePending = false;
             intelForDeal = 0;
+            toolUses = 0;
             Settlement = null;
             RunOverReason = null;
             BeginAct();
@@ -264,12 +271,20 @@ namespace RiggedScale.Core
 
             // 라운드 시드로 폭주 결과를 미리 굴린다. 되감아도 다시 굴리지 않는다.
             rng = new XorShift32(unchecked(runSeed ^ ((uint)DealNumber * 0x9E3779B9u)));
+            var partRng = new XorShift32(unchecked(runSeed * 0x27D4EB2Fu ^ ((uint)DealNumber * 0x165667B1u)));
             var rolls = new RampageRoll[bag.items.Count];
             for (int i = 0; i < rolls.Length; i++)
             {
                 ItemInstance it = bag.items[i];
                 rolls[i].uid = it.uid;
-                rolls[i].flipped = rng.NextFloat() < it.Active.data.rampageFlipChance;
+                float u = rng.NextFloat();
+                rolls[i].flipped = u < it.Active.data.rampageFlipChance;
+                // 2단계: 부품마다 주사위 하나. 1단계와 같은 결과가 나오도록 곡선의 주인(속이 있으면 첫 속)은 위의 값을 쓴다
+                float a = partRng.NextFloat(), b = partRng.NextFloat(), c = partRng.NextFloat();
+                rolls[i].rolled = true;
+                rolls[i].u0 = it.core == null ? u : a;
+                rolls[i].u1 = it.core != null ? u : b;
+                rolls[i].u2 = c;
             }
             Rolls = rolls;
 
@@ -277,6 +292,7 @@ namespace RiggedScale.Core
             Mods = BuildMods(ActIndex, RoundIndex, memory.counterActive, memory.sealedTags);
             EnvIntelKnown = intelForDeal == DealNumber;
             HeatLampOn = memory.counterActive && boss.counter.kind == CounterKind.HeatLamp;
+            layout.SmokeDisabled = Mods.smokeDisabled;
             BarShortageWarning = bag.BarCount < Round.requiredBars;
             RecomputePreview();
             SetState(DealState.DealIntro);
@@ -450,7 +466,29 @@ namespace RiggedScale.Core
 
         const string SealedReason = "악마가 봉인한 태그의 소품이다";
 
-        public int VisibleBars { get { return layout.VisibleBarCount(ClothStripped); } }
+        /// <summary>지금 보스 눈에 보이는 금괴 수. 3초가 돌았으면 탄 천, 걷힌 연막까지 반영한다.</summary>
+        public int VisibleBars
+        {
+            get { return SimLive ? model.VisibleBarCount(ClothStripped) : layout.VisibleBarCount(ClothStripped); }
+        }
+
+        /// <summary>저울 모델이 이번 3초의 상태를 들고 있는가 (3초 중이거나 3초가 돈 뒤의 판정).</summary>
+        bool SimLive
+        {
+            get
+            {
+                if (recorder.Count <= 0) return false;
+                return State == DealState.Countdown || State == DealState.CollapseJudge;
+            }
+        }
+
+        /// <summary>그 금괴가 지금 보이는가. 성사되면 보스가 가져갈 금괴다.</summary>
+        public bool IsBarVisibleNow(int uid)
+        {
+            if (SimLive) return model.IsBarVisible(uid, ClothStripped);
+            int i = layout.IndexOf(uid);
+            return i >= 0 && layout.IsVisibleBar(i, ClothStripped);
+        }
 
         /// <summary>
         /// 검사 강화: 카운터 대상이 아닌데 이 액트에서 3회 쓴 태그의 소품이 저울에 있으면 흔적 합 +1.
@@ -622,6 +660,13 @@ namespace RiggedScale.Core
                             EnterJudge(DealOutcome.Collapse);
                             return;
                         }
+                        // 광신도: 밀수품이 눈에 띄면 그 자리에서 거래를 파기한다
+                        if (boss.voidOnExposedContraband && model.CountExposedContraband(ClothStripped) > 0)
+                        {
+                            contrabandVoidNow = true;
+                            EnterJudge(DealOutcome.Voided);
+                            return;
+                        }
                     }
                     if (StepIndex >= ScaleGeometry.Steps) EnterJudge(JudgeAfterCountdown());
                     break;
@@ -659,7 +704,7 @@ namespace RiggedScale.Core
 
         DealOutcome JudgeAfterCountdown()
         {
-            if (layout.VisibleBarCount(CoverGone) < Round.requiredBars) return DealOutcome.BarShortage;
+            if (model.VisibleBarCount(ClothStripped) < Round.requiredBars) return DealOutcome.BarShortage;
             int start = boss.judgeMode == JudgeMode.StampWindow ? boss.stampWindowStartStep : 0;
             float limit = boss.toleranceDeg + 0.01f;        // 정확히 3.0°는 성사에 포함
             for (int s = start; s < ScaleGeometry.Steps; s++)
@@ -727,7 +772,10 @@ namespace RiggedScale.Core
             r.Reset();
             r.outcome = outcome;
             r.countdownRan = outcome == DealOutcome.Success || outcome == DealOutcome.Unlevel || outcome == DealOutcome.Collapse
-                || (outcome == DealOutcome.BarShortage && recorder.Count > 0);
+                || (outcome == DealOutcome.BarShortage && recorder.Count > 0)
+                || (outcome == DealOutcome.Voided && recorder.Count > 0);
+            r.contrabandVoid = outcome == DealOutcome.Voided && contrabandVoidNow;
+            contrabandVoidNow = false;
             r.bellRung = r.countdownRan || outcome == DealOutcome.Voided;
             r.stepsRun = recorder.Count;
             r.usedFallbackSolver = usedFallback;
@@ -749,6 +797,7 @@ namespace RiggedScale.Core
             }
             r.coverBurned = r.countdownRan && model.CoverBurned;
             r.exposedCount = r.countdownRan && !boss.noExposure ? model.CountExposed(ClothStripped) : 0;
+            r.exposedContraband = r.exposedCount > 0 ? model.CountExposedContraband(ClothStripped) : 0;
             r.inspectBonus = r.bellRung ? inspectBonusAtBell : 0;
             float maxAbs = 0f;
             for (int s = 0; s < recorder.Count; s++)
@@ -801,8 +850,8 @@ namespace RiggedScale.Core
                 r.payoutG = round.requiredBars * round.payoutPerBarG;
                 bag.cashG += r.payoutG;
                 for (int i = 0; i < onScale.Length; i++)
-                    if (layout.IsVisibleBar(i, CoverGone)) handed.Add(onScale[i].uid);
-                r.barsTaken = handed.Count;
+                    if (model.IsBarVisible(onScale[i].uid, ClothStripped)) handed.Add(onScale[i].uid);
+                for (int i = 0; i < handed.Count; i++) r.barsTaken += bag.Find(handed[i]).data.Bars;      // 대형 틀은 2개
             }
 
             // 저울을 본 거래라면 이번 거래의 태그를 기록한다 (빈 금괴 틀은 태그 없음)
@@ -828,13 +877,30 @@ namespace RiggedScale.Core
                 added += r.brokenCount * boss.breakAdd;
             }
 
+            // 3-1. 폭주한 염산(내구도 1)은 가방에서 양옆 칸의 소품을 삭인다: 내구도 −1, 1 밑으로는 내려가지 않는다
+            for (int i = 0; i < bag.items.Count; i++)
+            {
+                ItemInstance acid = bag.items[i];
+                if (acid.data.kind != ItemKind.Acid || !acid.PartRampage) continue;
+                for (int k = i - 1; k <= i + 1; k += 2)
+                {
+                    if (k < 0 || k >= bag.items.Count) continue;
+                    ItemInstance n = bag.items[k];
+                    if (n.data.kind == ItemKind.Acid || n.durability <= 1) continue;
+                    n.durability--;
+                    r.acidCorroded++;
+                }
+            }
+
             // 4. 나머지 의심
             if (r.knocked && r.bellRung) added += boss.traceKnockAdd;
             if (r.exposedCount > 0)
             {
                 // 광신도는 노출된 생물을 더 무겁게 본다
+                // 밀수품은 개당 +40. 광신도는 노출된 생물도 더 무겁게 본다
                 int living = boss.exposedLivingAdd > 0 ? model.CountExposedLiving(ClothStripped) : 0;
-                added += (r.exposedCount - living) * boss.exposedAddPerItem + living * boss.exposedLivingAdd;
+                added += (r.exposedCount - living - r.exposedContraband) * boss.exposedAddPerItem
+                    + living * boss.exposedLivingAdd + r.exposedContraband * boss.exposedContrabandAdd;
             }
             switch (r.outcome)
             {
@@ -1018,15 +1084,29 @@ namespace RiggedScale.Core
         /// <summary>상점 가격. 장물아비 사건이면 50% 할인 (올림).</summary>
         public int PriceOf(ItemDef def)
         {
-            if (FenceOpen)
+            // 밀수품은 할인 대상이 아니다 (2단계 명세 1.2)
+            if (FenceOpen && !def.contraband)
                 return Money.CeilPercent(def.priceG, 100 - rules.fenceDiscountPercent);
             return def.priceG;
+        }
+
+        /// <summary>
+        /// 지금 상점에 나와 있는 소품인가. 밀수품은 장물아비가 열렸을 때만, 처음 나오는 액트부터 판다.
+        /// 지난 액트의 정산 뒤 정비는 다음 액트의 진열로 본다.
+        /// </summary>
+        public bool IsOnSale(ItemDef def)
+        {
+            if (def == null || !def.sold) return false;
+            if (!def.contraband) return true;
+            int actNumber = ActIndex + 1 + (actAdvancePending ? 1 : 0);
+            return FenceOpen && actNumber >= def.firstAct;
         }
 
         public bool CanBuy(string itemId, out string reason)
         {
             ItemDef def = FindDef(itemId);
             if (State != DealState.Maintenance || def == null) { reason = "정비 단계가 아니다"; return false; }
+            if (!IsOnSale(def)) { reason = def.contraband ? "장물아비만 파는 밀수품이다" : "팔지 않는 소품이다"; return false; }
             int price = PriceOf(def);
             if (bag.cashG < price) { reason = "현금 부족"; return false; }
             int cashAfter = bag.cashG - price;
@@ -1050,6 +1130,7 @@ namespace RiggedScale.Core
         {
             ItemInstance it = bag.Find(uid);
             if (State != DealState.Maintenance || it == null) { reason = "정비 단계가 아니다"; return false; }
+            if (it.IsContraband) { reason = "밀수품은 수리할 수 없다"; return false; }
             if (!it.CanRepair) { reason = "내구도가 최대"; return false; }
             if (bag.cashG < it.RepairCostG) { reason = "현금 부족"; return false; }
             reason = null;
@@ -1071,12 +1152,117 @@ namespace RiggedScale.Core
             ItemInstance shell = bag.Find(shellUid);
             ItemInstance core = bag.Find(coreUid);
             if (State != DealState.Maintenance || shell == null || core == null) { reason = "정비 단계가 아니다"; return false; }
-            if (shell.data.isShell && shell.core != null) { reason = "이미 속이 찬 틀"; return false; }
+            if (shell.Slots > 0 && shell.CoreCount >= shell.Slots) { reason = "이미 속이 찬 틀"; return false; }
             if (!shell.TryInsertCore(core)) { reason = "합성할 수 없는 조합"; return false; }
             bag.Remove(coreUid);
             reason = null;
             return true;
         }
+
+        /// <summary>가방에서 쓸 수 있는 도구(드릴, 광택제)를 찾는다. 없으면 null.</summary>
+        public ItemInstance FindTool(ItemKind kind)
+        {
+            for (int i = 0; i < bag.items.Count; i++)
+                if (bag.items[i].data.kind == kind && bag.items[i].durability > 0) return bag.items[i];
+            return null;
+        }
+
+        public bool CanHollow(int targetUid, out string reason)
+        {
+            ItemInstance target = bag.Find(targetUid);
+            if (State != DealState.Maintenance || target == null) { reason = "정비 단계가 아니다"; return false; }
+            if (FindTool(ItemKind.Drill) == null) { reason = "수동 드릴이 없다"; return false; }
+            if (!target.data.canHollow) { reason = "속을 팔 수 없는 소품이다"; return false; }
+            if (target.hollowed) { reason = "이미 속을 팠다"; return false; }
+            reason = null;
+            return true;
+        }
+
+        /// <summary>
+        /// 속 파내기 (2단계 명세 1.3): 무게 × 0.6, 속 1칸, 흔적 +1, [속 파내기] 태그. 되돌릴 수 없다.
+        /// 드릴 내구도가 1 깎이고, 폭주한 드릴(내구도 1)로 파면 흔적이 +2다. 내구도 0이 된 드릴은 부서진다.
+        /// </summary>
+        public bool TryHollow(int targetUid, out string reason)
+        {
+            if (!CanHollow(targetUid, out reason)) return false;
+            ItemInstance target = bag.Find(targetUid);
+            ItemInstance drill = FindTool(ItemKind.Drill);
+            target.hollowed = true;
+            target.trace += drill.PartRampage ? 2 : 1;
+            UseTool(drill);
+            return true;
+        }
+
+        public bool CanPolish(int targetUid, out string reason)
+        {
+            ItemInstance target = bag.Find(targetUid);
+            if (State != DealState.Maintenance || target == null) { reason = "정비 단계가 아니다"; return false; }
+            if (FindTool(ItemKind.Polish) == null) { reason = "광택제가 없다"; return false; }
+            if (target.polished) { reason = "이미 광택제를 썼다"; return false; }
+            if (target.TraceTotal <= 0) { reason = "지울 흔적이 없다"; return false; }
+            reason = null;
+            return true;
+        }
+
+        /// <summary>
+        /// 광택제: 소품 1개의 흔적 −1, 소품당 1회. 폭주한 광택제(내구도 1)는 50% 확률로 흔적이 줄지 않는다.
+        /// 실패해도 그 소품에는 다시 쓸 수 없다. worked가 false면 헛일이었다.
+        /// </summary>
+        public bool TryPolish(int targetUid, out bool worked, out string reason)
+        {
+            worked = false;
+            if (!CanPolish(targetUid, out reason)) return false;
+            ItemInstance target = bag.Find(targetUid);
+            ItemInstance polish = FindTool(ItemKind.Polish);
+            worked = true;
+            if (polish.PartRampage)
+            {
+                var toolRng = new XorShift32(unchecked(runSeed * 0x2545F491u ^ ((uint)(DealNumber * 131 + (++toolUses)) * 0x9E3779B9u)));
+                worked = toolRng.NextFloat() >= polish.data.rampageChance;
+            }
+            target.polished = true;
+            if (worked)
+            {
+                if (target.trace > 0) target.trace--;
+                else if (target.core != null && target.core.trace > 0) target.core.trace--;
+                else if (target.core2 != null && target.core2.trace > 0) target.core2.trace--;
+            }
+            UseTool(polish);
+            return true;
+        }
+
+        void UseTool(ItemInstance tool)
+        {
+            tool.durability--;
+            if (tool.durability <= 0) bag.Remove(tool.uid);
+        }
+
+        /// <summary>
+        /// 화약의 T, 전자석의 T_on·T_off를 정한다 (0.5초 단위). 배치와 정비에서 바꿀 수 있다.
+        /// part: 0은 겉 소품, 1·2는 속 아이템. 전자석은 켜는 시각이 끄는 시각보다 빨라야 한다.
+        /// </summary>
+        public bool TrySetTimer(int uid, int part, float t, float t2, out string reason)
+        {
+            ItemInstance it = bag.Find(uid);
+            if (State != DealState.Placement && State != DealState.Maintenance) { reason = "지금은 바꿀 수 없다"; return false; }
+            ItemInstance target = it == null ? null : (part == 0 ? it : it.CoreAt(part - 1));
+            if (target == null || !target.data.hasTimer) { reason = "시각을 정하는 소품이 아니다"; return false; }
+            ItemDef d = target.data;
+            t = SnapHalf(t);
+            if (t < d.timerMin - 1e-4f || t > d.timerMax + 1e-4f) { reason = d.timerMin + "~" + d.timerMax + "초 사이여야 한다"; return false; }
+            if (d.hasTimer2)
+            {
+                t2 = SnapHalf(t2);
+                if (t2 > ScaleGeometry.Steps * ScaleGeometry.Dt + 1e-4f || t2 <= t + 1e-4f) { reason = "끄는 시각은 켜는 시각보다 늦어야 한다"; return false; }
+                target.timer2 = t2;
+            }
+            target.timer = t;
+            if (State == DealState.Placement) RecomputePreview();
+            reason = null;
+            return true;
+        }
+
+        static float SnapHalf(float t) { return (float)Math.Round(t * 2f) / 2f; }
 
         public bool NextDeal()
         {

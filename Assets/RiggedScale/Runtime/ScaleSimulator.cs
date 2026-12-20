@@ -140,6 +140,7 @@ namespace RiggedScale
             tau += model.EnvTorque(t, c, th);                   // 2단계: 전차, 파도
             if (manualDamping) tau -= ScaleGeometry.AngularDamping * iz * beam.angularVelocity.z;
             beam.AddTorque(pivot.forward * tau, ForceMode.Force);
+            if (c.Impulse != 0f) beam.AddTorque(pivot.forward * c.Impulse, ForceMode.Impulse);     // 2단계: 화약, 두꺼비 착지
             Physics.Simulate(ScaleGeometry.Dt);
 
             float result = ThetaDeg;

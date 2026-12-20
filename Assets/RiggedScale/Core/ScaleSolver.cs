@@ -55,6 +55,7 @@ namespace RiggedScale.Core
             float tau = -ScaleGeometry.G * (c.Sx * (float)Math.Cos(theta) - c.Sy * (float)Math.Sin(theta)) + c.TauExtra;
             tau += model.EnvTorque(t, c, theta);            // 2단계: 전차, 파도
             omega += tau / iz * ScaleGeometry.Dt;
+            omega += c.Impulse / iz;                        // 2단계: 화약, 두꺼비 착지의 각충격
             omega *= 1f - ScaleGeometry.AngularDamping * ScaleGeometry.Dt;
             if (omega > ScaleGeometry.MaxAngularVelocity) omega = ScaleGeometry.MaxAngularVelocity;
             else if (omega < -ScaleGeometry.MaxAngularVelocity) omega = -ScaleGeometry.MaxAngularVelocity;

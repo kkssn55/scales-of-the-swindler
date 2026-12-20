@@ -14,7 +14,7 @@ namespace RiggedScale.EditorTools
         {
             if (!AssetDatabase.IsValidFolder(Folder)) AssetDatabase.CreateFolder("Assets/RiggedScale", "Data");
 
-            ItemDef[] items = PrototypeContent.Items();
+            ItemDef[] items = Stage2Items.All();        // 1단계 6종 + 2단계 24종
             for (int i = 0; i < items.Length; i++)
             {
                 string path = Folder + "/Item_" + items[i].id + ".asset";

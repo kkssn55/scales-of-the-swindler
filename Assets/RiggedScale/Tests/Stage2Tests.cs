@@ -23,6 +23,29 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
+        /// <summary>소품 30종을 다 쓰는 런 (보스 한 명).</summary>
+        public static RunController Full(BossDef boss, uint seed = 1)
+        {
+            var rc = new RunController(Stage2Items.All(), boss, PrototypeContent.Rules(), seed, null);
+            rc.StartRun();
+            return rc;
+        }
+
+        /// <summary>소품 30종을 다 쓰는 5액트 런.</summary>
+        public static RunController FullCampaign(uint seed = 1)
+        {
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), seed, null);
+            rc.StartRun();
+            return rc;
+        }
+
+        /// <summary>거래를 포기하고 정비까지 간다.</summary>
+        public static void ToMaintenance(RunController rc)
+        {
+            ForfeitDeal(rc);
+            Assert.AreEqual(DealState.Maintenance, rc.State);
+        }
+
         public static void TickUntil(RunController rc, Func<bool> done, float maxSec = 200f)
         {
             float t = 0f;
@@ -570,6 +593,11 @@ namespace RiggedScale.Core.Tests
         public void TooNarrowWindow_IsReportedAsNotFitting()
         {
             Assert.IsFalse(HudLayout.Fits(400, 800), "세로로 긴 창은 맞추지 못한다");
+            // 틈(Pad)까지 넣은 기준: 4:3은 약 621×466부터 맞는다. 600×450은 붙기만 하고 틈이 없다
+            Assert.IsFalse(HudLayout.Fits(600, 450));
+            Assert.IsTrue(HudLayout.Fits(640, 480));
+            Assert.IsFalse(HudLayout.Fits(540, 304), "16:9는 약 551×310부터");
+            Assert.IsTrue(HudLayout.Fits(560, 315));
             Assert.AreEqual(HudLayout.MaxFovDeg, HudLayout.FovDeg(400, 800), 1e-3f);
         }
     }

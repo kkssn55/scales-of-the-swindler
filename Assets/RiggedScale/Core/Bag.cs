@@ -65,7 +65,7 @@ namespace RiggedScale.Core
             get
             {
                 int n = 0;
-                for (int i = 0; i < items.Count; i++) if (items[i].data.countsAsBar) n++;
+                for (int i = 0; i < items.Count; i++) n += items[i].data.Bars;     // 대형 틀은 2개
                 return n;
             }
         }

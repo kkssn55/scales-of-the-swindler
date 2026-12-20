@@ -82,6 +82,7 @@ namespace RiggedScale.Core
                 id = ZealotId, displayName = "광신도",
                 counter = CounterDef.HolyFire(),
                 exposedLivingAdd = 40,
+                voidOnExposedContraband = true,
                 rounds = new[]
                 {
                     // R13: 4.60 kg, 1.431 kg·m
