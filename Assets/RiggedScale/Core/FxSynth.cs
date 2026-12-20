@@ -17,7 +17,11 @@ namespace RiggedScale.Core
         CounterStethoscope,
         CounterWoodPlank,
         CounterHolyFire,
-        CounterSeal
+        CounterSeal,
+        // 아래 셋은 명세 4.1의 '소리' 열에 없다. 소품을 올리고 내릴 때와 기울기가 바뀔 때의 소리를 요청받아 넣은 임시 소리다.
+        Place,              // 소품을 접시에 올린다: 낮은 툭
+        Remove,             // 소품을 접시에서 내린다: 짧고 가벼운 틱
+        BeamCreak           // 빔이 허용 띠의 경계를 넘는다: 짧게 삐걱
     }
 
     /// <summary>
@@ -27,7 +31,7 @@ namespace RiggedScale.Core
     public static class FxSynth
     {
         public const int SampleRate = 44100;
-        public const int SoundCount = 13;
+        public const int SoundCount = 16;
         public const float HeartbeatOvertone = 0.8f;    // 심박 2배음의 크기 (밑음 1에 대해). 3, 4, 5배음은 1/2, 1/3, 1/4
         public const float EdgeFadeSec = 0.005f;        // 잘린 끝이 딸깍거리지 않게 줄이는 길이
         const double Tau = 2.0 * Math.PI;
@@ -48,6 +52,9 @@ namespace RiggedScale.Core
                 case FxSound.CounterStethoscope: return CounterStethoscope();
                 case FxSound.CounterWoodPlank: return CounterWoodPlank();
                 case FxSound.CounterHolyFire: return CounterHolyFire();
+                case FxSound.Place: return Place();
+                case FxSound.Remove: return Remove();
+                case FxSound.BeamCreak: return BeamCreak();
                 default: return CounterSeal();
             }
         }
@@ -352,6 +359,38 @@ namespace RiggedScale.Core
             Tone(b, 277f, 0f, 0.8f, 0.6f, 0.25f);
             Tone(b, 223f, 0f, 0.8f, 0.5f, 0.3f);
             return Normalize(b, 0.7f);
+        }
+
+        /// <summary>올리기: 접시에 닿는 낮은 툭(150 → 95 Hz) 하나와 닿는 순간의 짧은 잡음. 두드림(190 Hz 셋)보다 낮고 한 번이다.</summary>
+        static float[] Place()
+        {
+            float[] b = Buf(0.14f);
+            Tone(b, 150f, 0f, 0.14f, 1f, 0.03f, 95f);
+            Tone(b, 300f, 0f, 0.06f, 0.35f, 0.012f, 190f);
+            Noise(b, 0x91ACu, 0f, 0.012f, 0.35f, 0.004f, 3000f);
+            return Normalize(b, 0.7f);
+        }
+
+        /// <summary>내리기: 올리기보다 높고 짧은 틱(520 → 700 Hz로 올라간다).</summary>
+        static float[] Remove()
+        {
+            float[] b = Buf(0.08f);
+            Tone(b, 520f, 0f, 0.08f, 1f, 0.016f, 700f);
+            Noise(b, 0x52E7u, 0f, 0.008f, 0.3f, 0.003f, 4000f);
+            return Normalize(b, 0.5f);
+        }
+
+        /// <summary>삐걱: 240 → 330 Hz로 미끄러지는 음에 거친 잡음을 얹은 0.18초. 1 kHz 로우패스를 거쳐도 남는 높이로 잡았다.</summary>
+        static float[] BeamCreak()
+        {
+            float[] b = Buf(0.18f);
+            Tone(b, 240f, 0f, 0.18f, 1f, 0.07f, 330f);
+            Tone(b, 480f, 0f, 0.18f, 0.4f, 0.05f, 660f);
+            Noise(b, 0xC4EAu, 0f, 0.18f, 0.25f, 0.06f, 900f);
+            // 28 Hz로 떨리게: 매끈한 음이 아니라 마찰음으로 들리게 한다
+            for (int i = 0; i < b.Length; i++)
+                b[i] *= 0.6f + 0.4f * (float)Math.Sin(Tau * 28.0 * i / SampleRate);
+            return Normalize(FadeEdges(b, EdgeFadeSec), 0.6f);
         }
     }
 }

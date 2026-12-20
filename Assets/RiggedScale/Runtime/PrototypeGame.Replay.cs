@@ -139,6 +139,7 @@ namespace RiggedScale
             replaying = true;
             replayExporting = exporting;
             if (drag.Active) { drag.Cancel(); EndGhost(); }
+            DropPendingCoins();
             debris.Clear();
             debrisUids.Clear();
             collapseSpawned = false;
@@ -175,6 +176,10 @@ namespace RiggedScale
                 if (snatchCloth != null) snatchCloth.SetActive(false);
                 if (ghost != null) ghost.SetActive(false);
                 if (previewBeam != null) previewBeam.gameObject.SetActive(false);
+                // 흔들림 표시와 무게중심 점은 실제 플레이의 것이다. 바늘과 눈금판은 리플레이에서도 그대로 보인다
+                if (comDot != null) comDot.gameObject.SetActive(false);
+                if (peakMin != null) peakMin.gameObject.SetActive(false);
+                if (peakMax != null) peakMax.gameObject.SetActive(false);
                 seal.SetActive(false);
             }
             else
@@ -203,6 +208,8 @@ namespace RiggedScale
 
             float theta = ReplayCut.BeamDeg(c, t);
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
+            // 눈금판은 그 거래의 허용 띠, 붕괴 각도, 흔들림 한도로 그린다
+            SyncDialZones(c.toleranceDeg, c.collapseDeg, c.swingLimitDeg);
 
             int step = ReplayCut.StepAt(c, t);
             bool collapsing = t >= ReplayCut.StampEnd;
@@ -301,7 +308,9 @@ namespace RiggedScale
             if (part != ReplayPart.Logo)
                 GUI.Label(new Rect(24f, 18f, w - 48f, 30f), "거래 " + c.dealNumber + " · " + c.bossName, replaySmallStyle);
             if (part == ReplayPart.Collapse)
-                GUI.Label(new Rect(0f, h * 0.12f, w, 50f), OutcomeName(c.outcome), replayTextStyle);
+                // 눈금판 오른쪽의 빈 어둠에 적는다. 전의 자리(가운데, 12%)는 눈금판과 바늘 끝에 겹쳤고,
+                // 눈금판 바로 아래 가운데는 무너지며 기운 바늘 줄기가 지나간다
+                GUI.Label(new Rect(w * 0.6f, h * 0.08f, w * 0.26f, 50f), OutcomeName(c.outcome), replayTextStyle);
 
             if (part == ReplayPart.Money)
             {

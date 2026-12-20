@@ -42,6 +42,11 @@ namespace RiggedScale
         GameObject ghost;
         Transform previewBeam;          // θ*(3.0) 자세의 반투명 빔 (배치 중에만)
         Material previewMaterial;
+        // 바늘과 눈금판, 무게중심 자 (Core/ScaleDial.cs)
+        Transform dialRoot, peakMin, peakMax, swingTickL, swingTickR, comDot;
+        readonly Transform[] dialSegs = new Transform[5];
+        float dialTolDeg = -1f, dialCollapseDeg = -1f;
+        SwingTrack swing;
         Transform handL, handR;
         GameObject stamp, seal;
         DebrisPool debris;
@@ -260,6 +265,7 @@ namespace RiggedScale
             runRecorded = false;
             endingBlastDone = false;
             if (beamView != null) beamView.gameObject.SetActive(true);
+            ResetFxSounds();
             rc.StartRun();
         }
 
@@ -391,6 +397,7 @@ namespace RiggedScale
             ghost = Box("Ghost", beamView, Vector3.zero, Vector3.one * 0.05f, Color.green);
             ghost.SetActive(false);
             BuildPreviewBeam(root);
+            BuildScaleDial(root);
 
             // 2단계 카운터와 환경 (임시 도형). 필요할 때만 보인다.
             var wood = new Color(0.42f, 0.28f, 0.14f);
@@ -434,6 +441,9 @@ namespace RiggedScale
             float thin = PreviewBeamTranslucent ? 1f : 0.3f;       // 불투명하게밖에 못 그리면 가늘게 해서 실제 빔과 구별한다
             var parts = new List<GameObject>();
             parts.Add(Box("Preview Beam", previewBeam, Vector3.zero, new Vector3(ScaleGeometry.BeamLength, 0.014f * thin, 0.02f * thin), Color.white));
+            // 바늘도 같이: 3초 뒤 바늘이 눈금판의 어디를 가리킬지 보인다
+            parts.Add(Box("Preview Needle", previewBeam, new Vector3(0f, ScaleDial.NeedleLength * 0.5f, -0.012f),
+                new Vector3(0.008f * thin, ScaleDial.NeedleLength, 0.004f), Color.white));
             for (int side = -1; side <= 1; side += 2)
                 parts.Add(Box("Preview Pan", previewBeam, new Vector3(side * ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop - 0.004f, 0f),
                     new Vector3(0.2f, 0.008f * thin, 0.2f * thin), Color.white));
@@ -465,6 +475,165 @@ namespace RiggedScale
             previewMaterial.color = inBand ? new Color(0.55f, 1f, 0.6f, PreviewBeam.Alpha) : new Color(1f, 0.4f, 0.35f, PreviewBeam.Alpha);
         }
 
+        /// <summary>
+        /// 바늘, 눈금판, 무게중심 자. 바늘은 빔에 붙어 같이 돌고(기운 쪽이 무거운 쪽), 눈금판은 기둥 뒤에 서 있다.
+        /// 눈금판의 구역은 판정 값 그대로다: 허용 띠(초록), 붕괴 각도 밖(빨강), 그 사이. 자는 테이블 위에 빔과 나란히 누워 있다.
+        /// </summary>
+        void BuildScaleDial(Transform root)
+        {
+            var ivory = new Color(0.95f, 0.9f, 0.72f);
+            Box("Needle", beamView, new Vector3(0f, ScaleDial.NeedleLength * 0.5f, -0.012f), new Vector3(0.006f, ScaleDial.NeedleLength, 0.004f), ivory);
+            Box("Needle Tip", beamView, new Vector3(0f, ScaleDial.NeedleLength - 0.009f, -0.013f), new Vector3(0.016f, 0.018f, 0.004f), new Color(1f, 0.75f, 0.2f));
+
+            dialRoot = new GameObject("ScaleDial").transform;
+            dialRoot.SetParent(root, false);
+            float top = ScaleDial.DialRadius + ScaleDial.BandThickness;
+            Box("Dial Post", dialRoot, new Vector3(0f, top * 0.5f, ScaleDial.DialZ + 0.012f), new Vector3(0.012f, top, 0.006f), new Color(0.3f, 0.26f, 0.2f));
+            // 눈금 뒤의 어두운 판: 뒤에 무엇이 있든(배의 등불, 보스의 윤곽) 바늘 끝과 띠가 같은 바탕 위에서 읽힌다
+            float plateBottom = ScaleDial.DialRadius * Mathf.Cos(ScaleDial.RangeDeg * Mathf.Deg2Rad) - 0.03f;
+            float plateTop = ScaleDial.OuterRadius + ScaleDial.PlateMargin;
+            float plateWidth = 2f * (ScaleDial.OuterRadius * Mathf.Sin(ScaleDial.RangeDeg * Mathf.Deg2Rad) + ScaleDial.PlateMargin);
+            Box("Dial Plate", dialRoot, new Vector3(0f, (plateBottom + plateTop) * 0.5f, ScaleDial.DialZ + 0.006f),
+                new Vector3(plateWidth, plateTop - plateBottom, 0.004f), new Color(0.07f, 0.065f, 0.06f));
+            string[] names = { "Dial Collapse L", "Dial Between L", "Dial Band", "Dial Between R", "Dial Collapse R" };
+            Color[] colors = { new Color(0.8f, 0.14f, 0.1f), new Color(0.34f, 0.32f, 0.27f), new Color(0.22f, 0.8f, 0.3f),
+                new Color(0.34f, 0.32f, 0.27f), new Color(0.8f, 0.14f, 0.1f) };
+            for (int i = 0; i < dialSegs.Length; i++)
+                dialSegs[i] = Box(names[i], dialRoot, Vector3.zero, Vector3.one * 0.01f, colors[i]).transform;
+            for (int i = 0; i < ScaleDial.TickCount; i++)
+            {
+                float deg = ScaleDial.TickDeg(i);
+                bool major = Mathf.Abs(deg) < 0.01f;
+                float length = major ? ScaleDial.MajorTickLength : ScaleDial.MinorTickLength;
+                Vec3f at = ScaleDial.Point(deg, top + length * 0.5f);
+                Transform tick = Box("Dial Tick", dialRoot, new Vector3(at.x, at.y, ScaleDial.DialZ), new Vector3(0.003f, length, 0.004f), ivory).transform;
+                tick.localRotation = Quaternion.Euler(0f, 0f, deg);
+            }
+            // 3초 동안 가장 멀리 간 양쪽 각도 (흔들린 정도)
+            var mark = new Color(1f, 0.9f, 0.15f);
+            peakMin = Box("Dial Peak", dialRoot, Vector3.zero, new Vector3(0.004f, ScaleDial.BandThickness + 0.012f, 0.006f), mark).transform;
+            peakMax = Box("Dial Peak", dialRoot, Vector3.zero, new Vector3(0.004f, ScaleDial.BandThickness + 0.012f, 0.006f), mark).transform;
+            // 흔들림 한도가 있는 보스(밀수선장 6°)의 한도 눈금
+            var amber = new Color(1f, 0.5f, 0.1f);
+            swingTickL = Box("Dial Swing Limit", dialRoot, Vector3.zero, new Vector3(0.004f, ScaleDial.BandThickness, 0.005f), amber).transform;
+            swingTickR = Box("Dial Swing Limit", dialRoot, Vector3.zero, new Vector3(0.004f, ScaleDial.BandThickness, 0.005f), amber).transform;
+            peakMin.gameObject.SetActive(false);
+            peakMax.gameObject.SetActive(false);
+
+            // 무게중심 자 (1단계 명세 3.5): 테이블 위, 빔 바로 앞에 빔과 나란히 놓인 자와 그 위의 점
+            const float rulerZ = -0.17f;
+            float y = BossChoreography.TableTopY + 0.002f;
+            Box("Com Ruler", root, new Vector3(0f, y, rulerZ), new Vector3(ComRuler.HalfLength * 2f, 0.003f, 0.03f), new Color(0.5f, 0.42f, 0.25f));
+            for (int i = 0; i < ComRuler.TickCount; i++)
+            {
+                float x = ComRuler.TickX(i);
+                bool center = Mathf.Abs(x) < 0.001f;
+                Box("Com Ruler Tick", root, new Vector3(x, y + 0.002f, rulerZ + (center ? 0f : 0.006f)), new Vector3(center ? 0.004f : 0.002f, 0.002f, center ? 0.03f : 0.016f),
+                    center ? ivory : new Color(0.15f, 0.12f, 0.08f));
+            }
+            comDot = Box("Com Dot", root, new Vector3(0f, y + 0.009f, rulerZ), new Vector3(0.018f, 0.014f, 0.034f), new Color(1f, 0.85f, 0.2f)).transform;
+            comDot.gameObject.SetActive(false);
+        }
+
+        /// <summary>지금 바늘이 가리키는 각도, 3초 동안 양쪽으로 가장 멀리 간 각도, 무게중심 점이 보이는가와 그 x (테스트와 스크린샷 확인용).</summary>
+        public float NeedleDeg { get; private set; }
+        /// <summary>
+        /// 화면 아래 게이지가 가리키는 각도. 3초 도중에는 바늘과 같고, 판정 화면에서는 판정이 본 마지막 각도다
+        /// (바늘은 붕괴 연출을 따라 끝까지 넘어가지만 게이지는 넘어가지 않는다).
+        /// </summary>
+        public float GaugeDeg { get { return rc != null ? rc.CurrentThetaDeg : 0f; } }
+        public SwingTrack Swing { get { return swing; } }
+        public bool SwingMarksVisible { get { return peakMin != null && peakMin.gameObject.activeSelf; } }
+        public bool ComDotVisible { get { return comDot != null && comDot.gameObject.activeSelf; } }
+        public float ComDotX { get { return comDot != null ? comDot.localPosition.x : 0f; } }
+
+        void PlaceDialSegment(Transform seg, float fromDeg, float toDeg)
+        {
+            bool show = toDeg - fromDeg > 0.01f;
+            if (seg.gameObject.activeSelf != show) seg.gameObject.SetActive(show);
+            if (!show) return;
+            Vec3f c = ScaleDial.SegmentCenter(fromDeg, toDeg);
+            seg.localPosition = new Vector3(c.x, c.y, ScaleDial.DialZ);
+            seg.localRotation = Quaternion.Euler(0f, 0f, (fromDeg + toDeg) * 0.5f);
+            seg.localScale = new Vector3(ScaleDial.SegmentLength(fromDeg, toDeg), ScaleDial.BandThickness, 0.004f);
+        }
+
+        static void PlaceDialMark(Transform mark, float deg)
+        {
+            deg = ScaleDial.Clamp(deg);
+            Vec3f c = ScaleDial.Point(deg, ScaleDial.DialRadius + ScaleDial.BandThickness * 0.5f);
+            mark.localPosition = new Vector3(c.x, c.y, ScaleDial.DialZ - 0.004f);
+            mark.localRotation = Quaternion.Euler(0f, 0f, deg);
+        }
+
+        /// <summary>
+        /// 눈금판의 구역과 흔들림 한도 눈금. 실제 플레이는 지금 거래의 값으로, 리플레이는 그 거래를 기록한 값으로 부른다
+        /// (액트가 바뀐 뒤에 앞 액트의 거래를 다시 봐도 그 거래의 띠가 보인다).
+        /// </summary>
+        void SyncDialZones(float tol, float collapseDeg, float swingLimitDeg)
+        {
+            // 구역: 허용 띠와 붕괴 각도가 바뀔 때만 다시 놓는다
+            float collapse = Mathf.Min(collapseDeg, ScaleDial.RangeDeg);
+            if (tol != dialTolDeg || collapse != dialCollapseDeg)
+            {
+                dialTolDeg = tol;
+                dialCollapseDeg = collapse;
+                // 빔과 같은 방향이라 양수 각도가 왼쪽이다
+                PlaceDialSegment(dialSegs[0], collapse, ScaleDial.RangeDeg);
+                PlaceDialSegment(dialSegs[1], tol, collapse);
+                PlaceDialSegment(dialSegs[2], -tol, tol);
+                PlaceDialSegment(dialSegs[3], -collapse, -tol);
+                PlaceDialSegment(dialSegs[4], -ScaleDial.RangeDeg, -collapse);
+            }
+
+            bool limit = swingLimitDeg > 0f;
+            if (swingTickL.gameObject.activeSelf != limit)
+            {
+                swingTickL.gameObject.SetActive(limit);
+                swingTickR.gameObject.SetActive(limit);
+            }
+            if (limit)
+            {
+                PlaceDialMark(swingTickL, swingLimitDeg);
+                PlaceDialMark(swingTickR, -swingLimitDeg);
+            }
+        }
+
+        /// <summary>프레임마다: 눈금판의 구역(보스와 직군에 따라 달라진다), 흔들림 표시, 무게중심 점. theta는 지금 빔을 그린 각도.</summary>
+        void SyncScaleDial(float theta)
+        {
+            NeedleDeg = theta;
+            SyncDialZones(rc.ToleranceDeg, rc.boss.collapseDeg, rc.boss.swingAdd > 0 ? rc.boss.swingLimitDeg : 0f);
+
+            // 흔들림: 3초의 기록에서 양쪽 끝을 다시 센다 (많아야 300스텝). 3초 도중과 그 판정 화면에서만 보인다
+            bool ran = (rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection)
+                || (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan);
+            swing.Reset();
+            if (ran)
+                for (int s = 0; s < rc.recorder.Count; s++) swing.Add(rc.recorder.ThetaAt(s));
+            bool marks = ran && swing.any;
+            if (peakMin.gameObject.activeSelf != marks)
+            {
+                peakMin.gameObject.SetActive(marks);
+                peakMax.gameObject.SetActive(marks);
+            }
+            if (marks)
+            {
+                PlaceDialMark(peakMin, swing.minDeg);
+                PlaceDialMark(peakMax, swing.maxDeg);
+            }
+
+            // 무게중심 점: 프리뷰가 있는 배치 중에만
+            bool dot = PreviewBeam.Visible(rc.State);
+            if (comDot.gameObject.activeSelf != dot) comDot.gameObject.SetActive(dot);
+            if (dot)
+            {
+                Vector3 at = comDot.localPosition;
+                at.x = ComRuler.DotX(rc.PreviewNow);
+                comDot.localPosition = at;
+            }
+        }
+
         static GameObject Box(string name, Transform parent, Vector3 localPos, Vector3 size, Color color)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -493,6 +662,7 @@ namespace RiggedScale
             if (ending) theta = EndingPlan.BeamAngle(rc.EndingTime);
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
             SyncPreviewBeam();
+            SyncScaleDial(theta);
             heatLamp.enabled = rc.HeatLampOn;
             SyncEnvironment(countdown || judge);
             SyncBossWeights();

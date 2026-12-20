@@ -91,6 +91,7 @@ namespace RiggedScale
             // 메뉴를 열 때 드래그 중이면 취소한다 (명세 2.2)
             if (drag.Active) CancelDrag();
             pause.ToggleUser();
+            SaveSoundIfChanged();
         }
 
         void OnGUI()
@@ -219,7 +220,7 @@ namespace RiggedScale
             GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
             GUI.color = old;
 
-            GUILayout.BeginArea(new Rect(w * 0.5f - 170f, h * 0.5f - 150f, 340f, 300f), GUI.skin.box);
+            GUILayout.BeginArea(new Rect(w * 0.5f - 170f, h * 0.5f - 185f, 340f, 370f), GUI.skin.box);
             GUILayout.Label("일시정지");
             GUILayout.Label(DealLine() + " · " + StateName());
             GUILayout.Label("현금 " + rc.bag.cashG + "G · 빚 " + rc.DebtG + "G · 의심 " + rc.Suspicion + "%");
@@ -227,6 +228,14 @@ namespace RiggedScale
             GUILayout.Space(8f);
             if (GUILayout.Button("계속 (Esc)", GUILayout.Height(36f))) Defer(TogglePause);
             DrawNewRunButtons();
+            GUILayout.Space(8f);
+            // 소리: 전체 크기와 음소거. 바꾸면 바로 적용하고 저장한다
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("소리 " + Mathf.RoundToInt(SoundVolume * 100f) + "%", GUILayout.Width(90f));
+            float volume = GUILayout.HorizontalSlider(SoundVolume, 0f, 1f, GUILayout.Width(130f));
+            bool muted = GUILayout.Toggle(SoundMuted, "음소거", GUILayout.Width(80f));
+            GUILayout.EndHorizontal();
+            if (!Mathf.Approximately(volume, SoundVolume) || muted != SoundMuted) SetSound(volume, muted);
             GUILayout.Space(8f);
             GUILayout.Label("끌어서 놓기 · R 회전 (금괴, 뱀) · F 생물 방향 · 우클릭 취소");
             GUILayout.Label("Space 종/확인 · Backspace 되감기 · Esc/P 일시정지");
@@ -1104,30 +1113,43 @@ namespace RiggedScale
 
         void DrawGauge(Rect r)
         {
-            const float range = 12f;
+            const float range = GaugeText.RangeDeg;
             Color old = GUI.color;
             GUI.color = new Color(0f, 0f, 0f, 0.6f);
             GUI.DrawTexture(r, Texture2D.whiteTexture);
             float tol = rc.ToleranceDeg;                            // 시계공은 ±1.2°
             GUI.color = new Color(0.2f, 0.6f, 0.25f, 0.6f);        // ±3° 띠
             GUI.DrawTexture(new Rect(r.center.x - tol / range * r.width * 0.5f, r.y, tol / range * r.width, r.height), Texture2D.whiteTexture);
+            string now;
             if (rc.State == DealState.Placement)
             {
                 Tick(r, rc.PreviewNow.theta0, range, new Color(1f, 1f, 1f, 0.35f));
                 Tick(r, rc.PreviewNow.theta15, range, new Color(1f, 1f, 1f, 0.6f));
                 Tick(r, rc.PreviewNow.theta30, range, Color.white);
+                now = "3초 뒤 " + GaugeText.Readout(rc.PreviewNow.theta30);
             }
             else
             {
-                Tick(r, rc.CurrentThetaDeg, range, Color.yellow);
+                // 판정 화면에서는 빔이 연출로 끝까지 넘어가도, 게이지는 판정이 본 마지막 각도에 머문다
+                Tick(r, GaugeDeg, range, Color.yellow);
+                now = GaugeText.Readout(GaugeDeg);
             }
             GUI.color = old;
-            GUI.Label(new Rect(r.x, r.y - 20f, r.width, 20f), "−" + range + "°        0° (초록 띠 ±" + tol + "°)        +" + range + "°");
+            // 눈금판과 같은 방향: 왼쪽이 보스 쪽이 내려가는 쪽이다. 가운데 줄에는 지금 각도를 글로 적는다 (작은 창에서도 방향과 정도가 읽히게)
+            TextAnchor was = GUI.skin.label.alignment;
+            GUI.skin.label.alignment = TextAnchor.UpperLeft;
+            GUI.Label(new Rect(r.x, r.y - 20f, r.width, 20f), GaugeText.LeftEnd);
+            GUI.skin.label.alignment = TextAnchor.UpperRight;
+            GUI.Label(new Rect(r.x, r.y - 20f, r.width, 20f), GaugeText.RightEnd);
+            GUI.skin.label.alignment = TextAnchor.UpperCenter;
+            GUI.Label(new Rect(r.x, r.y - 20f, r.width, 20f), now);
+            GUI.skin.label.alignment = was;
         }
 
+        /// <summary>게이지 위의 눈금 하나. 눈금판과 같이 양수(보스 쪽이 내려감)가 왼쪽이다.</summary>
         static void Tick(Rect r, float deg, float range, Color color)
         {
-            float x = r.center.x + Mathf.Clamp(deg / range, -1f, 1f) * r.width * 0.5f;
+            float x = r.center.x + GaugeText.Position(deg) * r.width * 0.5f;
             GUI.color = color;
             GUI.DrawTexture(new Rect(x - 1.5f, r.y, 3f, r.height), Texture2D.whiteTexture);
         }

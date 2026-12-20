@@ -1,0 +1,148 @@
+using System;
+using System.Globalization;
+
+namespace RiggedScale.Core
+{
+    /// <summary>
+    /// 소리의 크기와 간격을 한곳에 둔다. 실제 플레이(PrototypeGame.Fx)와 리플레이의 소리 한 줄(ReplayAudio)이 같은 표를 읽어서
+    /// 같은 사건이 양쪽에서 같은 소리, 같은 크기로 난다.
+    /// </summary>
+    public static class SoundMix
+    {
+        public const float CoinGapSec = 0.125f;         // 돈이 들어오는 동안 1초에 여덟 번 딸깍
+        public const int CoinCount = 16;                // 2초 동안 (리플레이의 돈 구간에서 숫자가 오르는 길이)
+        public const float RampSec = 0.003f;            // 소리를 멎게 할 때 끊기지 않게 줄이는 길이
+
+        /// <summary>
+        /// 소리마다의 크기 (0~1). 파형 자체의 최대가 0.5~0.95라서, 여기서는 사건의 무게에 맞춰 다시 깎는다:
+        /// 도장이 가장 크고 심박이 그다음, 종과 되감기가 그 아래, 소품을 올리고 내리는 소리와 삐걱은 더 아래, 돈 소리는 작게 여러 번.
+        /// 도장(0.08초 뒤에도 0.56이 남는다)과 붕괴음은 거래마다 겹치므로, 둘을 더한 가장 큰 순간이 0.95를 넘지 않게 잡았다 (0.94).
+        /// </summary>
+        public static float Gain(FxSound sound)
+        {
+            switch (sound)
+            {
+                case FxSound.Heartbeat: return 0.9f;
+                case FxSound.StampImpact: return 0.9f;
+                case FxSound.MetalCollapse: return 0.6f;
+                case FxSound.CounterSeal: return 0.9f;
+                case FxSound.TapeScrub: return 0.9f;
+                case FxSound.Warning: return 0.85f;
+                case FxSound.Knock: return 0.8f;
+                case FxSound.ClothSwish: return 0.8f;
+                case FxSound.Place: return 0.8f;
+                case FxSound.Remove: return 0.7f;
+                case FxSound.BeamCreak: return 0.6f;
+                case FxSound.Snap: return 0.5f;
+                default: return 0.8f;       // 카운터 효과음
+            }
+        }
+
+        /// <summary>
+        /// 같은 소리를 이보다 촘촘히 내지 않는다 (초). 한 프레임에 소품 둘이 놓이거나, 놓기와 옮기기가 겹쳐도 한 번만 난다.
+        /// 심박과 돈 소리는 박자가 정해져 있어서 막지 않는다. 삐걱은 스텝으로 세는 간격(<see cref="TiltCue.MinGapSteps"/>)이 따로 있어서
+        /// 여기서 한 번 더 막지 않는다 (화면 시간으로 또 막으면 프레임이 밀릴 때 리플레이에는 있는 삐걱이 빠진다).
+        /// </summary>
+        public static float MinGapSec(FxSound sound)
+        {
+            switch (sound)
+            {
+                case FxSound.Heartbeat:
+                case FxSound.Snap:
+                case FxSound.BeamCreak:
+                    return 0f;
+                case FxSound.Place:
+                case FxSound.Remove:
+                    return 0.06f;
+                default:
+                    return 0.1f;
+            }
+        }
+
+        /// <summary>가장 큰 순간의 크기: 파형의 최대 × 크기. 균형을 숫자로 보려고 둔다.</summary>
+        public static float PeakOf(FxSound sound)
+        {
+            return FxSynth.Peak(FxSynth.Make(sound)) * Gain(sound);
+        }
+    }
+
+    /// <summary>같은 소리가 겹쳐 나지 않게 막는 문. 소리마다 마지막으로 낸 시각을 들고 있는다.</summary>
+    public sealed class SoundGate
+    {
+        readonly float[] last = new float[FxSynth.SoundCount];
+
+        public SoundGate() { Reset(); }
+
+        public void Reset()
+        {
+            for (int i = 0; i < last.Length; i++) last[i] = float.NegativeInfinity;
+        }
+
+        /// <summary>지금 내도 되는가. 되면 시각을 적고 true. 시계가 되돌아갔으면(새 판) 낸다.</summary>
+        public bool TryPlay(FxSound sound, float now)
+        {
+            int i = (int)sound;
+            float gap = SoundMix.MinGapSec(sound);
+            if (gap > 0f && now >= last[i] && now - last[i] < gap) return false;
+            last[i] = now;
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// 기울기 변화의 소리: 3초 동안 빔이 허용 띠(±3°, 시계공 ±1.2°)의 경계를 안에서 밖으로, 또는 밖에서 안으로 넘는 스텝에 삐걱 소리를 낸다.
+    /// 경계 근처에서 떨릴 때 연달아 나지 않게 한 번 낸 뒤 0.25초(25스텝)는 쉰다.
+    /// </summary>
+    public static class TiltCue
+    {
+        public const int MinGapSteps = 25;
+
+        public static bool Crosses(float beforeDeg, float nowDeg, float toleranceDeg)
+        {
+            return (Math.Abs(beforeDeg) <= toleranceDeg) != (Math.Abs(nowDeg) <= toleranceDeg);
+        }
+
+        /// <summary>
+        /// step에서 삐걱 소리를 내는가. thetaAt은 스텝별 각도, lastCreakStep은 마지막으로 낸 스텝(없으면 음수)이다.
+        /// 첫 스텝은 0°에서 출발한 것으로 본다.
+        /// </summary>
+        public static bool IsCreakStep(float beforeDeg, float nowDeg, float toleranceDeg, int step, int lastCreakStep)
+        {
+            if (lastCreakStep >= 0 && step - lastCreakStep < MinGapSteps) return false;
+            return Crosses(beforeDeg, nowDeg, toleranceDeg);
+        }
+    }
+
+    /// <summary>소리 크기 설정: 전체 크기와 음소거. 일시정지 메뉴에서 바꾸고 글 한 줄로 저장한다.</summary>
+    public sealed class SoundSettings
+    {
+        public float volume = 1f;       // 0~1
+        public bool muted;
+
+        /// <summary>실제로 적용할 크기.</summary>
+        public float Effective { get { return muted ? 0f : Clamp(volume); } }
+
+        public void SetVolume(float v) { volume = Clamp(v); }
+
+        public string ToText()
+        {
+            return Clamp(volume).ToString("0.00", CultureInfo.InvariantCulture) + (muted ? ",1" : ",0");
+        }
+
+        /// <summary>저장한 글에서 되살린다. 깨진 글이면 기본값(크기 1, 음소거 아님).</summary>
+        public static SoundSettings FromText(string text)
+        {
+            var s = new SoundSettings();
+            if (string.IsNullOrEmpty(text)) return s;
+            string[] parts = text.Split(',');
+            float v;
+            if (parts.Length != 2 || !float.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out v)) return s;
+            if (float.IsNaN(v) || (parts[1] != "0" && parts[1] != "1")) return s;
+            s.volume = Clamp(v);
+            s.muted = parts[1] == "1";
+            return s;
+        }
+
+        static float Clamp(float v) { return v < 0f ? 0f : (v > 1f ? 1f : v); }
+    }
+}

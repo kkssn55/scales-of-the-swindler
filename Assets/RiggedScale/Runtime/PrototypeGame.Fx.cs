@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using RiggedScale.Core;
 using UnityEngine;
 
@@ -26,6 +27,19 @@ namespace RiggedScale
         int fxStep;
         bool fxSeen;
 
+        // 소리 통합: 겹쳐 나지 않게 막는 문, 올리고 내린 소품을 알아보는 지난 프레임의 배치, 삐걱과 돈 소리의 진행
+        readonly SoundGate fxGate = new SoundGate();
+        readonly Dictionary<int, int> fxPlaced = new Dictionary<int, int>(32);
+        readonly List<int> fxGone = new List<int>(32);
+        int fxCreakStep = -1;
+        int fxPaidRound = -1;
+        int coinsLeft;
+        float coinTimer;
+        SoundSettings sound = new SoundSettings();
+        bool soundDirty;
+        /// <summary>소리 설정을 저장하는 PlayerPrefs 키.</summary>
+        public const string SoundKey = "RiggedScale.Sound";
+
         /// <summary>지금 화면에 걸린 비네트의 세기 (0~0.35).</summary>
         public float FxVignette { get; private set; }
         /// <summary>지금 카메라 시야각 (도).</summary>
@@ -42,6 +56,65 @@ namespace RiggedScale
         public int FxPostFrames { get { return fxPost != null ? fxPost.Applied : 0; } }
         /// <summary>이 소리를 지금까지 몇 번 냈는가 (테스트용).</summary>
         public int FxPlayed(FxSound sound) { return fxPlayed[(int)sound]; }
+        /// <summary>소리 크기(0~1)와 음소거. 일시정지 메뉴에서 바꾸고 저장한다.</summary>
+        public float SoundVolume { get { return sound.volume; } }
+        public bool SoundMuted { get { return sound.muted; } }
+
+        public void SetSound(float volume, bool muted)
+        {
+            sound.SetVolume(volume);
+            sound.muted = muted;
+            AudioListener.volume = sound.Effective;
+            PlayerPrefs.SetString(SoundKey, sound.ToText());
+            soundDirty = true;
+        }
+
+        /// <summary>바뀐 소리 설정을 디스크에 쓴다. 슬라이더를 끄는 동안 프레임마다 쓰지 않게, 일시정지 메뉴를 닫을 때와 게임이 치워질 때 한 번 쓴다.</summary>
+        void SaveSoundIfChanged()
+        {
+            if (!soundDirty) return;
+            soundDirty = false;
+            PlayerPrefs.Save();
+        }
+
+        /// <summary>새 런: 앞 런의 남은 돈 소리와 기억해 둔 배치를 버린다 (새 런의 첫 프레임에 내리는 소리가 나지 않게).</summary>
+        void ResetFxSounds()
+        {
+            DropPendingCoins();
+            fxPlaced.Clear();
+            fxSeen = false;
+            SaveSoundIfChanged();       // 일시정지 메뉴에서 소리를 바꾸고 바로 새 판을 누르면 메뉴가 닫히는 길을 거치지 않는다
+        }
+
+        /// <summary>남은 돈 소리를 버린다 (리플레이를 열거나 새 런을 시작할 때: 끝난 거래의 소리가 뒤늦게 이어지지 않게).</summary>
+        void DropPendingCoins()
+        {
+            coinsLeft = 0;
+            coinTimer = 0f;
+        }
+
+        /// <summary>
+        /// 3초의 스텝 소리: fxStep부터 upTo 앞까지의 스텝에서 박동 스텝마다 심박, 빔이 허용 띠의 경계를 넘는 스텝에 삐걱 (리플레이의 소리와 같은 규칙).
+        /// 3초가 끝난 프레임에 처리한 마지막 스텝들도 판정 화면의 첫 프레임에서 마저 센다.
+        /// </summary>
+        void SyncStepSounds(int upTo)
+        {
+            int steps = rc.CountdownSteps, stampStart = rc.StampStartStep;
+            float tol = rc.ToleranceDeg;
+            if (upTo > rc.recorder.Count) upTo = rc.recorder.Count;
+            for (int s = fxStep; s < upTo; s++)
+            {
+                if (CountdownFx.IsBeatStep(s, steps, stampStart)) PlayFx(FxSound.Heartbeat, heart: true);
+                float was = s == 0 ? 0f : rc.recorder.ThetaAt(s - 1);
+                if (TiltCue.IsCreakStep(was, rc.recorder.ThetaAt(s), tol, s, fxCreakStep))
+                {
+                    PlayFx(FxSound.BeamCreak);
+                    fxCreakStep = s;
+                }
+            }
+            if (upTo > fxStep) fxStep = upTo;
+        }
+
         /// <summary>내구도 1 경고의 붉은 정도 (0~1). 배치와 정비에서만 뛴다.</summary>
         public float FxWearPulse { get { return rc != null && WearFx.Active(rc.State) ? WearFx.Pulse(Time.unscaledTime) : 0f; } }
 
@@ -50,6 +123,9 @@ namespace RiggedScale
             camBasePosition = cam.transform.position;
             if (cam.GetComponent<AudioListener>() == null && FindFirstObjectByType<AudioListener>() == null)
                 cam.gameObject.AddComponent<AudioListener>();
+
+            sound = SoundSettings.FromText(PlayerPrefs.GetString(SoundKey, ""));
+            AudioListener.volume = sound.Effective;
 
             fxClips = new AudioClip[FxSynth.SoundCount];
             for (int i = 0; i < fxClips.Length; i++)
@@ -115,15 +191,55 @@ namespace RiggedScale
                 for (int i = 0; i < fxClips.Length; i++)
                     if (fxClips[i] != null) Destroy(fxClips[i]);
             if (replayAudio != null) Destroy(replayAudio);
+            SaveSoundIfChanged();
             if (fxPost != null) fxPost.enabled = false;
             if (cam != null) cam.transform.position = camBasePosition;
         }
 
-        void PlayFx(FxSound sound, bool heart = false)
+        /// <summary>
+        /// 소리 하나를 낸다. 크기는 SoundMix의 표를 따르고, 같은 소리가 정해진 간격보다 촘촘하면 내지 않는다
+        /// (한 프레임에 소품 둘을 놓거나 놓기와 옮기기가 겹쳐도 한 번).
+        /// </summary>
+        void PlayFx(FxSound kind, bool heart = false)
         {
-            fxPlayed[(int)sound]++;
+            if (!fxGate.TryPlay(kind, Time.unscaledTime)) return;
+            fxPlayed[(int)kind]++;
             AudioSource source = heart ? heartSource : worldSource;
-            if (source != null && fxClips != null) source.PlayOneShot(fxClips[(int)sound]);
+            if (source != null && fxClips != null) source.PlayOneShot(fxClips[(int)kind], SoundMix.Gain(kind));
+        }
+
+        static int PlacedKey(PlacedItem p)
+        {
+            return (p.onBossPan ? 1 : 0) | (p.rotated ? 2 : 0) | ((p.cell.x & 15) << 2) | ((p.cell.y & 15) << 6) | (((p.cell.z + 1) & 15) << 10);
+        }
+
+        /// <summary>
+        /// 저울 위 배치를 지난 프레임과 견준다. 새로 놓였거나 자리가 바뀐 소품이 있으면 올리는 소리, 없어진 소품만 있으면 내리는 소리.
+        /// silent면 소리 없이 지금 배치만 기억한다 (배치 단계에 막 들어왔거나 되감아 돌아온 직후).
+        /// </summary>
+        void SyncPlaceSounds(bool silent)
+        {
+            PanLayout layout = rc.layout;
+            bool placed = false;
+            for (int i = 0; i < layout.placed.Count; i++)
+            {
+                PlacedItem p = layout.placed[i];
+                int key = PlacedKey(p), had;
+                if (!fxPlaced.TryGetValue(p.uid, out had) || had != key) placed = true;
+                fxPlaced[p.uid] = key;
+            }
+            bool removed = false;
+            if (fxPlaced.Count > layout.placed.Count)
+            {
+                fxGone.Clear();
+                foreach (KeyValuePair<int, int> kv in fxPlaced)
+                    if (!layout.IsPlaced(kv.Key)) fxGone.Add(kv.Key);
+                for (int i = 0; i < fxGone.Count; i++) fxPlaced.Remove(fxGone[i]);
+                removed = fxGone.Count > 0;
+            }
+            if (silent) return;
+            if (placed) PlayFx(FxSound.Place);
+            else if (removed) PlayFx(FxSound.Remove);
         }
 
         /// <summary>프레임마다: 카메라(시야각, 셰이크), 되감기 화면 효과, 소리. SyncView 뒤에 부른다.</summary>
@@ -170,6 +286,8 @@ namespace RiggedScale
                     break;
 
                 case DealState.Placement:
+                    // 소품을 올리고 내리는 소리. 배치 단계에 들어온 프레임에는 이미 놓인 것(되감기로 돌아온 배치)을 기억만 한다
+                    SyncPlaceSounds(entered);
                     // 5. 의심 75% 이상: 손가락 튕김
                     if (BossFx.Snapping(rc))
                     {
@@ -194,15 +312,13 @@ namespace RiggedScale
                         if (entered)
                         {
                             fxStep = 0;
+                            fxCreakStep = -1;
                             if (rc.ClothStripped) PlayFx(FxSound.ClothSwish);      // 5. 천을 잡아챈다
                         }
-                        // 1. 심박: 지난 프레임 뒤로 진행한 스텝 가운데 박동 스텝마다 한 번
-                        int steps = rc.CountdownSteps, stampStart = rc.StampStartStep;
-                        for (int s = fxStep; s < rc.StepIndex; s++)
-                            if (CountdownFx.IsBeatStep(s, steps, stampStart)) PlayFx(FxSound.Heartbeat, heart: true);
-                        fxStep = rc.StepIndex;
+                        // 1. 심박과 기울기 변화의 삐걱: 지난 프레임 뒤로 진행한 스텝마다
+                        SyncStepSounds(rc.StepIndex);
                         // 도장 구간이 시작하는 스텝부터 0.1초는 모든 소리가 멎는다
-                        silent = rc.StepIndex > 0 && CountdownFx.IsSilentStep(rc.StepIndex - 1, stampStart);
+                        silent = rc.StepIndex > 0 && CountdownFx.IsSilentStep(rc.StepIndex - 1, rc.StampStartStep);
                     }
                     else if (entered)
                     {
@@ -214,13 +330,55 @@ namespace RiggedScale
                     break;
 
                 case DealState.CollapseJudge:
+                    // 3초가 이번 프레임에 끝났으면, 끝나기 직전에 처리한 스텝의 심박과 삐걱을 마저 낸다 (리플레이에는 그 스텝의 소리가 있다)
+                    if (entered && fxSeen && fxState == DealState.Countdown && fxPhase != CountdownPhase.RewindPlayback && fxRound == rc.RoundIndex
+                        && rc.Result != null && rc.Result.countdownRan)
+                    {
+                        if (fxPhase != CountdownPhase.Running)
+                        {
+                            // 검사에서 판정까지 한 프레임에 넘어왔다 (프레임이 아주 길었다): 3초의 소리를 처음부터 센다
+                            fxStep = 0;
+                            fxCreakStep = -1;
+                            if (rc.ClothStripped) PlayFx(FxSound.ClothSwish);
+                        }
+                        SyncStepSounds(rc.recorder.Count);
+                    }
                     if (ImpactFx.Applies(rc))
                     {
                         // 2. 도장 임팩트(50 Hz 서브 베이스)는 도장이 찍혔을 때만, 금속 붕괴음은 히트스톱이 끝나는 순간
                         if (entered && ImpactFx.Stamped(rc)) PlayFx(FxSound.StampImpact);
                         if (FxCue.Crossed(before, t, ImpactFx.HitStopSec)) PlayFx(FxSound.MetalCollapse);
                     }
+                    else if (entered && rc.Result != null)
+                    {
+                        // 3초 없이 끝난 거래(포기, 즉시 파기, 수량 미달): 무너질 것이 없으니 낮은 경고음 한 번으로 실패를 알린다
+                        PlayFx(FxSound.Warning);
+                    }
                     break;
+            }
+
+            // 성사해 돈이 들어왔다: 리플레이의 돈 구간과 같은 딸깍 소리를 같은 간격으로 같은 수만큼
+            DealResult paid = rc.Result;
+            if (paid == null || !paid.committed) fxPaidRound = -1;
+            else if (fxPaidRound != rc.RoundIndex)
+            {
+                fxPaidRound = rc.RoundIndex;
+                if (paid.payoutG > 0)
+                {
+                    coinsLeft = SoundMix.CoinCount;
+                    coinTimer = 0f;
+                }
+            }
+            if (coinsLeft > 0 && !pause.IsPaused && !HoldTime)
+            {
+                coinTimer -= Time.unscaledDeltaTime;
+                if (coinTimer <= 0f)
+                {
+                    PlayFx(FxSound.Snap);
+                    coinsLeft--;
+                    coinTimer += SoundMix.CoinGapSec;
+                    if (coinTimer < 0f) coinTimer = 0f;        // 프레임이 길었어도 한 프레임에 하나만
+                }
             }
 
             if (heartSource.mute != silent) heartSource.mute = silent;
