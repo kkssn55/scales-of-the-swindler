@@ -61,6 +61,19 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void Dial_ShowsTheVerdict_OnlyOnTheJudgeScreenOfACountdownDeal()
+        {
+            // 붕괴 연출로 빔이 넘어가는 판정 화면에서만 구역을 흐리게 하고 판정 표시를 세운다
+            Assert.IsTrue(ScaleDial.ShowsVerdict(DealState.CollapseJudge, true));
+            Assert.IsFalse(ScaleDial.ShowsVerdict(DealState.CollapseJudge, false), "포기처럼 3초 없이 끝난 거래는 빔이 넘어가지 않는다");
+            Assert.IsFalse(ScaleDial.ShowsVerdict(DealState.Countdown, true), "3초 도중의 구역은 그대로 읽혀야 한다");
+            Assert.IsFalse(ScaleDial.ShowsVerdict(DealState.Placement, false));
+            Assert.IsFalse(ScaleDial.ShowsVerdict(DealState.Maintenance, true));
+            Assert.Greater(ScaleDial.VerdictDim, 0.5f);
+            Assert.Less(ScaleDial.VerdictDim, 1f, "구역은 흐려질 뿐 사라지지 않는다");
+        }
+
+        [Test]
         public void Dial_StaysOnScreen_WhenTheCountdownNarrowsTheView()
         {
             // 3초의 끝에는 시야각이 40°에서 36°로 좁아진다. 그때도 가장 바깥의 0° 눈금 끝이 화면 안에 남는다

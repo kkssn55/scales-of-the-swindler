@@ -180,6 +180,7 @@ namespace RiggedScale
 
             snatchCloth = Box("Snatched Cloth", root, Vector3.zero, new Vector3(0.14f, 0.004f, 0.14f), new Color(0.45f, 0.12f, 0.12f));
             snatchCloth.SetActive(false);
+            BuildWearOutline();
         }
 
         void OnDestroy()
@@ -191,6 +192,7 @@ namespace RiggedScale
                 for (int i = 0; i < fxClips.Length; i++)
                     if (fxClips[i] != null) Destroy(fxClips[i]);
             if (replayAudio != null) Destroy(replayAudio);
+            if (wearOutlineMaterial != null) Destroy(wearOutlineMaterial);
             SaveSoundIfChanged();
             if (fxPost != null) fxPost.enabled = false;
             if (cam != null) cam.transform.position = camBasePosition;
@@ -399,7 +401,62 @@ namespace RiggedScale
             if (left.snatching) snatchCloth.transform.localPosition = V(left.pos) + Vector3.down * 0.02f;
         }
 
-        /// <summary>내구도 1 경고: 배치와 정비에서 소품 색을 2 Hz로 붉게 물들인다.</summary>
+        // 내구도 1 경고의 외곽선: 소품마다 자식 상자 하나, 색은 모두 같아서 재질 하나를 같이 쓴다
+        Material wearOutlineMaterial;
+        readonly Dictionary<int, GameObject> wearOutlines = new Dictionary<int, GameObject>(16);
+        const string WearOutlineName = "Wear Outline";
+
+        /// <summary>외곽선 셰이더를 쓸 수 있는가. false면 전처럼 소품 색 전체를 물들인다.</summary>
+        public bool WearOutlineSupported { get; private set; }
+        /// <summary>지금 켜져 있는 외곽선 수 (테스트와 스크린샷 확인용).</summary>
+        public int WearOutlinesShown
+        {
+            get
+            {
+                int n = 0;
+                foreach (KeyValuePair<int, GameObject> kv in wearOutlines)
+                    if (kv.Value != null && kv.Value.activeInHierarchy) n++;
+                return n;
+            }
+        }
+
+        void BuildWearOutline()
+        {
+            Shader shader = Resources.Load<Shader>("RiggedScaleOutline");
+            WearOutlineSupported = shader != null && shader.isSupported;
+            if (WearOutlineSupported) wearOutlineMaterial = new Material(shader);
+            else Debug.Log("[연출] 외곽선 셰이더를 쓸 수 없어 내구도 1 경고를 소품 색으로 그린다");
+        }
+
+        /// <summary>
+        /// 내구도 1 경고의 외곽선 (2단계 명세 4.1): 배치와 정비에서 겉이나 속의 내구도가 1인 소품에 붉은 띠를 두른다.
+        /// view는 그 소품의 상자, size는 이번 프레임에 준 상자 크기다.
+        /// </summary>
+        void SyncWearOutline(GameObject view, int uid, Vector3 size)
+        {
+            if (!WearOutlineSupported) return;
+            bool show = WearFx.Active(rc.State) && !Bag.IsCashUid(uid) && WearFx.Warns(rc.bag.Find(uid));
+            GameObject outline;
+            wearOutlines.TryGetValue(uid, out outline);
+            if (outline == null)
+            {
+                if (!show) return;
+                outline = Box(WearOutlineName, view.transform, Vector3.zero, Vector3.one, Color.white);
+                Renderer r = outline.GetComponent<Renderer>();
+                Destroy(r.material);                    // Box가 만든 재질 대신 같이 쓰는 재질
+                r.sharedMaterial = wearOutlineMaterial;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+                wearOutlines[uid] = outline;
+            }
+            if (outline.activeSelf != show) outline.SetActive(show);
+            if (!show) return;
+            outline.transform.localScale = new Vector3(WearFx.OutlineScale(size.x), WearFx.OutlineScale(size.y), WearFx.OutlineScale(size.z));
+            Vec3f rgb = WearFx.OutlineRgb(Time.unscaledTime);
+            wearOutlineMaterial.color = new Color(rgb.x, rgb.y, rgb.z);
+        }
+
+        /// <summary>외곽선 셰이더를 못 쓰는 환경의 내구도 1 경고: 배치와 정비에서 소품 색을 2 Hz로 붉게 물들인다.</summary>
         Color WearTint(Color color, int uid)
         {
             if (!WearFx.Active(rc.State) || Bag.IsCashUid(uid)) return color;

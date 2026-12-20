@@ -275,6 +275,8 @@ namespace RiggedScale.Tests
             Assert.IsNotNull(GameObject.Find("Preview Needle"), "예측 빔에도 바늘이 있다");
             Assert.AreEqual(0f, game.NeedleDeg, 0.01f);
             Assert.IsFalse(game.SwingMarksVisible, "배치 중에는 흔들림 표시가 없다");
+            Assert.IsFalse(game.DialVerdictVisible, "배치 중에는 판정 표시가 없다");
+            Assert.IsFalse(game.DialZonesDimmed);
             Assert.IsTrue(game.ComDotVisible);
 
             // 금괴 둘만: 무게중심 점이 보스 쪽(왼쪽)으로 간다. 예측 빔의 바늘은 15°를 가리킨다
@@ -318,10 +320,18 @@ namespace RiggedScale.Tests
             yield return null;
             Assert.IsTrue(game.SwingMarksVisible);
             Assert.AreEqual(rc.Result.maxAbsDeg, game.Swing.MaxAbs, 1e-3f);
-            // 붕괴 연출로 빔과 바늘은 경첩 끝(15°)까지 넘어가지만, 아래 게이지는 판정이 본 마지막 각도에 머문다
+            // 붕괴 연출로 빔과 바늘은 경첩 끝(15°)까지 넘어가지만, 아래 게이지는 판정이 본 마지막 각도에 머문다.
+            // 눈금판은 구역 색이 흐려지고, 판정이 본 각도에 흰 표시가 선다
             yield return WaitFor(() => game.NeedleDeg > ScaleGeometry.HingeLimitDeg - 0.1f, 10f, "붕괴 연출의 끝");
             Assert.AreEqual(rc.Result.finalDeg, game.GaugeDeg, 0.01f);
             Assert.Less(game.GaugeDeg, game.NeedleDeg - 1f);
+            Assert.IsTrue(game.DialVerdictVisible);
+            Assert.IsTrue(game.DialZonesDimmed);
+            Transform verdictMark = GameObject.Find("Dial Verdict").transform;
+            Vec3f expect = ScaleDial.Point(ScaleDial.Clamp(rc.Result.finalDeg), ScaleDial.DialRadius + ScaleDial.BandThickness * 0.5f);
+            Assert.AreEqual(expect.x, verdictMark.localPosition.x, 1e-4f, "판정 표시는 판정이 본 각도 자리");
+            Color bandColor = GameObject.Find("Dial Band").GetComponent<Renderer>().material.color;
+            Assert.Less(bandColor.g, 0.5f, "초록 띠가 흐려졌다");
             Debug.Log("[눈금판] 판정 화면: 바늘 " + game.NeedleDeg.ToString("0.00") + "°, 게이지 " + game.GaugeDeg.ToString("0.00") + "° (판정이 본 마지막 각도 "
                 + rc.Result.finalDeg.ToString("0.00") + "°)");
 
@@ -843,7 +853,7 @@ namespace RiggedScale.Tests
             yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
             string reason;
 
-            // 3. 내구도 1 경고: 얼음이 붉게 뛰고, 저울에 올리면 종에 점이 하나 붙는다. 5. 의심 80%: 손가락을 튕긴다
+            // 3. 내구도 1 경고: 얼음에 붉은 외곽선이 뛰고, 저울에 올리면 종에 점이 하나 붙는다. 5. 의심 80%: 손가락을 튕긴다
             ItemInstance ice = First(rc, PrototypeContent.Ice);
             ice.durability = 1;
             Place(rc, PrototypeContent.Cloth, 0, 0, false);
@@ -857,8 +867,26 @@ namespace RiggedScale.Tests
             yield return WaitFor(() => game.FxWearPulse > 0.85f, 3f, "붉은 맥동");
             GameObject iceView = GameObject.Find(PrototypeContent.Ice + " " + ice.uid);
             Assert.IsNotNull(iceView);
-            Color tinted = iceView.GetComponent<Renderer>().material.color;
-            Assert.Greater(tinted.r, tinted.b, "파란 얼음이 붉게 물든다");
+            Color body = iceView.GetComponent<Renderer>().material.color;
+            Debug.Log("[연출] 외곽선 셰이더 " + (game.WearOutlineSupported ? "사용" : "못 씀") + ", 켜진 외곽선 " + game.WearOutlinesShown + "개");
+            if (game.WearOutlineSupported)
+            {
+                // 명세대로 외곽선이 뛴다: 얼음 상자에 붉은 띠가 둘리고, 얼음 자체의 색은 그대로 파랗다
+                Transform outline = iceView.transform.Find("Wear Outline");
+                Assert.IsNotNull(outline, "얼음에 외곽선이 붙는다");
+                Assert.IsTrue(outline.gameObject.activeInHierarchy);
+                Assert.AreEqual(1, game.WearOutlinesShown, "내구도 1인 것은 얼음 하나뿐");
+                Assert.Greater(outline.localScale.x, 1f);
+                Assert.Greater(outline.localScale.z, 1f);
+                Color line = outline.GetComponent<Renderer>().sharedMaterial.color;
+                Assert.Greater(line.r, 0.5f, "맥동이 높은 순간이라 밝은 붉은색");
+                Assert.Greater(line.r, line.b * 3f);
+                Assert.Greater(body.b, body.r, "얼음 자체는 파란색 그대로다");
+            }
+            else
+            {
+                Assert.Greater(body.r, body.b, "외곽선 셰이더를 못 쓰면 파란 얼음이 붉게 물든다");
+            }
             yield return WaitFor(() => game.FxPlayed(FxSound.Snap) >= 2, 5f, "손가락 튕김 두 번");
             HandPose left, right;
             BossChoreography.Hands(rc, out left, out right);
@@ -876,6 +904,8 @@ namespace RiggedScale.Tests
             // 5. 카운터를 켜고 거래를 소개부터 다시: 왼손이 백열등을 꺼내고 효과음이 난다
             rc.DebugSetSuspicion(0);
             ice.durability = ice.data.maxDurability;
+            yield return null;
+            Assert.AreEqual(0, game.WearOutlinesShown, "내구도가 돌아오면 외곽선이 꺼진다");
             rc.DebugForceCounter();
             yield return WaitFor(() => rc.State != DealState.DealIntro || rc.StateTime >= 0.4f, 10f, "거래 소개 0.4초");
             Assert.AreEqual(DealState.DealIntro, rc.State);

@@ -210,6 +210,8 @@ namespace RiggedScale
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
             // 눈금판은 그 거래의 허용 띠, 붕괴 각도, 흔들림 한도로 그린다
             SyncDialZones(c.toleranceDeg, c.collapseDeg, c.swingLimitDeg);
+            // 도장 뒤 붕괴 구간부터는 실제 판정 화면처럼 구역을 흐리게 하고 판정이 본 마지막 각도에 흰 표시를 세운다
+            SetDialVerdict(t >= ReplayCut.StampEnd, c.finalDeg);
 
             int step = ReplayCut.StepAt(c, t);
             bool collapsing = t >= ReplayCut.StampEnd;

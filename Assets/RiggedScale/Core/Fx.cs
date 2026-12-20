@@ -184,6 +184,26 @@ namespace RiggedScale.Core
         }
 
         public static int Dots(int rampageCount) { return rampageCount > MaxDots ? MaxDots : (rampageCount < 0 ? 0 : rampageCount); }
+
+        /// <summary>외곽선이 소품 상자 밖으로 나오는 폭 (m, 한쪽). 소품은 칸 폭 6 cm 안팎이라 4 mm면 가장자리 띠로 보인다.</summary>
+        public const float OutlineMarginM = 0.004f;
+
+        /// <summary>
+        /// 외곽선 상자의 크기 배율 (소품 상자 크기 대비). 소품마다 크기가 달라도 띠의 폭은 같게, 축마다 따로 잰다.
+        /// size가 0 이하인 축은 1을 돌려준다.
+        /// </summary>
+        public static float OutlineScale(float sizeM)
+        {
+            if (!(sizeM > 0f)) return 1f;
+            return 1f + 2f * OutlineMarginM / sizeM;
+        }
+
+        /// <summary>외곽선의 색 (r, g, b): 어두운 붉은색에서 밝은 붉은색으로 2 Hz로 뛴다. 꺼진 순간에도 띠는 남아 어느 소품인지 보인다.</summary>
+        public static Vec3f OutlineRgb(float tSec)
+        {
+            float k = Pulse(tSec);
+            return new Vec3f(0.35f + 0.65f * k, 0.03f + 0.07f * k, 0.02f + 0.03f * k);
+        }
     }
 
     /// <summary>연출 4: 되감기. 0.6초 동안 5배속 역재생, 색수차 0.6, 스캔라인, 채도 −40%, 끝의 0.1초에 화이트 플래시.</summary>

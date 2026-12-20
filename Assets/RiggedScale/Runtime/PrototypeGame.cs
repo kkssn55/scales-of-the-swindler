@@ -45,6 +45,9 @@ namespace RiggedScale
         // 바늘과 눈금판, 무게중심 자 (Core/ScaleDial.cs)
         Transform dialRoot, peakMin, peakMax, swingTickL, swingTickR, comDot;
         readonly Transform[] dialSegs = new Transform[5];
+        readonly Color[] dialSegColors = new Color[5];
+        Transform dialVerdict;          // 판정 화면에서 판정이 본 마지막 각도에 서는 흰 표시
+        bool dialDimmed;
         float dialTolDeg = -1f, dialCollapseDeg = -1f;
         SwingTrack swing;
         Transform handL, handR;
@@ -246,6 +249,7 @@ namespace RiggedScale
 
             foreach (GameObject view in itemViews.Values) Destroy(view);
             itemViews.Clear();
+            wearOutlines.Clear();
             foreach (GameObject cloud in smokeViews.Values) Destroy(cloud);
             smokeViews.Clear();
             bossViewsRound = -1;
@@ -499,7 +503,10 @@ namespace RiggedScale
             Color[] colors = { new Color(0.8f, 0.14f, 0.1f), new Color(0.34f, 0.32f, 0.27f), new Color(0.22f, 0.8f, 0.3f),
                 new Color(0.34f, 0.32f, 0.27f), new Color(0.8f, 0.14f, 0.1f) };
             for (int i = 0; i < dialSegs.Length; i++)
+            {
+                dialSegColors[i] = colors[i];
                 dialSegs[i] = Box(names[i], dialRoot, Vector3.zero, Vector3.one * 0.01f, colors[i]).transform;
+            }
             for (int i = 0; i < ScaleDial.TickCount; i++)
             {
                 float deg = ScaleDial.TickDeg(i);
@@ -519,6 +526,9 @@ namespace RiggedScale
             swingTickR = Box("Dial Swing Limit", dialRoot, Vector3.zero, new Vector3(0.004f, ScaleDial.BandThickness, 0.005f), amber).transform;
             peakMin.gameObject.SetActive(false);
             peakMax.gameObject.SetActive(false);
+            // 판정 표시: 흔들림 표시보다 길고 굵은 흰 막대. 띠 안쪽에서 바깥쪽 눈금 끝까지 선다
+            dialVerdict = Box("Dial Verdict", dialRoot, Vector3.zero, new Vector3(0.006f, ScaleDial.BandThickness + 0.02f, 0.007f), Color.white).transform;
+            dialVerdict.gameObject.SetActive(false);
 
             // 무게중심 자 (1단계 명세 3.5): 테이블 위, 빔 바로 앞에 빔과 나란히 놓인 자와 그 위의 점
             const float rulerZ = -0.17f;
@@ -599,6 +609,28 @@ namespace RiggedScale
             }
         }
 
+        /// <summary>판정 표시를 켜고 끈다. 켤 때는 구역 색을 흐리게 하고 verdictDeg 자리에 흰 표시를 세운다.</summary>
+        void SetDialVerdict(bool on, float verdictDeg)
+        {
+            if (dialVerdict.gameObject.activeSelf != on) dialVerdict.gameObject.SetActive(on);
+            if (on)
+            {
+                PlaceDialMark(dialVerdict, verdictDeg);
+                Vector3 at = dialVerdict.localPosition;
+                at.z = ScaleDial.DialZ - 0.006f;        // 흔들림 표시보다 앞
+                dialVerdict.localPosition = at;
+            }
+            if (dialDimmed == on) return;
+            dialDimmed = on;
+            var grey = new Color(0.16f, 0.15f, 0.14f);
+            for (int i = 0; i < dialSegs.Length; i++)
+                dialSegs[i].GetComponent<Renderer>().material.color = on ? Color.Lerp(dialSegColors[i], grey, ScaleDial.VerdictDim) : dialSegColors[i];
+        }
+
+        /// <summary>판정 표시가 보이는가와 그 각도 (테스트와 스크린샷 확인용).</summary>
+        public bool DialVerdictVisible { get { return dialVerdict != null && dialVerdict.gameObject.activeSelf; } }
+        public bool DialZonesDimmed { get { return dialDimmed; } }
+
         /// <summary>프레임마다: 눈금판의 구역(보스와 직군에 따라 달라진다), 흔들림 표시, 무게중심 점. theta는 지금 빔을 그린 각도.</summary>
         void SyncScaleDial(float theta)
         {
@@ -622,6 +654,10 @@ namespace RiggedScale
                 PlaceDialMark(peakMin, swing.minDeg);
                 PlaceDialMark(peakMax, swing.maxDeg);
             }
+
+            // 판정 화면: 붕괴 연출로 넘어가는 바늘이 판정처럼 읽히지 않게 구역을 흐리게 하고, 판정이 본 각도에 흰 표시를 세운다
+            bool verdict = ScaleDial.ShowsVerdict(rc.State, rc.Result != null && rc.Result.countdownRan);
+            SetDialVerdict(verdict, GaugeDeg);
 
             // 무게중심 점: 프리뷰가 있는 배치 중에만
             bool dot = PreviewBeam.Visible(rc.State);
@@ -705,7 +741,9 @@ namespace RiggedScale
                 view.transform.localPosition = pos;
                 view.transform.localScale = size;
                 Color color = ColorOf(p.uid, def);
-                color = WearTint(color, p.uid);                             // 내구도 1 경고: 2 Hz로 붉게 뛴다
+                // 내구도 1 경고: 외곽선이 2 Hz로 붉게 뛴다. 외곽선 셰이더를 못 쓰는 환경이면 전처럼 소품 색 전체를 물들인다
+                if (!WearOutlineSupported) color = WearTint(color, p.uid);
+                SyncWearOutline(view, p.uid, size);
                 if (drag.Active && drag.Uid == p.uid) color *= 0.45f;       // 들고 있는 소품의 원래 자리
                 view.GetComponent<Renderer>().material.color = color;
                 view.SetActive(true);
@@ -759,6 +797,7 @@ namespace RiggedScale
             {
                 Destroy(itemViews[deadUids[i]]);
                 itemViews.Remove(deadUids[i]);
+                wearOutlines.Remove(deadUids[i]);      // 외곽선은 그 상자의 자식이라 같이 없어진다
             }
 
             deadUids.Clear();

@@ -247,6 +247,25 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void Wear_Outline_IsAThinBandThatPulsesRed()
+        {
+            // 2단계 명세 4.1: 소품 외곽선이 2 Hz로 붉게 뛴다. 띠의 폭은 소품 크기와 상관없이 한쪽 4 mm
+            Assert.AreEqual(1f + 2f * 0.004f / 0.052f, WearFx.OutlineScale(0.052f), 1e-6f);
+            Assert.AreEqual(1f + 2f * 0.004f / 0.112f, WearFx.OutlineScale(0.112f), 1e-6f);
+            Assert.AreEqual(1f, WearFx.OutlineScale(0f), "크기가 없는 축은 그대로");
+            Assert.AreEqual(1f, WearFx.OutlineScale(float.NaN));
+            float small = 0.036f * (WearFx.OutlineScale(0.036f) - 1f) * 0.5f, big = 0.112f * (WearFx.OutlineScale(0.112f) - 1f) * 0.5f;
+            Assert.AreEqual(small, big, 1e-6f, "크기가 달라도 띠의 폭이 같다");
+            // 색: 맥동이 0이어도 어두운 붉은 띠는 남고(어느 소품인지 보인다), 맥동이 1이면 밝은 붉은색
+            Vec3f dark = WearFx.OutlineRgb(0f), bright = WearFx.OutlineRgb(0.25f);
+            Assert.Greater(dark.x, 0.3f);
+            Assert.Greater(bright.x, 0.95f);
+            Assert.Greater(bright.x, bright.y * 5f);
+            Assert.Greater(bright.x, bright.z * 5f);
+            Assert.AreEqual(dark.x, WearFx.OutlineRgb(0.5f).x, 1e-5f, "2 Hz: 0.5초마다 같은 색");
+        }
+
+        [Test]
         public void Wear_Warns_AtDurabilityOne_AndCountsRampageOnThePan()
         {
             RunController rc = AtPlacement();
