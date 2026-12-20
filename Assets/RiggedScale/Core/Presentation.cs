@@ -321,4 +321,142 @@ namespace RiggedScale.Core
 
         public void Clear() { ByUser = false; ByFocus = false; }
     }
+    /// <summary>
+    /// 임시 화면의 배치 규칙. 양옆 패널이 천칭을 가리지 않게 패널 배율과 카메라 시야각을 함께 정한다.
+    /// 패널은 화면 높이에 비례해 줄이되 글자를 읽을 수 있게 0.6배에서 멈추고,
+    /// 그래도 패널 사이가 좁으면 카메라 시야각을 넓혀 천칭을 그 사이에 넣는다.
+    /// </summary>
+    public static class HudLayout
+    {
+        public const float LeftWidth = 310f;        // 화면 단위 (배율을 곱하면 픽셀)
+        public const float RightWidth = 320f;
+        public const float Margin = 10f;
+        public const float Pad = 12f;               // 패널과 접시 사이에 남기는 틈
+        public const float DesignHeight = 900f;
+        public const float MinScale = 0.6f;
+        public const float BaseFovDeg = 40f;
+        public const float MaxFovDeg = 75f;
+
+        // 카메라 자리와 바라보는 곳 (PrototypeGame이 그대로 쓴다)
+        public static readonly Vec3f CameraPos = new Vec3f(0f, 0.55f, -1.05f);
+        public static readonly Vec3f CameraTarget = new Vec3f(0f, -0.08f, 0f);
+
+        const float Deg2Rad = (float)(Math.PI / 180.0);
+
+        public static float Scale(float screenHeight)
+        {
+            float s = screenHeight / DesignHeight;
+            return s < MinScale ? MinScale : s;
+        }
+
+        /// <summary>넓은 쪽 패널이 화면 가장자리에서 차지하는 폭 (픽셀).</summary>
+        public static float PanelPx(float screenHeight)
+        {
+            return (Margin + (LeftWidth > RightWidth ? LeftWidth : RightWidth)) * Scale(screenHeight);
+        }
+
+        /// <summary>
+        /// 카메라 공간에서 무대(두 접시)의 가장 바깥 점이 x ÷ 깊이로 얼마인가.
+        /// 접시 끝 ±0.40 m, 카메라에 가까운 모서리 z = −0.10 m, 접시 면 높이.
+        /// </summary>
+        public static float StageRatio()
+        {
+            float fx = CameraTarget.x - CameraPos.x, fy = CameraTarget.y - CameraPos.y, fz = CameraTarget.z - CameraPos.z;
+            float len = (float)Math.Sqrt(fx * fx + fy * fy + fz * fz);
+            fx /= len; fy /= len; fz /= len;
+            float px = ScaleGeometry.PanCenterX + 0.10f, py = -ScaleGeometry.PanDrop, pz = -0.10f;
+            float depth = (px - CameraPos.x) * fx + (py - CameraPos.y) * fy + (pz - CameraPos.z) * fz;
+            return (px - CameraPos.x) / depth;
+        }
+
+        /// <summary>무대의 가장 바깥 점이 화면 가운데에서 몇 픽셀 떨어져 있는가.</summary>
+        public static float StageEdgePx(float screenHeight, float fovDeg)
+        {
+            return StageRatio() / (float)Math.Tan(fovDeg * 0.5f * Deg2Rad) * screenHeight * 0.5f;
+        }
+
+        /// <summary>패널 사이에 무대가 들어가는 가장 좁은 세로 시야각 (도). 기본 40°보다 좁히지는 않는다.</summary>
+        public static float FovDeg(float screenWidth, float screenHeight)
+        {
+            float free = screenWidth * 0.5f - PanelPx(screenHeight) - Pad * Scale(screenHeight);
+            if (free <= 1f) return MaxFovDeg;
+            float needTan = StageRatio() * screenHeight * 0.5f / free;
+            float baseTan = (float)Math.Tan(BaseFovDeg * 0.5f * Deg2Rad);
+            float fov = 2f * (float)Math.Atan(needTan > baseTan ? needTan : baseTan) / Deg2Rad;
+            return fov > MaxFovDeg ? MaxFovDeg : fov;
+        }
+
+        /// <summary>이 창 크기에서 패널이 접시를 가리지 않는가. 가로가 아주 좁은 창에서는 false다.</summary>
+        public static bool Fits(float screenWidth, float screenHeight)
+        {
+            float fov = FovDeg(screenWidth, screenHeight);
+            return StageEdgePx(screenHeight, fov) <= screenWidth * 0.5f - PanelPx(screenHeight) + 0.5f;
+        }
+    }
+
+    /// <summary>환경 기믹과 카운터가 화면에 어떻게 보이는지 (2단계 명세 2.4, 2.5). 판정에는 영향이 없다.</summary>
+    public static class EnvView
+    {
+        public const float TramShakeDeg = 0.5f;
+        public const float TramShakeHz = 11f;
+
+        /// <summary>뷰가 지금 보여 주는 스텝. 3초가 돌지 않았으면 -1.</summary>
+        public static int ShownStep(RunController rc)
+        {
+            if (rc.State == DealState.Countdown)
+            {
+                if (rc.Phase == CountdownPhase.RewindPlayback) return rc.PlaybackStep;
+                if (rc.Phase == CountdownPhase.Running) return rc.recorder.Count - 1;
+                return -1;
+            }
+            if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan) return rc.recorder.Count - 1;
+            return -1;
+        }
+
+        /// <summary>
+        /// 밀수선의 바닥 기울기 φ (도). 배치 중에는 시간이 멈춰 있어 DealIntro에서 정한 위상 그대로다.
+        /// 카메라는 −φ만큼 롤하고 선실 등불도 −φ만큼 기울어서, 화면에서는 등불이 곧게 서고 방이 기운다.
+        /// </summary>
+        public static float FloorTiltDeg(RunController rc)
+        {
+            if (rc.Mods.env != EnvKind.Ship) return 0f;
+            int step = ShownStep(rc);
+            float t = step > 0 ? step * ScaleGeometry.Dt : 0f;
+            return ScaleModel.FloorTiltRad(t, rc.Mods.envPhase) * (float)(180.0 / Math.PI);
+        }
+
+        /// <summary>파도가 지금 어느 쪽으로 가고 있는가: 다음 순간 φ가 커지면 +1, 작아지면 −1.</summary>
+        public static int FloorTiltDirection(RunController rc)
+        {
+            if (rc.Mods.env != EnvKind.Ship) return 0;
+            int step = ShownStep(rc);
+            float t = step > 0 ? step * ScaleGeometry.Dt : 0f;
+            return Math.Cos(2.0 * Math.PI * t / ScaleModel.ShipPeriodSec + rc.Mods.envPhase) >= 0.0 ? 1 : -1;
+        }
+
+        /// <summary>지하실: 전차가 지나가는 1초 동안의 카메라 떨림 (도). 그 밖에는 0.</summary>
+        public static float TramShakeNowDeg(RunController rc)
+        {
+            if (rc.Mods.env != EnvKind.Basement) return 0f;
+            int step = ShownStep(rc);
+            if (step < 0) return 0f;
+            float u = step * ScaleGeometry.Dt - rc.Mods.envT0;
+            if (u < 0f || u >= 1f) return 0f;
+            return TramShakeDeg * (float)Math.Sin(2.0 * Math.PI * TramShakeHz * u) * (float)Math.Sin(Math.PI * u);
+        }
+
+        /// <summary>청진기가 지금 접시를 누르고 있는가.</summary>
+        public static bool ProbePressing(RunController rc)
+        {
+            int step = ShownStep(rc);
+            return step >= 0 && rc.Mods.ProbeActive(step);
+        }
+
+        /// <summary>성화에 천이 타서 지금 보이지 않는가.</summary>
+        public static bool CoverBurnedNow(RunController rc)
+        {
+            int step = ShownStep(rc);
+            return rc.Mods.coverBurnStep >= 0 && step >= rc.Mods.coverBurnStep;
+        }
+    }
 }

@@ -18,7 +18,7 @@ namespace RiggedScale.Core
     /// <summary>시작할 때 1회 할당한다. 스텝마다 각도와 소품 상태를 기록하고, 되감기는 이 기록을 거꾸로 재생한다.</summary>
     public sealed class RewindBuffer
     {
-        public const int MaxItems = 16;
+        public const int MaxItems = 32;     // 보스 추 9 + 나무판 2 + 플레이어 접시 18칸
         readonly float[] thetaDeg = new float[ScaleGeometry.Steps];
         readonly ItemFrame[] items = new ItemFrame[ScaleGeometry.Steps * MaxItems];
         public int Count;                   // 기록된 스텝 수

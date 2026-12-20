@@ -137,6 +137,7 @@ namespace RiggedScale
             beam.inertiaTensor = new Vector3(iz, iz, iz);
 
             float tau = -ScaleGeometry.G * (c.Sx * Mathf.Cos(th) - c.Sy * Mathf.Sin(th)) + c.TauExtra;
+            tau += model.EnvTorque(t, c, th);                   // 2단계: 전차, 파도
             if (manualDamping) tau -= ScaleGeometry.AngularDamping * iz * beam.angularVelocity.z;
             beam.AddTorque(pivot.forward * tau, ForceMode.Force);
             Physics.Simulate(ScaleGeometry.Dt);

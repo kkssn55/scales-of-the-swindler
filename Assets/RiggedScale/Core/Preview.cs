@@ -24,8 +24,21 @@ namespace RiggedScale.Core
         public static PreviewResult Compute(RoundDef round, PanLayout layout, Bag bag, RunRules rules,
             float meltRateMul, float toleranceDeg, ScaleModel scratch)
         {
+            return Compute(round, layout, bag, rules, RoundMods.Melt(meltRateMul), toleranceDeg, scratch);
+        }
+
+        /// <summary>
+        /// 카운터까지 반영한 프리뷰: 백열등·성화의 손실 배율, 나무판의 판 무게와 자석 0.4배.
+        /// 청진기 하중과 환경 토크(전차, 파도)는 정적 평형각에 넣지 않는다. 그것을 읽어 내는 것이 실력이다.
+        /// </summary>
+        public static PreviewResult Compute(RoundDef round, PanLayout layout, Bag bag, RunRules rules,
+            RoundMods mods, float toleranceDeg, ScaleModel scratch)
+        {
             // 자석 폭주는 정상 극성으로 계산한다. 얼음 폭주는 실제 곡선을 쓴다.
-            scratch.Build(round, layout.placed, bag, rules, null, meltRateMul);
+            mods.probeMassKg = 0f;
+            mods.coverBurnStep = -1;
+            mods.env = EnvKind.None;
+            scratch.Build(round, layout.placed, bag, rules, null, mods);
 
             float boss = 0f;
             if (round.weights != null)

@@ -23,14 +23,54 @@ namespace RiggedScale.Core
         public BossWeight[] weights;
         public float placementTimeLimitSec;     // 0이면 무제한
         public MaintenanceEvent eventAfter;
+        public bool intelAfter;                 // 2단계: 장물아비와 겹쳐서 첩보도 뜨는 자리 (R6, R12, R18)
     }
 
+    /// <summary>Lv.2 물리 카운터 (2단계 명세 2.4). 종류마다 쓰는 필드만 채운다.</summary>
     [Serializable]
     public struct CounterDef
     {
         public CounterKind kind;                // 고리대금업자: HeatLamp
-        public ItemTag triggerTag;              // IceHeat
-        public float meltRateMul;               // 3.0
+        public ItemTag triggerTag;              // IceHeat. 봉인은 태그가 없다
+        public float meltRateMul;               // 백열등 3.0, 성화 1.5
+        public float magnetForceMul;            // 나무판 0.4
+        public float boardMassKg;               // 나무판 0.40
+        public float probeMassKg;               // 청진기 0.10
+        public int probeFromStep;               // 100
+        public int probeToStep;                 // 200
+        public int probeDetectAdd;              // 탐지 1개당 의심 +20
+        public int coverBurnStep;               // 성화 150
+        public int sealCount;                   // 봉인: 액트 시작 때 2종
+        public int sealMax;                     // 봉인: 액트 안에서 3회 쓴 태그까지 더해 최대 3종
+
+        public static CounterDef HeatLamp()
+        {
+            return new CounterDef { kind = CounterKind.HeatLamp, triggerTag = ItemTag.IceHeat, meltRateMul = 3f };
+        }
+
+        public static CounterDef Stethoscope()
+        {
+            return new CounterDef
+            {
+                kind = CounterKind.Stethoscope, triggerTag = ItemTag.Hollow,
+                probeMassKg = 0.10f, probeFromStep = 100, probeToStep = 200, probeDetectAdd = 20
+            };
+        }
+
+        public static CounterDef WoodPlank()
+        {
+            return new CounterDef { kind = CounterKind.WoodPlank, triggerTag = ItemTag.Magnetic, magnetForceMul = 0.4f, boardMassKg = 0.40f };
+        }
+
+        public static CounterDef HolyFire()
+        {
+            return new CounterDef { kind = CounterKind.HolyFire, triggerTag = ItemTag.Conceal, coverBurnStep = 150, meltRateMul = 1.5f };
+        }
+
+        public static CounterDef Seal()
+        {
+            return new CounterDef { kind = CounterKind.SealTopTwoTags, triggerTag = ItemTag.None, sealCount = 2, sealMax = 3 };
+        }
     }
 
     /// <summary>보스 정적 정의. 명세 4.4 BossDataSO와 같은 필드.</summary>
@@ -63,8 +103,20 @@ namespace RiggedScale.Core
         public int exposedAddPerItem = 20;
         public int forfeitAdd = 10;
 
+        // 2단계: 환경과 보스 고유 의심 조건 (명세 2.1). 0이나 false면 쓰지 않는다
+        public EnvKind env;
+        public bool noExposure;                 // 맹인 감정사: 노출 판정이 없다
+        public int livingMoveAdd;               // 맹인 감정사: 생물이 이동할 때마다 +5
+        public int collapseAdd;                 // 맹인 감정사: 붕괴는 실패 +20 대신 +30
+        public float swingLimitDeg;             // 밀수선장: 3초 중 한 번이라도 6°를 넘으면
+        public int swingAdd;                    // 성사여도 +10
+        public int exposedLivingAdd;            // 광신도: 노출된 생물은 개당 +40
+        public int suspicionMulPercent = 100;   // 악마: 모든 의심 증가량 1.5배 (올림)
+        public int rewindAdd;                   // 악마: 되감기를 쓰면 +10
+        public bool fullRepay;                  // 마지막 액트: 정산에서 빚 전액을 갚아야 한다
+
         // 거래
-        public RoundDef[] rounds;               // 액트1: 4개
+        public RoundDef[] rounds;               // 액트마다 4개
     }
 
     /// <summary>런타임 전용 보스 기억.</summary>
@@ -74,6 +126,57 @@ namespace RiggedScale.Core
         public int[] usesInAct = new int[5];    // 태그 비트 순서대로 액트 내 사용 횟수
         public ItemTag lastRoundTags;           // Lv.1의 2연속 판정용
         public bool counterActive;              // Lv.2 카운터가 켜졌는가
+        public ItemTag inspectTags;             // 검사 강화: 카운터 대상이 아닌데 액트 안에서 3회 쓴 태그
+        public ItemTag sealedTags;              // 악마가 봉인한 태그
+
+        // 런 전체 기록 (악마의 봉인이 읽는다). 액트가 바뀌어도 지우지 않는다
+        public int[] dealsInRun = new int[5];   // 태그를 저울에 올린 거래 수
+        public int[] lastDealInRun = new int[5];// 마지막으로 쓴 거래 번호 (1부터). 동률이면 최근 쪽
+
+        public void ResetAct()
+        {
+            for (int i = 0; i < usesInAct.Length; i++) usesInAct[i] = 0;
+            lastRoundTags = ItemTag.None;
+            counterActive = false;
+            inspectTags = ItemTag.None;
+        }
+
+        public void ResetRun()
+        {
+            ResetAct();
+            sealedTags = ItemTag.None;
+            for (int i = 0; i < dealsInRun.Length; i++) { dealsInRun[i] = 0; lastDealInRun[i] = 0; }
+        }
+
+        public static int CountTags(ItemTag tags)
+        {
+            int v = (int)tags, n = 0;
+            while (v != 0) { n += v & 1; v >>= 1; }
+            return n;
+        }
+
+        /// <summary>
+        /// 악마의 시작 봉인: 지금까지 저울에 올린 거래 수가 가장 많은 태그부터 count종.
+        /// 동률이면 최근에 쓴 쪽. 한 번도 안 쓴 태그는 봉인하지 않는다.
+        /// </summary>
+        public ItemTag TopTags(int count)
+        {
+            ItemTag picked = ItemTag.None;
+            for (int k = 0; k < count; k++)
+            {
+                int best = -1;
+                for (int bit = 0; bit < dealsInRun.Length; bit++)
+                {
+                    if (dealsInRun[bit] <= 0 || (picked & (ItemTag)(1 << bit)) != ItemTag.None) continue;
+                    if (best < 0 || dealsInRun[bit] > dealsInRun[best]
+                        || (dealsInRun[bit] == dealsInRun[best] && lastDealInRun[bit] > lastDealInRun[best]))
+                        best = bit;
+                }
+                if (best < 0) break;
+                picked |= (ItemTag)(1 << best);
+            }
+            return picked;
+        }
 
         public static int BitIndex(ItemTag single)
         {
@@ -108,7 +211,11 @@ namespace RiggedScale.Core
         public float rewindWindowSec = 2.0f;
         public float resultAutoSec = 3.0f;
         public float maintenanceSec = 60f;
-        public float shakyHandLimitSec = 5f;    // [떨리는 손] 디버그 토글
-        public float rustyAxisInertiaMul = 1.5f; // [녹슨 축] 디버그 토글
+        public float shakyHandLimitSec = 5f;    // [떨리는 손]
+        public float rustyAxisInertiaMul = 1.5f; // [녹슨 축]
+
+        // 2단계: 액트 사이
+        public bool halveSuspicionBetweenActs = true;   // 액트가 바뀌면 의심 절반 (내림)
+        public int overdueRunOverAt = 3;        // 의무 상환을 3번 못 내면 런 종료. 1번째 [녹슨 축], 2번째 [떨리는 손]
     }
 }
