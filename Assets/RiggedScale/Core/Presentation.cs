@@ -103,6 +103,9 @@ namespace RiggedScale.Core
         public Vec3f pos;
         public bool holdingStamp;       // 도장을 들고 있다
         public bool tapping;            // 소품을 두드리는 중
+        public bool snatching;          // 천을 잡아채 물러나는 중 (2단계 명세 4.1)
+        public bool snapping;           // 의심 75% 이상: 손가락을 탁탁 튕긴다
+        public CounterKind presenting;  // 거래 소개에서 꺼내 보이는 카운터
     }
 
     /// <summary>
@@ -195,8 +198,24 @@ namespace RiggedScale.Core
                         right.pos = new Vec3f(w.x, w.y + 0.03f, w.z + 0.02f);
                         break;
                     }
+                    // 켜져 있는 Lv.2 카운터가 있으면 왼손이 그것을 꺼내 보인다 (백열등, 청진기, 나무판, 성화, 봉인)
+                    CounterKind showing = BossFx.Presenting(rc);
+                    if (showing != CounterKind.None)
+                    {
+                        left.presenting = showing;
+                        left.pos = Lerp(LeftRest, BossFx.PresentSpot(showing), BossFx.PresentReach(t));
+                    }
                     break;
                 }
+
+                case DealState.Placement:
+                    // 의심 75% 이상: 기다리는 오른손이 손가락을 탁탁 튕긴다
+                    if (BossFx.Snapping(rc))
+                    {
+                        right.snapping = true;
+                        right.pos.y += 0.02f * BossFx.SnapPulse(t);
+                    }
+                    break;
 
                 case DealState.Countdown:
                     if (rc.Phase == CountdownPhase.Inspection)
@@ -208,14 +227,25 @@ namespace RiggedScale.Core
                         {
                             left.pos.y -= 0.05f * Smooth((t - 0.5f) / 0.3f);
                         }
-                        else if (trace >= rc.boss.traceKnockAt && t >= 0.4f)
+                        else if (trace >= rc.boss.traceKnockAt && t >= BossFx.KnockStartSec)
                         {
+                            // 접시를 세 번 두드린다
                             left.tapping = true;
-                            left.pos.y -= 0.04f * (float)Math.Abs(Math.Sin(Math.PI * (t - 0.4f) / 0.2f));
+                            left.pos.y -= 0.04f * BossFx.KnockDip(t);
                         }
                     }
                     else if (rc.Phase == CountdownPhase.Running)
                     {
+                        // 천을 벗겼으면 왼손이 그 천을 잡아채 0.25초에 물러난다
+                        float run = t - rc.rules.inspectionSec;
+                        if (rc.ClothStripped && run >= 0f && run < BossFx.SnatchSec)
+                        {
+                            float k = Smooth(run / BossFx.SnatchSec);
+                            Vec3f from = new Vec3f(PlayerPanHover.x, PlayerPanHover.y - 0.05f, PlayerPanHover.z);
+                            left.snatching = true;
+                            left.pos = Lerp(from, LeftRest, k);
+                            left.pos.y += 0.10f * (float)Math.Sin(Math.PI * k);
+                        }
                         // 오른손이 도장을 들고 있다가 2.3초부터 내려와 2.5~3.0초 동안 찍는다
                         right.holdingStamp = true;
                         float down = Smooth((rc.StepIndex - StampDescendStep) / (float)(rc.boss.stampWindowStartStep - StampDescendStep));

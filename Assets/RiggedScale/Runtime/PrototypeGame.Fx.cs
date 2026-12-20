@@ -1,0 +1,294 @@
+using RiggedScale.Core;
+using UnityEngine;
+
+namespace RiggedScale
+{
+    // 숏츠용 핵심 연출 5가지 (2단계 명세 4.1)를 화면과 소리로 옮긴다.
+    // 언제 얼마나인지는 Core의 CountdownFx, ImpactFx, WearFx, RewindFx, BossFx가 정하고, 여기는 그 값을 읽어 그리기만 한다.
+    // 판정과 규칙에는 손대지 않는다. 소리는 에셋 없이 FxSynth가 만든 파형이다.
+    public sealed partial class PrototypeGame
+    {
+        AudioSource heartSource;        // 심박과 되감기 소리: 필터를 걸지 않는다
+        AudioSource worldSource;        // 그 밖의 소리: 3초 동안 1 kHz 로우패스
+        AudioLowPassFilter lowPass;
+        AudioClip[] fxClips;
+        readonly int[] fxPlayed = new int[FxSynth.SoundCount];
+        FxPost fxPost;
+        Texture2D vignetteTex, scanlineTex;
+        Vector3 camBasePosition;
+        GameObject snatchCloth;         // 보스가 잡아챈 천
+
+        // 소리를 낼 시점을 놓치지 않으려고 직전 프레임의 상태를 들고 있는다
+        DealState fxState;
+        CountdownPhase fxPhase;
+        int fxRound = -1;
+        float fxTime = -1f;
+        int fxStep;
+        bool fxSeen;
+
+        /// <summary>지금 화면에 걸린 비네트의 세기 (0~0.35).</summary>
+        public float FxVignette { get; private set; }
+        /// <summary>지금 카메라 시야각 (도).</summary>
+        public float FxFovDeg { get { return cam != null ? cam.fieldOfView : 0f; } }
+        /// <summary>지금 카메라가 흔들린 거리 (m).</summary>
+        public float FxShakeM { get; private set; }
+        /// <summary>붕괴 연출이 흐르는 속도 (0: 히트스톱, 0.3: 슬로모, 1).</summary>
+        public float FxTimeScale { get; private set; }
+        /// <summary>되감기 화면 효과(색수차, 채도)를 쓸 수 있는가. 셰이더를 못 쓰는 환경이면 false.</summary>
+        public bool FxPostSupported { get { return fxPost != null && fxPost.Supported; } }
+        /// <summary>되감기 화면 효과가 지금 켜져 있는가.</summary>
+        public bool FxPostOn { get { return fxPost != null && fxPost.enabled; } }
+        /// <summary>되감기 화면 효과가 실제로 걸린 프레임 수.</summary>
+        public int FxPostFrames { get { return fxPost != null ? fxPost.Applied : 0; } }
+        /// <summary>이 소리를 지금까지 몇 번 냈는가 (테스트용).</summary>
+        public int FxPlayed(FxSound sound) { return fxPlayed[(int)sound]; }
+        /// <summary>내구도 1 경고의 붉은 정도 (0~1). 배치와 정비에서만 뛴다.</summary>
+        public float FxWearPulse { get { return rc != null && WearFx.Active(rc.State) ? WearFx.Pulse(Time.unscaledTime) : 0f; } }
+
+        void BuildFx()
+        {
+            camBasePosition = cam.transform.position;
+            if (cam.GetComponent<AudioListener>() == null && FindFirstObjectByType<AudioListener>() == null)
+                cam.gameObject.AddComponent<AudioListener>();
+
+            fxClips = new AudioClip[FxSynth.SoundCount];
+            for (int i = 0; i < fxClips.Length; i++)
+            {
+                float[] samples = FxSynth.Make((FxSound)i);
+                fxClips[i] = AudioClip.Create("fx-" + (FxSound)i, samples.Length, 1, FxSynth.SampleRate, false);
+                fxClips[i].SetData(samples, 0);
+            }
+
+            var heart = new GameObject("Fx Heartbeat");
+            heart.transform.SetParent(transform, false);
+            heartSource = heart.AddComponent<AudioSource>();
+            heartSource.playOnAwake = false;
+            heartSource.spatialBlend = 0f;
+
+            var world = new GameObject("Fx Sounds");
+            world.transform.SetParent(transform, false);
+            worldSource = world.AddComponent<AudioSource>();
+            worldSource.playOnAwake = false;
+            worldSource.spatialBlend = 0f;
+            lowPass = world.AddComponent<AudioLowPassFilter>();
+            lowPass.cutoffFrequency = CountdownFx.OpenHz;
+
+            // 장면에 원래 있던 카메라를 빌려 쓰는 경우에는 이미 붙어 있을 수 있다
+            fxPost = cam.GetComponent<FxPost>();
+            if (fxPost == null) fxPost = cam.gameObject.AddComponent<FxPost>();
+            fxPost.enabled = false;
+
+            // 비네트: 가운데는 투명하고 모서리로 갈수록 검다. 세기는 그릴 때 알파로 준다.
+            const int n = 64;
+            vignetteTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            vignetteTex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color[n * n];
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) / 1.41421356f;        // 모서리에서 1
+                    float a = Mathf.Clamp01((r - 0.3f) / 0.7f);
+                    px[y * n + x] = new Color(0f, 0f, 0f, a * a * (3f - 2f * a));
+                }
+            vignetteTex.SetPixels(px);
+            vignetteTex.Apply();
+
+            // 스캔라인: 4픽셀마다 2픽셀을 어둡게
+            scanlineTex = new Texture2D(1, RewindFx.ScanlinePeriodPx, TextureFormat.RGBA32, false);
+            scanlineTex.wrapMode = TextureWrapMode.Repeat;
+            scanlineTex.filterMode = FilterMode.Point;
+            for (int y = 0; y < RewindFx.ScanlinePeriodPx; y++)
+                scanlineTex.SetPixel(0, y, new Color(0f, 0f, 0f, y < RewindFx.ScanlinePeriodPx / 2 ? 1f : 0f));
+            scanlineTex.Apply();
+
+            snatchCloth = Box("Snatched Cloth", root, Vector3.zero, new Vector3(0.14f, 0.004f, 0.14f), new Color(0.45f, 0.12f, 0.12f));
+            snatchCloth.SetActive(false);
+        }
+
+        void OnDestroy()
+        {
+            // 식으로 만든 텍스처와 소리는 장면에 속하지 않으므로 직접 치운다. 빌려 쓴 카메라는 제자리로 돌린다
+            if (vignetteTex != null) Destroy(vignetteTex);
+            if (scanlineTex != null) Destroy(scanlineTex);
+            if (fxClips != null)
+                for (int i = 0; i < fxClips.Length; i++)
+                    if (fxClips[i] != null) Destroy(fxClips[i]);
+            if (fxPost != null) fxPost.enabled = false;
+            if (cam != null) cam.transform.position = camBasePosition;
+        }
+
+        void PlayFx(FxSound sound, bool heart = false)
+        {
+            fxPlayed[(int)sound]++;
+            AudioSource source = heart ? heartSource : worldSource;
+            if (source != null && fxClips != null) source.PlayOneShot(fxClips[(int)sound]);
+        }
+
+        /// <summary>프레임마다: 카메라(시야각, 셰이크), 되감기 화면 효과, 소리. SyncView 뒤에 부른다.</summary>
+        void SyncFx()
+        {
+            // 1. 3초 카운트다운: 비네트와 시야각
+            float level = CountdownFx.Level(rc);
+            FxVignette = CountdownFx.Vignette(level);
+            cam.fieldOfView = CountdownFx.FovDeg(cam.fieldOfView, level);
+
+            // 2. 도장 쾅: 카메라 셰이크. 붕괴의 히트스톱과 슬로모는 Update와 SyncView가 FxTimeScale로 건다.
+            bool impact = ImpactFx.Applies(rc);
+            FxTimeScale = impact ? ImpactFx.TimeScale(rc.StateTime) : 1f;
+            Vec3f shake = impact ? ImpactFx.ShakeOffset(rc.StateTime, unchecked((uint)seed + (uint)rc.RoundIndex)) : new Vec3f(0f, 0f, 0f);
+            cam.transform.position = camBasePosition + cam.transform.right * shake.x + cam.transform.up * shake.y;
+            FxShakeM = Mathf.Sqrt(shake.x * shake.x + shake.y * shake.y);
+
+            // 4. 되감기: 색수차와 채도
+            bool rewinding = RewindFx.Active(rc);
+            fxPost.chromatic = RewindFx.ChromaticNow(rc);
+            fxPost.saturation = RewindFx.Saturation(rc);
+            if (fxPost.enabled != rewinding) fxPost.enabled = rewinding;
+
+            SyncFxSounds();
+        }
+
+        void SyncFxSounds()
+        {
+            DealState state = rc.State;
+            CountdownPhase phase = rc.Phase;
+            float t = rc.StateTime;
+            bool entered = !fxSeen || state != fxState || rc.RoundIndex != fxRound || (state == DealState.Countdown && phase != fxPhase);
+            float before = entered ? -1f : fxTime;
+
+            lowPass.cutoffFrequency = CountdownFx.LowPassCutoffHz(rc);
+            bool silent = false;
+
+            switch (state)
+            {
+                case DealState.DealIntro:
+                    // 5. 카운터를 꺼내는 손이 닿는 순간 그 카운터의 효과음
+                    if (rc.ActiveCounter != CounterKind.None && FxCue.Crossed(before, t, BossFx.PresentReachSec))
+                        PlayFx(FxSynth.CounterSound(rc.ActiveCounter));
+                    break;
+
+                case DealState.Placement:
+                    // 5. 의심 75% 이상: 손가락 튕김
+                    if (BossFx.Snapping(rc))
+                    {
+                        int had = before < 0f ? 0 : BossFx.SnapsBy(before);
+                        int now = BossFx.SnapsBy(t);
+                        if (now > had) PlayFx(FxSound.Snap);
+                    }
+                    break;
+
+                case DealState.Countdown:
+                    if (phase == CountdownPhase.Inspection)
+                    {
+                        // 3. 종을 누른 순간: 저울 위에 폭주 소품이 있으면 낮은 경고음 한 번
+                        if (entered && WearFx.RampageOnPan(rc) > 0) PlayFx(FxSound.Warning);
+                        // 5. 흔적 2~3: 접시를 세 번 두드린다
+                        int trace = rc.TraceSumAtBell;
+                        if (trace >= rc.boss.traceKnockAt && trace < rc.boss.traceUncoverAt && FxCue.Crossed(before, t, BossFx.KnockStartSec))
+                            PlayFx(FxSound.Knock);
+                    }
+                    else if (phase == CountdownPhase.Running)
+                    {
+                        if (entered)
+                        {
+                            fxStep = 0;
+                            if (rc.ClothStripped) PlayFx(FxSound.ClothSwish);      // 5. 천을 잡아챈다
+                        }
+                        // 1. 심박: 지난 프레임 뒤로 진행한 스텝 가운데 박동 스텝마다 한 번
+                        int steps = rc.CountdownSteps, stampStart = rc.StampStartStep;
+                        for (int s = fxStep; s < rc.StepIndex; s++)
+                            if (CountdownFx.IsBeatStep(s, steps, stampStart)) PlayFx(FxSound.Heartbeat, heart: true);
+                        fxStep = rc.StepIndex;
+                        // 도장 구간이 시작하는 스텝부터 0.1초는 모든 소리가 멎는다
+                        silent = rc.StepIndex > 0 && CountdownFx.IsSilentStep(rc.StepIndex - 1, stampStart);
+                    }
+                    else if (entered)
+                    {
+                        // 4. 되감기: 테이프 스크럽음과 역재생 심박
+                        heartSource.Stop();
+                        worldSource.Stop();
+                        PlayFx(FxSound.TapeScrub, heart: true);
+                    }
+                    break;
+
+                case DealState.CollapseJudge:
+                    if (ImpactFx.Applies(rc))
+                    {
+                        // 2. 도장 임팩트(50 Hz 서브 베이스)는 도장이 찍혔을 때만, 금속 붕괴음은 히트스톱이 끝나는 순간
+                        if (entered && ImpactFx.Stamped(rc)) PlayFx(FxSound.StampImpact);
+                        if (FxCue.Crossed(before, t, ImpactFx.HitStopSec)) PlayFx(FxSound.MetalCollapse);
+                    }
+                    break;
+            }
+
+            if (heartSource.mute != silent) heartSource.mute = silent;
+            if (worldSource.mute != silent) worldSource.mute = silent;
+
+            fxSeen = true;
+            fxState = state;
+            fxPhase = phase;
+            fxRound = rc.RoundIndex;
+            fxTime = t;
+        }
+
+        /// <summary>보스 손에 딸린 것: 잡아챈 천.</summary>
+        void SyncFxHands(HandPose left)
+        {
+            if (snatchCloth == null) return;
+            if (snatchCloth.activeSelf != left.snatching) snatchCloth.SetActive(left.snatching);
+            if (left.snatching) snatchCloth.transform.localPosition = V(left.pos) + Vector3.down * 0.02f;
+        }
+
+        /// <summary>내구도 1 경고: 배치와 정비에서 소품 색을 2 Hz로 붉게 물들인다.</summary>
+        Color WearTint(Color color, int uid)
+        {
+            if (!WearFx.Active(rc.State) || Bag.IsCashUid(uid)) return color;
+            if (!WearFx.Warns(rc.bag.Find(uid))) return color;
+            return Color.Lerp(color, new Color(1f, 0.08f, 0.05f), 0.8f * WearFx.Pulse(Time.unscaledTime));
+        }
+
+        /// <summary>화면 전체에 덮는 것: 비네트, 되감기의 스캔라인과 화이트 플래시. HUD보다 먼저 그려서 패널 아래에 깔린다.</summary>
+        void DrawFxOverlay(float w, float h)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color before = GUI.color;
+            var full = new Rect(0f, 0f, w, h);
+            if (FxVignette > 0f && vignetteTex != null)
+            {
+                GUI.color = new Color(1f, 1f, 1f, FxVignette);
+                GUI.DrawTexture(full, vignetteTex);
+            }
+            if (RewindFx.Active(rc))
+            {
+                if (scanlineTex != null)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, RewindFx.ScanlineAlpha);
+                    GUI.DrawTextureWithTexCoords(full, scanlineTex, new Rect(0f, 0f, 1f, Screen.height / (float)RewindFx.ScanlinePeriodPx));
+                }
+                float flash = RewindFx.FlashAlpha(rc);
+                if (flash > 0f)
+                {
+                    GUI.color = new Color(1f, 1f, 1f, flash);
+                    GUI.DrawTexture(full, Texture2D.whiteTexture);
+                }
+            }
+            GUI.color = before;
+        }
+
+        /// <summary>종 테두리의 붉은 점: 저울 위의 폭주 소품 수만큼. 종 버튼을 그린 직후에 부른다.</summary>
+        void DrawBellDots(Rect bell)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            int dots = WearFx.Dots(WearFx.RampageOnPan(rc));
+            if (dots <= 0) return;
+            Color before = GUI.color;
+            float pulse = 0.55f + 0.45f * WearFx.Pulse(Time.unscaledTime);
+            GUI.color = new Color(1f, 0.1f, 0.08f, pulse);
+            const float size = 7f, gap = 4f;
+            for (int i = 0; i < dots; i++)
+                GUI.DrawTexture(new Rect(bell.x + 5f + i * (size + gap), bell.y + 3f, size, size), Texture2D.whiteTexture);
+            GUI.color = before;
+        }
+    }
+}

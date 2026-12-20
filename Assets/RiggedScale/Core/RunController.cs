@@ -750,6 +750,9 @@ namespace RiggedScale.Core
             SetState(DealState.Countdown);
         }
 
+        /// <summary>되감기 재생의 길이 (초, 최대 0.6). 연출이 끝의 0.1초를 찾는 데 쓴다.</summary>
+        public float RewindPlaybackSec { get { return playbackDuration; } }
+
         /// <summary>되감기 재생 중 뷰가 보여 줄 스텝 번호.</summary>
         public int PlaybackStep
         {

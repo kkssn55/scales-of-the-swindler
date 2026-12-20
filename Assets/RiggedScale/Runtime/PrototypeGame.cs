@@ -64,6 +64,9 @@ namespace RiggedScale
         /// <summary>붕괴 연출용 파편 풀.</summary>
         public DebrisPool Debris { get { return debris; } }
 
+        /// <summary>켜면 시간이 멈춘다. 일시정지 메뉴는 뜨지 않는다. 스크린샷 모드와 테스트가 연출의 한순간을 붙잡으려고 쓴다.</summary>
+        public bool HoldTime { get; set; }
+
         /// <summary>켜면 창 포커스를 잃어도 멈추지 않는다 (자동 테스트용).</summary>
         public bool IgnoreFocus { get; set; }
 
@@ -273,10 +276,13 @@ namespace RiggedScale
         {
             // 일시정지: 스텝과 모든 타이머, 붕괴 연출을 멈춘다. timeScale은 건드리지 않는다.
             RunPending();
-            if (!pause.IsPaused) rc.Tick(Time.unscaledDeltaTime);
+            bool running = !pause.IsPaused && !HoldTime;
+            if (running) rc.Tick(Time.unscaledDeltaTime);
             RecordRunIfOver();
             SyncView();
-            if (!pause.IsPaused) debris.Step(Time.unscaledDeltaTime);
+            SyncFx();
+            // 도장 직후: 0.08초 멈췄다가 0.5초 동안 0.3배속으로 무너진다 (2단계 명세 4.1)
+            if (running) debris.Step(Time.unscaledDeltaTime * FxTimeScale);
         }
 
         /// <summary>3초 도중에 창 포커스를 잃으면 멈추고, 돌아오면 이어서 진행한다 (명세 2.2).</summary>
@@ -398,6 +404,7 @@ namespace RiggedScale
             sim = ScaleSimulator.Create(root);
             sim.transform.SetParent(transform, true);
             debris = DebrisPool.Create(transform, root.TransformPoint(TableCenter), TableSize);
+            BuildFx();
         }
 
         static GameObject Box(string name, Transform parent, Vector3 localPos, Vector3 size, Color color)
@@ -423,7 +430,7 @@ namespace RiggedScale
             // 붕괴 연출: 3초가 진행된 거래의 판정 화면에서, 빔이 마지막 각도에서 리밋까지 넘어간다
             bool collapsing = judge && res.countdownRan;
             float theta = rc.CurrentThetaDeg;
-            if (collapsing) theta = CollapsePlan.BeamAngle(theta, rc.StateTime);
+            if (collapsing) theta = CollapsePlan.BeamAngle(theta, ImpactFx.FxTime(rc.StateTime));
             bool ending = rc.State == DealState.TrueEnding;
             if (ending) theta = EndingPlan.BeamAngle(rc.EndingTime);
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
@@ -469,6 +476,7 @@ namespace RiggedScale
                 view.transform.localPosition = pos;
                 view.transform.localScale = size;
                 Color color = ColorOf(p.uid, def);
+                color = WearTint(color, p.uid);                             // 내구도 1 경고: 2 Hz로 붉게 뛴다
                 if (drag.Active && drag.Uid == p.uid) color *= 0.45f;       // 들고 있는 소품의 원래 자리
                 view.GetComponent<Renderer>().material.color = color;
                 view.SetActive(true);
@@ -607,6 +615,7 @@ namespace RiggedScale
             stamp.SetActive(right.holdingStamp);
             if (right.holdingStamp) stamp.transform.localPosition = V(right.pos) + Vector3.down * 0.008f;
             seal.SetActive(sealVisible);
+            SyncFxHands(left);
         }
 
         /// <summary>
