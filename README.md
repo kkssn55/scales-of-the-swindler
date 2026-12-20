@@ -34,6 +34,11 @@ dotnet test tests/RiggedScale.Core.Tests
 
 명세 1.6의 기준 해 네 개, 허용 무게 차, 얼음·자석·쥐 곡선, 흔적·파손·의심, 보스 학습, 되감기, 네 거래 한 판과 정산을 확인한다.
 
+GitHub에서는 워크플로 두 개가 돈다.
+
+- `core-tests`: 위 dotnet 테스트. push마다 돈다.
+- `unity-tests`: Unity 에디터로 스크립트를 컴파일하고 EditMode 테스트를 돌린다. 저장소 시크릿 `UNITY_EMAIL`, `UNITY_PASSWORD`가 있을 때만 돌고, 없으면 건너뛴다. 다른 저장소의 CI와 같은 Unity Personal 계정을 쓰면 두 검사가 동시에 돌 때 라이선스 활성화가 부딪칠 수 있다.
+
 ## 구현하며 정한 것
 
 명세가 비워 뒀거나 두 가지로 읽히는 곳은 아래처럼 정했다. 바꾸려면 해당 줄만 고치면 된다.
