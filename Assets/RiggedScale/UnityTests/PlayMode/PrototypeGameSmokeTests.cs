@@ -1057,6 +1057,7 @@ namespace RiggedScale.Tests
             yield return null;
             Assert.IsTrue(game.DialShown);
             Assert.IsTrue(game.DialVerdictVisible);
+            Assert.IsNotNull(GameObject.Find("Needle"), "되돌아가면 바늘도 다시 보인다");
             Assert.AreEqual(stateTime, rc.StateTime, "리플레이 동안 게임의 시간은 흐르지 않는다");
 
             // 시간을 풀면 컷이 흐르고, 닫으면 실제 장면으로 돌아온다

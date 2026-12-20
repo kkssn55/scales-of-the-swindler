@@ -138,7 +138,8 @@ namespace RiggedScale.Core
         public static readonly Vec3f MutedTextRgb = new Vec3f(1f, 0.72f, 0.45f);
 
         /// <summary>
-        /// 일시정지 패널의 바탕색 (r, g, b). 화면을 어둡게 덮은 위에 기본 스킨의 상자를 그린 결과를 스크린샷(53번, 800×450)에서 잰 값 (44, 43, 43)이다.
+        /// 일시정지 패널의 바탕색 (r, g, b). 화면을 어둡게 덮은 위에 기본 스킨의 상자를 그린 결과로, PR 12 QA가 스크린샷 53번(800×450)에서 잰 값 (44, 43, 43)을 쓴다.
+        /// 글자 바로 옆의 바탕은 (13, 8, 6) 정도로 더 어둡게 재져서, 이 값으로 계산한 대비가 낮게 나오는 쪽(안전한 쪽)이다.
         /// </summary>
         public static readonly Vec3f PausePanelRgb = new Vec3f(44f / 255f, 43f / 255f, 43f / 255f);
 
