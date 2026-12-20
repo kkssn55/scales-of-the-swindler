@@ -65,7 +65,7 @@ jobs:
             -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
             -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
           echo "플레이어 종료 코드 $code"
-          grep -E "캡처|Renderer:|Exception|Error" captures/player.log | head -200 || true
+          grep -E "캡처|프리뷰|Renderer:|Exception|Error" captures/player.log | head -200 || true
           ls -la captures
           if [ "$code" -ne 0 ]; then
             echo "::group::player.log 끝부분"
@@ -82,7 +82,32 @@ jobs:
             echo "::endgroup::"
           done
           test "$code" -eq 0
-          test "$(ls captures/*.png | wc -l)" -ge 49
+          test "$(ls captures/*.png | wc -l)" -ge 50
+      # 게임이 내보낸 그림 450장과 audio.wav를, 같이 내보낸 README.txt의 ffmpeg 한 줄로 실제로 묶어 본다.
+      # 묶인 영상과 30칸 미리보기도 로그에 남겨서 아티팩트를 내려받지 못하는 환경에서도 볼 수 있게 한다
+      - name: 내보낸 리플레이를 ffmpeg로 묶어 확인
+        shell: bash
+        run: |
+          sudo apt-get install -y -qq ffmpeg
+          ffmpeg -version | head -1
+          code=0
+          python3 tools/check_replay_export.py captures/replay captures/replay-check || code=$?
+          movie=captures/replay-check/replay.mp4
+          test -f "$movie"
+          if [ "$(stat -c %s "$movie")" -gt 6000000 ]; then
+            # 로그에 남기기에 크면 가로 640으로 줄인 사본을 남긴다
+            ffmpeg -hide_banner -loglevel error -y -i "$movie" -vf scale=640:-2 -c:v libx264 -crf 28 -pix_fmt yuv420p -c:a aac -b:a 64k captures/replay-check/replay-small.mp4
+            movie=captures/replay-check/replay-small.mp4
+          fi
+          for f in captures/replay-check/sheet.jpg "$movie"; do
+            echo "::group::$(basename "$f")"
+            echo "@@FILE-BEGIN $(basename "$f")"
+            base64 -w 120 "$f"
+            echo "@@FILE-END"
+            echo "::endgroup::"
+          done
+          # 확인에서 문제가 나와도 영상과 미리보기는 위에서 남기고, 여기서 실패로 끝낸다
+          test "$code" -eq 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

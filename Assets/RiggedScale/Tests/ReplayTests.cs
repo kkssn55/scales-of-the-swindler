@@ -379,6 +379,25 @@ namespace RiggedScale.Core.Tests
             Assert.Greater(Loudest(fail, 6.08f, 6.4f), 0.2f, "붕괴음은 난다");
         }
 
+        [Test]
+        public void Export_FileNames_AndTheFfmpegLine()
+        {
+            Assert.AreEqual("frame_0001.jpg", ReplayExport.FrameFile(1));
+            Assert.AreEqual("frame_0450.jpg", ReplayExport.FrameFile(ReplayCut.FrameCount));
+            string line = ReplayExport.FfmpegLine(1);
+            Assert.AreEqual("ffmpeg -framerate 30 -i frame_%04d.jpg -i audio.wav -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=out_range=tv,format=yuv420p\" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest replay.mp4", line);
+            // 건너뛰어 찍었으면 그만큼 느리게 읽는다. 소수점은 쉼표를 쓰는 나라 설정에서도 점이다
+            System.Globalization.CultureInfo before = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+                StringAssert.StartsWith("ffmpeg -framerate 7.5 ", ReplayExport.FfmpegLine(4));
+                StringAssert.StartsWith("ffmpeg -framerate 30 ", ReplayExport.FfmpegLine(0));
+                Assert.AreEqual("frame_0012.jpg", ReplayExport.FrameFile(12));
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = before; }
+        }
+
         static float Loudest(float[] mix, float fromSec, float toSec)
         {
             float max = 0f;

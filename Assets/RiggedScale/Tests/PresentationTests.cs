@@ -36,6 +36,57 @@ namespace RiggedScale.Core.Tests
             return null;
         }
 
+        // ───────────── 반투명 예측 빔 (명세 3.5) ─────────────
+
+        [Test]
+        public void PreviewBeam_ShowsOnlyWhilePlacing_AtTheThreeSecondAngle()
+        {
+            RunController rc = NewRun();
+            Assert.IsFalse(PreviewBeam.Visible(rc.State), "거래 소개 중에는 없다");
+            rc.Tick(3f);
+            Assert.AreEqual(DealState.Placement, rc.State);
+            Assert.IsTrue(PreviewBeam.Visible(rc.State));
+
+            // 금괴 둘만: 3초 뒤 평형각이 허용 띠(±3°) 밖이라 붉게 그린다
+            Place(rc, First(rc, FakeGold), "C1");
+            Place(rc, First(rc, FakeGold, 1), "B3", rotated: true);
+            PreviewResult p = rc.PreviewNow;
+            Console.WriteLine("[프리뷰] 금괴만: θ*(3.0) " + p.theta30.ToString("0.00") + "°, 그리는 각도 " + PreviewBeam.AngleDeg(p).ToString("0.00") + "°");
+            Assert.IsFalse(PreviewBeam.InBand(p, rc.ToleranceDeg));
+            Assert.Greater(Math.Abs(PreviewBeam.AngleDeg(p)), rc.ToleranceDeg);
+            Assert.LessOrEqual(Math.Abs(PreviewBeam.AngleDeg(p)), ScaleGeometry.HingeLimitDeg, "경첩이 막는 각도 밖으로는 그리지 않는다");
+            Assert.AreEqual(Math.Sign(p.theta30), Math.Sign(PreviewBeam.AngleDeg(p)), "기우는 쪽은 그대로다");
+
+            // 기준 해: 띠 안이고, 그리는 각도는 3초 평형각 그대로다
+            Place(rc, First(rc, Cloth), "A1");
+            Place(rc, First(rc, Lead), "A1");
+            Place(rc, First(rc, Lead, 1), "B1");
+            p = rc.PreviewNow;
+            Assert.IsTrue(PreviewBeam.InBand(p, rc.ToleranceDeg));
+            Assert.AreEqual(p.theta30, PreviewBeam.AngleDeg(p));
+
+            // 종을 치면 실제 빔이 움직이므로 예측 빔은 사라진다
+            string reason;
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            Assert.IsFalse(PreviewBeam.Visible(rc.State));
+        }
+
+        [Test]
+        public void PreviewBeam_ClampsToTheHinge_AndTreatsNaNAsLevel()
+        {
+            var p = default(PreviewResult);
+            p.theta30 = 40f;
+            Assert.AreEqual(ScaleGeometry.HingeLimitDeg, PreviewBeam.AngleDeg(p));
+            p.theta30 = -40f;
+            Assert.AreEqual(-ScaleGeometry.HingeLimitDeg, PreviewBeam.AngleDeg(p));
+            p.theta30 = float.NaN;
+            Assert.AreEqual(0f, PreviewBeam.AngleDeg(p));
+            Assert.IsFalse(PreviewBeam.InBand(p, 3f), "계산이 안 된 값은 띠 안으로 치지 않는다");
+            p.theta30 = -3f;
+            Assert.IsTrue(PreviewBeam.InBand(p, 3f), "띠의 끝은 안이다");
+            Assert.AreEqual(0.35f, PreviewBeam.Alpha);
+        }
+
         static void Place(RunController rc, ItemInstance it, string cell, bool rotated = false)
         {
             int col, row;

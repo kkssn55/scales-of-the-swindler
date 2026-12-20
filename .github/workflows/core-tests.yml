@@ -18,3 +18,13 @@ jobs:
           dotnet-version: 8.0.x
       - name: Core 로직 테스트 (Unity 없이)
         run: dotnet test tests/RiggedScale.Core.Tests --logger "console;verbosity=normal"
+      # 임시 효과음 13개와 리플레이 소리 두 줄을 WAV로 뽑아 올린다. CI에는 소리 장치가 없어서, 귀로 들어 볼 파일을 따로 남긴다.
+      # 숫자가 아닌 샘플이나 넘친 샘플이 있으면 여기서 실패한다
+      - name: 효과음을 WAV로 뽑기
+        run: dotnet run --project tools/SoundDump -- sound-dump
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sound-dump
+          path: sound-dump
+          if-no-files-found: error
+          retention-days: 14

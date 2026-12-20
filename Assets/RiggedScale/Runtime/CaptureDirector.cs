@@ -80,6 +80,14 @@ namespace RiggedScale
             game.PointerOverride = null;
             if (!game.Drag.DropAt(1, 2, out why)) Fail("금괴를 놓지 못했다: " + why);
 
+            // 50. 반투명 예측 빔: 납 없이 금괴만 올려 3초 뒤 자세가 허용 띠 밖(붉은빛)이다
+            yield return null;
+            yield return null;
+            Debug.Log("[캡처] 예측 빔(금괴만): 보임 " + game.PreviewBeamVisible + ", θ*(3.0) " + rc.PreviewNow.theta30.ToString("0.00") + "°, 그린 각도 "
+                + game.PreviewBeamDeg.ToString("0.00") + "°, 띠 안 " + PreviewBeam.InBand(rc.PreviewNow, rc.ToleranceDeg) + ", 반투명 " + game.PreviewBeamTranslucent);
+            if (!game.PreviewBeamVisible) Fail("배치 중인데 예측 빔이 보이지 않는다");
+            yield return Shot("50-preview-beam");
+
             // 3. 실패와 붕괴 연출: 납 없이 금괴만 올리고 종을 친다
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
             // 도장 직후 0.08초 멈추고 0.5초 동안 0.3배속이라, 파편이 떨어진 모습은 0.9초쯤에 보인다
@@ -94,6 +102,8 @@ namespace RiggedScale
             Place(rc, PrototypeContent.Lead, 1, 0, false);
             yield return null;
             yield return null;
+            Debug.Log("[캡처] 예측 빔(기준 해): 보임 " + game.PreviewBeamVisible + ", θ*(3.0) " + rc.PreviewNow.theta30.ToString("0.00") + "°, 그린 각도 "
+                + game.PreviewBeamDeg.ToString("0.00") + "°, 띠 안 " + PreviewBeam.InBand(rc.PreviewNow, rc.ToleranceDeg));
             yield return Shot("04-placement-preview");
 
             // 5. 보스 검사, 도장, 성사
@@ -451,11 +461,19 @@ namespace RiggedScale
             rc.DebugSetSuspicion(80);
             ItemInstance cracked = FirstInBag(rc, PrototypeContent.Ice);
             cracked.durability = 1;
+            // 이 거래가 뒤에서 리플레이로 나간다. 소품을 1.5초 간격으로 놓아 컷의 배치 구간에 하나씩 나타나게 한다
+            var pause = new WaitForSeconds(1.5f);
+            yield return pause;
             Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            yield return pause;
             Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            yield return pause;
             Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            yield return pause;
             Place(rc, PrototypeContent.Lead, 0, 0, false);
+            yield return pause;
             Place(rc, PrototypeContent.Lead, 1, 0, false);
+            yield return pause;
             if (!rc.TryPlace(cracked.uid, 0, 2, false, 1, out why)) Fail("얼음을 놓지 못했다: " + why);
             yield return Until(() => game.FxWearPulse >= 0.9f);
             yield return Shot("39-wear-warning-and-snap");

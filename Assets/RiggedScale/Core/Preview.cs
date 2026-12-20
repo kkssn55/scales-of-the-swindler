@@ -19,6 +19,33 @@ namespace RiggedScale.Core
         public bool magnetUncertain;    // 폭주 자석: 정상 극성으로 계산했다 (물음표)
     }
 
+    /// <summary>
+    /// θ*(3.0) 자세의 반투명 빔 (명세 3.5의 화면 세 가지 중 셋째). 배치 중에만, 실제 빔(0°에 멈춰 있다) 위에 겹쳐 그린다.
+    /// 정적 평형각만 보여 준다: 실제 빔은 이 각도를 넘쳤다가 돌아온다.
+    /// </summary>
+    public static class PreviewBeam
+    {
+        public const float Alpha = 0.35f;
+
+        public static bool Visible(DealState state) { return state == DealState.Placement; }
+
+        /// <summary>그릴 각도 (도). 경첩이 막는 ±15° 밖으로는 그리지 않는다.</summary>
+        public static float AngleDeg(PreviewResult p)
+        {
+            float deg = p.theta30;
+            if (float.IsNaN(deg)) return 0f;
+            if (deg > ScaleGeometry.HingeLimitDeg) return ScaleGeometry.HingeLimitDeg;
+            if (deg < -ScaleGeometry.HingeLimitDeg) return -ScaleGeometry.HingeLimitDeg;
+            return deg;
+        }
+
+        /// <summary>3초의 평형각이 허용 띠 안인가. 안이면 초록빛, 밖이면 붉은빛으로 그린다.</summary>
+        public static bool InBand(PreviewResult p, float toleranceDeg)
+        {
+            return !float.IsNaN(p.theta30) && Math.Abs(p.theta30) <= toleranceDeg;
+        }
+    }
+
     public static class Preview
     {
         public static PreviewResult Compute(RoundDef round, PanLayout layout, Bag bag, RunRules rules,

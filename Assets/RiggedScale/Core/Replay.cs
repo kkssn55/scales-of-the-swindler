@@ -223,6 +223,35 @@ namespace RiggedScale.Core
     /// 리플레이의 소리 15초를 한 줄로 섞는다 (모노, 44.1 kHz). 화면과 같은 시간표로 심박, 도장, 붕괴음, 돈 소리, 로고의 종을 놓는다.
     /// 프레임 그림과 따로 WAV 파일로 내보내고, 영상으로 묶을 때 같이 넣는다.
     /// </summary>
+    /// <summary>내보낸 폴더(그림 450장과 audio.wav)에 대한 약속: 파일 이름과, 영상 하나로 묶는 ffmpeg 한 줄.</summary>
+    public static class ReplayExport
+    {
+        public const string SoundFile = "audio.wav";
+        public const string MovieFile = "replay.mp4";
+        public const string NoteFile = "README.txt";
+
+        /// <summary>n번째(1부터) 프레임 그림의 파일 이름.</summary>
+        public static string FrameFile(int n)
+        {
+            return "frame_" + n.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + ".jpg";
+        }
+
+        /// <summary>
+        /// 그림과 소리를 영상 하나로 묶는 ffmpeg 명령. frameStep장마다 한 장씩 찍었으면 그만큼 느린 프레임률로 읽는다.
+        /// H.264(yuv420p)는 가로세로가 짝수여야 해서, 창 크기가 홀수여도 되게 한 줄씩 채운다 (pad).
+        /// JPG는 색 범위가 0~255(전체 범위)인데, 새 ffmpeg(8.x)는 그 범위를 그대로 영상에 넘긴다. 전체 범위 표기를 무시하는
+        /// 재생기에서 색이 달라 보이지 않게 영상의 표준 범위(16~235)로 바꿔 쓴다 (scale=out_range=tv).
+        /// 소수점은 어느 나라 설정에서도 점으로 쓴다.
+        /// </summary>
+        public static string FfmpegLine(int frameStep)
+        {
+            if (frameStep < 1) frameStep = 1;
+            string rate = (ReplayCut.Fps / (float)frameStep).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+            return "ffmpeg -framerate " + rate + " -i frame_%04d.jpg -i " + SoundFile
+                + " -vf \"pad=ceil(iw/2)*2:ceil(ih/2)*2,scale=out_range=tv,format=yuv420p\" -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest " + MovieFile;
+        }
+    }
+
     public static class ReplayAudio
     {
         public const float CoinGapSec = 0.125f;         // 돈이 들어오는 동안 1초에 여덟 번 딸깍

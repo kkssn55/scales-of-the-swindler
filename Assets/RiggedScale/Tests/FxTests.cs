@@ -512,6 +512,47 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void Synth_Heartbeat_KeepsTheLowThump_AndCarriesOvertonesForSmallSpeakers()
+        {
+            // 휴대폰과 노트북 스피커는 100 Hz 아래를 거의 내지 못한다. 밑음만 있으면 숏츠에서 심박이 안 들린다
+            float[] beat = FxSynth.Make(FxSound.Heartbeat);
+            float above100 = FxSynth.BandShare(beat, 100f, 4000f), above150 = FxSynth.BandShare(beat, 150f, 4000f);
+            Console.WriteLine("[연출] 심박 에너지: 100 Hz 위 " + (above100 * 100f).ToString("0") + "%, 150 Hz 위 " + (above150 * 100f).ToString("0") + "%");
+            Assert.Greater(above100, 0.2f, "100 Hz 위가 5분의 1은 넘어야 작은 스피커에서 들린다");
+            Assert.Greater(above150, 0.05f);
+            Assert.Less(above100, 0.5f, "그래도 주성분은 100 Hz 아래의 쿵 소리다");
+            Assert.Greater(FxSynth.Magnitude(beat, 55f), FxSynth.Magnitude(beat, 110f), "밑음이 2배음보다 크다");
+        }
+
+        [Test]
+        public void Synth_EverySound_StaysBelowFullScale_AndEndsQuietly()
+        {
+            for (int i = 0; i < FxSynth.SoundCount; i++)
+            {
+                var sound = (FxSound)i;
+                float[] b = FxSynth.Make(sound);
+                Assert.Greater(b.Length, 0, sound.ToString());
+                float peak = 0f;
+                for (int k = 0; k < b.Length; k++)
+                {
+                    Assert.IsFalse(float.IsNaN(b[k]) || float.IsInfinity(b[k]), sound + ": 숫자가 아닌 샘플 " + k);
+                    peak = Math.Max(peak, Math.Abs(b[k]));
+                }
+                Assert.LessOrEqual(peak, 0.951f, sound + ": 넘치지 않는다");
+                Assert.GreaterOrEqual(peak, 0.4f, sound + ": 너무 작지 않다");
+                // 끝이 큰 값에서 잘리면 딸깍 소리가 난다
+                Assert.Less(Math.Abs(b[b.Length - 1]), 0.05f, sound + ": 끝이 0 가까이에서 끝난다");
+            }
+            // 되감기 소리는 0.6초에서 자르므로 양 끝 5 ms를 줄여 둔다
+            float[] scrub = FxSynth.Make(FxSound.TapeScrub);
+            Assert.AreEqual(0f, scrub[0]);
+            int edge = (int)(FxSynth.EdgeFadeSec * FxSynth.SampleRate);
+            float lastMs = 0f;
+            for (int k = scrub.Length - edge / 5; k < scrub.Length; k++) lastMs = Math.Max(lastMs, Math.Abs(scrub[k]));
+            Assert.Less(lastMs, 0.2f, "마지막 1 ms");
+        }
+
+        [Test]
         public void Synth_Reverse_AndLengths_MatchTheChoreography()
         {
             float[] beat = FxSynth.Make(FxSound.Heartbeat);

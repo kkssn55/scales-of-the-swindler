@@ -107,16 +107,16 @@ namespace RiggedScale
                 yield return new WaitForEndOfFrame();
                 if (!replaying) yield break;        // 도중에 닫았다
                 Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
-                File.WriteAllBytes(Path.Combine(dir, "frame_" + (written + 1).ToString("0000") + ".jpg"), tex.EncodeToJPG(90));
+                File.WriteAllBytes(Path.Combine(dir, ReplayExport.FrameFile(written + 1)), tex.EncodeToJPG(90));
                 Destroy(tex);
                 written++;
             }
             WriteReplaySound(replayClip, dir);
-            File.WriteAllText(Path.Combine(dir, "README.txt"),
+            File.WriteAllText(Path.Combine(dir, ReplayExport.NoteFile),
                 "사기꾼의 저울 리플레이: 거래 " + replayClip.dealNumber + "\n"
                 + "frame_0001.jpg부터 " + written + "장 (30 fps" + (frameStep > 1 ? ", " + frameStep + "장마다 한 장" : "") + "), audio.wav (모노 44.1 kHz, 15초)\n\n"
                 + "영상으로 묶기 (ffmpeg):\n"
-                + "ffmpeg -framerate " + (ReplayCut.Fps / (float)frameStep).ToString("0.###") + " -i frame_%04d.jpg -i audio.wav -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest replay.mp4\n");
+                + ReplayExport.FfmpegLine(frameStep) + "\n");
             LastReplayDir = dir;
             LastReplayFrames = written;
             StopReplay();
@@ -128,7 +128,7 @@ namespace RiggedScale
         public static void WriteReplaySound(ReplayClip clip, string dir)
         {
             Directory.CreateDirectory(dir);
-            File.WriteAllBytes(Path.Combine(dir, "audio.wav"), ReplayAudio.ToWav(ReplayAudio.Mix(clip), FxSynth.SampleRate));
+            File.WriteAllBytes(Path.Combine(dir, ReplayExport.SoundFile), ReplayAudio.ToWav(ReplayAudio.Mix(clip), FxSynth.SampleRate));
         }
 
         bool BeginReplay(bool exporting)
@@ -174,6 +174,7 @@ namespace RiggedScale
                 if (throwView != null) throwView.SetActive(false);
                 if (snatchCloth != null) snatchCloth.SetActive(false);
                 if (ghost != null) ghost.SetActive(false);
+                if (previewBeam != null) previewBeam.gameObject.SetActive(false);
                 seal.SetActive(false);
             }
             else
