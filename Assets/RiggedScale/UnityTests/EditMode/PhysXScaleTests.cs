@@ -1,0 +1,177 @@
+using System;
+using NUnit.Framework;
+using RiggedScale.Core;
+using RiggedScale.Core.Tests;
+using UnityEngine;
+
+namespace RiggedScale.Tests
+{
+    /// <summary>
+    /// PhysX 빔 시뮬레이터(ScaleSimulator)를 에디터에서 직접 돌려 명세 1.8의 완료 기준과 대조한다.
+    /// 같은 배치를 해석 적분기로도 돌려 차이를 로그에 남긴다.
+    /// </summary>
+    public class PhysXScaleTests
+    {
+        GameObject pivot;
+        ScaleSimulator sim;
+        SimulationMode oldMode;
+        bool oldAutoSync;
+        float oldFixedDelta;
+
+        [SetUp]
+        public void SetUp()
+        {
+            oldMode = Physics.simulationMode;
+            oldAutoSync = Physics.autoSyncTransforms;
+            oldFixedDelta = Time.fixedDeltaTime;
+            ScaleSimulator.ConfigureProject();
+            pivot = new GameObject("Test Pivot");
+            sim = ScaleSimulator.Create(pivot.transform);
+            sim.compareWithAnalytic = true;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            UnityEngine.Object.DestroyImmediate(sim.gameObject);
+            UnityEngine.Object.DestroyImmediate(pivot);
+            Physics.simulationMode = oldMode;
+            Physics.autoSyncTransforms = oldAutoSync;
+            Time.fixedDeltaTime = oldFixedDelta;
+        }
+
+        float[] Run(Bench b, int round, out int collapseStep, float melt = 1f)
+        {
+            b.model.Build(b.boss.rounds[round], b.layout.placed, b.bag, b.rules, null, melt);
+            sim.Begin(b.model, 1f);
+            var angles = new float[ScaleGeometry.Steps];
+            int n = 0;
+            collapseStep = -1;
+            for (int s = 0; s < ScaleGeometry.Steps; s++)
+            {
+                float th = sim.Step(s);
+                angles[n++] = th;
+                if (Math.Abs(th) >= b.boss.collapseDeg) { collapseStep = s; break; }
+            }
+            sim.Park();
+            if (n < angles.Length) Array.Resize(ref angles, n);
+            return angles;
+        }
+
+        void Report(string name, float[] angles)
+        {
+            float min = 0f, max = 0f;
+            if (angles.Length > 250) Bench.Window(angles, out min, out max);
+            Debug.Log("[PhysX] " + name + ": 도장 구간 " + min.ToString("+0.000;-0.000") + "° ~ " + max.ToString("+0.000;-0.000")
+                + "°, 해석 적분기와 최대 차이 " + sim.MaxDiffDeg.ToString("0.0000") + "°");
+        }
+
+        [Test]
+        public void SignConvention_LeadOnPlayerPanTiltsNegative()
+        {
+            var b = new Bench();
+            b.Place(b.Add(PrototypeContent.Lead), "B2");
+            var round = new RoundDef { weights = new BossWeight[0] };
+            b.model.Build(round, b.layout.placed, b.bag, b.rules, null, 1f);
+            sim.Begin(b.model, 1f);
+            float th = 0f;
+            for (int s = 0; s < 20; s++) th = sim.Step(s);
+            sim.Park();
+            Assert.Less(th, -0.1f, "플레이어 접시에만 납을 올리면 θ가 음수로 가야 한다");
+            Assert.That(sim.ThetaDeg, Is.EqualTo(0f).Within(1e-3f), "Park 뒤에는 0°");
+        }
+
+        [Test]
+        public void ReferenceSolutions_AllSucceed()
+        {
+            ItemInstance ice;
+            int collapse;
+            float[] r1 = Run(Bench.R1(), 0, out collapse);
+            Report("R1", r1);
+            Assert.IsTrue(Bench.Passes(r1), "R1");
+            float[] r2 = Run(Bench.R2(out ice), 1, out collapse);
+            Report("R2", r2);
+            Assert.IsTrue(Bench.Passes(r2), "R2");
+            float[] r3 = Run(Bench.R3(), 2, out collapse);
+            Report("R3", r3);
+            Assert.IsTrue(Bench.Passes(r3), "R3");
+            float[] r4 = Run(Bench.R4(), 3, out collapse);
+            Report("R4", r4);
+            Assert.IsTrue(Bench.Passes(r4), "R4");
+        }
+
+        [Test]
+        public void MatchesAnalyticIntegrator_WithinTenthOfDegree()
+        {
+            ItemInstance ice;
+            int collapse;
+            float worst = 0f;
+            Run(Bench.R2(out ice), 1, out collapse);
+            worst = Math.Max(worst, sim.MaxDiffDeg);
+            Run(Bench.R3(), 2, out collapse);
+            worst = Math.Max(worst, sim.MaxDiffDeg);
+            float[] lamp = Run(Bench.R4(), 3, out collapse, 3f);
+            Report("R4 백열등", lamp);
+            worst = Math.Max(worst, sim.MaxDiffDeg);
+            Debug.Log("[PhysX] 해석 적분기와의 최대 차이 " + worst.ToString("0.0000") + "°");
+            Assert.LessOrEqual(worst, 0.1f);
+        }
+
+        [Test]
+        public void SameLayout_100Runs_WithinHundredthOfDegree()
+        {
+            Bench b = Bench.R3();
+            int collapse;
+            float first = Run(b, 2, out collapse)[ScaleGeometry.Steps - 1];
+            float worst = 0f;
+            for (int i = 0; i < 100; i++)
+            {
+                float again = Run(b, 2, out collapse)[ScaleGeometry.Steps - 1];
+                worst = Math.Max(worst, Math.Abs(again - first));
+            }
+            Debug.Log("[PhysX] 같은 배치 100회, 3.0초 각도 편차 " + worst.ToString("0.00000") + "°");
+            Assert.LessOrEqual(worst, 0.01f);
+        }
+
+        [Test]
+        public void Preview_MatchesStampWindowMean_WithoutIceRatMagnet()
+        {
+            var b = new Bench();
+            b.Place(b.Add(PrototypeContent.Cloth), "A1");
+            b.Place(b.Bar(), "C1");
+            b.Place(b.Bar(), "B3", rotated: true);
+            b.Place(b.Add(PrototypeContent.Lead), "A1");
+            b.Place(b.Add(PrototypeContent.Lead), "A2");
+            PreviewResult p = b.PreviewOf(0);
+            int collapse;
+            float[] a = Run(b, 0, out collapse);
+            float sum = 0f;
+            for (int s = 250; s < 300; s++) sum += a[s];
+            float mean = sum / 50f;
+            Debug.Log("[PhysX] 프리뷰 " + p.theta30.ToString("0.000") + "°, 도장 구간 평균 " + mean.ToString("0.000") + "°");
+            Assert.LessOrEqual(Math.Abs(mean - p.theta30), 0.3f);
+        }
+
+        [Test]
+        public void IceRampage_CollapsesNear1_9s()
+        {
+            ItemInstance ice;
+            Bench b = Bench.R2(out ice);
+            ice.durability = 1;
+            int collapse;
+            Run(b, 1, out collapse);
+            Assert.That(collapse * ScaleGeometry.Dt, Is.InRange(1.8f, 2.0f));
+        }
+
+        [Test]
+        public void ManualDamping_AlsoSucceeds()
+        {
+            sim.manualDamping = true;
+            int collapse;
+            float[] r3 = Run(Bench.R3(), 2, out collapse);
+            Report("R3 (감쇠 토크 직접)", r3);
+            Assert.IsTrue(Bench.Passes(r3));
+            Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f);
+        }
+    }
+}
