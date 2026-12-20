@@ -40,6 +40,8 @@ namespace RiggedScale
         GameObject boardL, boardR;      // 나무판
         Quaternion camBaseRotation;
         GameObject ghost;
+        Transform previewBeam;          // θ*(3.0) 자세의 반투명 빔 (배치 중에만)
+        Material previewMaterial;
         Transform handL, handR;
         GameObject stamp, seal;
         DebrisPool debris;
@@ -388,6 +390,7 @@ namespace RiggedScale
 
             ghost = Box("Ghost", beamView, Vector3.zero, Vector3.one * 0.05f, Color.green);
             ghost.SetActive(false);
+            BuildPreviewBeam(root);
 
             // 2단계 카운터와 환경 (임시 도형). 필요할 때만 보인다.
             var wood = new Color(0.42f, 0.28f, 0.14f);
@@ -411,6 +414,55 @@ namespace RiggedScale
             sim.transform.SetParent(transform, true);
             debris = DebrisPool.Create(transform, root.TransformPoint(TableCenter), TableSize);
             BuildFx();
+        }
+
+        /// <summary>반투명 예측 빔: 빔 막대와 두 접시 판만. 실제 빔과 같은 축(원점)에서 돈다.</summary>
+        void BuildPreviewBeam(Transform root)
+        {
+            previewBeam = new GameObject("PreviewBeam").transform;
+            previewBeam.SetParent(root, false);
+            Shader shader = Resources.Load<Shader>("RiggedScaleGhost");
+            PreviewBeamTranslucent = shader != null && shader.isSupported;
+            if (!PreviewBeamTranslucent)
+            {
+                // 셰이더가 안 되는 환경: 기본으로 들어 있는 스프라이트 셰이더(알파 섞기)로 대신한다
+                shader = Shader.Find("Sprites/Default");
+                PreviewBeamTranslucent = shader != null && shader.isSupported;
+                Debug.Log("[프리뷰] 예측 빔 셰이더를 쓸 수 없어 " + (PreviewBeamTranslucent ? "스프라이트 셰이더로 그린다" : "불투명한 얇은 막대로 그린다"));
+            }
+            if (PreviewBeamTranslucent) previewMaterial = new Material(shader);
+            float thin = PreviewBeamTranslucent ? 1f : 0.3f;       // 불투명하게밖에 못 그리면 가늘게 해서 실제 빔과 구별한다
+            var parts = new List<GameObject>();
+            parts.Add(Box("Preview Beam", previewBeam, Vector3.zero, new Vector3(ScaleGeometry.BeamLength, 0.014f * thin, 0.02f * thin), Color.white));
+            for (int side = -1; side <= 1; side += 2)
+                parts.Add(Box("Preview Pan", previewBeam, new Vector3(side * ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop - 0.004f, 0f),
+                    new Vector3(0.2f, 0.008f * thin, 0.2f * thin), Color.white));
+            for (int i = 0; i < parts.Count; i++)
+            {
+                Renderer r = parts[i].GetComponent<Renderer>();
+                if (previewMaterial == null) previewMaterial = r.material;     // 대신할 셰이더도 없으면 첫 상자의 기본 재질을 함께 쓴다
+                else r.sharedMaterial = previewMaterial;
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            previewBeam.gameObject.SetActive(false);
+        }
+
+        /// <summary>예측 빔이 지금 보이는가, 몇 도로 그렸는가, 반투명으로 그리는가 (테스트와 스크린샷 확인용).</summary>
+        public bool PreviewBeamVisible { get { return previewBeam != null && previewBeam.gameObject.activeSelf; } }
+        public float PreviewBeamDeg { get; private set; }
+        public bool PreviewBeamTranslucent { get; private set; }
+
+        void SyncPreviewBeam()
+        {
+            bool show = PreviewBeam.Visible(rc.State);
+            if (previewBeam.gameObject.activeSelf != show) previewBeam.gameObject.SetActive(show);
+            if (!show) return;
+            PreviewResult p = rc.PreviewNow;
+            PreviewBeamDeg = PreviewBeam.AngleDeg(p);
+            previewBeam.localRotation = Quaternion.Euler(0f, 0f, PreviewBeamDeg);
+            bool inBand = PreviewBeam.InBand(p, rc.ToleranceDeg);
+            previewMaterial.color = inBand ? new Color(0.55f, 1f, 0.6f, PreviewBeam.Alpha) : new Color(1f, 0.4f, 0.35f, PreviewBeam.Alpha);
         }
 
         static GameObject Box(string name, Transform parent, Vector3 localPos, Vector3 size, Color color)
@@ -440,6 +492,7 @@ namespace RiggedScale
             bool ending = rc.State == DealState.TrueEnding;
             if (ending) theta = EndingPlan.BeamAngle(rc.EndingTime);
             beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
+            SyncPreviewBeam();
             heatLamp.enabled = rc.HeatLampOn;
             SyncEnvironment(countdown || judge);
             SyncBossWeights();

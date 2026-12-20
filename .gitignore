@@ -38,3 +38,8 @@ sysinfo.txt
 /Assets/_CaptureBuild/
 /Assets/_CaptureBuild.meta
 /captures/
+
+# Unity 밖 도구의 빌드 결과와 뽑아 낸 소리
+/tools/**/bin/
+/tools/**/obj/
+/sound-dump/

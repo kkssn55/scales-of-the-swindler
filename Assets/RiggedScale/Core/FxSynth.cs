@@ -28,6 +28,8 @@ namespace RiggedScale.Core
     {
         public const int SampleRate = 44100;
         public const int SoundCount = 13;
+        public const float HeartbeatOvertone = 0.8f;    // 심박 2배음의 크기 (밑음 1에 대해). 3, 4, 5배음은 1/2, 1/3, 1/4
+        public const float EdgeFadeSec = 0.005f;        // 잘린 끝이 딸깍거리지 않게 줄이는 길이
         const double Tau = 2.0 * Math.PI;
 
         public static float[] Make(FxSound sound)
@@ -100,6 +102,35 @@ namespace RiggedScale.Core
             }
         }
 
+        /// <summary>처음과 끝의 sec 동안 0에서 올라오고 0으로 내려가게 한다.</summary>
+        static float[] FadeEdges(float[] b, float sec)
+        {
+            int n = Math.Min((int)(sec * SampleRate), b.Length / 2);
+            for (int i = 0; i < n; i++)
+            {
+                float k = i / (float)n;
+                b[i] *= k;
+                b[b.Length - 1 - i] *= k;
+            }
+            return b;
+        }
+
+        /// <summary>
+        /// fromHz 이상 toHz 미만의 성분이 20 Hz~4 kHz 전체에서 차지하는 에너지 비율 (0~1). 5 Hz 간격으로 훑는다.
+        /// 작은 스피커에서 들리는 몫이 얼마인지 테스트로 남기려고 둔다.
+        /// </summary>
+        public static float BandShare(float[] b, float fromHz, float toHz)
+        {
+            double all = 0.0, band = 0.0;
+            for (float hz = 20f; hz < 4000f; hz += 5f)
+            {
+                double m = Magnitude(b, hz);
+                all += m * m;
+                if (hz >= fromHz && hz < toHz) band += m * m;
+            }
+            return all > 0.0 ? (float)(band / all) : 0f;
+        }
+
         /// <summary>가장 큰 값이 peak가 되게 맞춘다.</summary>
         static float[] Normalize(float[] b, float peak)
         {
@@ -167,6 +198,14 @@ namespace RiggedScale.Core
             float[] b = Buf(0.32f);
             Tone(b, 58f, 0f, 0.16f, 1f, 0.045f, 44f);
             Tone(b, 72f, 0.13f, 0.16f, 0.7f, 0.035f, 52f);
+            // 작은 스피커(휴대폰, 노트북)는 100 Hz 아래를 거의 내지 못한다. 같은 박자에 배음을 얹어 거기서도 들리게 한다.
+            // 밑음보다 작게 얹어서 큰 스피커에서는 여전히 낮은 쿵 소리다.
+            for (int k = 2; k <= 5; k++)
+            {
+                float amp = HeartbeatOvertone / (k - 1);
+                Tone(b, 58f * k, 0f, 0.16f, amp, 0.03f, 44f * k);
+                Tone(b, 72f * k, 0.13f, 0.16f, 0.7f * amp, 0.025f, 52f * k);
+            }
             return Normalize(b, 0.9f);
         }
 
@@ -222,7 +261,8 @@ namespace RiggedScale.Core
                 int at = (int)((0.02f + 0.28f * k) * SampleRate);
                 for (int i = 0; i < beat.Length && at + i < b.Length; i++) b[at + i] += 0.8f * beat[i];
             }
-            return Normalize(b, 0.85f);
+            // 잡음과 올라가는 음이 0.6초에서 그대로 잘리면 끝에서 딸깍 소리가 난다. 되감기는 이 소리를 한 번만 내므로 양 끝을 줄인다
+            return Normalize(FadeEdges(b, EdgeFadeSec), 0.85f);
         }
 
         /// <summary>두드림 3연타: 0.4초 검사 구간의 박자(0.133초 간격)에 맞춘 나무 두드림 셋.</summary>

@@ -174,6 +174,54 @@ namespace RiggedScale.Tests
         }
 
         [UnityTest]
+        public IEnumerator PreviewBeam_ShowsTheThreeSecondAngle_WhilePlacing()
+        {
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            if (rc.State == DealState.DealIntro) Assert.IsFalse(game.PreviewBeamVisible, "거래 소개 중에는 예측 빔이 없다");
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            yield return null;
+            yield return null;
+            Assert.IsTrue(game.PreviewBeamVisible);
+            GameObject beam = GameObject.Find("PreviewBeam");
+            Assert.IsNotNull(beam);
+
+            // 금괴 둘만 올리면 3초 뒤 자세로 기운다: 실제 빔은 0°에 그대로다
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            Place(rc, PrototypeContent.FakeGold, 1, 2, true);
+            yield return null;
+            float drawn = Mathf.DeltaAngle(0f, beam.transform.localEulerAngles.z);
+            Debug.Log("[프리뷰] 예측 빔: θ*(3.0) " + rc.PreviewNow.theta30.ToString("0.00") + "°, 그린 각도 " + drawn.ToString("0.00") + "°, 반투명 " + game.PreviewBeamTranslucent);
+            Assert.AreEqual(PreviewBeam.AngleDeg(rc.PreviewNow), drawn, 0.01f);
+            Assert.AreEqual(game.PreviewBeamDeg, drawn, 0.01f);
+            Assert.Greater(Mathf.Abs(drawn), rc.ToleranceDeg);
+            Assert.AreEqual(0f, Mathf.DeltaAngle(0f, GameObject.Find("BeamView").transform.localEulerAngles.z), 0.01f);
+            Color red = beam.GetComponentInChildren<Renderer>().sharedMaterial.color;
+            Assert.Greater(red.r, red.g, "허용 띠 밖이면 붉은빛");
+
+            // 기준 해를 마저 놓으면 띠 안으로 들어와 초록빛이 된다
+            Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 1, 0, false);
+            yield return null;
+            Assert.LessOrEqual(Mathf.Abs(game.PreviewBeamDeg), rc.ToleranceDeg);
+            Color green = beam.GetComponentInChildren<Renderer>().sharedMaterial.color;
+            Assert.Greater(green.g, green.r, "허용 띠 안이면 초록빛");
+            Assert.AreEqual(PreviewBeam.Alpha, green.a, 0.001f);
+
+            // 종을 치면 사라진다
+            string reason;
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return null;
+            Assert.IsFalse(game.PreviewBeamVisible);
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Collapse_DebrisFalls_AndRewindPutsPropsBack()
         {
             PrototypeGame game = FindOrCreate();

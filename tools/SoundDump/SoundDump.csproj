@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 임시 효과음 13개와 리플레이 소리 한 줄을 WAV 파일로 쓴다. Unity 없이 귀로 들어 보는 용도.
+       쓰는 법은 README의 '소리를 파일로 들어 보기'에 있다. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>RiggedScale.Tools</RootNamespace>
+    <AssemblyName>SoundDump</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="../../Assets/RiggedScale/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+
+</Project>
