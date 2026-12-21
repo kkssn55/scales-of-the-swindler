@@ -193,6 +193,7 @@ namespace RiggedScale
                     if (fxClips[i] != null) Destroy(fxClips[i]);
             if (replayAudio != null) Destroy(replayAudio);
             if (wearOutlineMaterial != null) Destroy(wearOutlineMaterial);
+            if (previewMaterial != null) Destroy(previewMaterial);
             SaveSoundIfChanged();
             if (fxPost != null) fxPost.enabled = false;
             if (cam != null) cam.transform.position = camBasePosition;
@@ -443,7 +444,7 @@ namespace RiggedScale
                 if (!show) return;
                 outline = Box(WearOutlineName, view.transform, Vector3.zero, Vector3.one, Color.white);
                 Renderer r = outline.GetComponent<Renderer>();
-                Destroy(r.material);                    // Box가 만든 재질 대신 같이 쓰는 재질
+                r.SetPropertyBlock(null);               // 큐브 색 대신 외곽선 공유 재질의 맥동 색을 쓴다
                 r.sharedMaterial = wearOutlineMaterial;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;

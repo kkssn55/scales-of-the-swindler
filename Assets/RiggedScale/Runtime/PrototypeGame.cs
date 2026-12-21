@@ -203,7 +203,7 @@ namespace RiggedScale
                 if (!view.activeSelf) continue;
                 ItemInstance it = rc.bag.Find(kv.Key);
                 SpawnBlastPiece(view.transform.position, view.transform.rotation, view.transform.lossyScale,
-                    view.GetComponent<Renderer>().material.color, center, it != null ? it.data.massKg : 0.5f);
+                    BoxTint.Get(view.GetComponent<Renderer>()), center, it != null ? it.data.massKg : 0.5f);
                 debrisUids.Add(kv.Key);
                 view.SetActive(false);
             }
@@ -399,6 +399,12 @@ namespace RiggedScale
                 }
             }
 
+            // 플레이어 접시 바닥(-108 mm)부터 밑걸이 추 상단(-115 mm)까지. 빔과 함께 움직인다.
+            for (int col = 0; col < ScaleGeometry.Columns; col++)
+                Box("Hanger " + col, beamView,
+                    new Vector3(ScaleGeometry.ArmOfColumn(col), -ScaleGeometry.PanDrop - 0.0115f, 0f),
+                    new Vector3(0.008f, 0.007f, 0.008f), brass);
+
             ghost = Box("Ghost", beamView, Vector3.zero, Vector3.one * 0.05f, Color.green);
             ghost.SetActive(false);
             BuildPreviewBeam(root);
@@ -455,8 +461,9 @@ namespace RiggedScale
             for (int i = 0; i < parts.Count; i++)
             {
                 Renderer r = parts[i].GetComponent<Renderer>();
-                if (previewMaterial == null) previewMaterial = r.material;     // 대신할 셰이더도 없으면 첫 상자의 기본 재질을 함께 쓴다
-                else r.sharedMaterial = previewMaterial;
+                if (previewMaterial == null) previewMaterial = new Material(r.sharedMaterial);
+                r.SetPropertyBlock(null);
+                r.sharedMaterial = previewMaterial;
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
                 r.receiveShadows = false;
             }
@@ -625,7 +632,7 @@ namespace RiggedScale
             dialDimmed = on;
             var grey = new Color(0.16f, 0.15f, 0.14f);
             for (int i = 0; i < dialSegs.Length; i++)
-                dialSegs[i].GetComponent<Renderer>().material.color = on ? Color.Lerp(dialSegColors[i], grey, ScaleDial.VerdictDim) : dialSegColors[i];
+                BoxTint.Set(dialSegs[i].GetComponent<Renderer>(), on ? Color.Lerp(dialSegColors[i], grey, ScaleDial.VerdictDim) : dialSegColors[i]);
         }
 
         /// <summary>눈금판과 바늘을 보이거나 숨긴다. 실제 플레이에서는 늘 보이고, 리플레이의 돈·로고 구간에서만 숨긴다.</summary>
@@ -692,7 +699,7 @@ namespace RiggedScale
             go.transform.SetParent(parent, false);
             go.transform.localPosition = localPos;
             go.transform.localScale = size;
-            go.GetComponent<Renderer>().material.color = color;
+            BoxTint.Set(go.GetComponent<Renderer>(), color);
             return go;
         }
 
@@ -750,7 +757,8 @@ namespace RiggedScale
                     continue;
                 }
                 Vector3 pos, size;
-                PoseOf(def, p.cell, p.rotated, out pos, out size);
+                PoseOf(def, p.cell, p.rotated, out pos, out size, out Quaternion rotation);
+                view.transform.localRotation = rotation;
                 view.transform.localPosition = pos;
                 view.transform.localScale = size;
                 Color color = ColorOf(p.uid, def);
@@ -758,7 +766,7 @@ namespace RiggedScale
                 if (!WearOutlineSupported) color = WearTint(color, p.uid);
                 SyncWearOutline(view, p.uid, size);
                 if (drag.Active && drag.Uid == p.uid) color *= 0.45f;       // 들고 있는 소품의 원래 자리
-                view.GetComponent<Renderer>().material.color = color;
+                BoxTint.Set(view.GetComponent<Renderer>(), color);
                 view.SetActive(true);
             }
 
@@ -838,7 +846,7 @@ namespace RiggedScale
             if (it == null) return;
             if (throwView == null) throwView = Box("Thrown Item", beamView, Vector3.zero, new Vector3(0.04f, 0.04f, 0.04f), Color.white);
             throwView.SetActive(true);
-            throwView.GetComponent<Renderer>().material.color = ColorOf(it.uid, it.data);
+            BoxTint.Set(throwView.GetComponent<Renderer>(), ColorOf(it.uid, it.data));
             throwView.transform.localPosition = V(ThrowView.Position(rc));
         }
 
@@ -878,7 +886,7 @@ namespace RiggedScale
                 if (!itemViews.TryGetValue(collapseUids[i], out view) || !view.activeSelf) continue;     // 다 녹은 얼음, 벗겨진 천
                 Vector3 v = V(CollapsePlan.LaunchVelocity(launchSeed, i));
                 var spin = new Vector3(v.z * 8f, v.x * 2f, -v.x * 6f);
-                Color color = view.GetComponent<Renderer>().material.color;
+                Color color = BoxTint.Get(view.GetComponent<Renderer>());
                 if (!debris.Spawn(view.transform.position, view.transform.rotation, view.transform.localScale, color,
                     root.TransformDirection(v), root.TransformDirection(spin)))
                     Debug.Log("[붕괴 연출] 파편 풀이 비어서 " + view.name + "은 떨어지지 않는다");
@@ -971,8 +979,9 @@ namespace RiggedScale
         }
 
         /// <summary>빔 로컬 좌표에서 소품의 위치와 크기 (명세 3.4).</summary>
-        static void PoseOf(ItemDef def, Cell3 cell, bool rotated, out Vector3 pos, out Vector3 size)
+        static void PoseOf(ItemDef def, Cell3 cell, bool rotated, out Vector3 pos, out Vector3 size, out Quaternion rotation)
         {
+            rotation = Quaternion.identity;
             const float c = ScaleGeometry.CellSize;
             if (def.IsCover)
             {
@@ -992,7 +1001,9 @@ namespace RiggedScale
             PanLayout.Footprint(def, rotated, out cols, out rows);
             Vec3f center = ScaleGeometry.PanLocalCenter(cell, cols, rows);
             pos = new Vector3(ScaleGeometry.PanCenterX + center.x, -ScaleGeometry.PanDrop + center.y, center.z);
-            size = new Vector3(cols * c - 0.008f, 0.036f, rows * c - 0.008f);
+            // 점유 칸은 배치 중심만 정한다. 메시의 로컬 크기는 회전 전 치수로 유지한다.
+            size = new Vector3(def.panSize.x * c - 0.008f, 0.036f, def.panSize.y * c - 0.008f);
+            if (rotated) rotation = Quaternion.Euler(0f, 90f, 0f);
             if (def.tall)
             {
                 // 대형 틀: 두 층 높이

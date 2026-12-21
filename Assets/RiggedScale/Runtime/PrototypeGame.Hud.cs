@@ -1269,10 +1269,11 @@ namespace RiggedScale
             string reason;
             bool ok = drag.CanDropAt(col, row, out cell, out reason);
             Vector3 pos, size;
-            PoseOf(def, cell, drag.Rotated, out pos, out size);
+            PoseOf(def, cell, drag.Rotated, out pos, out size, out Quaternion rotation);
+            ghost.transform.localRotation = rotation;
             ghost.transform.localPosition = pos + Vector3.up * 0.002f;
             ghost.transform.localScale = size * 1.03f;
-            ghost.GetComponent<Renderer>().material.color = ok ? new Color(0.2f, 0.9f, 0.3f) : new Color(0.9f, 0.15f, 0.15f);
+            BoxTint.Set(ghost.GetComponent<Renderer>(), ok ? new Color(0.2f, 0.9f, 0.3f) : new Color(0.9f, 0.15f, 0.15f));
             ghost.SetActive(true);
         }
 

@@ -67,7 +67,7 @@ namespace RiggedScale
                 if (go.activeSelf) continue;
                 go.transform.SetPositionAndRotation(position, rotation);
                 go.transform.localScale = size;
-                renderers[i].material.color = color;
+                BoxTint.Set(renderers[i], color);
                 go.SetActive(true);
                 bodies[i].linearVelocity = velocity;
                 bodies[i].angularVelocity = angularVelocity;
