@@ -13,6 +13,14 @@ namespace RiggedScale.Tests
     /// </summary>
     public class PrototypeGameSmokeTests
     {
+        static Color Tint(Renderer renderer)
+        {
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block);
+            Assert.IsTrue(block.HasColor("_Color"));
+            return block.GetColor("_Color");
+        }
+
         string soundPrefsBefore;
         bool soundPrefsHad;
         float listenerBefore;
@@ -330,7 +338,7 @@ namespace RiggedScale.Tests
             Transform verdictMark = GameObject.Find("Dial Verdict").transform;
             Vec3f expect = ScaleDial.Point(ScaleDial.Clamp(rc.Result.finalDeg), ScaleDial.DialRadius + ScaleDial.BandThickness * 0.5f);
             Assert.AreEqual(expect.x, verdictMark.localPosition.x, 1e-4f, "판정 표시는 판정이 본 각도 자리");
-            Color bandColor = GameObject.Find("Dial Band").GetComponent<Renderer>().material.color;
+            Color bandColor = Tint(GameObject.Find("Dial Band").GetComponent<Renderer>());
             Assert.Less(bandColor.g, 0.5f, "초록 띠가 흐려졌다");
             Debug.Log("[눈금판] 판정 화면: 바늘 " + game.NeedleDeg.ToString("0.00") + "°, 게이지 " + game.GaugeDeg.ToString("0.00") + "° (판정이 본 마지막 각도 "
                 + rc.Result.finalDeg.ToString("0.00") + "°)");
@@ -867,7 +875,7 @@ namespace RiggedScale.Tests
             yield return WaitFor(() => game.FxWearPulse > 0.85f, 3f, "붉은 맥동");
             GameObject iceView = GameObject.Find(PrototypeContent.Ice + " " + ice.uid);
             Assert.IsNotNull(iceView);
-            Color body = iceView.GetComponent<Renderer>().material.color;
+            Color body = Tint(iceView.GetComponent<Renderer>());
             Debug.Log("[연출] 외곽선 셰이더 " + (game.WearOutlineSupported ? "사용" : "못 씀") + ", 켜진 외곽선 " + game.WearOutlinesShown + "개");
             if (game.WearOutlineSupported)
             {
@@ -1028,6 +1036,17 @@ namespace RiggedScale.Tests
             yield return null;
             Assert.AreEqual(5, game.ReplayVisibleItems);
             Transform beam = GameObject.Find("BeamView").transform;
+            int upright = 0, turned = 0;
+            foreach (Transform part in beam)
+            {
+                if (part.name != "Replay " + PrototypeContent.FakeGold || !part.gameObject.activeSelf) continue;
+                Assert.AreEqual(0.052f, part.localScale.x, 1e-5f);
+                Assert.AreEqual(0.112f, part.localScale.z, 1e-5f);
+                if (Quaternion.Angle(part.localRotation, Quaternion.identity) < 0.1f) upright++;
+                if (Quaternion.Angle(part.localRotation, Quaternion.Euler(0f, 90f, 0f)) < 0.1f) turned++;
+            }
+            Assert.AreEqual(1, upright);
+            Assert.AreEqual(1, turned);
             Assert.AreEqual(clip.ThetaAt(150), Mathf.DeltaAngle(0f, beam.localEulerAngles.z), 0.01f);
             Assert.AreEqual(baseFov - 2f, game.FxFovDeg, 0.01f);
             Assert.AreEqual(0.175f, game.FxVignette, 1e-4f);
@@ -1132,10 +1151,29 @@ namespace RiggedScale.Tests
             Assert.IsTrue(Child(game, "Smoke " + smoke.uid).gameObject.activeSelf, "연기가 보인다");
             Transform hung = Child(game, Stage2Items.UnderWeight + " " + under.uid);
             Assert.Less(hung.localPosition.y, -ScaleGeometry.PanDrop, "밑걸이 추는 접시 밑에 있다");
+            for (int col = 0; col < 3; col++)
+            {
+                Transform link = Child(game, "Hanger " + col);
+                Assert.AreSame(hung.parent, link.parent);
+                Assert.AreEqual(0.24f + col * 0.06f, link.localPosition.x, 1e-6f);
+                Assert.AreEqual(hung.localPosition.z, link.localPosition.z, 1e-6f);
+                Assert.AreEqual(-0.108f, link.localPosition.y + link.localScale.y / 2, 1e-6f);
+                Assert.AreEqual(hung.localPosition.y + hung.localScale.y / 2,
+                    link.localPosition.y - link.localScale.y / 2, 1e-6f);
+                Assert.IsNull(link.GetComponent<Collider>());
+            }
             Transform tall = Child(game, Stage2Items.BigGold + " " + big.uid);
             Assert.Greater(tall.localScale.y, 0.07f, "대형 틀은 두 층 높이다");
             Transform long_ = Child(game, Stage2Items.Snake + " " + snake.uid);
-            Assert.Greater(long_.localScale.x, long_.localScale.z, "가로로 놓은 뱀");
+            Assert.AreEqual(0.052f, long_.localScale.x, 1e-5f);
+            Assert.AreEqual(0.112f, long_.localScale.z, 1e-5f);
+            Assert.AreEqual(0.27f, long_.localPosition.x, 1e-5f);
+            Assert.AreEqual(0.06f, long_.localPosition.z, 1e-5f);
+            Assert.Less(Quaternion.Angle(long_.localRotation, Quaternion.Euler(0f, 90f, 0f)), 0.1f);
+            Renderer snakeRenderer = long_.GetComponent<Renderer>();
+            Renderer goldRenderer = tall.GetComponent<Renderer>();
+            Assert.AreSame(goldRenderer.sharedMaterial, snakeRenderer.sharedMaterial);
+            Assert.AreNotEqual(Tint(goldRenderer), Tint(snakeRenderer));
             Assert.AreEqual(2, rc.VisibleBars, "대형 틀은 금괴 2개");
 
             // 3초를 돌린다: 화약이 1.0초에 터지고 오류 없이 판정까지 간다

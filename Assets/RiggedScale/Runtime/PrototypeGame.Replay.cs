@@ -152,7 +152,7 @@ namespace RiggedScale
             {
                 ReplayItem item = replayClip.items[i];
                 Vector3 pos, size;
-                PoseOf(item.def, item.cell, item.rotated, out pos, out size);
+                PoseOf(item.def, item.cell, item.rotated, out pos, out size, out _);
                 replayItemViews.Add(Box("Replay " + item.def.id, beamView, pos, size, ColorOf(item.uid, item.def)));
             }
             for (int i = 0; i < replayClip.weights.Length; i++)
@@ -227,8 +227,8 @@ namespace RiggedScale
                 GameObject view = replayItemViews[i];
                 int myDebris = item.collapses ? debrisIndex++ : -1;
                 bool show = ReplayCut.Placed(c, item, t);
-                Vector3 pos, size;
-                PoseOf(item.def, item.cell, item.rotated, out pos, out size);
+                Vector3 pos;
+                PoseOf(item.def, item.cell, item.rotated, out pos, out _, out Quaternion rotation);
                 if (show && step >= 0)
                 {
                     // 3초 구간: 기록된 프레임으로 위치와 숨김을 덮어쓴다 (얼음, 쥐). 벗겨졌거나 탄 덮개는 보이지 않는다
@@ -252,13 +252,13 @@ namespace RiggedScale
                     {
                         view.transform.position = world;
                         view.transform.rotation = root.rotation * finalTilt
-                            * Quaternion.AngleAxis(300f * tau * (1f + 0.4f * (myDebris % 3)), new Vector3(0.3f, 0.2f, 1f));
+                            * Quaternion.AngleAxis(300f * tau * (1f + 0.4f * (myDebris % 3)), new Vector3(0.3f, 0.2f, 1f)) * rotation;
                     }
                 }
                 else
                 {
                     view.transform.localPosition = pos;
-                    view.transform.localRotation = Quaternion.identity;
+                    view.transform.localRotation = rotation;
                 }
                 if (view.activeSelf != show) view.SetActive(show);
             }
