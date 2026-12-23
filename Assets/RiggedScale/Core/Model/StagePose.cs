@@ -332,6 +332,14 @@ namespace RiggedScale.Core
         public Vec3f pos, target;
         public CameraPose(Vec3f pos, Vec3f target) { this.pos = pos; this.target = target; }
         public static CameraPose Mix(CameraPose a, CameraPose b, float k) { return new CameraPose(V3.Lerp(a.pos, b.pos, k), V3.Lerp(a.target, b.target, k)); }
+
+        /// <summary>저울 좌표의 점이 w×h 화면의 어디에 보이는가 (왼쪽 위가 0,0). fovDeg는 세로 시야각.</summary>
+        public Vec2f Screen(Vec3f p, float fovDeg, float w, float h)
+        {
+            Vec3f f = V3.Norm(V3.Sub(target, pos)), r = V3.Norm(V3.Cross(V3.Up, f)), u = V3.Cross(f, r), d = V3.Sub(p, pos);
+            float k = h * 0.5f / ((float)Math.Tan(fovDeg * 0.5f * V3.Deg) * Math.Max(1e-4f, V3.Dot(d, f)));
+            return new Vec2f(w * 0.5f + V3.Dot(d, r) * k, h * 0.5f - V3.Dot(d, u) * k);
+        }
     }
 
     /// <summary>
@@ -346,7 +354,7 @@ namespace RiggedScale.Core
         /// <summary>쏟아지는 금화: 플레이어의 접시 가까이. 화면 왼쪽은 결과 글씨의 자리다.</summary>
         public static readonly CameraPose Gold = new CameraPose(new Vec3f(0.17f, 0.03f, -0.70f), new Vec3f(0.215f, -0.235f, 0f));
         /// <summary>3초가 끝나갈 때: 조금 낮게 다가선다. 좁아진 시야각에서도 눈금판의 장식이 화면 안에 든다.</summary>
-        public static readonly CameraPose Tense = new CameraPose(new Vec3f(0f, 0.33f, -1.23f), new Vec3f(0f, -0.078f, 0f));
+        public static readonly CameraPose Tense = new CameraPose(new Vec3f(0f, 0.345f, -1.30f), new Vec3f(0f, -0.088f, 0f));
         /// <summary>정비: 저울이 화면 왼쪽으로 비켜 상점 자리를 낸다.</summary>
         public static readonly CameraPose Shop = new CameraPose(new Vec3f(0.44f, 0.30f, -1.30f), new Vec3f(0.36f, -0.12f, 0f));
 

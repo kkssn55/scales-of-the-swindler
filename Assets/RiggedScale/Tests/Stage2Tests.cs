@@ -558,59 +558,74 @@ namespace RiggedScale.Core.Tests
             }
         }
     }
-    /// <summary>임시 화면 배치: 어떤 창 크기에서도 양옆 패널이 접시를 가리지 않아야 한다.</summary>
+    /// <summary>화면 배치: 어떤 창 크기에서도 저울이 화면 안에 있고, 아래쪽 가방 판이 접시를 가리지 않아야 한다.</summary>
     public class HudLayoutTests
     {
+        const float ShelfTop = 146f;        // 가방 판의 높이와 밑의 틈 (Hud.Deal.cs의 ShelfH + 12)
+
         [TestCase(1920, 1080)]
         [TestCase(1280, 720)]
         [TestCase(960, 540)]
-        [TestCase(800, 450)]        // 높이 540 미만: 패널 배율이 0.6에서 멈춘다
+        [TestCase(800, 450)]
         [TestCase(640, 360)]
         [TestCase(1280, 800)]       // 16:10
         [TestCase(1024, 768)]       // 4:3
         [TestCase(800, 600)]
         [TestCase(1280, 1024)]      // 5:4
         [TestCase(2560, 1080)]      // 21:9
-        public void PanelsNeverCoverThePans(int w, int h)
+        public void NothingCoversTheScale(int w, int h)
         {
-            float fov = HudLayout.FovDeg(w, h);
-            float edge = HudLayout.StageEdgePx(h, fov);
-            float panelInner = w * 0.5f - HudLayout.PanelPx(h);
-            Assert.LessOrEqual(edge, panelInner - HudLayout.Pad * HudLayout.Scale(h) + 0.5f,
-                w + "x" + h + ": 접시 끝 " + edge.ToString("0") + "px, 패널 안쪽 " + panelInner.ToString("0") + "px, 시야각 " + fov.ToString("0.0"));
+            float k = HudLayout.Scale(w, h), fov = HudLayout.FovDeg(w, h), uw = w / k, uh = h / k;
             Assert.IsTrue(HudLayout.Fits(w, h));
+            Assert.LessOrEqual(HudLayout.StageEdgePx(h, fov), w * 0.5f - HudLayout.Margin * k + 0.5f);
             Assert.GreaterOrEqual(fov, HudLayout.BaseFovDeg);
             Assert.Less(fov, HudLayout.MaxFovDeg);
+            CameraPose cam = CameraPlan.Place;
+            float pan = cam.Screen(new Vec3f(ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop - StageGeometry.PanSink - 0.02f, -StageGeometry.PanRimR), fov, uw, uh).y;
+            float foot = cam.Screen(new Vec3f(0f, StageGeometry.TableY, -0.07f), fov, uw, uh).y;
+            float dial = cam.Screen(new Vec3f(0f, ScaleDial.OuterRadius, ScaleDial.DialZ), fov, uw, uh).y;
+            Assert.Less(pan, uh - ShelfTop - 60f, "접시와 가방 판 사이에 평형계의 자리가 남는다");
+            Assert.Less(foot, uh - ShelfTop + 10f, "저울의 발이 가방 판에 묻히지 않는다");
+            Assert.Greater(dial, 8f, "눈금판이 화면 위로 나가지 않는다");
         }
 
         [Test]
-        public void WideScreens_KeepTheBaseFieldOfView()
+        public void OnlyTallWindows_WidenTheFieldOfView()
         {
             Assert.AreEqual(40f, HudLayout.FovDeg(1920, 1080), 1e-3f);
             Assert.AreEqual(40f, HudLayout.FovDeg(1280, 720), 1e-3f);
-            Assert.Greater(HudLayout.FovDeg(800, 450), 40f, "작은 창에서는 시야각을 넓혀 천칭을 패널 사이에 넣는다");
-            Assert.Greater(HudLayout.FovDeg(1024, 768), HudLayout.FovDeg(1280, 800));
+            Assert.AreEqual(40f, HudLayout.FovDeg(1024, 768), 1e-3f);
+            Assert.Greater(HudLayout.FovDeg(700, 900), 40f, "세로로 긴 창에서는 시야각을 넓혀 두 접시를 다 넣는다");
+            Assert.Greater(HudLayout.FovDeg(600, 900), HudLayout.FovDeg(700, 900));
         }
 
         [Test]
-        public void StageEdge_At720p_MatchesTheRenderedPan()
+        public void StageEdge_MatchesTheCamera()
         {
-            // 미리보기(tools/NoirPreview)로 그린 1280×720 화면에서 플레이어 접시의 테는 가운데에서 약 335px이다
-            Assert.That(HudLayout.StageEdgePx(720, 40f), Is.EqualTo(335f).Within(6f));
-            Assert.That(HudLayout.Scale(720), Is.EqualTo(0.8f).Within(1e-4f));
-            Assert.That(HudLayout.Scale(450), Is.EqualTo(0.6f).Within(1e-4f));
+            // 시야각을 정하는 어림과 실제 카메라가 같은 점을 같은 자리에 놓는다
+            var rim = new Vec3f(ScaleGeometry.PanCenterX + StageGeometry.PanRimR, -ScaleGeometry.PanDrop - StageGeometry.PanSink, -0.06f);
+            Assert.That(CameraPlan.Place.Screen(rim, 40f, 1280f, 720f).x - 640f, Is.EqualTo(HudLayout.StageEdgePx(720f, 40f)).Within(0.5f));
+            Vec2f middle = CameraPlan.Place.Screen(CameraPlan.Place.target, 40f, 1280f, 720f);
+            Assert.That(middle.x, Is.EqualTo(640f).Within(0.01f));
+            Assert.That(middle.y, Is.EqualTo(360f).Within(0.01f));
+        }
+
+        [Test]
+        public void Scale_FollowsTheSmallerSide()
+        {
+            Assert.That(HudLayout.Scale(1280, 720), Is.EqualTo(0.8f).Within(1e-4f));
+            Assert.That(HudLayout.Scale(1920, 1080), Is.EqualTo(1.2f).Within(1e-4f));
+            Assert.That(HudLayout.Scale(1024, 768), Is.EqualTo(768f / 900f).Within(1e-4f));
+            Assert.That(HudLayout.Scale(1000, 1000), Is.EqualTo(1000f / HudLayout.MinWidth).Within(1e-4f), "가로가 좁으면 가로에 맞춘다");
+            Assert.That(HudLayout.Scale(320, 180), Is.EqualTo(HudLayout.MinScale).Within(1e-4f), "글자를 읽을 수 있게 더 줄이지는 않는다");
         }
 
         [Test]
         public void TooNarrowWindow_IsReportedAsNotFitting()
         {
-            Assert.IsFalse(HudLayout.Fits(400, 800), "세로로 긴 창은 맞추지 못한다");
-            // 틈(Pad)까지 넣은 기준: 4:3은 약 621×466부터 맞는다. 600×450은 붙기만 하고 틈이 없다
-            Assert.IsFalse(HudLayout.Fits(600, 450));
+            Assert.IsFalse(HudLayout.Fits(300, 900), "세로로 아주 긴 창은 맞추지 못한다");
+            Assert.AreEqual(HudLayout.MaxFovDeg, HudLayout.FovDeg(300, 900), 1e-3f);
             Assert.IsTrue(HudLayout.Fits(640, 480));
-            Assert.IsFalse(HudLayout.Fits(540, 304), "16:9는 약 551×310부터");
-            Assert.IsTrue(HudLayout.Fits(560, 315));
-            Assert.AreEqual(HudLayout.MaxFovDeg, HudLayout.FovDeg(400, 800), 1e-3f);
         }
     }
 }

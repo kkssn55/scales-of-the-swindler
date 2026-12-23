@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+
+namespace RiggedScale.Core
+{
+    /// <summary>판정 화면. 성사는 도장이 찍히는 순간부터 바로 터진다: 등급, 돈, 재주 딱지, 새 수법. 글은 화면 왼쪽에 놓인다 (금화는 오른쪽).</summary>
+    public sealed partial class Hud
+    {
+        readonly List<string> marks = new List<string>();
+
+        void Verdict()
+        {
+            DealResult r = rc.Result;
+            if (r == null) return;
+            float t = rc.SinceVerdict > 0f ? rc.SinceVerdict : rc.StateTime;
+            bool won = r.outcome == DealOutcome.Success;
+            MoneyPlate(w - Edge, Edge, RewardShow.CashShown(rc.bag.cashG, r, v.landed));
+            float was = g.Alpha(V3.Step(0.6f, 1.0f, t));
+            BossPlate(Edge, Edge);
+            g.Alpha(was);
+            if (won) Won(r, t); else Lost(r, t);
+        }
+
+        // ───── 성사 ─────
+
+        void Won(DealResult r, float t)
+        {
+            float x = Math.Max(56f, w * 0.055f), y = h * 0.335f;
+            bool great = r.grade >= DealGrade.Great;
+
+            // 등급: 크게 튀어나온다. 완벽은 빛이 터진다
+            float gt = t - RewardShow.GradeAt;
+            if (gt > 0f)
+            {
+                string word = RewardText.Grade(r.grade);
+                float size = r.grade == DealGrade.Perfect ? 104f : great ? 94f : 82f, ww = HudFonts.Width(HudFont.Black, word, size);
+                if (great)
+                {
+                    float burst = 1f - V3.Step(0f, 0.7f, gt);
+                    g.Glow(x + ww * 0.5f, y, ww * (0.75f + 0.25f * burst), 150f, Gold.Fade(0.16f + 0.55f * burst));
+                }
+                g.Bend(RewardShow.Pop(gt), r.grade == DealGrade.Perfect ? -3f : 0f, x + ww * 0.35f, y);
+                if (great) GoldText(word, x, y, size, HudAlign.Left);
+                else g.Text(word, x, y, size, Ivory, Ink.Hex(0xE0CBA0), HudAlign.Left, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
+                g.Straight();
+            }
+
+            // 돈: 금화가 내려앉는 만큼 올라간다
+            float mt = t - RewardShow.PourAt;
+            if (mt > 0f)
+            {
+                int got = (int)Math.Round(r.payoutDueG * (double)V3.Clamp01(v.landed));
+                float beat = v.landed < 1f ? 1f + 0.03f * V3.Sin(t * 40f) : 1f;
+                g.Bend(RewardShow.Pop(mt) * beat, 0f, x + 120f, y + 92f);
+                GoldText("+" + Money(got), x, y + 92f, 74f, HudAlign.Left);
+                g.Straight();
+            }
+
+            // 얼마나 아슬아슬했나
+            if (t > 0.55f)
+            {
+                float was = g.Alpha(V3.Step(0.55f, 0.8f, t));
+                string line = "가장 기운 순간 " + F2(Math.Abs(r.worstDeg)) + "°" + (r.swindledKg > 0.05f ? "  ·  속인 무게 " + F1(r.swindledKg) + "kg" : "");
+                g.Text(line, x + 4f, y + 146f, 20f, Ivory, Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
+                g.Alpha(was);
+            }
+
+            // 재주 딱지
+            marks.Clear();
+            for (int i = 0; i < 8; i++)
+                if ((r.feats & (DealFeat)(1 << i)) != 0) marks.Add(RewardText.Feat((DealFeat)(1 << i)));
+            float cx = x, cy = y + 190f;
+            for (int i = 0; i < marks.Count; i++)
+            {
+                float ft = t - RewardShow.FeatAt(i);
+                if (ft <= 0f) break;
+                float cw = HudFonts.Width(HudFont.Sans, marks[i], 20f) + 22f;
+                if (cx + cw > x + Math.Min(520f, w * 0.42f)) { cx = x; cy += 44f; }
+                g.Bend(RewardShow.Pop(ft), 0f, cx + cw * 0.5f, cy);
+                if (ft < 0.3f) g.Glow(cx + cw * 0.5f, cy, cw * 0.8f, 40f, Gold.Fade(0.5f * (1f - ft / 0.3f)));
+                Chip(marks[i], cx, cy, 20f, Gold, 0.20f);
+                g.Straight();
+                cx += cw + 10f;
+            }
+            float after = RewardShow.FeatAt(marks.Count);
+            cy += marks.Count > 0 ? 56f : 6f;
+
+            // 처음 쓴 수법은 장부에 적힌다
+            if (r.newCombos != Combo.None && t > after + 0.1f)
+            {
+                float nt = t - after - 0.1f;
+                string names = "";
+                for (int i = 0; i < Combos.Count; i++) if ((r.newCombos & Combos.At(i)) != 0) names += (names.Length > 0 ? ", " : "") + Combos.Name(Combos.At(i));
+                g.Bend(RewardShow.Pop(nt), 0f, x + 130f, cy);
+                g.Glow(x + 160f, cy, 240f, 50f, Rare.Fade(0.10f + 0.40f * (1f - V3.Step(0f, 0.6f, nt))));
+                float lw = g.Text("새 수법", x, cy, 21f, Rare, Rare, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
+                float size = Fit(names, w * 0.42f - lw - 16f, 30f);
+                g.Text(names, x + lw + 14f, cy, size, Ivory, Ink.Hex(0xE6CCFF), HudAlign.Left, HudFont.Sans, 3.5f, Black.Fade(0.9f), 2f);
+                g.Straight();
+                cy += 50f;
+            }
+
+            // 기세
+            int streak = r.committed ? r.streak : rc.Streak + 1;
+            if (streak >= 2 && t > after)
+            {
+                g.Bend(RewardShow.Pop(t - after), 0f, x + 80f, cy);
+                g.Text("기세 ×" + streak, x, cy, 34f, Ink.Hex(0xFFD08A), Ink.Hex(0xFF6A2A), HudAlign.Left, HudFont.Black, 4f, Black.Fade(0.92f), 3f);
+                g.Straight();
+                cy += 46f;
+            }
+            if (r.committed) Aftermath(r, x, cy);
+            Next(x, true);
+        }
+
+        // ───── 실패 ─────
+
+        void Lost(DealResult r, float t)
+        {
+            float x = Math.Max(56f, w * 0.055f), y = h * 0.36f, ft = t - RewardShow.FailWordAt;
+            bool close = r.nearMiss && r.outcome == DealOutcome.Unlevel;
+            if (ft > 0f)
+            {
+                string word = close ? "아깝다!" : ItemText.Outcome(r.outcome);
+                float size = 88f, ww = HudFonts.Width(HudFont.Black, word, size);
+                float shake = ft < 0.35f && r.outcome == DealOutcome.Collapse ? V3.Sin(ft * 90f) * 9f * (1f - ft / 0.35f) : 0f;
+                g.Bend(RewardShow.Pop(ft), 0f, x + ww * 0.35f, y);
+                if (close) g.Text(word, x + shake, y, size, Ink.Hex(0xFFE3B0), Ink.Hex(0xFF9A3C), HudAlign.Left, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
+                else g.Text(word, x + shake, y, size, Ink.Hex(0xFFB3A0), Ink.Hex(0xD0322A), HudAlign.Left, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
+                g.Straight();
+                float was = g.Alpha(V3.Step(0.12f, 0.32f, ft));
+                string miss = RewardText.NearMiss(r), hint = ItemText.FailHint(rc);
+                float ly = y + 74f;
+                if (miss.Length > 0) { Caption("*" + miss + "*로 놓쳤다", x + 4f, ly, 32f, HudAlign.Left); ly += 44f; }
+                if (hint.Length > 0) { Caption(hint, x + 4f, ly, 25f, HudAlign.Left); ly += 42f; }
+                g.Alpha(was);
+                if (r.committed) Aftermath(r, x, ly + 6f);
+            }
+
+            // 되감기: 2초 안에 정한다. 고리가 줄어든다
+            if (rc.CanRewind)
+            {
+                float left = V3.Clamp01(1f - rc.StateTime / Math.Max(0.1f, rc.rules.rewindWindowSec));
+                float bw = 330f, bx = w * 0.5f - bw * 0.5f, by = h - 168f, beat = 0.5f + 0.5f * V3.Sin(v.clock * 14f);
+                g.Glow(w * 0.5f, by + 42f, 300f, 110f, Ice.Fade(0.20f + 0.25f * beat));
+                g.Bend(1f + 0.025f * beat, 0f, w * 0.5f, by + 42f);
+                Button(bx, by, bw, 84f, "◀◀ 되감기", Look.Red, HudAct.Rewind, key: "R", size: 36f);
+                g.Straight();
+                g.Ring(bx - 40f, by + 42f, 26f, 26f, Black.Fade(0.6f));
+                g.Ring(bx - 40f, by + 42f, 26f, 7f, Ink.Mix(Red, Ice, left), 0f, 360f * left);
+                Caption("다시 놓을 수 있다. 남은 되감기 *" + rc.RewindLeft + "번*", w * 0.5f, by + 112f, 21f);
+                Button(w - Edge - 190f, h - 60f, 190f, 42f, "그냥 넘어간다", Look.Quiet, HudAct.Confirm, key: "Enter", size: 16f);
+            }
+            else Next(x, false);
+        }
+
+        /// <summary>확정된 뒤: 의심과 잃은 것. 나쁜 소식만 짧게 적는다.</summary>
+        void Aftermath(DealResult r, float x, float y)
+        {
+            lines.Clear();
+            ResultLines(r, lines);
+            for (int i = 0; i < lines.Count && i < 6; i++)
+                g.Text(lines[i], x + 4f, y + i * 28f, 19f, i == 0 ? (r.suspicionAdded > 0 ? Ink.Hex(0xFFB3A0) : Green) : Ivory, i == 0 ? (r.suspicionAdded > 0 ? Ink.Hex(0xFFB3A0) : Green) : Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
+        }
+
+        readonly List<string> lines = new List<string>();
+
+        /// <summary>거래가 남긴 것을 한 줄씩. 첫 줄은 늘 의심이다.</summary>
+        void ResultLines(DealResult r, List<string> to)
+        {
+            to.Add(r.suspicionReset ? "의심을 태워 없앴다. 지금 " + r.suspicionAfter + "%" : r.suspicionAdded > 0 ? "의심 +" + r.suspicionAdded + "  →  " + r.suspicionAfter + "%" : "아무도 의심하지 않는다");
+            if (r.counterNewlyActive) to.Add("보스가 눈치챘다: 다음부터 " + ItemText.Counter(rc.boss.counter.kind));
+            if (r.newSealedTags != ItemTag.None) to.Add("다음부터 봉인: " + ItemText.Tags(r.newSealedTags));
+            if (r.newInspectTags != ItemTag.None) to.Add("다음부터 꼼꼼히 본다: " + ItemText.Tags(r.newInspectTags));
+            if (r.brokenCount > 0) to.Add("부서졌다: " + string.Join(", ", r.brokenNames.ToArray()));
+            if (r.exposedCount > 0) to.Add("들킨 소품 " + r.exposedCount + "개" + (r.exposedContraband > 0 ? ", 그중 밀수품 " + r.exposedContraband + "개" : ""));
+            if (r.contrabandVoid) to.Add("밀수품이 보여서 거래가 깨졌다");
+            if (r.probeDetected > 0) to.Add("청진기가 녹는 속 " + r.probeDetected + "개를 들었다");
+            if (r.livingMoves > 0 && rc.boss.livingMoveAdd > 0) to.Add("산 것이 " + r.livingMoves + "번 움직이는 소리를 들었다");
+            if (r.swung) to.Add("너무 크게 흔들렸다 (" + F1(r.maxAbsDeg) + "°)");
+            if (r.lv1) to.Add("같은 수를 두 번 이어 썼다");
+            if (r.rewindPenalty) to.Add("악마는 되감은 것을 안다");
+            if (r.thrown) to.Add("던진 소품은 돌아오지 않는다");
+            if (r.acidCorroded > 0) to.Add("새어 나온 염산이 소품 " + r.acidCorroded + "개를 삭였다");
+        }
+
+        /// <summary>다음으로 넘어가는 단추와 남은 시간.</summary>
+        void Next(float x, bool won)
+        {
+            float wait = rc.StateTime;
+            if (wait < 0.35f) return;
+            float was = g.Alpha(V3.Step(0.35f, 0.6f, wait));
+            Button(w - Edge - 250f, h - 84f, 250f, 62f, won ? "챙겨 가자" : "다음으로", won ? Look.Gold : Look.Plain, HudAct.Confirm, key: "Space", size: 25f);
+            if (v.canReplay)
+            {
+                Button(Edge, h - 60f, 176f, 42f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 16f);
+                Button(Edge + 184f, h - 60f, 110f, 42f, v.exporting ? "저장 중" : "내보내기", Look.Quiet, HudAct.Export, !v.exporting, size: 16f);
+            }
+            g.Alpha(was);
+        }
+    }
+}

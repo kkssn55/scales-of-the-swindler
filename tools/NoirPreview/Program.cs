@@ -18,6 +18,14 @@ static class Program
         Directory.CreateDirectory(dir);
         File.WriteAllBytes(Path.Combine(dir, "noise.bin"), NoirTextures.NoiseTile());
         File.WriteAllBytes(Path.Combine(dir, "relief.bin"), NoirTextures.CoinRelief());
+        // 가방과 상점의 그림
+        foreach (string id in ItemIcon.Ids)
+        {
+            string file = Path.Combine(dir, "icon-" + id + ".bin");
+            if (File.Exists(file)) continue;
+            byte[] px = id == "cash" ? ItemIcon.Draw(Bag.CashSackDef, ItemIcon.Px) : id == "compressed_gold" ? ItemIcon.Draw(Bag.CompressedGoldDef, ItemIcon.Px) : ItemIcon.Draw(Setups.DefOf(id), ItemIcon.Px);
+            File.WriteAllBytes(file, px);
+        }
         var names = new List<string>();
         for (int i = 1; i < args.Length; i++) names.Add(args[i]);
         if (names.Count == 0) names.AddRange(Setups.Names);
@@ -142,7 +150,7 @@ sealed class SceneDump
     int shotCount;
 
     /// <summary>카메라 하나. 빛은 그때의 rig를 그대로 적는다.</summary>
-    public void Shot(string name, int width, int height, Vec3f pos, Vec3f target, float fovDeg, NoirRig rig)
+    public void Shot(string name, int width, int height, Vec3f pos, Vec3f target, float fovDeg, NoirRig rig, HudList hud = null)
     {
         if (shotCount++ > 0) shots.Append(",\n");
         shots.Append("{\"name\":\"").Append(name).Append("\",\"width\":").Append(width).Append(",\"height\":").Append(height)
@@ -159,7 +167,28 @@ sealed class SceneDump
                 shots.Append(i > 0 ? "," : "").Append(N(list[i].x)).Append(',').Append(N(list[i].y)).Append(',').Append(N(list[i].z)).Append(',').Append(N(list[i].w));
             shots.Append(']');
         }
-        shots.Append("}}");
+        shots.Append("}");
+        if (hud != null) shots.Append(",\n\"hud\":").Append(Screen(hud));
+        shots.Append("}");
+    }
+
+    static string C(Ink c) { return "[" + (int)(c.r * 255f + 0.5f) + "," + (int)(c.g * 255f + 0.5f) + "," + (int)(c.b * 255f + 0.5f) + "," + N(c.a) + "]"; }
+
+    /// <summary>화면의 글과 단추. view.html이 캔버스에 그린다.</summary>
+    static string Screen(HudList hud)
+    {
+        var s = new StringBuilder("[");
+        for (int i = 0; i < hud.draws.Count; i++)
+        {
+            HudDraw d = hud.draws[i];
+            s.Append(i > 0 ? ",\n" : "").Append("{\"k\":\"").Append(d.kind).Append("\",\"x\":").Append(N(d.x)).Append(",\"y\":").Append(N(d.y)).Append(",\"w\":").Append(N(d.w)).Append(",\"h\":").Append(N(d.h))
+                .Append(",\"top\":").Append(C(d.top)).Append(",\"bottom\":").Append(C(d.bottom)).Append(",\"line\":").Append(C(d.line)).Append(",\"border\":").Append(N(d.border)).Append(",\"radius\":").Append(N(d.radius))
+                .Append(",\"soft\":").Append(N(d.soft)).Append(",\"from\":").Append(N(d.from)).Append(",\"sweep\":").Append(N(d.sweep)).Append(",\"font\":\"").Append(d.font).Append("\",\"zoom\":").Append(N(d.zoom))
+                .Append(",\"turn\":").Append(N(d.turn)).Append(",\"px\":").Append(N(d.px)).Append(",\"py\":").Append(N(d.py));
+            if (d.text != null) s.Append(",\"text\":\"").Append(d.text.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\"");
+            s.Append("}");
+        }
+        return s.Append("]").ToString();
     }
 
     public string Summary() { return drawCount + " draws, " + meshes.Count + " meshes, " + triangles + " triangles, " + shotCount + " shots"; }

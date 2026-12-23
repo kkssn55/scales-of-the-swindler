@@ -135,6 +135,48 @@ function look(pos, fwd, upHint) {
 }
 const persp = (fov, aspect, n, f) => { const t = 1 / Math.tan(fov * Math.PI / 360); return [t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (n + f) / (n - f), -1, 0, 0, 2 * n * f / (n - f), 0]; };
 
+// ───── 화면의 글과 단추 (HudList를 캔버스에) ─────
+const icons = {};
+window.prepare = async files => {
+  for (const [name, file] of Object.entries(files.fonts)) { const f = new FontFace(name, `url(/${file})`); await f.load(); document.fonts.add(f); }
+  for (const id of files.icons) {
+    const raw = new Uint8ClampedArray(await get('/icon-' + id + '.bin')), n = Math.round(Math.sqrt(raw.length / 4)), img = new ImageData(n, n);
+    for (let y = 0; y < n; y++) img.data.set(raw.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4);
+    const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').putImageData(img, 0, 0); icons[id] = c;
+  }
+};
+function screen(list, W, H) {
+  const page = document.createElement('canvas'); page.width = W; page.height = H;
+  const c = page.getContext('2d'), k = Math.max(0.4, Math.min(H / 900, W / 1180)), rgba = v => `rgba(${v[0]},${v[1]},${v[2]},${v[3]})`;
+  c.drawImage(canvas, 0, 0); c.fontKerning = 'none';
+  for (const d of list) {
+    c.save(); c.setTransform(k, 0, 0, k, 0, 0);
+    if (d.zoom !== 1 || d.turn) { c.translate(d.px, d.py); c.rotate(d.turn * Math.PI / 180); c.scale(d.zoom, d.zoom); c.translate(-d.px, -d.py); }
+    const fade = (y0, y1) => { if (d.top.join() === d.bottom.join()) return rgba(d.top); const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, rgba(d.top)); g.addColorStop(1, rgba(d.bottom)); return g; };
+    if (d.k === 'Box') {
+      if (d.soft > 0) c.filter = `blur(${d.soft * k * 0.5}px)`;
+      c.beginPath(); c.roundRect(d.x, d.y, d.w, d.h, d.radius); c.fillStyle = fade(d.y, d.y + d.h); c.fill(); c.filter = 'none';
+      if (d.border > 0) { c.beginPath(); c.roundRect(d.x + d.border / 2, d.y + d.border / 2, d.w - d.border, d.h - d.border, Math.max(0, d.radius - d.border / 2)); c.lineWidth = d.border; c.strokeStyle = rgba(d.line); c.stroke(); }
+    } else if (d.k === 'Ring') {
+      c.beginPath(); const a = (d.from - 90) * Math.PI / 180; c.arc(d.x, d.y, Math.max(0.01, d.w - d.h / 2), a, a + d.sweep * Math.PI / 180); c.lineWidth = d.h; c.strokeStyle = rgba(d.top); c.stroke();
+    } else if (d.k === 'Glow') {
+      c.globalCompositeOperation = 'lighter'; c.translate(d.x + d.w / 2, d.y + d.h / 2); c.scale(d.w / 2, d.h / 2);
+      const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); for (let i = 0; i <= 8; i++) { const t = i / 8, f = (1 - t) * (1 - t); g.addColorStop(t, `rgba(${d.top[0]},${d.top[1]},${d.top[2]},${d.top[3] * f})`); }
+      c.fillStyle = g; c.fillRect(-1, -1, 2, 2);
+    } else if (d.k === 'Icon') {
+      c.globalAlpha = d.top[3]; const i = icons[d.text];
+      if (i) c.drawImage(i, d.x, d.y, d.w, d.h); else { c.fillStyle = '#f0f'; c.fillRect(d.x + d.w * 0.2, d.y + d.h * 0.2, d.w * 0.6, d.h * 0.6); }
+    } else {
+      c.font = `${d.h}px ${d.font}`; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
+      if (d.border > 0) { c.lineWidth = d.border * 2; c.strokeStyle = rgba(d.line); if (d.soft > 0) c.strokeText(d.text, d.x, d.y + d.soft); c.strokeText(d.text, d.x, d.y); }
+      else if (d.soft > 0) { c.fillStyle = rgba(d.line); c.fillText(d.text, d.x, d.y + d.soft); }
+      c.fillStyle = fade(d.y - d.h * 0.78, d.y + d.h * 0.1); c.fillText(d.text, d.x, d.y);
+    }
+    c.restore();
+  }
+  return page.toDataURL('image/png');
+}
+
 window.draw = name => {
   const shot = scene.shots.find(s => s.name === name), W = shot.width, H = shot.height, rig = shot.rig;
   canvas.width = W; canvas.height = H;
@@ -206,7 +248,7 @@ window.draw = name => {
   let low = down[5];
   for (let i = 4; i >= 0; i--) { const t = hdr(down[i].w, down[i].h); blit(low, t, 5, { _RsBloom: down[i].t }); up.push(t); low = t; }
   blit(color, null, 6, { _RsBokeh: bokeh.t, _RsBeams: soft.t, _RsBloom: low.t });
-  const url = canvas.toDataURL('image/png');
+  const url = shot.hud ? screen(shot.hud, W, H) : canvas.toDataURL('image/png');
   [shadow, color, half, bokeh, beams, soft, bright, ...down.slice(1), ...up].forEach(drop);
   gl.deleteFramebuffer(ms); [mc, md, sd].forEach(r => gl.deleteRenderbuffer(r));
   return url;

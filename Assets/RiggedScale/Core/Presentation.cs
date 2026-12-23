@@ -408,38 +408,35 @@ namespace RiggedScale.Core
 
         public void Clear() { ByUser = false; ByFocus = false; }
     }
+
     /// <summary>
-    /// 임시 화면의 배치 규칙. 양옆 패널이 천칭을 가리지 않게 패널 배율과 카메라 시야각을 함께 정한다.
-    /// 패널은 화면 높이에 비례해 줄이되 글자를 읽을 수 있게 0.6배에서 멈추고,
-    /// 그래도 패널 사이가 좁으면 카메라 시야각을 넓혀 천칭을 그 사이에 넣는다.
+    /// 화면의 배치 규칙. 글과 단추는 높이 900을 기준으로 놓고 창의 크기에 맞춰 통째로 늘이고 줄인다.
+    /// 옆 패널이 없으므로 저울이 화면을 넓게 쓴다. 세로로 긴 창에서는 두 접시가 다 들어올 때까지 시야각을 넓힌다.
     /// </summary>
     public static class HudLayout
     {
-        public const float LeftWidth = 310f;        // 화면 단위 (배율을 곱하면 픽셀)
-        public const float RightWidth = 320f;
-        public const float Margin = 10f;
-        public const float Pad = 12f;               // 패널과 접시 사이에 남기는 틈
-        public const float DesignHeight = 900f;
-        public const float MinScale = 0.6f;
+        public const float Margin = 16f;            // 무대와 화면 가장자리 사이에 남기는 틈 (화면 단위)
+        public const float DesignHeight = 900f;     // 화면의 글과 단추는 이 높이를 기준으로 놓는다
+        public const float MinWidth = 1180f;        // 가로가 이보다 좁으면 가로에 맞춰 줄인다 (글과 단추가 겹치지 않게)
+        public const float MinScale = 0.4f;
         public const float BaseFovDeg = 40f;
         public const float MaxFovDeg = 75f;
 
-        // 카메라 자리와 바라보는 곳 (PrototypeGame이 그대로 쓴다)
-        public static readonly Vec3f CameraPos = new Vec3f(0f, 0.42f, -1.22f);
-        public static readonly Vec3f CameraTarget = new Vec3f(0f, -0.10f, 0f);
+        // 카메라 자리와 바라보는 곳. 저울의 발이 화면 아래쪽 가방 판의 바로 위에 온다
+        public static readonly Vec3f CameraPos = new Vec3f(0f, 0.415f, -1.29f);
+        public static readonly Vec3f CameraTarget = new Vec3f(0f, -0.134f, 0f);
 
         const float Deg2Rad = (float)(Math.PI / 180.0);
 
-        public static float Scale(float screenHeight)
-        {
-            float s = screenHeight / DesignHeight;
-            return s < MinScale ? MinScale : s;
-        }
+        // 옛 화면(PrototypeGame.Hud.cs의 두 옆 패널)이 쓰는 값. 새 화면을 끼우면 지운다
+        public const float LeftWidth = 310f, RightWidth = 320f;
+        public static float Scale(float screenHeight) { return Math.Max(0.6f, screenHeight / DesignHeight); }
 
-        /// <summary>넓은 쪽 패널이 화면 가장자리에서 차지하는 폭 (픽셀).</summary>
-        public static float PanelPx(float screenHeight)
+        /// <summary>화면 단위 하나가 몇 픽셀인가.</summary>
+        public static float Scale(float screenWidth, float screenHeight)
         {
-            return (Margin + (LeftWidth > RightWidth ? LeftWidth : RightWidth)) * Scale(screenHeight);
+            float s = Math.Min(screenHeight / DesignHeight, screenWidth / MinWidth);
+            return s < MinScale ? MinScale : s;
         }
 
         /// <summary>
@@ -462,10 +459,10 @@ namespace RiggedScale.Core
             return StageRatio() / (float)Math.Tan(fovDeg * 0.5f * Deg2Rad) * screenHeight * 0.5f;
         }
 
-        /// <summary>패널 사이에 무대가 들어가는 가장 좁은 세로 시야각 (도). 기본 40°보다 좁히지는 않는다.</summary>
+        /// <summary>두 접시가 화면에 다 들어가는 가장 좁은 세로 시야각 (도). 기본 40°보다 좁히지는 않는다.</summary>
         public static float FovDeg(float screenWidth, float screenHeight)
         {
-            float free = screenWidth * 0.5f - PanelPx(screenHeight) - Pad * Scale(screenHeight);
+            float free = screenWidth * 0.5f - Margin * Scale(screenWidth, screenHeight);
             if (free <= 1f) return MaxFovDeg;
             float needTan = StageRatio() * screenHeight * 0.5f / free;
             float baseTan = (float)Math.Tan(BaseFovDeg * 0.5f * Deg2Rad);
@@ -473,14 +470,10 @@ namespace RiggedScale.Core
             return fov > MaxFovDeg ? MaxFovDeg : fov;
         }
 
-        /// <summary>
-        /// 이 창 크기에서 패널이 접시를 가리지 않고 틈(Pad)까지 남는가. 가로가 아주 좁은 창에서는 false다.
-        /// 시야각을 정하는 식(FovDeg)과 같은 기준이다.
-        /// </summary>
+        /// <summary>이 창 크기에서 두 접시가 틈까지 남기고 다 보이는가. 세로로 아주 긴 창에서는 false다.</summary>
         public static bool Fits(float screenWidth, float screenHeight)
         {
-            float fov = FovDeg(screenWidth, screenHeight);
-            return StageEdgePx(screenHeight, fov) <= screenWidth * 0.5f - PanelPx(screenHeight) - Pad * Scale(screenHeight) + 0.5f;
+            return StageEdgePx(screenHeight, FovDeg(screenWidth, screenHeight)) <= screenWidth * 0.5f - Margin * Scale(screenWidth, screenHeight) + 0.5f;
         }
     }
 

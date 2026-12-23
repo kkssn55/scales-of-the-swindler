@@ -26,7 +26,7 @@ static class GameView
     {
         var gold = new Cascade();
         bool won = rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.outcome == DealOutcome.Success;
-        if (won) gold.Plan(1234u + (uint)rc.DealNumber, rc.Round.requiredBars * rc.Round.payoutPerBarG, 10);
+        if (won) gold.Plan(1234u + (uint)rc.DealNumber, rc.Result.payoutDueG, Rewards.Gems(rc.Result.grade));
         float theta = BeamDeg(rc, gold, sinceVerdict), sway = LightPlan.SwayDeg(rc);
         Xform panL = StagePose.Pan(-1, theta), panR = StagePose.Pan(1, theta);
 
@@ -189,7 +189,43 @@ static class GameView
         LightPlan.Apply(rc, rig, clock);
         CameraPose pose = CameraPlan.At(rc);
         rig.Lens = CameraPlan.Lens(rc, pose);
-        s.Shot(name, w, h, pose.pos, pose.target, CountdownFx.FovDeg(HudLayout.FovDeg(w, h), CountdownFx.Level(rc)), rig);
+        float fov = CountdownFx.FovDeg(HudLayout.FovDeg(w, h), CountdownFx.Level(rc));
+        s.Shot(name, w, h, pose.pos, pose.target, fov, rig, HudOff ? null : Screen(rc, clock, pose, fov, w, h));
+    }
+
+    /// <summary>화면의 글과 단추를 빼고 장면만 그린다 (환경 변수 HUD=0).</summary>
+    static readonly bool HudOff = Environment.GetEnvironmentVariable("HUD") == "0";
+
+    /// <summary>그 순간의 화면을 만들기 전에 손볼 것 (마우스 자리, 고른 소품 등).</summary>
+    public static Action<HudView, Hud> Touch;
+
+    static HudList Screen(RunController rc, float clock, CameraPose pose, float fov, int w, int h)
+    {
+        float k = HudLayout.Scale(w, h);
+        var v = new HudView
+        {
+            rc = rc, meta = new MetaProgress(), drag = new DragSession(rc), w = w / k, h = h / k, clock = clock, project = p => pose.Screen(p, fov, w / k, h / k),
+            lockLevel = LockOn.Level(rc.PreviewNow, rc.ToleranceDeg, rc.VisibleBars, rc.Round.requiredBars), lockAt = clock - 0.6f,
+            canReplay = rc.State == DealState.Maintenance, maintAt = clock - 5f,
+        };
+        if (rc.State == DealState.Countdown && rc.StepIndex >= rc.StampStartStep)
+        {
+            v.tickCount = StampTicks.Index(rc.StepIndex, rc.StampStartStep);
+            v.tickAt = clock - 0.02f;
+        }
+        if (rc.Result != null && rc.Result.outcome == DealOutcome.Success && rc.State != DealState.Placement)
+        {
+            var gold = new Cascade();
+            gold.Plan(1234u + (uint)rc.DealNumber, rc.Result.payoutDueG, Rewards.Gems(rc.Result.grade));
+            v.landed = gold.Landed(rc.SinceVerdict);
+        }
+        var hud = new Hud();
+        for (int i = 0; i < 40; i++)
+        {
+            if (Touch != null) Touch(v, hud);
+            hud.Build(v, 0.025f);
+        }
+        return hud.g;
     }
 
     // ───── 볼 순간들 ─────
@@ -223,9 +259,45 @@ static class GameView
 
     static void Run(RunController rc, Func<bool> until) { for (int i = 0; i < 20000 && !until(); i++) rc.Tick(0.01f); }
 
+    /// <summary>
+    /// 볼 순간을 더하는 자리: 이름 → 그 순간까지 진행한 런. 마우스 자리나 고른 소품은 Touch로 정한다. Moments.*.cs가 [ModuleInitializer]로 등록한다.
+    /// </summary>
+    public static readonly System.Collections.Generic.Dictionary<string, Func<RunController>> Moments = new System.Collections.Generic.Dictionary<string, Func<RunController>>();
+
+    /// <summary>새 런의 첫 배치 (시드 20261220, 5막 20거래).</summary>
+    public static RunController Fresh()
+    {
+        RunController rc = New();
+        Run(rc, () => rc.State == DealState.Placement);
+        return rc;
+    }
+
+    /// <summary>첫 거래를 성사시키는 배치.</summary>
+    public static void PlaceFirst(RunController rc) { First(rc); }
+
+    public static bool Place(RunController rc, string id, int col, int row, bool rotated = false)
+    {
+        int n = rc.layout.placed.Count;
+        Put(rc, id, col, row, rotated);
+        return rc.layout.placed.Count > n;
+    }
+
+    /// <summary>until이 될 때까지 0.01초씩 흐르게 한다.</summary>
+    public static void RunUntil(RunController rc, Func<bool> until) { Run(rc, until); }
+
     /// <summary>game:순간 — intro, place, count, slam, take, gold, fail / act:보스 — 그 막의 배치 화면.</summary>
     public static void Moment(SceneDump s, string what)
     {
+        Func<RunController> make;
+        if (Moments.TryGetValue(what, out make))
+        {
+            RunController ready = make();
+            Draw(s, ready, 12.3f, ready.SinceVerdict);
+            string[] size = (Environment.GetEnvironmentVariable("SIZE") ?? "1280x720").Split('x');       // 창 크기: SIZE=1024x768
+            Shot(s, ready, "view", 12.3f, int.Parse(size[0]), int.Parse(size[1]));
+            Touch = null;
+            return;
+        }
         RunController rc = New();
         string why;
         if (what == "probe")
@@ -278,7 +350,26 @@ static class GameView
         switch (what)
         {
             case "intro": rc.Tick(1.1f); break;
-            case "place": First(rc); break;
+            case "place": First(rc); rc.Tick(3.4f); break;
+            case "lock":
+                // 맞물린 순간
+                First(rc);
+                rc.Tick(3.4f);
+                Touch = (v, hud) => v.lockAt = v.clock - 0.22f;
+                break;
+            case "tip":
+                // 가방의 얼음 위에 마우스
+                First(rc);
+                rc.Tick(3.4f);
+                Touch = (v, hud) => { v.mouseX = v.w * 0.555f; v.mouseY = v.h - 80f; };
+                break;
+            case "drag":
+                // 얼음을 끌고 가는 중
+                Put(rc, PrototypeContent.FakeGold, 2, 0);
+                rc.Tick(6f);
+                foreach (ItemInstance it in rc.bag.items)
+                    if (it.data.id == PrototypeContent.FakeGold && !rc.layout.IsPlaced(it.uid)) { int uid = it.uid; Touch = (v, hud) => { if (!v.drag.Active) v.drag.Begin(uid); v.mouseX = v.w * 0.65f; v.mouseY = v.h * 0.62f; }; }
+                break;
             case "count": First(rc); rc.RingBell(out why); Run(rc, () => rc.StepIndex >= 272); break;
             case "slam": First(rc); rc.RingBell(out why); Run(rc, () => rc.State == DealState.CollapseJudge); rc.Tick(0.02f); since = rc.StateTime; break;
             case "take": First(rc); rc.RingBell(out why); Run(rc, () => rc.State == DealState.CollapseJudge); rc.Tick(0.62f); since = rc.StateTime; break;
@@ -292,5 +383,6 @@ static class GameView
         }
         Draw(s, rc, 12.3f, since);
         Shot(s, rc, "view", 12.3f);
+        Touch = null;
     }
 }

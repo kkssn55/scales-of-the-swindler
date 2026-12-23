@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), http = require('http'), { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
 
-const here = __dirname, noir = path.join(here, '../../Assets/RiggedScale/Resources/Noir');
+const here = __dirname, noir = path.join(here, '../../Assets/RiggedScale/Resources/Noir'), type = path.join(here, '../../Assets/RiggedScale/Resources/Fonts');
 const out = path.resolve(process.argv[2] || 'out');
 const only = process.argv.slice(3);
 
@@ -38,7 +38,8 @@ function translate(name) {
   fs.writeFileSync(path.join(out, 'shaders.json'), JSON.stringify(shaders));
 
   const server = http.createServer((q, r) => {
-    const f = q.url === '/' ? path.join(here, 'view.html') : path.join(out, path.basename(decodeURIComponent(q.url)));
+    const name = path.basename(decodeURIComponent(q.url));
+    const f = q.url === '/' ? path.join(here, 'view.html') : path.join(name.endsWith('.ttf') ? type : out, name);
     if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'content-type': f.endsWith('.html') ? 'text/html' : 'application/octet-stream' });
     fs.createReadStream(f).pipe(r);
@@ -49,6 +50,8 @@ function translate(name) {
   page.on('console', m => console.log('[page]', m.text()));
   page.on('pageerror', e => console.log('[error]', e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  const icons = fs.readdirSync(out).filter(f => /^icon-.*\.bin$/.test(f)).map(f => f.slice(5, -4));
+  await page.evaluate(f => window.prepare(f), { fonts: { Sans: 'IBMPlexSansKR-Bold.ttf', Black: 'BlackHanSans-Regular.ttf', Serif: 'SongMyung-Regular.ttf' }, icons });
   const scenes = fs.readdirSync(out).filter(f => f.endsWith('.mesh')).map(f => f.slice(0, -5)).filter(s => !only.length || only.includes(s));
   for (const scene of scenes) {
     const shots = await page.evaluate(s => window.load(s), scene);

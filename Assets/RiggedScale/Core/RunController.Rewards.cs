@@ -24,6 +24,16 @@ namespace RiggedScale.Core
         public float PlacementSec { get { return State == DealState.Placement ? placementBase + stateTimer : placementBase; } }
         /// <summary>빠른 손의 남은 정도: 배치를 시작할 때 1, 20초가 지나면 0.</summary>
         public float SwiftLeft { get { return Math.Max(0f, 1f - PlacementSec / Rewards.SwiftSec); } }
+
+        /// <summary>이 막이 끝날 때 내야 할 돈: 이자가 붙은 빚의 25%, 마지막 보스는 전액.</summary>
+        public int DueG
+        {
+            get
+            {
+                int grown = DebtG + Money.CeilPercent(DebtG, rules.compoundPercent);
+                return boss.fullRepay ? grown : Money.CeilPercent(grown, rules.mandatoryPercent);
+            }
+        }
         float placementBase;
 
         /// <summary>성사한 뒤 정비에서 고르는 전리품 (세 장 가운데 하나). 다음 거래가 시작되면 사라진다.</summary>
