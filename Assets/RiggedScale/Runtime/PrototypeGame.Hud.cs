@@ -105,13 +105,17 @@ namespace RiggedScale
             int w = Screen.width, h = Screen.height;
             if (rc == null || painter == null) return new Color32[w * h];
             Compose();
+            FrameProbe.Mark("화면 짜기");
             RenderTexture before = RenderTexture.active;
             RenderTexture into = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
             RenderTexture.active = into;
             GL.Clear(true, true, Color.black);
+            FrameProbe.Mark("화면 종이");
             painter.Draw(hud.g, hudScale, w, h);
+            FrameProbe.Mark("화면 메시");
             var picture = new Texture2D(w, h, TextureFormat.RGB24, false);
             picture.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);
+            FrameProbe.Mark("화면 읽기");
             RenderTexture.active = before;
             RenderTexture.ReleaseTemporary(into);
             Color32[] pixels = picture.GetPixels32();
