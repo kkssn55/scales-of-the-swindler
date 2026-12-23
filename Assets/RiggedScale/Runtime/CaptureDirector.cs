@@ -280,7 +280,7 @@ namespace RiggedScale
                 if (rc.State == DealState.Maintenance) rc.NextDeal();
             }
             yield return Until(() => rc.State == DealState.ActSettlement || rc.State == DealState.RunOver);
-            yield return Settle();
+            yield return Settle(5f);                                                // 장부가 한 줄씩 적히고 도장이 찍힌 뒤
             yield return Shot("19-act-settlement");
 
             // 20. 정산 뒤 장물아비: 소품 30종의 상점(밀수품 포함)과, 고른 납에 쓰는 드릴·광택제
@@ -357,7 +357,7 @@ namespace RiggedScale
             yield return Settle();
             yield return Shot("25-search-tidy");
             rc.ConfirmSearch();
-            yield return Settle();
+            yield return Settle(1.6f);
             if (rc.LastSearch == null) Fail("수색 결과가 없다");
             yield return Shot("26-search-result");
 
@@ -382,7 +382,7 @@ namespace RiggedScale
             yield return Settle();
             yield return Shot("27-inspector-tidy");
             rc.ConfirmSearch();
-            yield return Settle();
+            yield return Settle(1.6f);
             yield return Shot("28-inspector-result");
 
             // 29. 시계공: 1.5초 궤적 곡선
@@ -462,8 +462,8 @@ namespace RiggedScale
             if (!rc.Detonate(out why)) Fail("기폭하지 못했다: " + why);
             yield return Until(() => rc.EndingTime >= 1.45f);
             yield return Shot("35-ending-blast");
-            yield return Until(() => rc.EndingReached);
-            yield return null;
+            yield return Until(() => rc.EndingReached && rc.EndingTime >= rc.rules.endingCardSec + 2.4f);
+            yield return Settle();
             yield return Shot("36-ending-card");
 
             // 37. 데모의 끝: 액트 1 정산에서 풀버전을 안내한다
@@ -473,7 +473,7 @@ namespace RiggedScale
             rc = game.Run;
             yield return ForfeitDeals(rc, 4);
             if (rc.State != DealState.ActSettlement) Fail("데모 정산으로 가지 못했다: " + rc.State);
-            yield return Settle();
+            yield return Settle(5f);
             yield return Shot("37-demo-end");
             game.demo = false;
 
@@ -654,12 +654,20 @@ namespace RiggedScale
             while (!done()) yield return null;
         }
 
-        /// <summary>소품 그림이 다 그려지고, 판이 미끄러져 들어와 자리를 잡을 때까지 기다린다. 게임의 시간은 멈춰 둔다.</summary>
-        IEnumerator Settle(float sec = 0.7f)
+        /// <summary>
+        /// 판이 미끄러져 들어오고 글이 다 뜰 때까지 게임을 이 상태의 sec초까지 흘린 뒤, 소품 그림이 다 그려지기를 기다린다.
+        /// 판의 움직임은 게임의 시계를 따르므로, 시간을 멈춰 둔 채 기다리면 가방 줄이 화면 밖에 있는 그림이 찍힌다.
+        /// </summary>
+        IEnumerator Settle(float sec = 0.9f)
         {
+            RunController rc = game.Run;
+            DealState state = rc.State;
             bool held = game.HoldTime;
-            game.HoldTime = true;
             float start = Time.realtimeSinceStartup;
+            // 시계가 서 있는 화면(판의 끝)은 스스로 시간을 재므로 실제 시간을 센다
+            while (!held && rc.State == state && (rc.StateTime > 0f ? rc.StateTime : Time.realtimeSinceStartup - start) < sec && Time.realtimeSinceStartup - start < 15f) yield return null;
+            game.HoldTime = true;
+            start = Time.realtimeSinceStartup;
             int frames = 0;
             while (Time.realtimeSinceStartup - start < 20f && (game.HudIconsWaiting > 0 || frames < 6 || Time.realtimeSinceStartup - start < sec))
             {

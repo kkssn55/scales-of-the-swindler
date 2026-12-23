@@ -321,6 +321,9 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(RewindFx.Active(rc));
             Assert.AreEqual(0.6f, RewindFx.Saturation(rc), 1e-6f, "채도 −40%");
             Assert.AreEqual(0.6f, RewindFx.ChromaticNow(rc), 1e-6f);
+            var rig = new NoirRig();
+            LightPlan.Apply(rc, rig, 1f);
+            Assert.That(rig.Fx.x, Is.InRange(0.004f, 0.015f), "셰이더에 넘기는 색 갈라짐은 화면 폭의 1% 안팎이다");
             Assert.AreEqual(0.56f, rc.RewindPlaybackSec, 0.011f, "280스텝을 5배속으로 되감는다");
 
             // 거꾸로 재생하는 동안 비네트와 시야각도 거꾸로 풀린다

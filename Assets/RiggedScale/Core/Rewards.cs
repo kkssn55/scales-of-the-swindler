@@ -112,13 +112,16 @@ namespace RiggedScale.Core
         public int wins, deals, points, bestStreak, bestPayoutG, totalPayoutG, combosFound;
         public float swindledKg;
 
+        /// <summary>칭호가 바뀌는 점수. 빚을 못 갚고 끝난 판의 점수는 거의 400을 넘지 않는다.</summary>
+        public static readonly int[] RankAt = { 70, 200, 300 };
+
         /// <summary>점수로 정하는 칭호. 마지막 빚까지 갚았으면 언제나 가장 높은 칭호다.</summary>
         public string Rank(bool cleared)
         {
             if (cleared) return "저울의 주인";
-            if (points >= 420) return "황금 손";
-            if (points >= 200) return "저울 기술자";
-            if (points >= 70) return "동네 사기꾼";
+            if (points >= RankAt[2]) return "황금 손";
+            if (points >= RankAt[1]) return "저울 기술자";
+            if (points >= RankAt[0]) return "동네 사기꾼";
             return "견습 사기꾼";
         }
 
@@ -169,6 +172,29 @@ namespace RiggedScale.Core
 
         /// <summary>몇 번째 딸깍인가 (1부터).</summary>
         public static int Index(int step, int stampStart) { return (step - stampStart) / EverySteps; }
+    }
+
+    /// <summary>배치하는 동안의 똑딱임: 5초마다 한 번, 빠른 손이 끝나는 마지막 5초에는 1초마다. 망설이는 시간이 조용하지 않게 한다.</summary>
+    public static class SwiftTicks
+    {
+        /// <summary>배치를 시작하고 sec초까지 난 똑딱임의 수 (5, 10, 15, 16, 17, 18, 19초).</summary>
+        public static int By(float sec)
+        {
+            int s = (int)Math.Floor(Math.Min(sec, Rewards.SwiftSec - 1f));
+            return s < 5 ? 0 : (s < 15 ? s / 5 : s - 12);
+        }
+    }
+
+    /// <summary>정비 시간이 다 되어 갈 때의 똑딱임: 10초 남았을 때부터 1초마다.</summary>
+    public static class ShopTicks
+    {
+        public const int Count = 10;
+
+        /// <summary>leftSec초 남을 때까지 난 똑딱임의 수.</summary>
+        public static int By(float leftSec)
+        {
+            return leftSec > Count ? 0 : Math.Min(Count, Count + 1 - (int)Math.Ceiling(Math.Max(0f, leftSec)));
+        }
     }
 
     /// <summary>

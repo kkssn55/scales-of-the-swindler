@@ -39,7 +39,7 @@ namespace RiggedScale
         int fxCreakStep = -1;
         float fxVerdictAt = -1f;        // 판정 뒤의 소리를 어디까지 냈는가 (rc.SinceVerdict)
         int fxCoins, fxStreak;          // 이 판정에서 낸 금화 소리의 수, 화음의 높이를 정하는 기세
-        int fxMaintActions;
+        int fxMaintActions, fxSwift, fxShopTick;
         bool fxLootSeen;
         // 화면(HUD)이 같이 번쩍일 때를 알려고 들고 있는 것들. 시각은 stageClock이다
         int lockLevel = -1, tickCount;
@@ -373,6 +373,8 @@ namespace RiggedScale
                 case MaintAction.Intel:
                 case MaintAction.Repair: PlayFx(FxSound.Buy); break;
                 case MaintAction.Compress: PlayFx(FxSound.WeightDown); PlayFx(FxSound.Buy); break;
+                case MaintAction.Stash: PlayFx(FxSound.Buy); PlayFx(FxSound.Pick); break;
+                case MaintAction.Unseal: PlayFx(FxSound.Knock); PlayFx(FxSound.Gem); break;
                 case MaintAction.Combine: PlayFx(FxSound.LockOn, false, SoundMix.LockPitch(LockOn.Locked)); break;
                 case MaintAction.Hollow: PlayFx(FxSound.Knock); break;
                 case MaintAction.Polish: PlayFx(FxSound.Gem); break;
@@ -441,6 +443,10 @@ namespace RiggedScale
                         int now = BossFx.SnapsBy(t);
                         if (now > had) PlayFx(FxSound.Snap);
                     }
+                    // 망설이는 동안의 똑딱임: 빠른 손이 끝나 갈수록 잦고 높아진다
+                    int ticks = SwiftTicks.By(rc.PlacementSec);
+                    if (!entered && ticks > fxSwift) PlayFx(FxSound.Tick, false, SoundMix.TickPitch(ticks - 3));
+                    fxSwift = ticks;
                     break;
 
                 case DealState.Countdown:
@@ -474,6 +480,13 @@ namespace RiggedScale
                         worldSource.Stop();
                         PlayFx(FxSound.TapeScrub, heart: true);
                     }
+                    break;
+
+                case DealState.Maintenance:
+                    // 정비 시간이 다 되어 간다: 마지막 10초는 1초마다 똑딱이고, 끝으로 갈수록 높아진다
+                    int closing = rc.MaintPhase == MaintenancePhase.SearchResult ? 0 : ShopTicks.By(rc.MaintenanceTimeLeft);
+                    if (!entered && closing > fxShopTick) PlayFx(FxSound.Tick, false, SoundMix.TickPitch(1 + closing / 3));
+                    fxShopTick = closing;
                     break;
 
                 case DealState.CollapseJudge:

@@ -231,6 +231,9 @@ namespace RiggedScale.Core
 
         public static float ChromaticNow(RunController rc) { return Active(rc) ? Chromatic : 0f; }
 
+        /// <summary>R과 B를 옆으로 미는 거리 (화면 폭의 비율). 셰이더에는 세기가 아니라 이 값을 넘긴다.</summary>
+        public static float SplitUv(RunController rc) { return ChromaticNow(rc) * ChromaticUvPerUnit * 0.5f; }
+
         /// <summary>화이트 플래시의 불투명도. 재생의 마지막 0.1초에 올랐다가 내린다.</summary>
         public static float FlashAlpha(float tSec, float playbackSec)
         {

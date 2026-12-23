@@ -83,6 +83,8 @@ namespace RiggedScale.Core
                 case MaintAction.Combine: word = "감쪽같이 *심었다*"; break;
                 case MaintAction.Repair: word = "새것처럼 *고쳤다*"; break;
                 case MaintAction.Compress: word = "꾹 눌러 *뭉쳤다*"; break;
+                case MaintAction.Stash: word = "빼돌린 돈 *" + Money(rc.StashG) + "*"; break;
+                case MaintAction.Unseal: word = "봉인을 *뜯었다*"; break;
                 case MaintAction.Intel: word = "귀띔을 *들었다*"; break;
             }
             if (word == null) return;
@@ -350,10 +352,10 @@ namespace RiggedScale.Core
 
         // ───── 가방 위: 한 번에 하는 일 ─────
 
-        readonly string[] quickText = new string[5];
-        readonly HudAct[] quickAct = new HudAct[5];
-        readonly string[] quickId = new string[5], quickWhy = new string[5];
-        readonly bool[] quickOn = new bool[5];
+        readonly string[] quickText = new string[7];
+        readonly HudAct[] quickAct = new HudAct[7];
+        readonly string[] quickId = new string[7], quickWhy = new string[7];
+        readonly bool[] quickOn = new bool[7];
         int quicks;
 
         void AddQuick(string text, HudAct act, string id, bool on, string why)
@@ -387,6 +389,17 @@ namespace RiggedScale.Core
                     bool can = rc.CanCompress(out why);
                     AddQuick("금 압축 " + Money(Bag.CompressedGoldDef.cashValueG), HudAct.Compress, null, can, why);
                 }
+                // 돈이 두 칸을 넘게 차지하면 한 자루씩 빼돌릴 수 있다: 뒷막의 금괴가 들어갈 자리다
+                if (rc.StockActNumber >= rc.rules.stashFromAct && Bag.CashSlots(rc.bag.cashG, rc.rules) >= 2)
+                {
+                    bool can = rc.CanStash(out why);
+                    AddQuick("빼돌리기 " + Money(rc.rules.stashUnitG), HudAct.Stash, null, can, why);
+                }
+                if (rc.SealToBreak != ItemTag.None)
+                {
+                    bool can = rc.CanUnseal(out why);
+                    AddQuick("봉인 뜯기 " + Money(rc.rules.unsealPriceG), HudAct.Unseal, null, can, why);
+                }
             }
             float y = QuickY;
             if (quicks == 0)
@@ -395,23 +408,35 @@ namespace RiggedScale.Core
                 return;
             }
             const float gap = 9f;
-            float size = 18f, room = right - left, total = 0f;
-            for (int pass = 0; pass < 4; pass++)
+            float size = 18f, pad = 34f, room = right - left, total = 0f;
+            for (int pass = 0; pass < 5; pass++)
             {
+                if (pass > 0) { size -= 1f; pad -= 4f; }        // 단추가 많으면 글자와 여백을 같이 줄인다
                 total = -gap;
-                for (int i = 0; i < quicks; i++) total += HudFonts.Width(HudFont.Sans, quickText[i], size) + 34f + gap;
+                for (int i = 0; i < quicks; i++) total += HudFonts.Width(HudFont.Sans, quickText[i], size) + pad + gap;
                 if (total <= room) break;
-                size -= 1.25f;
             }
             float x = (left + right) * 0.5f - total * 0.5f;
             for (int i = 0; i < quicks; i++)
             {
-                float bw = HudFonts.Width(HudFont.Sans, quickText[i], size) + 34f;
+                float bw = HudFonts.Width(HudFont.Sans, quickText[i], size) + pad;
                 bool needed = quickOn[i] && (quickAct[i] == HudAct.FillAll || quickId[i] == PrototypeContent.FakeGold);
                 if (needed) g.Glow(x + bw * 0.5f, y + QuickH * 0.5f, bw * 0.62f, 34f, Gold.Fade(0.16f + 0.10f * V3.Sin(v.clock * 4f)));
                 bool over = Button(x, y, bw, QuickH, quickText[i], needed ? Look.Gold : Look.Plain, quickAct[i], quickOn[i], quickWhy[i], id: quickId[i], size: size);
-                if (!quickOn[i] && UnderMouse(x, y, bw, QuickH) || over && quickAct[i] == HudAct.Compress) QuickNote(quickOn[i] ? "현금을 뭉쳐 한 칸 " + Kg(Bag.CompressedGoldDef.massKg) + "짜리로" : quickWhy[i], x + bw * 0.5f, y - 18f, quickOn[i]);
+                if (!quickOn[i] && UnderMouse(x, y, bw, QuickH) || over && QuickHelp(quickAct[i]) != null) QuickNote(quickOn[i] ? QuickHelp(quickAct[i]) : quickWhy[i], x + bw * 0.5f, y - 18f, quickOn[i]);
                 x += bw + gap;
+            }
+        }
+
+        /// <summary>올려 보면 나오는 한마디. 이름만으로 알 수 있는 단추에는 없다.</summary>
+        string QuickHelp(HudAct act)
+        {
+            switch (act)
+            {
+                case HudAct.Compress: return "현금을 뭉쳐 한 칸 " + Kg(Bag.CompressedGoldDef.massKg) + "짜리로";
+                case HudAct.Stash: return "가방 한 칸이 비고 점수 +" + rc.rules.stashPoints + ". 가게에서는 못 쓴다";
+                case HudAct.Unseal: return ItemText.Tags(rc.SealToBreak) + " 봉인을 푼다";
+                default: return null;
             }
         }
 
@@ -603,21 +628,34 @@ namespace RiggedScale.Core
 
             // 손보기
             string why;
-            const float gap = 10f;
-            float bw = (pw - 28f - gap * 2f) / 3f, bx = x + 14f;
+            const float gap = 10f, toss = 100f;
+            bool junk = rc.CanDiscardItem(it.uid);
+            float bw = (pw - 28f - gap * 2f - (junk ? toss + gap : 0f)) / 3f, bx = x + 14f;
             bool can = rc.CanRepair(it.uid, out why);
             Work(bx, ly, bw, can ? "수리 " + Money(it.RepairCostG) : "수리", HudAct.Repair, it.uid, can, can ? "내구도 가득, 흔적 +1" : why);
             can = rc.CanHollow(it.uid, out why);
             ItemInstance drill = rc.FindTool(ItemKind.Drill);
             Work(bx + bw + gap, ly, bw, "속 파내기", HudAct.Hollow, it.uid, can, can ? "무게 ×" + F1(ItemInstance.HollowMassFactor) + ", 흔적 +" + (drill.PartRampage ? 2 : 1) : why);
-            if (rc.CanDiscardItem(it.uid))
-            {
-                // 봉인된 것은 닦아도 쓸 데가 없다: 버리고 칸을 비운다
-                Work(bx + (bw + gap) * 2f, ly, bw, "버린다", HudAct.Discard, it.uid, true, "봉인돼 못 쓴다");
-                return;
-            }
             can = rc.CanPolish(it.uid, out why);
             Work(bx + (bw + gap) * 2f, ly, bw, "광택", HudAct.Polish, it.uid, can, can ? "흔적 −1, 한 번뿐" : why);
+            if (junk) TossButton(bx + (bw + gap) * 3f, ly, toss, it);
+        }
+
+        const int TossMark = 7302;
+        float tossAt = -100f;
+        int tossUid;
+
+        /// <summary>버리기. 되돌릴 수 없어서 처음 누르면 말만 바뀌고, 3초 안에 다시 눌러야 버린다. 봉인돼 못 쓰는 것은 한 번에 버린다.</summary>
+        void TossButton(float x, float y, float bw, ItemInstance it)
+        {
+            var arm = new HudHit { act = HudAct.Block, a = TossMark, b = it.uid, id = "toss" };
+            if (held.Same(arm)) { tossAt = v.clock; tossUid = it.uid; }
+            float left = tossUid == it.uid ? 1f - (v.clock - tossAt) / ArmSec : 0f;
+            bool dead = rc.IsSealedNext(it), armed = left > 0f && left <= 1f;
+            if (dead || armed) Button(x, y, bw, 40f, dead ? "버린다" : "정말?", Look.Red, HudAct.Discard, a: it.uid, size: 18f);
+            else Button(x, y, bw, 40f, "버린다", Look.Quiet, arm.act, a: arm.a, b: arm.b, id: arm.id, size: 18f);
+            if (armed && !dead) g.Box(x + 10f, y + 33f, (bw - 20f) * left, 3f, Ivory.Fade(0.85f), 1.5f);
+            Lines(dead ? "봉인돼 못 쓴다" : armed ? "한 번 더 누르면 버린다" : "칸을 비운다", x + bw * 0.5f, y + 51f, bw, 13f, dead || armed ? Ink.Hex(0xFFB3A0) : Muted, HudAlign.Center, 1.25f);
         }
 
         int chosenUid;

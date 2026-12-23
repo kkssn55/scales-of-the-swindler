@@ -206,7 +206,8 @@ Shader "Hidden/RiggedScale/Post"
         c = lerp(c, c * c * (3 - 2 * c), _RsGrade.z);
         c = c * _RsGain.rgb + _RsLift.rgb * RsSq(1 - saturate(l * 1.6));
 
-        c = lerp(c, _RsFlash.rgb, _RsFx.z * 0.20);
+        // 섬광은 저울 둘레에서 터진다: 어두운 구석까지 덮으면 화면이 잿빛으로 뜬다
+        c = lerp(c, _RsFlash.rgb, _RsFx.z * 0.24 * smoothstep(0.42, 0.02, edge));
         // 알갱이: 중간 밝기에서 가장 잘 보인다
         float2 g = i.pos.xy + float2(frac(_RsClock.x * 7.13) * 311, frac(_RsClock.x * 5.77) * 173);
         float n = frac(52.9829189 * frac(dot(floor(g), float2(0.06711056, 0.00583715)))) + frac(sin(dot(floor(g * 0.5), float2(12.9898, 78.233))) * 43758.5453) - 1;

@@ -187,7 +187,7 @@ namespace RiggedScale.Core
 
             // 렌즈와 필름
             float level = CountdownFx.Level(rc);
-            rig.Fx.x = RewindFx.ChromaticNow(rc);
+            rig.Fx.x = RewindFx.SplitUv(rc);
             rig.Fx.y = RewindFx.Saturation(rc);
             rig.Fx.w = Math.Min(1f, 0.60f * level + 0.25f * level * Beat(rc) + (rc.Suspicion >= BossFx.SnapSuspicion ? 0.22f : 0f));
             float t = DealClock.Verdict(rc);

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RiggedScale.Core
 {
     /// <summary>정비에서 한 일. 화면이 소리와 번쩍임을 고른다.</summary>
-    public enum MaintAction { None, Buy, Intel, Repair, Compress, Combine, Hollow, Polish, PolishWasted, Discard, Loot }
+    public enum MaintAction { None, Buy, Intel, Repair, Compress, Combine, Hollow, Polish, PolishWasted, Discard, Loot, Stash, Unseal }
 
     /// <summary>
     /// 보상: 등급, 재주, 기세(연속 성사), 전리품, 수법 장부, 한 판의 성적.
@@ -131,6 +131,67 @@ namespace RiggedScale.Core
             LastMaintAction = MaintAction.None;
             Summary.Reset();
             lootOffer.Clear();
+            StashG = 0;
+        }
+
+        // ───────────── 빼돌리기와 봉인 뜯기: 뒷막에서 돈을 쓸 곳 ─────────────
+
+        /// <summary>빼돌린 돈. 가게에서는 못 쓰고, 정산에서 모자란 만큼만 메운다. 압수되지 않고 끝까지 남은 것이 진짜 벌이다.</summary>
+        public int StashG { get; private set; }
+
+        /// <summary>
+        /// 현금 한 자루를 빼돌릴 수 있는가. 돈은 가방 칸을 먹어서, 뒷막의 부자는 금괴를 살 칸이 없다.
+        /// </summary>
+        public bool CanStash(out string reason)
+        {
+            if (!ShopOpen || StockActNumber < rules.stashFromAct) { reason = "아직 빼돌릴 길이 없다"; return false; }
+            return CanPay(rules.stashUnitG, null, out reason);
+        }
+
+        /// <summary>현금 한 자루(500G)를 빼돌린다. 가방이 한 칸 비고 점수가 오른다.</summary>
+        public bool TryStash(out string reason)
+        {
+            if (!CanStash(out reason)) return false;
+            Pay(rules.stashUnitG);
+            StashG += rules.stashUnitG;
+            Summary.points += rules.stashPoints;
+            Did(MaintAction.Stash);
+            return true;
+        }
+
+        /// <summary>돈으로 뜯을 봉인: 가장 많이 쓴 태그부터. 없으면 None.</summary>
+        public ItemTag SealToBreak
+        {
+            get
+            {
+                ItemTag ahead = NextSealedTags, best = ItemTag.None;
+                for (int bit = 0, most = -1; bit < memory.dealsInRun.Length; bit++)
+                {
+                    if ((ahead & (ItemTag)(1 << bit)) == ItemTag.None || memory.dealsInRun[bit] <= most) continue;
+                    most = memory.dealsInRun[bit];
+                    best = (ItemTag)(1 << bit);
+                }
+                return best;
+            }
+        }
+
+        public bool CanUnseal(out string reason)
+        {
+            if (!ShopOpen || SealToBreak == ItemTag.None) { reason = "뜯을 봉인이 없다"; return false; }
+            return CanPay(rules.unsealPriceG, null, out reason);
+        }
+
+        /// <summary>악마에게 값을 치르고 봉인 하나를 뜯는다. 뜯은 태그는 이 막에서 다시 봉인되지 않는다.</summary>
+        public bool TryUnseal(out string reason)
+        {
+            if (!CanUnseal(out reason)) return false;
+            ItemTag tag = SealToBreak;
+            Pay(rules.unsealPriceG);
+            memory.freedTags |= tag;
+            memory.sealedTags &= ~tag;
+            if (Intel != null) Intel.sealedTags = NextSealedTags;      // 먼저 산 첩보도 새로 적는다
+            Did(MaintAction.Unseal);
+            return true;
         }
 
         /// <summary>도장이 찍힌 순간에 보여 줄 것. 실패에는 아깝게 모자란 정도만 남는다.</summary>
@@ -197,7 +258,10 @@ namespace RiggedScale.Core
 
         // ───────────── 전리품 ─────────────
 
-        static readonly int[] LootCoinPercent = { 10, 15, 25 }, LootEase = { 4, 7, 12 }, LootItemCapG = { 60, 95, 140 };
+        static readonly int[] LootCoinPercent = { 10, 15, 25 }, LootEase = { 8, 14, 24 }, LootItemCapG = { 90, 150, 260 };
+
+        /// <summary>의심이 이만큼 찼으면 셋째 장은 언제나 의심을 던다: 성사한 사람이 돈과 목숨 사이에서 고르게 한다.</summary>
+        const int EaseSureAt = 40;
 
         /// <summary>
         /// 전리품 세 장: 덤으로 받는 돈, 공짜 소품, 그리고 의심이나 손질이나 되감기 가운데 지금 쓸모 있는 것.
@@ -216,7 +280,8 @@ namespace RiggedScale.Core
             float pick = g.NextFloat();
             bool worn = AnyWorn();
             bool ease = Suspicion >= 5;
-            if (tier >= 1 && (pick < 0.34f || !ease && !worn)) lootOffer.Add(new LootOption { kind = LootKind.Rewind, tier = tier, amount = 1 });
+            if (Suspicion >= EaseSureAt) lootOffer.Add(new LootOption { kind = LootKind.Ease, tier = tier, amount = Math.Min(LootEase[tier], Suspicion) });
+            else if (tier >= 1 && (pick < 0.34f || !ease && !worn)) lootOffer.Add(new LootOption { kind = LootKind.Rewind, tier = tier, amount = 1 });
             else if (ease && (pick < 0.75f || !worn)) lootOffer.Add(new LootOption { kind = LootKind.Ease, tier = tier, amount = Math.Min(LootEase[tier], Suspicion) });
             else if (worn) lootOffer.Add(new LootOption { kind = LootKind.Mend, tier = tier, amount = tier >= 2 ? 2 : 1 });
             else AddItemLoot(ref g, tier, lootOffer[lootOffer.Count - 1].itemId);
@@ -236,16 +301,18 @@ namespace RiggedScale.Core
             bool smuggled = tier >= 2 && ActIndex >= 1 && g.NextUInt() % 4u == 0;
             for (int pass = smuggled ? 0 : 1; pass < 2; pass++)
             {
-                ItemDef best = null;
+                ItemDef best = null, dearest = null;
                 int seen = 0, cap = LootItemCapG[tier];
                 for (int i = 0; i < catalog.Length; i++)
                 {
                     ItemDef d = catalog[i];
                     if (!d.sold || d.id == except || d.contraband != (pass == 0)) continue;
+                    if (pass == 1 && d.priceG <= cap && (dearest == null || d.priceG > dearest.priceG)) dearest = d;
                     if (pass == 0 ? d.firstAct > ActIndex + 1 : d.priceG > cap || d.priceG * 3 < cap) continue;
                     seen++;
                     if (g.NextFloat() * seen < 1f) best = d;
                 }
+                if (best == null) best = dearest;       // 소품이 적은 판(1단계, 데모)에는 등급에 맞는 값이 없을 수 있다
                 if (best == null) continue;
                 lootOffer.Add(new LootOption { kind = LootKind.Item, itemId = best.id, tier = tier, amount = 1, contraband = best.contraband });
                 return;

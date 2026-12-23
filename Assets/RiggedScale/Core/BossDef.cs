@@ -131,6 +131,7 @@ namespace RiggedScale.Core
         public bool counterActive;              // Lv.2 카운터가 켜졌는가
         public ItemTag inspectTags;             // 검사 강화: 카운터 대상이 아닌데 액트 안에서 3회 쓴 태그
         public ItemTag sealedTags;              // 악마가 봉인한 태그
+        public ItemTag freedTags;               // 돈을 주고 뜯은 봉인. 판이 끝날 때까지 다시 봉인되지 않는다
 
         // 런 전체 기록 (악마의 봉인이 읽는다). 액트가 바뀌어도 지우지 않는다
         public int[] dealsInRun = new int[5];   // 태그를 저울에 올린 거래 수
@@ -147,7 +148,7 @@ namespace RiggedScale.Core
         public void ResetRun()
         {
             ResetAct();
-            sealedTags = ItemTag.None;
+            sealedTags = freedTags = ItemTag.None;
             for (int i = 0; i < dealsInRun.Length; i++) { dealsInRun[i] = 0; lastDealInRun[i] = 0; }
         }
 
@@ -178,7 +179,7 @@ namespace RiggedScale.Core
                 if (best < 0) break;
                 picked |= (ItemTag)(1 << best);
             }
-            return picked;
+            return picked & ~freedTags;
         }
 
         public static int BitIndex(ItemTag single)
@@ -229,6 +230,9 @@ namespace RiggedScale.Core
         public int intelPricePerActG = 60;      // 첩보: 60G × 액트 번호
         public bool cashCompression = true;     // 각 액트의 두 번째 거래 뒤 현금 압축
         public int searchNoticePercent = 40;    // 첩보 상인이 온 정비에서 수색 예고가 걸릴 확률 (1회차)
+        public int stashFromAct = 2;            // 이 막의 정비부터 현금을 빼돌릴 수 있다
+        public int stashUnitG = 500, stashPoints = 10;  // 한 번에 한 자루, 자루마다 점수
+        public int unsealPriceG = 400;          // 악마의 봉인 하나를 뜯는 값
         public float searchTidySec = 15f;       // 수색 전 정리 시간
         public float searchResultSec = 4f;      // 수색 결과를 보여 주는 시간
         public int searchContrabandScore = 2;   // 밀수품 1개당 점수

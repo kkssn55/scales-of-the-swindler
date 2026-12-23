@@ -338,13 +338,14 @@ namespace RiggedScale.Core
             for (int i = 0; i < rampage; i++) g.Ring(x + 14f + i * 15f, y + 14f, 5f, 5f, Red.Fade(pulse));
             string reason;
             float fy = y + 96f, fw = bw;
+            int forfeit = Raised(rc.boss.forfeitAdd, rc.boss.suspicionMulPercent);     // 악마 앞에서는 1.5배다
             if (rc.TrueEndingOn && rc.IsLastAct && rc.IsLastRoundOfAct)
             {
                 fw = bw * 0.5f - 4f;
                 Button(x, fy, fw, 38f, "기폭", Look.Red, HudAct.Detonate, rc.CanDetonate(out reason), reason ?? "", size: 18f);
-                Button(x + bw - fw, fy, fw, 38f, "포기 +" + rc.boss.forfeitAdd, Look.Quiet, HudAct.Forfeit, size: 16f);
+                Button(x + bw - fw, fy, fw, 38f, "포기 +" + forfeit, Look.Quiet, HudAct.Forfeit, size: 16f);
             }
-            else Button(x, fy, fw, 38f, "거래 포기  의심 +" + rc.boss.forfeitAdd, Look.Quiet, HudAct.Forfeit, size: 16f);
+            else Button(x, fy, fw, 38f, "거래 포기  의심 +" + forfeit, Look.Quiet, HudAct.Forfeit, size: 16f);
             float swift = rc.SwiftLeft;
             if (swift > 0f)
             {

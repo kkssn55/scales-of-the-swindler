@@ -91,6 +91,7 @@ namespace RiggedScale.Core
         public bool paid;
         public int remainingDebtG;
         public int cashAfterG;
+        public int fromStashG;              // 모자라서 빼돌린 돈에서 메운 만큼
         public int overdueCount;
         public string curse;                // 못 내면 "[녹슨 축]", 두 번째는 "[떨리는 손]"
 
@@ -1036,7 +1037,7 @@ namespace RiggedScale.Core
                 if (cd.kind == CounterKind.SealTopTwoTags)
                 {
                     // 악마: 액트 안에서 3회 쓴 태그를 추가로 봉인한다 (최대 3종). 넘치면 검사 강화
-                    if ((memory.sealedTags & tag) != ItemTag.None) continue;
+                    if (((memory.sealedTags | memory.freedTags) & tag) != ItemTag.None) continue;
                     if (BossMemory.CountTags(memory.sealedTags) < cd.sealMax)
                     {
                         memory.sealedTags |= tag;
@@ -1405,11 +1406,13 @@ namespace RiggedScale.Core
             s.debtWithInterestG = DebtG + Money.CeilPercent(DebtG, rules.compoundPercent);
             // 마지막 보스는 빚 전액을, 그 전에는 25%를 받아 간다
             s.mandatoryG = s.fullRepay ? s.debtWithInterestG : Money.CeilPercent(s.debtWithInterestG, rules.mandatoryPercent);
-            // 압축 금괴도 1,000G 단위로 풀어 낸다
-            s.paid = FundsG >= s.mandatoryG;
+            // 압축 금괴도 1,000G 단위로 풀어 낸다. 그래도 모자라면 빼돌린 돈에서 메운다
+            s.paid = FundsG + StashG >= s.mandatoryG;
             if (s.paid)
             {
-                Pay(s.mandatoryG);
+                s.fromStashG = Math.Max(0, s.mandatoryG - FundsG);
+                StashG -= s.fromStashG;
+                Pay(s.mandatoryG - s.fromStashG);
                 s.remainingDebtG = s.debtWithInterestG - s.mandatoryG;
             }
             else

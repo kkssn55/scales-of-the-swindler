@@ -68,7 +68,7 @@ namespace RiggedScale.Core
         ThrowItem, ThrowCell, ThrowTime, PlanThrow, CancelThrow, PlanBurn, CancelBurn,
         // 정비
         Select, Repair, RepairAll, Hollow, Polish, Combine, FillAll, Discard, MoveSlot, Timer,
-        Buy, BuyFence, Restock, Intel, Compress, Loot, Tab, Search, NextDeal,
+        Buy, BuyFence, Restock, Intel, Compress, Stash, Unseal, Loot, Tab, Search, NextDeal,
         // 막과 판
         Continue, NewRun, SameSeed, Cycle, Job,
         // 메뉴

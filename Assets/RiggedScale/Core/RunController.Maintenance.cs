@@ -306,7 +306,7 @@ namespace RiggedScale.Core
 
         bool CanTidy { get { return State == DealState.Maintenance && MaintPhase != MaintenancePhase.SearchResult; } }
 
-        /// <summary>버리기는 수색 전 정리 15초 동안에만 된다 (2단계 명세 2.6).</summary>
+        /// <summary>수색 전 정리 15초인가. 이때는 자리 바꾸기와 버리기만 된다 (2단계 명세 2.6).</summary>
         public bool CanDiscard { get { return State == DealState.Maintenance && MaintPhase == MaintenancePhase.Tidy; } }
 
         /// <summary>가방 안에서 자리를 바꾼다. 정비 중에는 언제나 되고, 수색 정리 15초 동안에도 된다. 수색 결과 화면에서는 안 된다.</summary>
@@ -323,15 +323,18 @@ namespace RiggedScale.Core
         }
 
         /// <summary>
-        /// 이 소품을 버릴 수 있는가: 수색 전 정리에서는 무엇이든, 정비에서는 악마가 봉인해 남은 거래 내내 쓸 수 없는 것만.
-        /// 봉인된 금괴가 가방을 채운 채로는 새 금괴를 살 칸이 없어서 남은 거래를 하나도 할 수 없다.
+        /// 이 소품을 버릴 수 있는가: 수색 전 정리에서는 무엇이든, 정비에서는 돈인 압축 금괴만 빼고.
+        /// 소품을 파는 길이 없어서, 버리지 못하면 쓸데없어진 소품과 봉인된 금괴가 칸을 끝까지 막고 새 금괴를 살 자리가 없어진다.
         /// </summary>
         public bool CanDiscardItem(int uid)
         {
             if (CanDiscard) return true;
             ItemInstance it = ShopOpen ? bag.Find(uid) : null;
-            return it != null && (it.Tags & NextSealedTags) != ItemTag.None;
+            return it != null && !Bag.IsUnpackable(it);
         }
+
+        /// <summary>악마가 봉인해 남은 거래 내내 쓸 수 없는 소품인가.</summary>
+        public bool IsSealedNext(ItemInstance it) { return it != null && (it.Tags & NextSealedTags) != ItemTag.None; }
 
         /// <summary>소품을 버린다. 되돌릴 수 없다.</summary>
         public bool TryDiscard(int uid)

@@ -446,9 +446,8 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
             Assert.AreEqual(60f, rc.MaintenanceTimeLeft, 0.2f, "60초는 수색이 끝난 뒤에 시작한다");
             Assert.IsTrue(rc.ShopOpen);
-            Assert.IsFalse(rc.TryDiscard(lead[2].uid), "버리기는 정리 15초에만 된다");
             Assert.IsTrue(rc.TryMoveInBag(lead[2].uid, 0), "자리 바꾸기는 정비 중에도 된다");
-            rc.bag.Remove(lead[2].uid);                     // 살 자리를 낸다
+            Assert.IsTrue(rc.TryDiscard(lead[2].uid), "정비에서도 버려서 살 자리를 낸다");
             Assert.IsTrue(rc.CanBuy(S2.Ice, out reason), reason);
             Assert.IsFalse(rc.SearchNoticed, "수색은 한 번으로 끝난다");
         }

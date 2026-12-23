@@ -273,9 +273,7 @@ namespace RiggedScale.Core.Tests
             int bought = 0;
             while (rc.TryBuy(PrototypeContent.FakeGold, out why)) bought++;
             Assert.Less(bought, rc.NextRound.requiredBars, "봉인된 금괴가 가방을 막고 있다");
-            ItemInstance good = rc.bag.items[rc.bag.items.Count - 1];
-            Assert.IsFalse(rc.TryDiscard(good.uid), "멀쩡한 소품은 수색 정리에서만 버린다");
-            for (int i = rc.bag.items.Count - 1; i >= 0; i--) rc.TryDiscard(rc.bag.items[i].uid);
+            for (int i = rc.bag.items.Count - 1; i >= 0; i--) if (rc.IsSealedNext(rc.bag.items[i])) Assert.IsTrue(rc.TryDiscard(rc.bag.items[i].uid));
             while (rc.TryBuy(PrototypeContent.FakeGold, out why)) bought++;
             Assert.GreaterOrEqual(bought, rc.NextRound.requiredBars, why);
         }
@@ -300,6 +298,60 @@ namespace RiggedScale.Core.Tests
                 HudCommands.Run(new HudView { rc = rc }, new HudHit { act = HudAct.Discard, a = chosen, on = true });
                 Assert.IsNull(rc.bag.Find(chosen));
             }
+        }
+
+        [Test]
+        public void Shop_ThrowsAwayWhatIsUseless_ButNeverMoney()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            Assert.AreEqual(DealState.Maintenance, rc.State);
+            ItemInstance rat = Give(rc, PrototypeContent.Rat), gold = rc.bag.Add(Bag.CompressedGoldDef);
+            Assert.IsTrue(rc.TryDiscard(rat.uid), "파는 길이 없으니 버릴 수는 있어야 칸이 빈다");
+            Assert.IsNull(rc.bag.Find(rat.uid));
+            Assert.IsFalse(rc.TryDiscard(gold.uid), "압축 금괴는 돈이다. 풀어서 쓴다");
+            rc.NextDeal();
+            rc.Tick(3f);
+            Assert.IsFalse(rc.TryDiscard(rc.bag.items[0].uid), "거래 중에는 버리지 못한다");
+        }
+
+        [Test]
+        public void ShopThrowAway_NeedsTwoClicks()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            foreach (LootOption o in rc.lootOffer.ToArray()) { string why; if (rc.TryPickLoot(rc.lootOffer.IndexOf(o), out why)) break; }
+            int uid = Give(rc, PrototypeContent.Rat).uid;
+            Hud hud;
+            HudView v;
+            Assert.IsEmpty(HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.selected = uid, 12f, out hud, out v));
+            HudHit first = hud.g.hits.Find(h => h.id == "toss");
+            Assert.Greater(first.w, 0f, "멀쩡한 소품에도 버리기 단추가 있다");
+            float x = first.x + first.w * 0.5f, y = first.y + first.h * 0.5f;
+            Assert.AreNotEqual(HudAct.Discard, Tap(hud, v, x, y).act, "되돌릴 수 없는 일은 한 번에 하지 않는다");
+            HudHit second = Tap(hud, v, x, y);
+            Assert.AreEqual(HudAct.Discard, second.act);
+            Assert.AreEqual(uid, second.a);
+
+            // 3초가 지나면 풀린다
+            for (int i = 0; i < 40; i++) { v.clock += 0.1f; hud.Build(v, 0.1f); }
+            Assert.AreNotEqual(HudAct.Discard, Tap(hud, v, x, y).act);
+        }
+
+        static HudHit Tap(Hud hud, HudView v, float x, float y)
+        {
+            v.mouseX = x;
+            v.mouseY = y;
+            hud.Build(v, 0.02f);
+            hud.Press(x, y);
+            v.mouseDown = true;
+            v.clock += 0.02f;
+            hud.Build(v, 0.02f);
+            HudHit got = hud.Release(x, y);
+            v.mouseDown = false;
+            v.clock += 0.02f;
+            hud.Build(v, 0.02f);
+            return got;
         }
 
         // ───── 도구 ─────

@@ -66,6 +66,8 @@ namespace RiggedScale.Core
                 case HudAct.Restock: Restock(v, hit.id); return true;
                 case HudAct.Intel: v.Refused(rc.TryBuyIntel(out why), why); return true;
                 case HudAct.Compress: v.Refused(rc.TryCompress(out why), why); return true;
+                case HudAct.Stash: v.Refused(rc.TryStash(out why), why); return true;
+                case HudAct.Unseal: v.Refused(rc.TryUnseal(out why), why); return true;
                 case HudAct.Loot: v.Refused(rc.TryPickLoot(hit.a, out why), why); return true;
                 case HudAct.Tab: v.tab = hit.a; v.page = hit.b; return true;
                 case HudAct.Search: rc.ConfirmSearch(); v.selected = 0; return true;

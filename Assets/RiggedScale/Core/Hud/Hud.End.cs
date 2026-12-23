@@ -71,7 +71,7 @@ namespace RiggedScale.Core
             float line = V3.Step(0.90f, 1.05f, t);
             g.Box(l, ry + row * 2.5f, (r - l) * line, 2f, PenInk.Fade(0.8f));
             LedgerRow("남은 빚", s.remainingDebtG, s.debtWithInterestG, "", l, r, ry + row * 3f, 38f, s.remainingDebtG > 0 ? PenRed : PenInk, t - 0.95f);
-            LedgerRow("남은 현금", s.cashAfterG, 0, "", l, r, ry + row * 4f, 27f, PenInk, t - 1.20f);
+            LedgerRow(s.fromStashG > 0 ? "빼돌린 돈에서 메움" : "남은 현금", s.fromStashG > 0 ? s.fromStashG : s.cashAfterG, 0, s.fromStashG > 0 ? "-" : "", l, r, ry + row * 4f, 27f, PenInk, t - 1.20f);
 
             // 도장
             float sy = ry + row * 4f + (s.final ? 160f : 108f), stamp = s.final ? 112f : 78f;
@@ -303,7 +303,8 @@ namespace RiggedScale.Core
 
             float ly = ty + th + 20f + 8f * k, gap = 25f + 6f * k, was = g.Alpha(g.AlphaNow * V3.Step(0.65f, 0.9f, t));
             int found = Combos.CountOf((Combo)v.meta.combos | rc.KnownCombos);
-            string small = (sum.wins > 0 ? "가장 큰 거래 " + Money(sum.bestPayoutG) + "  ·  속인 무게 " + F1(sum.swindledKg) + "kg  ·  " : "") + "찾은 수법 " + found + "/" + Combos.Count + (sum.combosFound > 0 ? " (이번에 " + sum.combosFound + ")" : "");
+            string small = (sum.wins > 0 ? "가장 큰 거래 " + Money(sum.bestPayoutG) + "  ·  속인 무게 " + F1(sum.swindledKg) + "kg  ·  " : "") + "찾은 수법 " + found + "/" + Combos.Count + (sum.combosFound > 0 ? " (이번에 " + sum.combosFound + ")" : "")
+                + (rc.StashG > 0 ? "  ·  빼돌린 돈 " + Money(rc.StashG) : "");
             g.Text(small, cx, ly, Fit(small, cw, 18f), Ivory, Ivory, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.85f), 0f);
             ly += gap;
             string grades = GradeLine(sum);
@@ -357,12 +358,13 @@ namespace RiggedScale.Core
             SettlementResult s = rc.State == DealState.ActSettlement ? rc.Settlement : null;
             if (s != null && s.runOver)
             {
-                int lack = s.mandatoryG - rc.FundsG;
+                int lack = s.mandatoryG - rc.FundsG - rc.StashG;
                 if (lack > 0) return "빚까지 *" + Money(lack) + "* 모자랐다";
             }
             if (rc.RunCleared) return "";
             // 칭호가 바뀌는 점수 (RunSummary.Rank)
-            int next = sum.points < 70 ? 70 : sum.points < 200 ? 200 : sum.points < 420 ? 420 : 0;
+            int next = 0;
+            for (int i = RunSummary.RankAt.Length - 1; i >= 0; i--) if (sum.points < RunSummary.RankAt[i]) next = RunSummary.RankAt[i];
             if (next > 0) return "다음 칭호까지 *" + (next - sum.points) + "점*";
             return v.meta.bestPoints > sum.points ? "최고 기록까지 *" + (v.meta.bestPoints - sum.points) + "점*" : "";
         }
