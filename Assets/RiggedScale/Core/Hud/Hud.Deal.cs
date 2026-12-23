@@ -75,9 +75,9 @@ namespace RiggedScale.Core
 
             // 막이 끝날 때 낼 돈까지 얼마나 모았는가
             int due = rc.DueG;
-            bool enough = rc.FundsG + rc.StashG >= due;          // 정산은 빼돌린 돈에서도 메운다
+            bool enough = rc.FundsG + rc.StashG >= due;          // 정산은 압축 금괴와 빼돌린 돈에서도 메운다
             g.Box(x + 16f, y + 60f, pw - 32f, 5f, Black.Fade(0.6f), 2.5f);
-            float ratio = V3.Clamp01((shown + rc.StashG) / Math.Max(1, due));
+            float ratio = V3.Clamp01((shown + rc.bag.CompressedValueG + rc.StashG) / Math.Max(1, due));
             if (ratio > 0.01f) g.Box(x + 16f, y + 60f, (pw - 32f) * ratio, 5f, enough ? Green : Gold, enough ? Green.Light(0.7f) : GoldBottom, 2.5f, 0f, default(Ink));
             int left = rc.DealsLeftInAct;
             g.Text(rc.DueIsAll ? "빚 전부 갚기" : "이번 막에 낼 돈", x + 18f, y + 77f, 14f, Muted);
@@ -471,10 +471,10 @@ namespace RiggedScale.Core
         {
             float t = rc.StateTime;
             Caption("보스가 *살핀다*", w * 0.5f, h - 96f, 34f);
-            if (rc.Knocked && t > BossFx.KnockStartSec)
+            if (BossChoreography.Knocks(rc) && t > BossFx.KnockStartSec)
             {
                 g.Bend(RewardShow.Pop(t - BossFx.KnockStartSec), 0f, w * 0.5f, h - 168f);
-                g.Text("두드린다!  의심 +" + rc.boss.traceKnockAdd, w * 0.5f, h - 168f, 40f, Ink.Hex(0xFFB0A0), Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
+                g.Text("두드린다!  의심 +" + Raised(rc.boss.traceKnockAdd, rc.boss.suspicionMulPercent), w * 0.5f, h - 168f, 40f, Ink.Hex(0xFFB0A0), Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
                 g.Straight();
             }
             RewindButton(w - Edge - 250f, h - 118f, 250f, false);

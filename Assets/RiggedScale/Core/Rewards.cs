@@ -209,12 +209,14 @@ namespace RiggedScale.Core
         public const float FeatFrom = 1.05f, FeatEvery = 0.12f;
         public const float FailWordAt = 0.10f, FailToneAt = 0.16f;
 
-        /// <summary>글자가 튀어나와 제자리에 앉는 크기 (처음 1.6배, 0.16초에 1배로 살짝 지나쳤다 돌아온다).</summary>
+        public const float PopPeak = 1.7f;
+
+        /// <summary>글자가 튀어나와 제자리에 앉는 크기 (처음 PopPeak배, 0.12초에 1배를 살짝 지나쳤다가 0.24초에 돌아온다).</summary>
         public static float Pop(float t)
         {
             if (t <= 0f) return 0f;
             if (t >= 0.24f) return 1f;
-            if (t < 0.12f) return V3.Mix(1.7f, 0.93f, V3.Step(0f, 0.12f, t));
+            if (t < 0.12f) return V3.Mix(PopPeak, 0.93f, V3.Step(0f, 0.12f, t));
             return V3.Mix(0.93f, 1f, V3.Step(0.12f, 0.24f, t));
         }
 

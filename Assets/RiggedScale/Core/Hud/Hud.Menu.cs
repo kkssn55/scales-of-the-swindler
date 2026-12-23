@@ -10,7 +10,8 @@ namespace RiggedScale.Core
         const float ArmSec = 3f;                        // 첫 누름 뒤 이만큼 안에 다시 눌러야 새 판이다
         const int ArmMark = 7301;
         static readonly HudHit armHit = new HudHit { act = HudAct.Block, a = ArmMark, id = "newrun" };
-        float armAt = -100f, menuAt = -100f;
+        float armAt = -100f;
+        int menuSeen;                                   // 메뉴를 마지막으로 그린 Build
 
         /// <summary>
         /// 새 판 단추. 지금 판이 사라지므로 처음 누르면 말만 바뀌고, 3초 안에 다시 눌러야 HudAct.NewRun이 된다.
@@ -18,8 +19,8 @@ namespace RiggedScale.Core
         /// </summary>
         void NewRunButton(float x, float y, float bw, float bh)
         {
-            if (v.clock - menuAt > 0.25f || v.clock < menuAt) armAt = -100f;       // 메뉴를 닫았다가 다시 열면 처음부터
-            menuAt = v.clock;
+            if (menuSeen < builds - 1) armAt = -100f;       // 메뉴를 닫았다가 다시 열면 처음부터. 시간이 아니라 그린 차례로 센다: 프레임이 늦어도 누른 것은 남는다
+            menuSeen = builds;
             float left = 1f - (v.clock - armAt) / ArmSec;
             bool lost = rc.State != DealState.RunOver && rc.State != DealState.TrueEnding;
             bool armed = left > 0f && left <= 1f;

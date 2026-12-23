@@ -88,9 +88,9 @@ namespace RiggedScale.Core
                 case MaintAction.Intel: word = "귀띔을 *들었다*"; break;
             }
             if (word == null) return;
-            // 가운데에 뜨되 상점 칸은 덮지 않는다
+            // 가운데에 뜨되 상점 칸은 덮지 않는다. 튀어나오는 순간이 가장 크다
             bool taken = rc.LastMaintAction == MaintAction.Loot;
-            float half = HudFonts.Width(taken ? HudFont.Black : HudFont.Sans, word.Replace("*", ""), taken ? 76f : 30f) * 0.5f + 16f;
+            float half = HudFonts.Width(taken ? HudFont.Black : HudFont.Sans, word.Replace("*", ""), taken ? 76f : 30f) * 0.5f * RewardShow.PopPeak + 16f;
             float cx = Math.Min(w * 0.5f, WaresX - half), cy = QuickY - 34f, was = g.Alpha(1f - V3.Step(0.65f, 0.9f, t));
             if (taken)
             {

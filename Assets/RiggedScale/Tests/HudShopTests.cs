@@ -380,6 +380,22 @@ namespace RiggedScale.Tests
             Assert.AreEqual(DealState.DealIntro, rc.State);
         }
 
+        /// <summary>현금이 넘쳐 칸이 열셋이 된 좁은 가방: 폭주 딱지, 무게, 내구도 눈금이 서로 가리지 않는다.</summary>
+        [Test]
+        public void CrowdedBag_IsReadable([Values(false, true)] bool placing)
+        {
+            RunController rc = placing ? New(4) : At(4, 1);
+            if (placing) for (int i = 0; i < 80 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
+            if (placing) rc.Tick(1f);
+            rc.bag.items.Clear();
+            foreach (string id in new[] { PrototypeContent.Magnet, PrototypeContent.FakeGold, PrototypeContent.Lead, PrototypeContent.Ice, Stage2Items.HotIron, Stage2Items.DryIce, PrototypeContent.Magnet })
+                rc.bag.Add(rc.FindDef(id)).durability = 1;
+            rc.bag.cashG = 2700;
+            var all = new List<string>();
+            foreach (int[] size in HudLint.Sizes) all.AddRange(HudLint.Look(rc, size));
+            Assert.IsEmpty(all, string.Join("\n", all));
+        }
+
         /// <summary>방금 한 일을 알리는 말은 가운데에 뜨되, 이미 펼쳐진 상점 칸을 덮지 않는다.</summary>
         [Test]
         public void FreshWord_StaysOffTheShelves([Range(0, 5)] int size, [Values(MaintAction.Loot, MaintAction.Buy)] MaintAction done)
@@ -396,15 +412,21 @@ namespace RiggedScale.Tests
             Hud hud;
             HudView v;
             HudLint.Look(rc, HudLint.Sizes[size], null, 12f, out hud, out v);
-            v.maintAt = v.clock - 0.3f;
-            hud.Build(v, 0.02f);
-            float shelf = float.MaxValue;
+            float shelf = float.MaxValue, most = 0f;
             foreach (HudHit hit in hud.g.hits) if (hit.act == HudAct.Buy) shelf = Math.Min(shelf, hit.x);
-            HudDraw word = hud.g.draws.Find(d => d.kind == HudKind.Text && (d.text == "챙겼다!" || d.text.Contains("샀다")));
-            Assert.IsNotNull(word.text, "방금 한 일을 알린다");
-            float right = word.x + word.w;                          // 글은 여러 토막일 수 있지만 뒤의 토막이 더 오른쪽이다
-            foreach (HudDraw d in hud.g.draws) if (d.kind == HudKind.Text && d.text != null && d.y == word.y && d.h == word.h) right = Math.Max(right, d.x + d.w);
-            Assert.Less(right, shelf, word.text);
+            // 튀어나왔다가 앉고 흐려지기 전까지 내내 잰다: 앉은 뒤만 재면 가장 클 때 덮는 것을 놓친다
+            for (float at = 0f; at < 0.6f; at += 0.02f)
+            {
+                v.maintAt = v.clock - at;
+                hud.Build(v, 0.02f);
+                HudDraw word = hud.g.draws.Find(d => d.kind == HudKind.Text && (d.text == "챙겼다!" || d.text.Contains("샀다")));
+                Assert.IsNotNull(word.text, "방금 한 일을 알린다");
+                float right = word.x + word.w;                      // 글은 여러 토막일 수 있지만 뒤의 토막이 더 오른쪽이다
+                foreach (HudDraw d in hud.g.draws) if (d.kind == HudKind.Text && d.text != null && d.y == word.y && d.h == word.h) right = Math.Max(right, d.x + d.w);
+                Assert.Less(word.px + (right - word.px) * word.zoom, shelf, word.text + " " + at + "초");
+                most = Math.Max(most, word.zoom);
+            }
+            Assert.Greater(most, 1.4f, "가장 클 때를 재지 못했다");
         }
 
         /// <summary>가방 위 단추 일곱 개가 한꺼번에 나오는 가장 붐비는 정비. 4:3 창에서도 리플레이 단추를 덮지 않는다.</summary>

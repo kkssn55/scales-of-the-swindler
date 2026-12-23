@@ -307,7 +307,8 @@ namespace RiggedScale.Core
             return p;
         }
 
-        static bool Knocks(RunController rc) { return rc.TraceSumAtBell >= rc.boss.traceKnockAt && !Uncovers(rc); }
+        /// <summary>이번 검사에서 보스가 두드리는가. 종이 울리는 순간 정해진다 (RunController.Knocked는 검사가 끝날 때에야 켜진다).</summary>
+        public static bool Knocks(RunController rc) { return rc.TraceSumAtBell >= rc.boss.traceKnockAt && !Uncovers(rc); }
         /// <summary>이번 검사에서 왼손이 천을 잡는가. 종이 울리는 순간 정해진다.</summary>
         public static bool Uncovers(RunController rc) { return rc.TraceSumAtBell >= rc.boss.traceUncoverAt; }
 

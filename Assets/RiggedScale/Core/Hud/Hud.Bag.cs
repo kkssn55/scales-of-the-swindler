@@ -129,7 +129,10 @@ namespace RiggedScale.Core
             string kg = it.data.massCountsOnScale ? F2(it.BagMassKg) : "";
             // 칸이 좁아 눈금과 무게가 한 줄에 못 서면 눈금을 한 줄 올린다. 가운데에 글이 적힌 칸은 무게를 뺀다 (설명에 있다)
             float my = py;
-            if (kg.Length > 0 && marks > 0 && 7f + marks * 10f + HudFonts.Width(HudFont.Sans, kg, 13f) + 7f > sw)
+            float kgAt = sx + sw - 7f - HudFonts.Width(HudFont.Sans, kg, 13f);
+            // 폭주 딱지는 더 아래에 있어서 칸이 조금만 좁아도 무게에 닿는다
+            if (it.IsRampage && !onPan && size < 88f && sx + sw * 0.5f + 17f > kgAt) kg = "";
+            if (kg.Length > 0 && marks > 0 && sx + 7f + marks * 10f > kgAt)
             {
                 if (onPan || isSealed) kg = "";
                 else my = py - 13f;

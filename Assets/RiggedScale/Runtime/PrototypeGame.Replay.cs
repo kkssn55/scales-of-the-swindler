@@ -280,7 +280,7 @@ namespace RiggedScale
                     }
                 }
                 // 성사: 보스가 가져간 금괴는 돈이 쏟아지는 접시에 없다
-                if (money && !item.collapses) show = false;
+                if (money && !item.collapses && !item.thrown) show = false;
                 Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
                 if (show && collapsing && item.collapses)
                 {

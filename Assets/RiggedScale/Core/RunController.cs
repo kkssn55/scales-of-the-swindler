@@ -402,12 +402,12 @@ namespace RiggedScale.Core
             }
         }
 
-        /// <summary>봉인된 태그가 붙은 소품인가 (합성품은 합친 태그로 본다).</summary>
+        /// <summary>봉인된 태그가 붙어 접시에 못 올리는 소품인가 (합성품은 합친 태그로 본다). 처음부터 못 올리는 도구는 봉인된 것이 아니다.</summary>
         public bool IsSealed(int uid)
         {
             if (Mods.sealedTags == ItemTag.None || Bag.IsCashUid(uid)) return false;
             ItemInstance it = bag.Find(uid);
-            return it != null && (it.Tags & Mods.sealedTags) != ItemTag.None;
+            return it != null && it.data.placeable && (it.Tags & Mods.sealedTags) != ItemTag.None;
         }
 
         /// <summary>

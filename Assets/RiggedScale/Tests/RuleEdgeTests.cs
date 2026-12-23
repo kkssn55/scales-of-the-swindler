@@ -494,6 +494,13 @@ namespace RiggedScale.Core.Tests
             HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.selected = drill.uid, 12f, out hud, out v);
             Assert.IsFalse(hud.g.hits.Exists(h => h.act == HudAct.Discard), "쓸 수 있는 도구를 한 번에 버리게 하지 않는다");
             Assert.IsFalse(Says(hud, "봉인돼"));
+
+            // 거래에 들어가서도 같은 말을 한다: 봉인이 아니라 원래 정비에서 쓰는 도구다
+            rc.NextDeal();
+            for (int i = 0; i < 60 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
+            Assert.AreNotEqual(ItemTag.None, drill.Tags & rc.Mods.sealedTags);
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            Assert.AreEqual("정비할 때 쓰는 도구다", hud.g.hits.Find(h => h.a == drill.uid && h.act == HudAct.Grab).why);
         }
 
         /// <summary>정산은 빼돌린 돈에서도 메운다. 돈판도 그렇게 말해야 빼돌렸다고 빚이 모자라 보이지 않는다.</summary>
@@ -511,6 +518,128 @@ namespace RiggedScale.Core.Tests
             Assert.Less(rc.FundsG, rc.DueG);
             HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
             Assert.IsTrue(Says(hud, "준비됨"), "낼 돈은 그대로 있다");
+        }
+
+        /// <summary>돈의 막대도 글과 같은 돈을 센다: 낼 수 있으면 끝까지 찬다.</summary>
+        [Test]
+        public void MoneyBar_IsFullWhenTheDebtIsCovered([Values(false, true)] bool stashed)
+        {
+            RunController rc = SealedHollow(0);
+            rc.bag.cashG = 100;
+            if (stashed) typeof(RunController).GetProperty("StashG").SetValue(rc, rc.DueG);
+            else while (rc.FundsG < rc.DueG) rc.bag.Add(Bag.CompressedGoldDef);
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            Assert.IsTrue(Says(hud, "준비됨"));
+            List<HudDraw> bars = hud.g.draws.FindAll(d => d.kind == HudKind.Box && d.h == 5f && d.x > v.w * 0.5f);
+            Assert.AreEqual(2, bars.Count, "바탕과 채운 것");
+            Assert.AreEqual(bars[0].w, bars[1].w, 0.5f);
+        }
+
+        /// <summary>악마가 두드리면 적힌 만큼 오른다. 악마 앞에서는 모든 의심이 1.5배다.</summary>
+        [Test]
+        public void Knock_SaysWhatItCosts()
+        {
+            RunController rc = New();
+            rc.DebugJumpToAct(4);
+            for (int i = 0; i < 60 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
+            rc.bag.items.Clear();
+            for (int i = 0; i < rc.Round.requiredBars; i++) Give(rc, PrototypeContent.FakeGold);
+            rc.bag.items[0].trace = rc.boss.traceKnockAt;
+            string why;
+            int put = 0;
+            foreach (ItemInstance bar in rc.bag.items.ToArray())
+                for (int cell = 0; cell < 18; cell++) if (rc.TryPlace(bar.uid, cell % 3, cell / 3 % 3, cell >= 9, 1, out why)) { put++; break; }
+            Assert.IsTrue(rc.RingBell(out why), put + ": " + why);
+            for (int i = 0; i < 200 && rc.StateTime < BossFx.KnockStartSec + 0.05f; i++) rc.Tick(0.01f);
+            Assert.AreEqual(CountdownPhase.Inspection, rc.Phase, "살피는 동안, 손이 두드릴 때 말한다");
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            Assert.AreEqual(150, rc.boss.suspicionMulPercent);
+            Assert.IsTrue(Says(hud, "의심 +" + Money.CeilPercent(rc.boss.traceKnockAdd, 150)));
+        }
+
+        /// <summary>새 판 단추를 누른 다음 프레임이 늦어도 누른 것은 남는다. 메뉴를 닫았다가 다시 열면 풀린다.</summary>
+        [Test]
+        public void NewRun_StaysArmedThroughALateFrame()
+        {
+            RunController rc = New();
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.paused = true, 12f, out hud, out v);
+            float x, y;
+            Middle(hud, "newrun", out x, out y);
+            hud.Press(x, y);
+            hud.Release(x, y);
+            v.clock += 0.4f;
+            hud.Build(v, 0.4f);
+            Assert.IsTrue(Says(hud, "정말 버리고"));
+            v.paused = false;
+            v.clock += 0.05f;
+            hud.Build(v, 0.05f);
+            v.paused = true;
+            v.clock += 0.05f;
+            hud.Build(v, 0.05f);
+            Assert.IsFalse(Says(hud, "정말 버리고"), "닫았다가 다시 열었다");
+        }
+
+        /// <summary>실제 흐름대로 프레임마다 화면을 만들며, 나온 말을 전부 모은다.</summary>
+        static void Watch(RunController rc, Hud hud, HudView v, HashSet<string> said, Func<bool> until)
+        {
+            for (int i = 0; i < 3000 && !until(); i++)
+            {
+                rc.Tick(1f / 60f);
+                v.clock += 1f / 60f;
+                hud.Build(v, 1f / 60f);
+                foreach (HudDraw d in hud.g.draws) if (d.kind == HudKind.Text) said.Add(d.text);
+            }
+            Assert.IsTrue(until(), "여기까지 오지 못했다: " + rc.State);
+        }
+
+        static void Heard(HashSet<string> said, string part)
+        {
+            foreach (string s in said) if (s.Contains(part)) return;
+            Assert.Fail("한 번도 나오지 않은 말: " + part);
+        }
+
+        /// <summary>
+        /// 조건이 한 번도 맞지 않아 아무도 못 보는 말이 없어야 한다 ("두드린다!"가 그랬다: 켜지는 순간 그 화면이 끝났다).
+        /// 첫 거래를 한 번 실패해 되감고, 납 심은 금괴로 성사한다.
+        /// </summary>
+        [Test]
+        public void BigWords_ReallyShowUpInPlay()
+        {
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), 20261220u, null);
+            var said = new HashSet<string>();
+            rc.StartRun();
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            Watch(rc, hud, v, said, () => rc.State == DealState.Placement);
+            Heard(said, "고리대금업자");
+            Heard(said, "+1.0kg");
+            R1(rc, false);
+            string why;
+            Assert.IsTrue(rc.RingBell(out why), why);
+            Watch(rc, hud, v, said, () => rc.State == DealState.CollapseJudge && rc.StateTime > 0.5f);
+            Heard(said, "살핀다");
+            Heard(said, "되감기");
+            rc.RequestRewind();
+            Watch(rc, hud, v, said, () => rc.State == DealState.Placement && rc.StateTime > 0.2f);
+            Heard(said, "되감는 중");
+            foreach (ItemInstance it in rc.bag.items.ToArray()) { if (rc.layout.IsPlaced(it.uid)) rc.RemoveFromPan(it.uid); rc.bag.Remove(it.uid); }
+            for (int i = 0; i < 2; i++) Assert.IsTrue(rc.TryPlace(FilledBar(rc).uid, 1, 0, false, 1, out why), why);
+            typeof(RunController).GetProperty("Streak").SetValue(rc, 1);        // 앞의 거래를 성사한 것으로 친다
+            Assert.IsTrue(rc.RingBell(out why), why);
+            Watch(rc, hud, v, said, () => rc.State == DealState.CollapseJudge && rc.Result.committed && rc.StateTime > 4f);
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            Heard(said, "버텨!");
+            Heard(said, "사기!");
+            Heard(said, "새 수법");
+            Heard(said, "기세 ×2");
+            Heard(said, "가장 기운 순간");
         }
 
         /// <summary>금괴 경고는 지금 들어가는 거래의 봉인으로 센다. 그다음 거래에 봉인될 것까지 빼면 거짓 경고가 된다.</summary>
