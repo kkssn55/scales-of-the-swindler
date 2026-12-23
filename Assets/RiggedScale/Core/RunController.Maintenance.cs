@@ -333,8 +333,8 @@ namespace RiggedScale.Core
             return it != null && !Bag.IsUnpackable(it);
         }
 
-        /// <summary>악마가 봉인해 남은 거래 내내 쓸 수 없는 소품인가.</summary>
-        public bool IsSealedNext(ItemInstance it) { return it != null && (it.Tags & NextSealedTags) != ItemTag.None; }
+        /// <summary>악마가 봉인해 남은 거래 내내 쓸 수 없는 소품인가. 봉인은 접시에 올리는 것만 막으므로, 정비에서 쓰는 도구는 봉인돼도 쓸 수 있다.</summary>
+        public bool IsSealedNext(ItemInstance it) { return it != null && it.data.placeable && (it.Tags & NextSealedTags) != ItemTag.None; }
 
         /// <summary>소품을 버린다. 되돌릴 수 없다.</summary>
         public bool TryDiscard(int uid)

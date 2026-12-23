@@ -356,6 +356,20 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void EndingScore_CountsTheStash()
+        {
+            RunController rc = AtR20(3);
+            S2.Place(rc, S2.Give(rc, Stage2Items.C4), "A3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "B3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "C3");
+            rc.bag.cashG = 700;
+            typeof(RunController).GetProperty("StashG").SetValue(rc, 1000);
+            string reason;
+            Assert.IsTrue(rc.Detonate(out reason), reason);
+            Assert.AreEqual(1700, rc.EndingScoreG, "빼돌린 돈도 내 돈이다");
+        }
+
+        [Test]
         public void Detonate_RunsTheEnding_WithoutJudgementOrRepayment()
         {
             RunController rc = AtR20(3);

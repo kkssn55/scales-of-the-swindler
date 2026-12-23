@@ -85,7 +85,7 @@ namespace RiggedScale.Core
             float sx, sy, sw = here * (size + gap) - gap;
             SlotAt(slot, x, y, size, gap, perRow, out sx, out sy);
             bool onPan = rc.layout.IsPlaced(it.uid), dragged = v.drag != null && v.drag.Active && v.drag.Uid == it.uid;
-            bool isSealed = use == BagUse.Place ? rc.IsSealed(it.uid) : (it.Tags & rc.NextSealedTags) != ItemTag.None, idle = use == BagUse.Place && !it.data.placeable;
+            bool isSealed = use == BagUse.Place ? rc.IsSealed(it.uid) : rc.IsSealedNext(it), idle = use == BagUse.Place && !it.data.placeable;
             int a, b;
             HudAct act = ActOn(it, index, use, out a, out b);
             var hit = new HudHit { x = sx, y = sy, w = sw, h = size, act = act, a = a, b = b, on = use != BagUse.Place || !isSealed && !idle, press = use == BagUse.Place,

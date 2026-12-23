@@ -239,6 +239,12 @@ namespace RiggedScale.Core
         }
 
         /// <summary>이 보스 앞에서 실제로 오르는 의심 (악마는 1.5배, 올림).</summary>
+        /// <summary>지금 포기하면 오르는 의심. 되감기를 쓴 거래면 그 값도 같이 오르고, 악마 앞에서는 1.5배다.</summary>
+        public static int ForfeitCost(RunController rc)
+        {
+            return Added(rc, rc.boss.forfeitAdd + (rc.RewindLeft < rc.RewindsThisDeal ? rc.boss.rewindAdd : 0));
+        }
+
         static int Added(RunController rc, int add)
         {
             int percent = rc.boss.suspicionMulPercent;
@@ -299,10 +305,7 @@ namespace RiggedScale.Core
             switch (r.outcome)
             {
                 case DealOutcome.Forfeit:
-                {
-                    int cost = rc.boss.forfeitAdd + (rc.RewindLeft < rc.RewindsThisDeal ? rc.boss.rewindAdd : 0);
-                    return "소품은 다 지켰다. 대신 의심 +" + Added(rc, cost);
-                }
+                    return "소품은 다 지켰다. 대신 의심 +" + ForfeitCost(rc);
                 case DealOutcome.BarShortage:
                     return "금괴가 " + rc.Round.requiredBars + "개는 보여야 종을 칠 수 있다";
                 case DealOutcome.Voided:

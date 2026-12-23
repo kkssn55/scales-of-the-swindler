@@ -407,8 +407,7 @@ namespace RiggedScale.Core
                 if (!loot && v.selected == 0) g.Text("소품을 누르면 고치고, 파내고, 심는다", (left + right) * 0.5f, y + QuickH * 0.5f, 17f, Muted, Muted, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.85f), 0f);
                 return;
             }
-            const float gap = 9f;
-            float size = 18f, pad = 34f, room = right - left, total = 0f;
+            float gap = 9f, size = 18f, pad = 34f, room = right - left, total = 0f;
             for (int pass = 0; pass < 5; pass++)
             {
                 if (pass > 0) { size -= 1f; pad -= 4f; }        // 단추가 많으면 글자와 여백을 같이 줄인다
@@ -416,10 +415,14 @@ namespace RiggedScale.Core
                 for (int i = 0; i < quicks; i++) total += HudFonts.Width(HudFont.Sans, quickText[i], size) + pad + gap;
                 if (total <= room) break;
             }
+            // 그래도 넘치면(4:3 창에서 일곱 개가 다 나올 때) 폭을 같은 비율로 눌러 담는다. 넘친 채로 두면 옆 단추 위에 겹친다
+            float squeeze = Math.Min(1f, room / total);
+            total *= squeeze;
+            gap *= squeeze;
             float x = (left + right) * 0.5f - total * 0.5f;
             for (int i = 0; i < quicks; i++)
             {
-                float bw = HudFonts.Width(HudFont.Sans, quickText[i], size) + pad;
+                float bw = (HudFonts.Width(HudFont.Sans, quickText[i], size) + pad) * squeeze;
                 bool needed = quickOn[i] && (quickAct[i] == HudAct.FillAll || quickId[i] == PrototypeContent.FakeGold);
                 if (needed) g.Glow(x + bw * 0.5f, y + QuickH * 0.5f, bw * 0.62f, 34f, Gold.Fade(0.16f + 0.10f * V3.Sin(v.clock * 4f)));
                 bool over = Button(x, y, bw, QuickH, quickText[i], needed ? Look.Gold : Look.Plain, quickAct[i], quickOn[i], quickWhy[i], id: quickId[i], size: size);

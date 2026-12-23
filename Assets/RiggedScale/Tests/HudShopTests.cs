@@ -379,5 +379,26 @@ namespace RiggedScale.Tests
             Click(v, hud, HudAct.NextDeal);
             Assert.AreEqual(DealState.DealIntro, rc.State);
         }
+
+        /// <summary>가방 위 단추 일곱 개가 한꺼번에 나오는 가장 붐비는 정비. 4:3 창에서도 리플레이 단추를 덮지 않는다.</summary>
+        [Test]
+        public void QuickRow_FitsWithAllSevenButtons()
+        {
+            RunController rc = At(4, 1);
+            rc.memory.sealedTags = ItemTag.Magnetic;
+            rc.bag.items.Clear();
+            rc.bag.cashG = 1200;
+            for (int i = 0; i < 2; i++) rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold));
+            rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
+            rc.bag.Add(rc.FindDef(PrototypeContent.Cloth)).durability = 1;
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[3], null, 12f, out hud, out v);
+            int shown = 0;
+            foreach (HudAct act in new[] { HudAct.Restock, HudAct.FillAll, HudAct.RepairAll, HudAct.Compress, HudAct.Stash, HudAct.Unseal })
+                foreach (HudHit hit in hud.g.hits) if (hit.act == act) shown++;
+            Assert.AreEqual(7, shown, "가장 붐비는 줄이어야 뜻이 있는 검사다");
+            Clean(rc);
+        }
     }
 }

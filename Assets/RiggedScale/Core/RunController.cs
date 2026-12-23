@@ -326,7 +326,7 @@ namespace RiggedScale.Core
             EnvIntelKnown = intelForDeal == DealNumber;
             HeatLampOn = memory.counterActive && boss.counter.kind == CounterKind.HeatLamp;
             layout.SmokeDisabled = Mods.smokeDisabled;
-            BarShortageWarning = BarsReady < Round.requiredBars;
+            BarShortageWarning = BarsWithout(Mods.sealedTags) < Round.requiredBars;     // 아직 정비 상태라 BarsReady는 그다음 거래의 봉인을 본다
             RecomputePreview();
             SetState(DealState.DealIntro);
         }

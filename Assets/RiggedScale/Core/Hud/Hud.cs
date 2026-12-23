@@ -117,6 +117,7 @@ namespace RiggedScale.Core
         public HudHit Press(float x, float y)
         {
             held = g.At(x, y);
+            Arm(held);
             return held;
         }
 

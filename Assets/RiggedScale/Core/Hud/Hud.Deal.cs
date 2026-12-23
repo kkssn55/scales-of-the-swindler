@@ -75,9 +75,9 @@ namespace RiggedScale.Core
 
             // 막이 끝날 때 낼 돈까지 얼마나 모았는가
             int due = rc.DueG;
-            bool enough = rc.FundsG >= due;
+            bool enough = rc.FundsG + rc.StashG >= due;          // 정산은 빼돌린 돈에서도 메운다
             g.Box(x + 16f, y + 60f, pw - 32f, 5f, Black.Fade(0.6f), 2.5f);
-            float ratio = V3.Clamp01(shown / Math.Max(1, due));
+            float ratio = V3.Clamp01((shown + rc.StashG) / Math.Max(1, due));
             if (ratio > 0.01f) g.Box(x + 16f, y + 60f, (pw - 32f) * ratio, 5f, enough ? Green : Gold, enough ? Green.Light(0.7f) : GoldBottom, 2.5f, 0f, default(Ink));
             int left = rc.DealsLeftInAct;
             g.Text(rc.DueIsAll ? "빚 전부 갚기" : "이번 막에 낼 돈", x + 18f, y + 77f, 14f, Muted);
@@ -339,7 +339,7 @@ namespace RiggedScale.Core
             for (int i = 0; i < rampage; i++) g.Ring(x + 14f + i * 15f, y + 14f, 5f, 5f, Red.Fade(pulse));
             string reason;
             float fy = y + 96f, fw = bw;
-            int forfeit = Raised(rc.boss.forfeitAdd, rc.boss.suspicionMulPercent);     // 악마 앞에서는 1.5배다
+            int forfeit = ItemText.ForfeitCost(rc);
             if (rc.TrueEndingOn && rc.IsLastAct && rc.IsLastRoundOfAct)
             {
                 fw = bw * 0.5f - 4f;

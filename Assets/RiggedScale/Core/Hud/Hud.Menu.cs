@@ -14,13 +14,12 @@ namespace RiggedScale.Core
 
         /// <summary>
         /// 새 판 단추. 지금 판이 사라지므로 처음 누르면 말만 바뀌고, 3초 안에 다시 눌러야 HudAct.NewRun이 된다.
-        /// 처음의 단추는 아무 일도 하지 않는 Block이고, 눌린 것은 held로 안다. 떼는 순간에는 이미 다른 단추라 한 번에 새 판이 되지 않는다.
+        /// 처음의 단추는 아무 일도 하지 않는 Block이고, 누르는 순간 Arm이 적어 둔다. 떼는 순간에는 이미 다른 단추라 한 번에 새 판이 되지 않는다.
         /// </summary>
         void NewRunButton(float x, float y, float bw, float bh)
         {
             if (v.clock - menuAt > 0.25f || v.clock < menuAt) armAt = -100f;       // 메뉴를 닫았다가 다시 열면 처음부터
             menuAt = v.clock;
-            if (held.Same(armHit)) armAt = v.clock;
             float left = 1f - (v.clock - armAt) / ArmSec;
             bool lost = rc.State != DealState.RunOver && rc.State != DealState.TrueEnding;
             bool armed = left > 0f && left <= 1f;
@@ -44,16 +43,33 @@ namespace RiggedScale.Core
         const int TwoStepMark = 7302;
         HudHit twoStep;                                 // 마지막으로 처음 눌린 것
         float twoStepAt = -100f;
+        int twoStepSeen;                                // 그 단추를 마지막으로 그린 Build
 
         /// <summary>
-        /// 처음 누르면 말만 sure로 바뀌고, 3초 안에 다시 눌러야 act가 된다. 다른 소품이나 단추로 옮겨 가면 풀린다.
+        /// 두 번 눌러야 하는 단추의 첫 누름을 적는다. 누르는 순간에 적어야 한다:
+        /// 트랙패드를 톡 치거나 프레임이 늦으면 누르고 떼는 일이 두 Build 사이에 다 끝나서, 그리는 쪽에서는 눌린 줄 모른다.
+        /// </summary>
+        void Arm(HudHit hit)
+        {
+            if (v == null) return;
+            if (hit.Same(armHit)) armAt = v.clock;
+            if (hit.act != HudAct.Block || hit.a != TwoStepMark) return;
+            twoStep = hit;
+            twoStepAt = v.clock;
+            twoStepSeen = builds;
+        }
+
+        /// <summary>
+        /// 처음 누르면 말만 sure로 바뀌고, 3초 안에 다시 눌러야 act가 된다.
+        /// 한 번이라도 안 그려졌으면 풀린다: 다른 소품을 골랐거나, 눌러서 일이 끝났거나, 다음 거래로 넘어간 것이다.
         /// 다시 누르기를 기다리는 중이면 true.
         /// </summary>
         bool TwoStep(float x, float y, float bw, float bh, string label, string sure, HudAct act, int a, string id, float size)
         {
             var first = new HudHit { act = HudAct.Block, a = TwoStepMark, b = a, id = id };
-            if (held.Same(first)) { twoStep = first; twoStepAt = v.clock; }
-            float left = twoStep.Same(first) ? 1f - (v.clock - twoStepAt) / ArmSec : 0f;
+            bool mine = twoStep.Same(first) && twoStepSeen >= builds - 1;
+            if (mine) twoStepSeen = builds;
+            float left = mine ? 1f - (v.clock - twoStepAt) / ArmSec : 0f;
             bool armed = left > 0f && left <= 1f;
             if (!armed) Button(x, y, bw, bh, label, Look.Quiet, first.act, a: first.a, b: first.b, id: first.id, size: size);
             else

@@ -476,7 +476,7 @@ namespace RiggedScale.Core
             g.Alpha(V3.Step(0.8f, 1.2f, t));
             g.Text("마지막 점수", cx, 340f, 20f, Muted, HudAlign.Center);
             GoldText(Money((int)Math.Round(rc.EndingScoreG * (double)V3.Step(0.9f, 1.9f, t))), cx, 402f, 76f, HudAlign.Center);
-            g.Text("가방의 현금과 압축 금괴", cx, 458f, 17f, Muted, HudAlign.Center);
+            g.Text(rc.StashG > 0 ? "가방의 현금과 압축 금괴, 빼돌린 돈 " + Money(rc.StashG) : "가방의 현금과 압축 금괴", cx, 458f, 17f, Muted, HudAlign.Center);
             RunSummary sum = rc.Summary;
             string run = sum.wins == 0 ? "" : "성사 " + sum.wins + " / " + sum.deals + "  ·  점수 " + Num(sum.points) + "  ·  가장 긴 기세 ×" + sum.bestStreak + "  ·  속인 무게 " + F1(sum.swindledKg) + "kg";
             g.Text(run, cx, 506f, 18f, Ivory, HudAlign.Center);

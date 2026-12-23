@@ -82,7 +82,7 @@ namespace RiggedScale.Core
                 c.items.Add(new ReplayItem
                 {
                     uid = throwUid, def = layout.DefOf(throwUid), cell = new Cell3(throwCol, throwRow, 0),
-                    placedAt = float.MaxValue, collapses = true, goneAtSec = float.MaxValue
+                    placedAt = float.MaxValue, thrown = true, goneAtSec = float.MaxValue
                 });
             int n = Math.Min(model.PointCount, recorder.ItemCount);
             c.pointCount = n;

@@ -313,7 +313,7 @@ namespace RiggedScale.Core
             Ending = EndingPhase.Drop;
             EndingTime = 0f;
             DebtG = 0;
-            EndingScoreG = bag.cashG + bag.CompressedValueG;
+            EndingScoreG = bag.cashG + bag.CompressedValueG + StashG;
             Emit("기폭. 빚 장부는 사라지고 최종 점수는 " + EndingScoreG + "G");
             SetState(DealState.TrueEnding);
             return true;

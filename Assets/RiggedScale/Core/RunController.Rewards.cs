@@ -111,16 +111,14 @@ namespace RiggedScale.Core
         }
 
         /// <summary>올릴 수 있는 금괴의 수 (대형 틀은 2개). 거래 뒤에는 다음 거래를, 그 밖에는 지금 거래를 본다. 봉인된 금괴는 뺀다.</summary>
-        public int BarsReady
+        public int BarsReady { get { return BarsWithout(State == DealState.Maintenance ? NextSealedTags : Mods.sealedTags); } }
+
+        int BarsWithout(ItemTag seals)
         {
-            get
-            {
-                ItemTag seals = State == DealState.Maintenance ? NextSealedTags : Mods.sealedTags;
-                int n = 0;
-                for (int i = 0; i < bag.items.Count; i++)
-                    if ((bag.items[i].Tags & seals) == ItemTag.None) n += bag.items[i].data.Bars;
-                return n;
-            }
+            int n = 0;
+            for (int i = 0; i < bag.items.Count; i++)
+                if ((bag.items[i].Tags & seals) == ItemTag.None) n += bag.items[i].data.Bars;
+            return n;
         }
 
         void ResetRewards()

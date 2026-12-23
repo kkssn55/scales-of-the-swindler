@@ -181,7 +181,7 @@ namespace RiggedScale
             for (int i = 0; i < replayClip.items.Count; i++)
             {
                 ReplayItem item = replayClip.items[i];
-                GameObject view = look.Make("Replay " + item.def.id, panR, MeshBank.Item(item.def), Skin.Painted);
+                GameObject view = look.Make("Replay " + item.def.id, item.thrown ? panL : panR, MeshBank.Item(item.def), Skin.Painted);
                 ItemMood mood = ItemMood.Of(rc, item.uid, item.def, 1f, false, 0f);
                 mood.glow = Mathf.Min(mood.glow, 1f);
                 BoxTint.Set(view.GetComponent<Renderer>(), mood, new Color(mood.color.x, mood.color.y, mood.color.z));

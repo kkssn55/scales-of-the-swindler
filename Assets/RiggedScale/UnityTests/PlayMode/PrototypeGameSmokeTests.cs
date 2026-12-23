@@ -202,7 +202,18 @@ namespace RiggedScale.Tests
             Assert.IsTrue(game.HudSupported, "셰이더와 글꼴을 읽었다");
             yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
             yield return WaitFor(() => rc.StateTime > 0.5f, 10f, "판이 다 들어온 때");
+#if UNITY_EDITOR
+            // 에디터는 처음 쓰는 셰이더를 뒤에서 컴파일하고 그동안의 그리기는 건너뛴다. 한 번만 그려서 재므로 그 자리에서 컴파일하게 한다.
+            // 빌드한 게임에는 셰이더가 이미 컴파일돼 들어 있다
+            bool later = UnityEditor.ShaderUtil.allowAsyncCompilation;
+            UnityEditor.ShaderUtil.allowAsyncCompilation = false;
+#endif
+            float from = Time.realtimeSinceStartup;
             float placement = Painted(game);
+            float took = Time.realtimeSinceStartup - from;
+#if UNITY_EDITOR
+            UnityEditor.ShaderUtil.allowAsyncCompilation = later;
+#endif
             int quads = game.HudQuads;
             Assert.AreEqual(0, game.HudMissingGlyphs, "글꼴에서 가져오지 못한 글자가 없다");
 
@@ -212,7 +223,7 @@ namespace RiggedScale.Tests
             yield return WaitFor(() => rc.State == DealState.CollapseJudge && rc.Result.committed, 30f, "판정");
             yield return null;
             float verdict = Painted(game);
-            Debug.Log("[PlayMode] 화면: 배치 " + (placement * 100f).ToString("0.0") + "% (조각 " + quads + "개), 판정 " + (verdict * 100f).ToString("0.0") + "%, "
+            Debug.Log("[PlayMode] 화면: 배치 " + (placement * 100f).ToString("0.0") + "% (조각 " + quads + "개, " + took.ToString("0.0") + "초), 판정 " + (verdict * 100f).ToString("0.0") + "%, "
                 + Screen.width + "x" + Screen.height + ", " + SystemInfo.graphicsDeviceType);
             Assert.Greater(placement, 0.05f, "배치 화면의 글과 단추가 그려진다");
             Assert.Greater(verdict, 0.01f, "판정 화면의 글이 그려진다");

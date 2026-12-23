@@ -201,6 +201,8 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(0, c.FrameAt(60, point).flags & ItemFrame.Hidden);
             Assert.Less(c.FrameAt(60, point).localPos.x, 0f, "보스 접시에 있다");
             Assert.IsFalse(ReplayCut.Placed(c, item, ReplayCut.PlacementEnd - 0.01f), "배치하는 동안에는 저울에 없다");
+            Assert.IsTrue(item.thrown, "보스 접시에 매달아 그린다. 내 접시에 매달면 저울이 기운 만큼 떠 있다");
+            Assert.IsFalse(item.collapses, "실제 판정에서도 보스 접시의 것은 튀어 나가지 않는다");
         }
 
         // ───── 막이 끝날 때 낼 돈 ─────
@@ -352,6 +354,187 @@ namespace RiggedScale.Core.Tests
             Assert.AreNotEqual(HudAct.Forfeit, Tap(hud, v, x, y).act, "종 바로 밑의 단추다. 잘못 누른 한 번으로 거래를 잃지 않는다");
             Assert.IsEmpty(HudLint.Check(hud.g, v.w, v.h));
             Assert.AreEqual(HudAct.Forfeit, Tap(hud, v, x, y).act);
+        }
+
+        static bool Says(Hud hud, string text) { return hud.g.draws.Exists(d => d.kind == HudKind.Text && d.text.Contains(text)); }
+
+        /// <summary>누르고 떼는 일이 두 화면 사이에 다 끝난 것: 트랙패드를 톡 쳤거나 프레임이 늦었다.</summary>
+        static HudHit QuickTap(Hud hud, HudView v, float x, float y)
+        {
+            hud.Press(x, y);
+            HudHit got = hud.Release(x, y);
+            v.clock += 0.02f;
+            hud.Build(v, 0.02f);
+            return got;
+        }
+
+        static HudHit Middle(Hud hud, string id, out float x, out float y)
+        {
+            HudHit hit = hud.g.hits.Find(h => h.id == id);
+            Assert.Greater(hit.w, 0f, "단추가 없다: " + id);
+            x = hit.x + hit.w * 0.5f;
+            y = hit.y + hit.h * 0.5f;
+            return hit;
+        }
+
+        [Test]
+        public void TwoClickButtons_AnswerToATapBetweenFrames()
+        {
+            RunController rc = New();
+            rc.Tick(0.5f);
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            float x, y;
+            Middle(hud, "forfeit", out x, out y);
+            Assert.AreNotEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act);
+            Assert.AreEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act, "톡 치는 손님도 포기할 수 있다");
+
+            HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.paused = true, 12f, out hud, out v);
+            Middle(hud, "newrun", out x, out y);
+            Assert.AreNotEqual(HudAct.NewRun, QuickTap(hud, v, x, y).act);
+            Assert.AreEqual(HudAct.NewRun, QuickTap(hud, v, x, y).act);
+        }
+
+        [Test]
+        public void Forfeit_IsNotArmedInTheNextDeal()
+        {
+            RunController rc = New();
+            rc.Tick(0.5f);
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            float x, y;
+            Middle(hud, "forfeit", out x, out y);
+            Tap(hud, v, x, y);
+            Assert.AreEqual(HudAct.Forfeit, Tap(hud, v, x, y).act);
+            // 서둘러 넘긴다: 시계는 첫 누름에서 3초가 안 지났다
+            Assert.IsTrue(rc.Forfeit());
+            hud.Build(v, 0.02f);
+            rc.ConfirmResult();
+            hud.Build(v, 0.02f);
+            rc.NextDeal();
+            hud.Build(v, 0.02f);
+            rc.Tick(3f);
+            Assert.AreEqual(DealState.Placement, rc.State);
+            rc.Tick(0.5f);
+            hud.Build(v, 0.02f);
+            Middle(hud, "forfeit", out x, out y);
+            Assert.AreNotEqual(HudAct.Forfeit, Tap(hud, v, x, y).act, "새 거래를 한 번에 포기했다");
+        }
+
+        [Test]
+        public void ShopThrowAway_LetsGoWhenAnotherItemIsChosen()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            foreach (LootOption o in rc.lootOffer.ToArray()) { string why; if (rc.TryPickLoot(rc.lootOffer.IndexOf(o), out why)) break; }
+            int a = Give(rc, PrototypeContent.Rat).uid, b = Give(rc, PrototypeContent.Ice).uid;
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.selected = a, 12f, out hud, out v);
+            float x, y;
+            Middle(hud, "toss", out x, out y);
+            Tap(hud, v, x, y);
+            v.selected = b;
+            hud.Build(v, 0.02f);
+            v.selected = a;
+            hud.Build(v, 0.02f);
+            Assert.AreNotEqual(HudAct.Discard, Tap(hud, v, x, y).act, "마음을 바꿨다가 돌아왔다");
+            Assert.AreEqual(HudAct.Discard, Tap(hud, v, x, y).act);
+        }
+
+        /// <summary>단추에 적힌 값과 실제로 오르는 값이 같다. 되감기를 쓴 뒤에는 그 값까지 더해진다.</summary>
+        [Test]
+        public void Forfeit_CostsWhatTheButtonSays([Range(0, 4)] int act, [Values(false, true)] bool rewound)
+        {
+            RunController rc = New();
+            if (act > 0) rc.DebugJumpToAct(act);
+            for (int i = 0; i < 60 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
+            if (rewound)
+            {
+                rc.bag.items.Clear();
+                rc.bag.cashG = 300;
+                for (int i = 0; i < rc.Round.requiredBars; i++) Give(rc, PrototypeContent.FakeGold);
+                string why;
+                int put = 0;
+                foreach (ItemInstance bar in rc.bag.items.ToArray())
+                    for (int cell = 0; cell < 18; cell++) if (rc.TryPlace(bar.uid, cell % 3, cell / 3 % 3, cell >= 9, 1, out why)) { put++; break; }
+                Assert.Greater(put, 0);
+                if (!rc.RingBell(out why)) Assert.Ignore(why);
+                for (int i = 0; i < 400 && rc.State == DealState.Countdown && rc.StepIndex < 30; i++) rc.Tick(0.01f);
+                rc.RequestRewind();
+                for (int i = 0; i < 400 && rc.State != DealState.Placement; i++) rc.Tick(0.01f);
+                Assert.Less(rc.RewindLeft, rc.RewindsThisDeal);
+            }
+            rc.DebugSetSuspicion(0);
+            rc.Tick(0.5f);
+            int said = ItemText.ForfeitCost(rc);
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            Assert.IsTrue(Says(hud, "포기  의심 +" + said), "단추에 +" + said + "가 없다");
+            Assert.IsTrue(rc.Forfeit());
+            rc.ConfirmResult();
+            Assert.AreEqual(said, rc.Suspicion);
+        }
+
+        /// <summary>봉인은 접시에 올리는 것만 막는다. 광택제와 드릴은 정비에서 그대로 쓰이므로 못 쓴다고 하지 않는다.</summary>
+        [Test]
+        public void SealedTools_AreStillTools()
+        {
+            RunController rc = SealedHollow(0);
+            ItemInstance drill = null;
+            foreach (ItemDef d in rc.catalog)
+                if (!d.placeable && (d.tags & rc.NextSealedTags) != ItemTag.None) drill = rc.bag.Add(d);
+            Assert.IsNotNull(drill, "봉인된 태그를 가진 도구가 있어야 뜻이 있는 검사다");
+            Assert.IsFalse(rc.IsSealedNext(drill));
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.selected = drill.uid, 12f, out hud, out v);
+            Assert.IsFalse(hud.g.hits.Exists(h => h.act == HudAct.Discard), "쓸 수 있는 도구를 한 번에 버리게 하지 않는다");
+            Assert.IsFalse(Says(hud, "봉인돼"));
+        }
+
+        /// <summary>정산은 빼돌린 돈에서도 메운다. 돈판도 그렇게 말해야 빼돌렸다고 빚이 모자라 보이지 않는다.</summary>
+        [Test]
+        public void MoneyPlate_CountsTheStash()
+        {
+            RunController rc = SealedHollow(0);
+            rc.bag.cashG = rc.DueG + 500;
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            Assert.IsTrue(Says(hud, "준비됨"));
+            string why;
+            for (int i = 0; i < 2; i++) Assert.IsTrue(rc.TryStash(out why), why);
+            Assert.Less(rc.FundsG, rc.DueG);
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            Assert.IsTrue(Says(hud, "준비됨"), "낼 돈은 그대로 있다");
+        }
+
+        /// <summary>금괴 경고는 지금 들어가는 거래의 봉인으로 센다. 그다음 거래에 봉인될 것까지 빼면 거짓 경고가 된다.</summary>
+        [Test]
+        public void BarWarning_UsesTheSealsOfThisDeal()
+        {
+            RunController rc = New();
+            rc.DebugJumpToAct(3);
+            for (int guard = 0; guard < 40 && !(rc.State == DealState.Maintenance && rc.RoundIndex == 2); guard++)
+            {
+                if (rc.State == DealState.Maintenance) rc.NextDeal();
+                rc.Tick(3f);
+                rc.Forfeit();
+                rc.ConfirmResult();
+                rc.DebugSetSuspicion(0);
+            }
+            rc.memory.dealsInRun[BossMemory.BitIndex(ItemTag.Hollow)] = 9;
+            rc.bag.items.Clear();
+            for (int i = 0; i < 8; i++) FilledBar(rc);
+            rc.NextDeal();
+            Assert.AreEqual(3, rc.RoundIndex);
+            Assert.AreEqual(ItemTag.None, rc.Mods.sealedTags & ItemTag.Hollow, "광신도의 거래다. 봉인은 다음 막의 악마가 한다");
+            Assert.IsFalse(rc.BarShortageWarning, "여덟 개 다 올릴 수 있다");
+            Assert.AreEqual(rc.BarsReady < rc.Round.requiredBars, rc.BarShortageWarning);
         }
 
         static HudHit Tap(Hud hud, HudView v, float x, float y)

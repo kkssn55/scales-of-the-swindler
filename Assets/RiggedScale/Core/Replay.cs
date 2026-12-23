@@ -17,6 +17,7 @@ namespace RiggedScale.Core
         public bool rotated;
         public float placedAt;          // 배치 단계가 시작된 뒤 몇 초에 놓았는가 (되감기 전후를 이어 붙인 시계)
         public bool collapses;          // 판정 뒤에 떨어지는가 (성사면 보스가 가져갈 금괴는 남는다)
+        public bool thrown;             // 도굴꾼이 던진 것: 보스 접시에 있고, 판정 뒤에도 그 자리다
         public float goneAtSec;         // 덮개: 보스가 벗겼으면 0, 탔으면 그 시각. 아니면 아주 큰 값
     }
 
