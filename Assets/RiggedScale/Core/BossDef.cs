@@ -108,7 +108,7 @@ namespace RiggedScale.Core
         public EnvKind env;
         public bool noExposure;                 // 맹인 감정사: 노출 판정이 없다
         public int livingMoveAdd;               // 맹인 감정사: 생물이 이동할 때마다 +5
-        public int collapseAdd;                 // 맹인 감정사: 붕괴는 실패 +20 대신 +30
+        public int collapseAdd;                 // 맹인 감정사: 붕괴는 실패의 의심(failAdd) 대신 +30
         public float swingLimitDeg;             // 밀수선장: 3초 중 한 번이라도 6°를 넘으면
         public int swingAdd;                    // 성사여도 +10
         public int exposedLivingAdd;            // 광신도: 노출된 생물은 개당 +40
