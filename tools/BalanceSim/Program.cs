@@ -1,0 +1,39 @@
+using System;
+using System.Diagnostics;
+using System.Globalization;
+using RiggedScale.Balance;
+
+namespace RiggedScale.Tools
+{
+    static class Program
+    {
+        static int Main(string[] args)
+        {
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+            var clock = Stopwatch.StartNew();
+            if (args.Length == 3 && args[0] == "one")
+            {
+                // 한 판을 줄마다 본다: one 보통 27
+                new Player(args[1] == "신중" ? PlayerStyle.Careful() : PlayerStyle.Ordinary(), uint.Parse(args[2]), null, null, Console.WriteLine).Play();
+                return 0;
+            }
+            int count = args.Length > 0 ? int.Parse(args[0]) : 200;
+            foreach (PlayerStyle style in new[] { PlayerStyle.Careful(), PlayerStyle.Ordinary() }) Console.WriteLine(Survey.Of(style, count).Report());
+            if (Array.IndexOf(args, "miss") >= 0)
+            {
+                // 빗나갈 확률은 가정이므로, 그 값을 바꿔도 결론이 서는지 본다
+                Console.WriteLine("### 보통의 빗나갈 확률을 바꾸면");
+                foreach (double miss in new[] { 0.1, 0.2, 0.3, 0.42, 0.5 })
+                {
+                    PlayerStyle s = PlayerStyle.Ordinary();
+                    s.missAgain = miss * s.missAgain / s.missFirst;
+                    s.missFirst = miss;
+                    Survey v = Survey.Of(s, count);
+                    Console.WriteLine("첫 시도 " + (miss * 100).ToString("0") + "%, 되감은 뒤 " + (s.missAgain * 100).ToString("0") + "%: 완주 " + v.ClearPercent.ToString("0.0") + "%, 성사 " + v.Wins.ToString("0.0") + "/20");
+                }
+            }
+            Console.WriteLine("(" + clock.Elapsed.TotalSeconds.ToString("0") + "초)");
+            return 0;
+        }
+    }
+}

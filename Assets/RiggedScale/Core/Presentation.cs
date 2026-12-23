@@ -784,7 +784,15 @@ namespace RiggedScale.Core
         public static readonly Vec3f FromOffstage = new Vec3f(0.80f, -0.12f, -0.26f);
         public const float ReplayArcSec = 0.5f, ReplayArcHeight = 0.24f;      // 더 먼 데서 오므로 조금 더 오래, 등불 가까이로 난다
 
-        /// <summary>지금 그릴 자리와 도는 각도.</summary>
+        public const float LeanDeg = 65f;
+
+        /// <summary>
+        /// 날아가는 동안 윗면이 보는 사람을 향하게 앞으로 숙이는 각도 (X축, 도). 한가운데서 가장 크고 닿을 때 0이다.
+        /// 원반처럼 제 윗면의 둘레로 돌므로(turnDeg) 접시에 눕는 말굽자석도 날아가는 내내 말굽으로 보인다. 옆으로 굴리면 옆날만 보여 무엇인지 알 수 없었다.
+        /// </summary>
+        public static float Lean(float turnDeg) { return -LeanDeg * (float)Math.Sin(Math.PI * Math.Min(1f, Math.Abs(turnDeg) / 360f)); }
+
+        /// <summary>지금 그릴 자리와 도는 각도 (소품의 위쪽 축 둘레).</summary>
         public static Vec3f Position(RunController rc, ItemDef def, out float turnDeg)
         {
             return Fly(Hand, ArcSec, ArcHeight, def, rc.ThrowCol, rc.ThrowRow, rc.ThrowT, Clock(rc), out turnDeg);

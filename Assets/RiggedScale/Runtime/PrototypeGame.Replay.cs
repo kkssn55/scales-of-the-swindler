@@ -296,7 +296,7 @@ namespace RiggedScale
                 }
                 // 성사: 보스가 가져간 금괴는 돈이 쏟아지는 접시에 없다
                 if (money && !item.collapses && !item.thrown) show = false;
-                Quaternion rotation = Quaternion.Euler(0f, yaw, turn);
+                Quaternion rotation = Flying(turn) * Quaternion.Euler(0f, yaw, 0f);
                 if (show && collapsing && item.collapses)
                 {
                     // 붕괴: 마지막 각도의 자리에서 포물선으로 튀어 나가 테이블에 눕는다. 테이블 아래로 떨어지면 숨긴다

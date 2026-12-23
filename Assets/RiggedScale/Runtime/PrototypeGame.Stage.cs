@@ -608,6 +608,9 @@ namespace RiggedScale
             }
         }
 
+        /// <summary>날아가는 소품의 자세: 윗면을 보는 사람 쪽으로 숙이고 그 면의 둘레로 돈다.</summary>
+        static Quaternion Flying(float turn) { return Quaternion.Euler(ThrowView.Lean(turn), 0f, 0f) * Quaternion.Euler(0f, turn, 0f); }
+
         /// <summary>도굴꾼이 던지는 소품: 예약하면 손 위치에, 착지 뒤에는 보스 접시 칸에 보인다.</summary>
         void SyncThrow()
         {
@@ -624,7 +627,7 @@ namespace RiggedScale
             float turn;
             throwView.transform.localPosition = V(ThrowView.Position(rc, it.data, out turn));
             throwView.transform.localScale = V(ItemModels.BoxOf(it.data));
-            throwView.transform.localRotation = Quaternion.Euler(0f, 0f, turn);
+            throwView.transform.localRotation = Flying(turn);
             throwView.SetActive(true);
         }
 

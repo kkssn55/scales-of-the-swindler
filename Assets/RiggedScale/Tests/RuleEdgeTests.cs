@@ -291,11 +291,13 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(ReplayCut.Thrown(c, item, lands - ThrowView.ReplayArcSec * 0.5f, out pos, out turn), "날아가는 동안 보인다");
             Assert.Greater(pos.x, -ScaleGeometry.ArmOfColumn(0) + 0.05f, "아직 가는 중이다");
             Assert.AreNotEqual(0f, turn, "돌면서 난다");
+            Assert.Less(ThrowView.Lean(turn), -50f, "윗면이 보는 사람을 향해, 옆날이 아니라 제 모양으로 보인다");
             foreach (float t in new[] { lands + 0.05f, ReplayCut.CountdownEnd - 0.1f, ReplayCut.StampEnd + 0.5f, ReplayCut.CollapseEnd - 0.1f })
             {
                 Assert.IsTrue(ReplayCut.Thrown(c, item, t, out pos, out turn), t + "초");
                 Assert.AreEqual(-ScaleGeometry.ArmOfColumn(0), pos.x, 1e-4f, t + "초: 보스 접시의 칸");
                 Assert.AreEqual(0f, turn);
+                Assert.AreEqual(0f, ThrowView.Lean(turn), 1e-4f, "접시에는 바로 놓인다");
             }
         }
 
