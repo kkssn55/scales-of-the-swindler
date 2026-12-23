@@ -19,6 +19,7 @@ namespace RiggedScale.Balance
         public int cash, gold, suspicion, debt, spent;
         public int[] bars = new int[4];                         // 빈 틀, 납 심, 얼음 심, 쇳덩이 심
         byte[] loose = new byte[(int)Stock.Count * Grades];
+        public int thin;                                        // 빈 틀 가운데 내구도 1인 것. 얼음을 심으면 얼음 금괴도 1이 되어 못 쓴다
         public int junkSlots;                                   // 봇이 쓸 줄 모르는 것들이 차지한 칸과 무게
         public double junkKg;
         public ItemTag lastTags, sealedTags, freedTags;
@@ -72,6 +73,7 @@ namespace RiggedScale.Balance
                     int k = Array.IndexOf(RecipeBook.CoreIds, core);
                     if (k == 2 && d < 2 || k < 0) Junk(w, it);         // 얼음이 거의 녹은 금괴
                     else w.bars[k]++;
+                    if (k == 0 && d < 2) w.thin++;
                 }
                 else if (id == PrototypeContent.Lead) w.Add(Stock.Lead, d);
                 else if (id == Stage2Items.HotIron) w.Add(Stock.HotIron, d);
@@ -94,6 +96,16 @@ namespace RiggedScale.Balance
             cash -= price;
             spent += price;
             return Slots + 1 + CashSlots <= bagSlots && ItemKg + kg + cash / 500.0 <= 15.0001;
+        }
+
+        int ShellsFor(int core) { return core == 2 ? bars[0] - thin : bars[0]; }
+
+        /// <summary>빈 틀에 심는다. 얼음이 아니면 닳은 틀부터 쓴다.</summary>
+        void UseShell(int core)
+        {
+            bars[0]--;
+            bars[core]++;
+            if (core != 2 && thin > 0) thin--;
         }
 
         bool Press()
@@ -138,16 +150,15 @@ namespace RiggedScale.Balance
             foreach (int core in FillOrder)
             {
                 int need = Math.Max(0, r.bars[core] - bars[core]);
-                while (need > 0 && bars[0] > 0 && TakeCore(core, r.lead)) { bars[0]--; bars[core]++; planted[core]++; need--; }
+                while (need > 0 && ShellsFor(core) > 0 && TakeCore(core, r.lead)) { UseShell(core); planted[core]++; need--; }
             }
             foreach (int core in FillOrder)
                 for (int need = r.bars[core] - bars[core]; need > 0; need--)
                 {
-                    bool own = TakeCore(core, r.lead);
-                    if (bars[0] == 0) { if (!One(PrototypeContent.FakeGold, 0.4)) return false; bars[0]++; }
-                    if (!own && !One(RecipeBook.CoreIds[core], core == 3 ? 0.8 : 0.6)) return false;
-                    bars[0]--;
-                    bars[core]++;
+                    if (ShellsFor(core) == 0) { if (!One(PrototypeContent.FakeGold, 0.4)) return false; bars[0]++; }
+                    // 틀을 먼저 사야 심는다: 심을 것이 가방에 있어도 그때까지는 칸을 차지한다
+                    if (!TakeCore(core, r.lead) && !One(RecipeBook.CoreIds[core], core == 3 ? 0.8 : 0.6)) return false;
+                    UseShell(core);
                     planted[core]++;
                 }
             while (Fresh(Stock.HollowHot) < r.hollowHot) { if (!One(Stage2Items.HollowWeight, 0.2)) return false; Add(Stock.HollowHot, 3); if (!One(Stage2Items.HotIron, 0.8)) return false; }
@@ -181,6 +192,7 @@ namespace RiggedScale.Balance
         public void Deal(Recipe r, BossDef boss, RoundDef round, bool counter)
         {
             for (int k = 0; k < 4; k++) bars[k] -= r.bars[k];
+            thin = Math.Max(0, thin - r.bars[0]);
             Wear(Stock.Lead, r.lead);
             Wear(Stock.HollowLead, r.hollowLead);
             Wear(Stock.HollowHot, r.hollowHot);

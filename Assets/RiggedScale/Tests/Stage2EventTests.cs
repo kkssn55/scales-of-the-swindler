@@ -369,10 +369,11 @@ namespace RiggedScale.Core.Tests
             }
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase, "예고만 걸린 정비는 평소대로다");
             rc.NextDeal();
+            rc.DebugSetSuspicion(35);           // 마지막 포기까지 40. 수색의 −20이 0에 걸려 잘리지 않게
             S2.ForfeitToSettlement(rc, 700);
             Assert.IsTrue(rc.ContinueAfterSettlement());
             Assert.AreEqual(MaintenancePhase.Tidy, rc.MaintPhase);
-            Assert.AreEqual(20, rc.Suspicion, "포기 네 번 40%의 절반");
+            Assert.AreEqual(20, rc.Suspicion, "40%의 절반");
             return rc;
         }
 

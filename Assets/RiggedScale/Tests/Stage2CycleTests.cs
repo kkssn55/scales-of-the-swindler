@@ -18,6 +18,7 @@ namespace RiggedScale.Core.Tests
         {
             rc.bag.items.Clear();
             rc.DebugJumpToAct(act);
+            rc.DebugSetSuspicion(40);           // 넘어간 뒤에도 수색의 −20이 0에 걸리지 않을 만큼
             S2.ForfeitToSettlement(rc, 900);
             rc.DebugSetSuspicion(40);
         }
@@ -67,6 +68,7 @@ namespace RiggedScale.Core.Tests
             RunController rc = Run(2);
             ToSettlement(rc, 1);
             int before = rc.Settlement.suspicionAfter;
+            Assert.AreEqual(30, before, "(40 + 포기 5 × 4)의 절반");
             Assert.IsTrue(rc.ContinueAfterSettlement());
             Assert.AreEqual(1, RunController.CountLines(rc.TidyKnownMask), "첩보 없이는 한 줄만 안다");
             string reason;

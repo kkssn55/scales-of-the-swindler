@@ -18,7 +18,9 @@ namespace RiggedScale.Tools
                 return 0;
             }
             int count = args.Length > 0 ? int.Parse(args[0]) : 200;
-            foreach (PlayerStyle style in new[] { PlayerStyle.Careful(), PlayerStyle.Ordinary() }) Console.WriteLine(Survey.Of(style, count).Report());
+            // from 1000: 천 번째 판부터. 수치를 고를 때 보지 않은 시드로 다시 확인할 때 쓴다
+            int from = Array.IndexOf(args, "from"), first = from < 0 ? 0 : int.Parse(args[from + 1]);
+            foreach (PlayerStyle style in new[] { PlayerStyle.Careful(), PlayerStyle.Ordinary() }) Console.WriteLine(Survey.Of(style, count, null, null, first).Report());
             if (Array.IndexOf(args, "miss") >= 0)
             {
                 // 빗나갈 확률은 가정이므로, 그 값을 바꿔도 결론이 서는지 본다
@@ -28,7 +30,7 @@ namespace RiggedScale.Tools
                     PlayerStyle s = PlayerStyle.Ordinary();
                     s.missAgain = miss * s.missAgain / s.missFirst;
                     s.missFirst = miss;
-                    Survey v = Survey.Of(s, count);
+                    Survey v = Survey.Of(s, count, null, null, first);
                     Console.WriteLine("첫 시도 " + (miss * 100).ToString("0") + "%, 되감은 뒤 " + (s.missAgain * 100).ToString("0") + "%: 완주 " + v.ClearPercent.ToString("0.0") + "%, 성사 " + v.Wins.ToString("0.0") + "/20");
                 }
             }

@@ -89,7 +89,7 @@ namespace RiggedScale.Core
 
         // 학습
         public int lv1ConsecutiveRounds = 2;
-        public int lv1SuspicionAdd = 15;
+        public int lv1SuspicionAdd = 5;         // 명세 15에서 낮췄다. 악마만 더 높다 (docs/03-balance.md)
         public int lv2UsesInAct = 3;
         public CounterDef counter;
 
@@ -99,9 +99,9 @@ namespace RiggedScale.Core
         public int traceKnockAt = 2;
         public int traceUncoverAt = 4;
         public int traceVoidAt = 5;
-        public int failAdd = 20;
+        public int failAdd = 10;                // 명세 20에서 낮췄다
         public int exposedAddPerItem = 20;
-        public int forfeitAdd = 10;
+        public int forfeitAdd = 5;              // 명세 10에서 낮췄다
         public int throwAdd;                    // 도굴꾼의 투척 1회에 붙는 의심. 0이면 런 규칙의 기본값 (맹인 감정사 20)
 
         // 2단계: 환경과 보스 고유 의심 조건 (명세 2.1). 0이나 false면 쓰지 않는다
@@ -232,7 +232,7 @@ namespace RiggedScale.Core
         public int searchNoticePercent = 40;    // 첩보 상인이 온 정비에서 수색 예고가 걸릴 확률 (1회차)
         public int stashFromAct = 2;            // 이 막의 정비부터 현금을 빼돌릴 수 있다
         public int stashUnitG = 500, stashPoints = 10;  // 한 번에 한 자루, 자루마다 점수
-        public int unsealPriceG = 400;          // 악마의 봉인 하나를 뜯는 값
+        public int unsealPriceG = 200;          // 악마의 봉인 하나를 뜯는 값
         public float searchTidySec = 15f;       // 수색 전 정리 시간
         public float searchResultSec = 4f;      // 수색 결과를 보여 주는 시간
         public int searchContrabandScore = 2;   // 밀수품 1개당 점수

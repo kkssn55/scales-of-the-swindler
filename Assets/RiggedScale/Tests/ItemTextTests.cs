@@ -297,6 +297,9 @@ namespace RiggedScale.Core.Tests
                 StringAssert.Contains(parts[act], ItemText.CounterNote(rc));
             }
             Assert.IsTrue(Notes(At(4, 0, 1)).Contains("되감기를 쓰면 의심 +15"), "+10에 1.5배");
+            Assert.IsTrue(Notes(At(4, 0, 1)).Contains("같은 수를 이어 쓰면 의심 +45"), "+30에 1.5배: 악마만 무거우니 미리 알린다");
+            for (int act = 0; act < 4; act++)
+                foreach (string note in Notes(At(act, 0, 1))) StringAssert.DoesNotContain("이어 쓰면", note, "막 " + (act + 1) + ": 늘 있던 규칙이라 따로 적지 않는다");
         }
 
         [Test]
@@ -469,12 +472,12 @@ namespace RiggedScale.Core.Tests
             RunController rc = Placing();
             Assert.AreEqual("", ItemText.FailHint(rc), "결과가 없다");
             rc.Forfeit();
-            Assert.AreEqual("소품은 다 지켰다. 대신 의심 +10", Hint(rc));
-            Assert.AreEqual(10, rc.Result.suspicionAdded);
+            Assert.AreEqual("소품은 다 지켰다. 대신 의심 +5", Hint(rc));
+            Assert.AreEqual(5, rc.Result.suspicionAdded);
             rc = Placing(4);
             rc.Forfeit();
-            Assert.AreEqual("소품은 다 지켰다. 대신 의심 +15", Hint(rc));
-            Assert.AreEqual(15, rc.Result.suspicionAdded);
+            Assert.AreEqual("소품은 다 지켰다. 대신 의심 +8", Hint(rc));
+            Assert.AreEqual(8, rc.Result.suspicionAdded);
 
             // 시간이 다 됐는데 금괴가 모자란다
             rc = Placing();

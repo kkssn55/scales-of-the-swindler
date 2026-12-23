@@ -198,11 +198,15 @@ namespace RiggedScale.Core
             if (b.voidOnExposedContraband) to.Add("밀수품이 보이면 바로 파기한다");
             if (percent != 100) to.Add("의심이 " + F1(percent / 100f) + "배로 오른다");
             if (b.rewindAdd > 0) to.Add("되감기를 쓰면 의심 +" + Raised(b.rewindAdd, percent));
+            if (b.lv1SuspicionAdd > UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Raised(b.lv1SuspicionAdd, percent));
             CounterDef c = b.counter;
             if (c.kind == CounterKind.SealTopTwoTags) to.Add("네가 가장 많이 쓴 수 " + c.sealCount + "가지를 처음부터 봉인한다");
             else if (ItemText.Counter(c.kind).Length > 0) to.Add(ItemText.TagName(c.triggerTag) + " " + b.lv2UsesInAct + "번이면 " + Josa(ItemText.Counter(c.kind), "을", "를") + " 꺼낸다");
             if (b.fullRepay) to.Add("마지막이다. 빚을 한 번에 다 갚아야 한다");
         }
+
+        /// <summary>보통의 보스가 이어 쓴 수에 올리는 의심. 이보다 무거운 보스만 따로 알린다.</summary>
+        internal static readonly int UsualRepeat = new BossDef().lv1SuspicionAdd;
 
         static int Raised(int add, int percent) { return percent == 100 ? add : RiggedScale.Core.Money.CeilPercent(add, percent); }
 

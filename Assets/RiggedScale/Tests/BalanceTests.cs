@@ -313,11 +313,11 @@ namespace RiggedScale.Tests
                 Hud hud;
                 HudLint.Look(rc, HudLint.Sizes[1], null, 12f, out hud, out v);
                 bool told = false;
-                foreach (HudDraw d in hud.g.draws) told |= d.text == "거래 포기  의심 +" + (act == 4 ? 15 : 10);
+                foreach (HudDraw d in hud.g.draws) told |= d.text == "거래 포기  의심 +" + (act == 4 ? 8 : 5);
                 Assert.IsTrue(told, "막 " + (act + 1));
                 rc.Forfeit();
                 rc.ConfirmResult();
-                Assert.AreEqual(act == 4 ? 15 : 10, rc.Suspicion);
+                Assert.AreEqual(act == 4 ? 8 : 5, rc.Suspicion);
             }
         }
     }

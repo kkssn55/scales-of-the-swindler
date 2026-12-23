@@ -400,7 +400,7 @@ namespace RiggedScale.Balance
                 string id = RecipeBook.CoreIds[k];
                 while (CountOf(Shell, id, k == 2 ? 2 : 1) < r.bars[k])
                 {
-                    ItemInstance shell = Worn(x => Has(x, Shell, null)), core = OwnCore(id, r);
+                    ItemInstance shell = EmptyShell(k), core = OwnCore(id, r);
                     if (shell == null || core == null) break;
                     if (!Plant(shell, core, clicked)) return false;
                 }
@@ -411,13 +411,13 @@ namespace RiggedScale.Balance
                 while (CountOf(Shell, id, k == 2 ? 2 : 1) < r.bars[k])
                 {
                     ItemInstance core = OwnCore(id, r);
-                    if (CountOf(Shell, null) == 0 && !Take(Shell)) return false;
+                    if (EmptyShell(k) == null && !Take(Shell)) return false;
                     if (core == null)
                     {
                         if (!Take(id)) return false;
                         core = rc.bag.items[rc.bag.items.Count - 1];
                     }
-                    if (!Plant(Worn(x => Has(x, Shell, null)), core, clicked)) return false;
+                    if (!Plant(EmptyShell(k), core, clicked)) return false;
                 }
             }
             foreach (string id in new[] { Stage2Items.HotIron, PrototypeContent.Lead })
@@ -433,6 +433,9 @@ namespace RiggedScale.Balance
             if (r.cloth && CountOf(PrototypeContent.Cloth, null, 2) == 0 && !Take(PrototypeContent.Cloth)) return false;
             return !p.pressLast || Press();
         }
+
+        /// <summary>심을 빈 틀. 거의 닳은 틀에 얼음을 심으면 얼음 금괴도 거의 닳은 것이 된다.</summary>
+        ItemInstance EmptyShell(int core) { return Worn(x => Has(x, Shell, null) && (core != 2 || x.Durability >= 2)); }
 
         /// <summary>금괴 속에 심는다. 납은 "납 심기" 단추 하나로 다 되고, 나머지는 금괴와 소품을 하나씩 누른다.</summary>
         bool Plant(ItemInstance shell, ItemInstance core, HashSet<string> clicked)
