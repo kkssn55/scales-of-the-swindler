@@ -307,7 +307,6 @@ namespace RiggedScale
         void LateUpdate()
         {
             if (!Supported) return;
-            FrameProbe.Mark("사이");
             Fit();
             rig.ShadowInfo.x = 1f / shadowTex.width;
             Send("_RsKeyPos", rig.KeyPos); Send("_RsKeyDir", rig.KeyDir); Send("_RsKeyColor", rig.KeyColor); Send("_RsShadowInfo", rig.ShadowInfo);
@@ -326,7 +325,6 @@ namespace RiggedScale
             Shader.SetGlobalMatrix(Id("_RsKeyVP"), half * keyCam.projectionMatrix * keyCam.worldToCameraMatrix);
             if (!unseen) keyCam.RenderWithShader(shadowShader, "RsCast");
             Shader.SetGlobalTexture(Id("_RsShadowMap"), shadowTex);
-            FrameProbe.Mark("그림자");
 
             Transform t = scene.transform;
             float tan = Mathf.Tan(scene.fieldOfView * 0.5f * Mathf.Deg2Rad);
@@ -353,7 +351,6 @@ namespace RiggedScale
         void OnPostRender()
         {
             if (!Supported || sceneTex == null) return;
-            FrameProbe.Mark("그리기");
             RenderTexture screen = RenderTexture.active;
             int w = sceneTex.width, h = sceneTex.height;
             bool lens = Steps[Step].lens;
@@ -410,7 +407,6 @@ namespace RiggedScale
                 if (up[i] != null) RenderTexture.ReleaseTemporary(up[i]);
                 down[i] = up[i] = null;
             }
-            FrameProbe.Mark("필름");
         }
 
         void OnDestroy()

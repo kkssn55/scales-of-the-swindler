@@ -100,23 +100,18 @@ namespace RiggedScale
         /// 글과 단추만 검은 바탕에 따로 그린 그림. 화면이 정말 그려지는지 테스트와 스크린샷이 픽셀로 확인하는 데 쓴다:
         /// 셰이더와 글꼴을 다 읽고 사각형을 만들어도, 메시의 설정이 틀리면 오류 하나 없이 아무것도 나오지 않는다.
         /// </summary>
-        public void PaintHud() { Compose(); painter.Draw(hud.g, hudScale, Screen.width, Screen.height); }
         public Color32[] HudPicture()
         {
             int w = Screen.width, h = Screen.height;
             if (rc == null || painter == null) return new Color32[w * h];
             Compose();
-            FrameProbe.Mark("화면 짜기");
             RenderTexture before = RenderTexture.active;
             RenderTexture into = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
             RenderTexture.active = into;
             GL.Clear(true, true, Color.black);
-            FrameProbe.Mark("화면 종이");
             painter.Draw(hud.g, hudScale, w, h);
-            FrameProbe.Mark("화면 메시");
             var picture = new Texture2D(w, h, TextureFormat.RGB24, false);
             picture.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);
-            FrameProbe.Mark("화면 읽기");
             RenderTexture.active = before;
             RenderTexture.ReleaseTemporary(into);
             Color32[] pixels = picture.GetPixels32();

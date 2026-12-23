@@ -60,18 +60,6 @@ jobs:
       # 첫 컴파일이 돌아 "없는 이름" 오류가 찍힌 뒤 다시 컴파일한다. 목록을 지우고 시작하게 한다
       - name: 캐시된 스크립트 빌드 목록 지우기
         run: rm -rf Library/Bee
-      # 진단: 어느 스레드가 바쁜지 밖에서 본다 (임시)
-      - name: 밖에서 재기 시작
-        if: inputs.only != ''
-        run: |
-          cat > /tmp/watch.sh <<'SH'
-          while true; do
-            date +'@ %T.%N'
-            top -H -b -n 2 -d 1.5 -w 160 | awk '/^top -/{k++} k==2' | sed -n '7,17p'
-          done
-          SH
-          nohup bash /tmp/watch.sh > /tmp/top.txt 2>&1 &
-          sleep 1
       - uses: game-ci/unity-test-runner@bc6f9fd0366fedf9f18b938c5e7a8e9d9714269a # v4.4.1
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -83,9 +71,6 @@ jobs:
           customParameters: ${{ inputs.only != '' && format('-testFilter {0}', inputs.only) || '' }}
           artifactsPath: test-results
           githubToken: ''
-      - name: 밖에서 잰 것
-        if: always() && inputs.only != ''
-        run: sed 's/^/[바깥] /' /tmp/top.txt | tail -4000
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:

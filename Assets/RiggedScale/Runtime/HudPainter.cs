@@ -76,7 +76,6 @@ namespace RiggedScale
         {
             if (!Supported) return;
             HudIcons.Upload();
-            FrameProbe.Mark("화면 소품");
             // 글꼴 그림이 좁아 새로 짜이면 앞에서 부탁한 글자의 자리도 바뀐다: 다시 한 바퀴 부탁한다
             for (int turn = 0; turn < 3; turn++)
             {
@@ -84,10 +83,8 @@ namespace RiggedScale
                 Request(list, scale);
                 if (!rebuilt) break;
             }
-            FrameProbe.Mark("화면 글자");
             Missing = 0;
             quads.Build(list, scale, this);
-            FrameProbe.Mark("화면 사각형");
             if (quads.count == 0) return;
             Fill();
             for (int i = 0; i < fonts.Length; i++) material.SetTexture(FontIds[i], fonts[i].material.mainTexture);

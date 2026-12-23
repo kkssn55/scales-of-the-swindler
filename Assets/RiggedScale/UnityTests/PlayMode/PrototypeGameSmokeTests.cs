@@ -58,7 +58,6 @@ namespace RiggedScale.Tests
 
         static PrototypeGame FindOrCreate()
         {
-            FrameProbe.On = true;
             PrototypeGame game = Object.FindFirstObjectByType<PrototypeGame>();
             if (game == null) game = new GameObject("RiggedScale Prototype (test)").AddComponent<PrototypeGame>();
             return game;
@@ -170,6 +169,27 @@ namespace RiggedScale.Tests
             return lit / (float)pixels.Length;
         }
 
+        /// <summary>
+        /// 화면이 없는 실행에서는 장면을 그리지 않는다. 카메라가 그림에 그리면 화면이 없어도 유니티가 프레임마다 돌리므로,
+        /// 그래픽 카드가 없는 CI에서 한 장에 0.5초씩 걸려 3초 장면이 있는 테스트가 전부 시간을 넘긴 적이 있다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Frames_AreQuickWithoutAScreen()
+        {
+            if (!Application.isBatchMode) Assert.Ignore("화면이 있는 실행이다");
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return WaitFor(() => game.Run.State == DealState.Placement, 10f, "배치 단계");
+            const int frames = 40;
+            float from = Time.realtimeSinceStartup;
+            for (int i = 0; i < frames; i++) yield return null;
+            float each = (Time.realtimeSinceStartup - from) / frames;
+            Debug.Log("[PlayMode] 화면 없는 프레임: " + (each * 1000f).ToString("0.0") + "ms");
+            Assert.Less(each, 0.15f, "한 프레임이 이만큼 걸리면 무언가를 그리고 있는 것이다");
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
         /// <summary>글과 단추가 정말 칠해지는가. 화면 없이 도는 테스트에서는 OnGUI가 불리지 않으므로 그림에 따로 그려서 잰다.</summary>
         [UnityTest]
         public IEnumerator Hud_IsReallyPainted()
@@ -181,8 +201,7 @@ namespace RiggedScale.Tests
             RunController rc = game.Run;
             Assert.IsTrue(game.HudSupported, "셰이더와 글꼴을 읽었다");
             yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
-            // 판은 옆에서 미끄러져 들어온다: 몇 번 그려 자리를 잡게 한다
-            for (int i = 0; i < 8; i++) { game.HudPicture(); yield return null; }
+            yield return WaitFor(() => rc.StateTime > 0.5f, 10f, "판이 다 들어온 때");
             float placement = Painted(game);
             int quads = game.HudQuads;
             Assert.AreEqual(0, game.HudMissingGlyphs, "글꼴에서 가져오지 못한 글자가 없다");
