@@ -11,6 +11,7 @@ namespace RiggedScale.Core
         readonly List<string> lines = new List<string>();
         string failMiss = "", failHint = "", comboNames = "";
         int verdictBuild = -2;
+        float moneyAt;              // 첫 금화가 내려앉은 때 (판정부터의 초)
         bool verdictFixed;
 
         void Verdict()
@@ -74,13 +75,13 @@ namespace RiggedScale.Core
                 g.Straight();
             }
 
-            // 돈: 금화가 내려앉는 만큼 올라간다
-            float mt = t - RewardShow.PourAt;
-            if (mt > 0f)
+            // 돈: 첫 금화가 내려앉을 때 튀어나와서, 쌓이는 만큼 올라간다
+            int got = (int)Math.Round(r.payoutDueG * (double)V3.Clamp01(v.landed));
+            if (got <= 0 || moneyAt > t) moneyAt = t;
+            if (got > 0 && t > RewardShow.PourAt)
             {
-                int got = (int)Math.Round(r.payoutDueG * (double)V3.Clamp01(v.landed));
                 float beat = v.landed < 1f ? 1f + 0.03f * V3.Sin(t * 40f) : 1f;
-                g.Bend(RewardShow.Pop(mt) * beat, 0f, x + 120f, y + 92f);
+                g.Bend(RewardShow.Pop(t - moneyAt) * beat, 0f, x + 120f, y + 92f);
                 GoldText("+" + Money(got), x, y + 92f, 74f, HudAlign.Left);
                 g.Straight();
             }

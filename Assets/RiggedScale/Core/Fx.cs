@@ -29,7 +29,12 @@ namespace RiggedScale.Core
             if (rc.State == DealState.Countdown)
             {
                 if (rc.Phase == CountdownPhase.Running) return Clamp01(rc.StepIndex / (float)steps);
-                if (rc.Phase == CountdownPhase.RewindPlayback) return Clamp01(rc.PlaybackStep / (float)steps);
+                if (rc.Phase == CountdownPhase.RewindPlayback)
+                {
+                    // 판정 화면에서 되감으면 풀려 있던 화면이 한 프레임에 다시 조여진다: 잠깐에 걸쳐 조인다
+                    float ease = DealClock.RewindsVerdict(rc) ? V3.Step(0f, 0.12f, rc.StateTime) : 1f;
+                    return Clamp01(rc.PlaybackStep / (float)steps) * ease;
+                }
                 return 0f;
             }
             if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan)

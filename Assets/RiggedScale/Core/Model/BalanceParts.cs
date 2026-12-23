@@ -352,9 +352,10 @@ namespace RiggedScale.Core
             var profile = Shapes.SmoothProfile(Shapes.Profile(
                 0.000f, -0.0210f, 0.050f, -0.0205f, 0.092f, -0.0165f, 0.126f, -0.0060f, r - 0.002f, h - 0.006f, r + 0.0015f, h - 0.002f, r + 0.0005f, h + 0.0012f, r - 0.0030f, h,
                 f + 0.0060f, 0.0035f, f, 0.0002f, 0.100f, 0f, 0.050f, 0f, 0f, 0f), 5, 0, 5, 6, 7, 9, 10, 11);
-            Paint inside = Paint.Of(0.70f, 0.53f, 0.27f, 1f, 0.33f), outside = Paint.Of(0.60f, 0.42f, 0.20f, 1f, 0.34f);
+            // 바닥은 평평해서 윤이 나면 창의 네온이 통째로 비쳐 붉은 얼룩처럼 보인다: 물건에 닳은 바닥이라 거칠다
+            Paint inside = Paint.Of(0.70f, 0.53f, 0.27f, 1f, 0.33f), outside = Paint.Of(0.60f, 0.42f, 0.20f, 1f, 0.34f), floor = Paint.Of(0.56f, 0.38f, 0.17f, 0.86f, 0.50f);
             var m = new MeshData();
-            m.Append(Shapes.Lathe(profile, 80, Brass, 32f, null, (a, y) => y < h - 0.007f && y < -0.0002f ? outside : inside));
+            m.Append(Shapes.Lathe(profile, 80, Brass, 32f, null, (a, y) => y < h - 0.007f && y < -0.0002f ? outside : y < 0.0008f ? floor : inside));
             // 가운데에 새긴 둥근 무늬는 그늘로만 낸다. 칸을 가르는 금은 바닥에 얇게 얹는다
             Paint groove = Paint.Of(0.30f, 0.19f, 0.08f, 0.8f, 0.62f).Cavity(0.35f);
             for (int i = -1; i <= 1; i += 2)

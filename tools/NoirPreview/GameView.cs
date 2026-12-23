@@ -17,6 +17,7 @@ static class GameView
             theta = CollapsePlan.BeamAngle(theta, ImpactFx.FxTime(rc.StateTime));
             if (rc.Result.outcome == DealOutcome.Success) theta = gold.BeamDeg(theta, sinceVerdict);
         }
+        else if (rc.State == DealState.Countdown && rc.Phase == CountdownPhase.RewindPlayback) theta = CollapsePlan.RewindAngle(rc);
         return theta;
     }
 

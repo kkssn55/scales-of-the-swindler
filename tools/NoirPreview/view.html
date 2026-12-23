@@ -150,7 +150,7 @@ const sheet = document.createElement('canvas');
 function screen(hud, W, H) {
   sheet.width = hud.width; sheet.height = hud.height;
   const c = sheet.getContext('2d'); c.clearRect(0, 0, hud.width, hud.height); c.fillStyle = '#fff'; c.textBaseline = 'alphabetic'; c.fontKerning = 'none';
-  for (const [font, code, px, x, y] of hud.cells) { c.font = `${px}px ${font}`; c.fillText(String.fromCharCode(code), x, y); }
+  for (const [font, code, px, x, y] of hud.cells) { c.font = `${px}px "${font}"`; c.fillText(String.fromCharCode(code), x, y); }
   const upload = (source, premultiply, filter) => {
     const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
