@@ -186,10 +186,10 @@ namespace RiggedScale.Tests
             RunController rc = S2.FullCampaign();
             rc.DebugJumpToAct(4);
             BossDef devil = rc.boss;
-            Assert.AreEqual(25, devil.lv1SuspicionAdd);
-            Assert.AreEqual(25, rc.RepeatAddNow(devil), "안 들킨 손님");
+            Assert.AreEqual(30, devil.lv1SuspicionAdd);
+            Assert.AreEqual(30, rc.RepeatAddNow(devil), "안 들킨 손님");
             rc.rules.slipTrickPercent = new[] { 40 };
-            Assert.AreEqual(10, rc.RepeatAddNow(devil));
+            Assert.AreEqual(12, rc.RepeatAddNow(devil));
             rc.memory.lastRoundTags = ItemTag.Hollow;
             rc.memory.freedTags = (ItemTag)(-1);
             rc.memory.sealedTags = ItemTag.None;
@@ -198,7 +198,7 @@ namespace RiggedScale.Tests
             S2.PlaceEmptyBars(rc, S2.Lead);
             DealResult r = S2.RingAndResolve(rc);
             Assert.IsTrue(r.lv1);
-            Assert.AreEqual(15 + 60 * r.brokenCount, r.suspicionAdded, "10의 1.5배");
+            Assert.AreEqual(18 + 60 * r.brokenCount, r.suspicionAdded, "12의 1.5배");
         }
 
         /// <summary>두드려도, 흔적이 많아 거래가 깨져도 들킨 것이다. 두드린 의심도 화면에 적힌 만큼만 오른다.</summary>

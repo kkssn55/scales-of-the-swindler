@@ -297,7 +297,7 @@ namespace RiggedScale.Core.Tests
                 StringAssert.Contains(parts[act], ItemText.CounterNote(rc));
             }
             Assert.IsTrue(Notes(At(4, 0, 1)).Contains("되감기를 쓰면 의심 +15"), "+10에 1.5배");
-            Assert.IsTrue(Notes(At(4, 0, 1)).Contains("같은 수를 이어 쓰면 의심 +38"), "+25에 1.5배를 올림: 악마만 무거우니 미리 알린다");
+            Assert.IsTrue(Notes(At(4, 0, 1)).Contains("같은 수를 이어 쓰면 의심 +45"), "+30에 1.5배: 악마만 무거우니 미리 알린다");
             for (int act = 0; act < 4; act++)
                 foreach (string note in Notes(At(act, 0, 1))) StringAssert.DoesNotContain("이어 쓰면", note, "막 " + (act + 1) + ": 늘 있던 규칙이라 따로 적지 않는다");
         }

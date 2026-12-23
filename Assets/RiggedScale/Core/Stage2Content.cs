@@ -110,7 +110,7 @@ namespace RiggedScale.Core
                 counter = CounterDef.Seal(),
                 suspicionMulPercent = 150, rewindAdd = 10, fullRepay = true,
                 failAdd = 30,
-                lv1SuspicionAdd = 25,       // 1.5배로 38. 악마는 이어 쓴 수에 유난히 밝다: 신중한 사람도 마지막 막에서는 수를 바꿔야 한다
+                lv1SuspicionAdd = 30,       // 악마는 같은 수를 두 번 보면 거의 끝낸다: 신중한 사람도 마지막 막에서는 수를 바꿔야 한다
                 rounds = new[]
                 {
                     // R17: 6.00 kg, 1.800 kg·m

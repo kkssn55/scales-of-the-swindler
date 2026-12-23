@@ -237,9 +237,9 @@ namespace RiggedScale.Core
         // 얕보임과 외상 (RunController.Mercy)
         public int slipFreeDeals = 1;           // 판의 첫 거래 몇 개는 들켜도 세지 않는가. R1은 거래값이 가장 적어서, 세면 일부러 지는 것이 투자가 된다
         public int slipsBefore = 1;             // 이만큼 들킨 다음부터 얕본다. 첫 번부터 깎아 주면 잘하는 사람이 거래 하나를 일부러 지는 편이 낫다
-        // 얕보임 0, 1, 2, …에서 의심이 오르는 비율(%). 한 번 더 들킬 때마다 들킨 의심은 반, 아는 수의 의심은 3분의 2가 된다 (docs/03-balance.md)
-        public int[] slipFailPercent = { 120, 60, 30, 15, 8, 4 };       // 들켰을 때. 얕보지 않는 손님이 들키면 더 의심한다
-        public int[] slipTrickPercent = { 100, 66, 43, 28, 18, 12 };    // 아는 수: 같은 수를 이어 쓴 것, 흔적을 두드린 것
+        // 얕보임 0, 1, 2, …에서 의심이 오르는 비율(%). 한 번 더 들킬 때마다 들킨 의심도 아는 수의 의심도 반쯤이 된다 (docs/03-balance.md)
+        public int[] slipFailPercent = { 120, 60, 28, 13, 6, 3 };       // 들켰을 때. 얕보지 않는 손님이 들키면 더 의심한다
+        public int[] slipTrickPercent = { 100, 56, 34, 20, 12, 7 };     // 아는 수: 같은 수를 이어 쓴 것, 흔적을 두드린 것
         public int richPercent = 200;           // 가진 돈이 이자 붙은 빚의 몇 %를 넘으면 얕보지 않는가
         public int tabPercent = 80;             // 외상의 한도: 다음 거래값의 몇 %. 0이면 외상이 없다
         public float searchTidySec = 15f;       // 수색 전 정리 시간
