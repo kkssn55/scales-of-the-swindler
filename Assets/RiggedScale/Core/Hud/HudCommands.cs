@@ -149,11 +149,12 @@ namespace RiggedScale.Core
             if (done == 0 && why != null) v.Say(why, true);
         }
 
-        /// <summary>가방에 든 금괴(큰 것은 2개)와 그 속의 빈칸.</summary>
+        /// <summary>다음 거래에 올릴 수 있는 금괴(큰 것은 2개, 봉인된 것은 뺀다)와 그 속의 빈칸. 심으면 봉인될 속은 세지 않는다.</summary>
         public static void CountBars(RunController rc, out int bars, out int hollows)
         {
-            bars = rc.bag.BarCount;
+            bars = rc.BarsReady;
             hollows = 0;
+            if ((rc.NextSealedTags & ItemTag.Hollow) != ItemTag.None) return;
             for (int i = 0; i < rc.bag.items.Count; i++)
             {
                 ItemInstance it = rc.bag.items[i];
@@ -164,7 +165,7 @@ namespace RiggedScale.Core
         static int CountLoose(RunController rc, string id)
         {
             int n = 0;
-            for (int i = 0; i < rc.bag.items.Count; i++) if (rc.bag.items[i].data.id == id && rc.bag.items[i].CoreCount == 0) n++;
+            for (int i = 0; i < rc.bag.items.Count; i++) if (rc.bag.items[i].data.id == id && rc.bag.items[i].CoreCount == 0 && !rc.bag.items[i].hollowed) n++;
             return n;
         }
 
@@ -195,6 +196,7 @@ namespace RiggedScale.Core
         public static int FillAll(RunController rc, string id)
         {
             int done = 0;
+            if (CanFill(rc, id) <= 0) return 0;         // 심으면 봉인되는 때에는 심지 않는다
             for (int guard = 0; guard < 32; guard++)
             {
                 ItemInstance shell = null, core = null;

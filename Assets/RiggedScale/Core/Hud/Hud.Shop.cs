@@ -610,6 +610,12 @@ namespace RiggedScale.Core
             can = rc.CanHollow(it.uid, out why);
             ItemInstance drill = rc.FindTool(ItemKind.Drill);
             Work(bx + bw + gap, ly, bw, "속 파내기", HudAct.Hollow, it.uid, can, can ? "무게 ×" + F1(ItemInstance.HollowMassFactor) + ", 흔적 +" + (drill.PartRampage ? 2 : 1) : why);
+            if (rc.CanDiscardItem(it.uid))
+            {
+                // 봉인된 것은 닦아도 쓸 데가 없다: 버리고 칸을 비운다
+                Work(bx + (bw + gap) * 2f, ly, bw, "버린다", HudAct.Discard, it.uid, true, "봉인돼 못 쓴다");
+                return;
+            }
             can = rc.CanPolish(it.uid, out why);
             Work(bx + (bw + gap) * 2f, ly, bw, "광택", HudAct.Polish, it.uid, can, can ? "흔적 −1, 한 번뿐" : why);
         }

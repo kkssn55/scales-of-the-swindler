@@ -79,9 +79,9 @@ namespace RiggedScale.Core
             g.Box(x + 16f, y + 60f, pw - 32f, 5f, Black.Fade(0.6f), 2.5f);
             float ratio = V3.Clamp01(shown / Math.Max(1, due));
             if (ratio > 0.01f) g.Box(x + 16f, y + 60f, (pw - 32f) * ratio, 5f, enough ? Green : Gold, enough ? Green.Light(0.7f) : GoldBottom, 2.5f, 0f, default(Ink));
-            int left = rc.boss.rounds.Length - rc.RoundIndex;
-            g.Text(rc.boss.fullRepay ? "빚 전부 갚기" : "이번 막에 낼 돈", x + 18f, y + 77f, 14f, Muted);
-            g.Text(Money(due) + (enough ? " 준비됨" : " · 거래 " + left + "번 남음"), x + pw - 18f, y + 77f, 14f, enough ? Green : Ivory, HudAlign.Right);
+            int left = rc.DealsLeftInAct;
+            g.Text(rc.DueIsAll ? "빚 전부 갚기" : "이번 막에 낼 돈", x + 18f, y + 77f, 14f, Muted);
+            g.Text(Money(due) + (enough ? " 준비됨" : (left > 0 ? " · 거래 " + left + "번 남음" : " · 곧 정산")), x + pw - 18f, y + 77f, 14f, enough ? Green : Ivory, HudAlign.Right);
 
             // 판 아래: 되감기와 기세
             float cx = right, cy = y + PlateH + 24f;

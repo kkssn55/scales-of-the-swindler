@@ -77,12 +77,19 @@ namespace RiggedScale.Core
                 c.items.Add(item);
             }
 
+            // 도굴꾼이 던진 소품: 배치 구간에는 없고, 떨어진 뒤부터 보스 접시에 있다 (그 전의 프레임은 숨김이다)
+            if (throwUid != 0 && layout.DefOf(throwUid) != null)
+                c.items.Add(new ReplayItem
+                {
+                    uid = throwUid, def = layout.DefOf(throwUid), cell = new Cell3(throwCol, throwRow, 0),
+                    placedAt = float.MaxValue, collapses = true, goneAtSec = float.MaxValue
+                });
             int n = Math.Min(model.PointCount, recorder.ItemCount);
             c.pointCount = n;
             for (int p = 0; p < n; p++)
             {
                 c.pointUid[p] = model.UidOf(p);
-                c.pointDrawn[p] = !(model.IsBossPoint(p) || model.IsBoardPoint(p) || model.IsCorePoint(p));
+                c.pointDrawn[p] = model.IsThrownPoint(p) && !model.IsCorePoint(p) || !(model.IsBossPoint(p) || model.IsBoardPoint(p) || model.IsCorePoint(p));
             }
             for (int s = 0; s < c.steps; s++)
             {

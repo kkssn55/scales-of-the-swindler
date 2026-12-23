@@ -1,0 +1,503 @@
+using System;
+using System.Collections.Generic;
+using NUnit.Framework;
+using RiggedScale.Tests;
+
+namespace RiggedScale.Core.Tests
+{
+    /// <summary>규칙의 모서리: 전리품이 헛것이 되는 자리, 막이 바뀌는 자리, 봉인된 금괴, 그리고 아무렇게나 누르는 손님.</summary>
+    public class RuleEdgeTests
+    {
+        static RunController New(uint seed = 20261220u, bool win = false)
+        {
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), seed, null);
+            rc.StartRun();
+            rc.Tick(3f);
+            Assert.AreEqual(DealState.Placement, rc.State);
+            if (!win) return rc;
+            R1(rc, true);
+            Judge(rc);
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            return rc;
+        }
+
+        static void Put(RunController rc, string id, int col, int row, bool rotated = false)
+        {
+            foreach (ItemInstance it in rc.bag.items)
+            {
+                if (it.data.id != id || rc.layout.IsPlaced(it.uid)) continue;
+                string why;
+                Assert.IsTrue(rc.TryPlace(it.uid, col, row, rotated, 1, out why), id + ": " + why);
+                return;
+            }
+            Assert.Fail("가방에 없다: " + id);
+        }
+
+        /// <summary>R1의 기준 해. good이 아니면 납 하나를 얼음으로 바꿔 살짝 모자란다.</summary>
+        static void R1(RunController rc, bool good)
+        {
+            Put(rc, PrototypeContent.Cloth, 0, 0);
+            Put(rc, PrototypeContent.FakeGold, 2, 0);
+            Put(rc, PrototypeContent.FakeGold, 1, 2, true);
+            Put(rc, PrototypeContent.Lead, 0, 0);
+            Put(rc, good ? PrototypeContent.Lead : PrototypeContent.Ice, 1, 0);
+        }
+
+        static void Judge(RunController rc)
+        {
+            string why;
+            Assert.IsTrue(rc.RingBell(out why), why);
+            for (int i = 0; i < 900 && rc.State != DealState.CollapseJudge; i++) rc.Tick(0.01f);
+            Assert.AreEqual(DealState.CollapseJudge, rc.State);
+        }
+
+        static ItemInstance Give(RunController rc, string id) { return rc.bag.Add(rc.FindDef(id)); }
+
+        static ItemInstance FilledBar(RunController rc, int coreDurability = 3)
+        {
+            ItemInstance bar = Give(rc, PrototypeContent.FakeGold), core = Give(rc, PrototypeContent.Lead);
+            core.durability = coreDurability;
+            Assert.IsTrue(bar.TryInsertCore(core));
+            rc.bag.Remove(core.uid);
+            return bar;
+        }
+
+        static void Offer(RunController rc, LootKind kind, int amount)
+        {
+            rc.lootOffer.Clear();
+            rc.lootOffer.Add(new LootOption { kind = kind, amount = amount });
+        }
+
+        /// <summary>act(0부터)의 마지막 거래를 포기하고 정산을 지나 다음 막 앞의 정비로 간다.</summary>
+        static RunController BeforeAct(int act)
+        {
+            RunController rc = New();
+            rc.DebugJumpToAct(act - 1);
+            for (int guard = 0; guard < 40 && rc.State != DealState.ActSettlement; guard++)
+            {
+                rc.Tick(3f);
+                rc.Forfeit();
+                rc.ConfirmResult();
+                if (rc.State == DealState.Maintenance) rc.NextDeal();
+                rc.DebugSetSuspicion(0);
+            }
+            Assert.AreEqual(DealState.ActSettlement, rc.State);
+            Assert.IsTrue(rc.ContinueAfterSettlement());
+            return rc;
+        }
+
+        // ───── 전리품 ─────
+
+        [Test]
+        public void Loot_ExtraRewind_ReallyRewindsTwice()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            Offer(rc, LootKind.Rewind, 1);
+            string why;
+            Assert.IsTrue(rc.TryPickLoot(0, out why), why);
+            rc.bag.items.Clear();                                   // 둘째 거래를 틀림없이 실패할 가방: 금괴만
+            for (int i = 0; i < rc.NextRound.requiredBars; i++) Give(rc, PrototypeContent.FakeGold);
+            rc.NextDeal();
+            rc.Tick(3f);
+            Assert.AreEqual(2, rc.RewindLeft);
+            for (int k = 0; k < rc.Round.requiredBars; k++) Put(rc, PrototypeContent.FakeGold, k, 0);
+            for (int left = 1; left >= 0; left--)
+            {
+                Judge(rc);
+                Assert.IsTrue(rc.CanRewind, "남은 되감기 " + rc.RewindLeft);
+                rc.RequestRewind();
+                for (int i = 0; i < 200 && rc.State != DealState.Placement; i++) rc.Tick(0.01f);
+                Assert.AreEqual(DealState.Placement, rc.State);
+                Assert.AreEqual(left, rc.RewindLeft);
+            }
+            Judge(rc);
+            Assert.IsFalse(rc.CanRewind);
+        }
+
+        [Test]
+        public void Loot_Mend_HealsTheWornCore_AndNeverPassesTheMaximum()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            rc.bag.items.Clear();
+            ItemInstance bar = FilledBar(rc, 1), lead = Give(rc, PrototypeContent.Lead);
+            lead.durability = 1;
+            Offer(rc, LootKind.Mend, 1);
+            string why;
+            Assert.IsTrue(rc.TryPickLoot(0, out why), why);
+            Assert.AreEqual(3, bar.durability, "성한 틀은 그대로다");
+            Assert.AreEqual(2, bar.core.durability);
+            Assert.AreEqual(2, bar.Durability);
+            Assert.AreEqual(2, lead.durability);
+        }
+
+        [Test]
+        public void Loot_ThatTheSearchOrTheSettlementMadeUseless_IsReplaced()
+        {
+            RunController rc = New(win: true);
+            rc.DebugSetSuspicion(15);
+            rc.DebugNoticeSearch(5, false);
+            rc.ConfirmResult();
+            Assert.AreEqual(MaintenancePhase.Tidy, rc.MaintPhase);
+            Offer(rc, LootKind.Ease, 12);
+            for (int i = rc.bag.items.Count - 1; i >= 0; i--) if (rc.SearchScoreOf(rc.bag.items[i]) > 0) rc.TryDiscard(rc.bag.items[i].uid);
+            rc.ConfirmSearch();
+            Assert.IsTrue(rc.LastSearch.passed);
+            Assert.AreEqual(0, rc.Suspicion);
+            rc.ConfirmSearch();
+            Assert.IsTrue(rc.LootOpen);
+            foreach (LootOption o in rc.lootOffer)
+                Assert.IsFalse(o.kind == LootKind.Ease, "의심이 0인데 의심을 덜어 준다는 전리품");
+
+            rc.DebugNoticeSearch(5, false);
+            rc = New(win: true);
+            rc.DebugSetSuspicion(28);
+            rc.DebugNoticeSearch(5, false);
+            rc.ConfirmResult();
+            Offer(rc, LootKind.Ease, 12);
+            rc.ConfirmSearch();
+            rc.ConfirmSearch();
+            Assert.LessOrEqual(rc.lootOffer[0].amount, rc.Suspicion, "카드에 적힌 만큼 덜어 준다");
+        }
+
+        [Test]
+        public void Loot_LeftOnTheTable_PaysTheCoins_WhenTheTimeRunsOut()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            int coins = rc.lootOffer[0].amount;
+            for (int i = 0; i < 700 && rc.State == DealState.Maintenance; i++) rc.Tick(0.1f);
+            Assert.AreEqual(DealState.DealIntro, rc.State);
+            Assert.AreEqual(520 + coins, rc.bag.cashG);
+            Assert.AreEqual(0, rc.lootOffer.Count);
+        }
+
+        [Test]
+        public void Replay_HasTheThrownItem()
+        {
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), 7u, null);
+            rc.SetJob(JobKind.GraveRobber);
+            rc.StartRun();
+            rc.Tick(3f);
+            ItemInstance stone = null;
+            foreach (ItemInstance it in rc.bag.items) if (it.data.id == PrototypeContent.Ice) stone = it;
+            Put(rc, PrototypeContent.FakeGold, 2, 0);
+            Put(rc, PrototypeContent.FakeGold, 1, 2, true);
+            Put(rc, PrototypeContent.Lead, 0, 0);
+            Put(rc, PrototypeContent.Lead, 1, 0);
+            string why;
+            Assert.IsTrue(rc.TryPlanThrow(stone.uid, 0, 0, 0.5f, out why), why);
+            Judge(rc);
+            rc.ConfirmResult();
+            ReplayClip c = rc.LastReplay;
+            Assert.IsTrue(c.ready);
+            ReplayItem item = c.items.Find(i => i.uid == stone.uid);
+            Assert.AreEqual(stone.data, item.def);
+            int point = -1;
+            for (int p = 0; p < c.pointCount; p++) if (c.pointDrawn[p] && c.pointUid[p] == stone.uid) point = p;
+            Assert.GreaterOrEqual(point, 0);
+            Assert.AreNotEqual(0, c.FrameAt(10, point).flags & ItemFrame.Hidden, "아직 던지지 않았다");
+            Assert.AreEqual(0, c.FrameAt(60, point).flags & ItemFrame.Hidden);
+            Assert.Less(c.FrameAt(60, point).localPos.x, 0f, "보스 접시에 있다");
+            Assert.IsFalse(ReplayCut.Placed(c, item, ReplayCut.PlacementEnd - 0.01f), "배치하는 동안에는 저울에 없다");
+        }
+
+        // ───── 막이 끝날 때 낼 돈 ─────
+
+        [Test]
+        public void Due_InTheMaintenanceBeforeTheLastBoss_IsTheWholeDebt()
+        {
+            RunController rc = BeforeAct(4);
+            Assert.AreEqual(DealState.Maintenance, rc.State);
+            Assert.AreEqual(rc.acts[3], rc.boss);
+            int due = rc.DueG, left = rc.DealsLeftInAct;
+            rc.NextDeal();
+            Assert.IsTrue(rc.boss.fullRepay);
+            Assert.AreEqual(rc.DebtG + Money.CeilPercent(rc.DebtG, rc.rules.compoundPercent), rc.DueG);
+            Assert.AreEqual(rc.DueG, due, "정비에서 본 돈과 막이 시작된 뒤의 돈이 같다");
+            Assert.AreEqual(4, left);
+            Assert.AreEqual(4, rc.DealsLeftInAct);
+        }
+
+        [Test]
+        public void DealsLeft_CountsTheDealsThatCanStillEarn()
+        {
+            RunController rc = New(win: true);
+            Assert.AreEqual(4, rc.DealsLeftInAct, "아직 돈을 받기 전이다");
+            rc.Tick(1.6f);
+            Assert.IsTrue(rc.Result.committed);
+            Assert.AreEqual(3, rc.DealsLeftInAct);
+            rc.ConfirmResult();
+            Assert.AreEqual(3, rc.DealsLeftInAct);
+            rc.NextDeal();
+            Assert.AreEqual(3, rc.DealsLeftInAct);
+        }
+
+        // ───── 악마의 봉인 ─────
+
+        /// <summary>액트 5 앞의 정비. 납 심은 금괴를 가장 많이 썼으므로 [속 파내기]가 봉인된다.</summary>
+        static RunController SealedHollow(int filledBars)
+        {
+            RunController rc = BeforeAct(4);
+            rc.memory.dealsInRun[BossMemory.BitIndex(ItemTag.Hollow)] = 9;
+            rc.bag.items.Clear();
+            rc.bag.cashG = 500;
+            for (int i = 0; i < filledBars; i++) FilledBar(rc);
+            return rc;
+        }
+
+        [Test]
+        public void SealedBars_AreNotCountedAsBarsForTheNextDeal()
+        {
+            RunController rc = SealedHollow(5);
+            Assert.AreEqual(5, rc.NextRound.requiredBars);
+            Assert.AreNotEqual(ItemTag.None, rc.NextSealedTags & ItemTag.Hollow);
+            Assert.AreEqual(5, HudCommands.Missing(rc, PrototypeContent.FakeGold), "심은 금괴는 하나도 못 올린다");
+            Give(rc, PrototypeContent.FakeGold);
+            Assert.AreEqual(4, HudCommands.Missing(rc, PrototypeContent.FakeGold));
+            Assert.AreEqual(0, HudCommands.Missing(rc, PrototypeContent.Lead), "심으면 봉인된다: 납을 사라고 하지 않는다");
+            Give(rc, PrototypeContent.Lead);
+            Assert.AreEqual(0, HudCommands.CanFill(rc, PrototypeContent.Lead));
+            ItemTag seals = rc.NextSealedTags;
+            rc.NextDeal();
+            Assert.AreEqual(seals, rc.Mods.sealedTags);
+            Assert.IsTrue(rc.BarShortageWarning, "금괴 6개 가운데 5개는 못 올린다");
+        }
+
+        [Test]
+        public void SealedJunk_CanBeThrownAway_SoTheLastBossIsNeverUnwinnable()
+        {
+            RunController rc = SealedHollow(7);                     // R16을 포기하고 남은 금괴 7개 + 현금 1칸
+            string why;
+            int bought = 0;
+            while (rc.TryBuy(PrototypeContent.FakeGold, out why)) bought++;
+            Assert.Less(bought, rc.NextRound.requiredBars, "봉인된 금괴가 가방을 막고 있다");
+            ItemInstance good = rc.bag.items[rc.bag.items.Count - 1];
+            Assert.IsFalse(rc.TryDiscard(good.uid), "멀쩡한 소품은 수색 정리에서만 버린다");
+            for (int i = rc.bag.items.Count - 1; i >= 0; i--) rc.TryDiscard(rc.bag.items[i].uid);
+            while (rc.TryBuy(PrototypeContent.FakeGold, out why)) bought++;
+            Assert.GreaterOrEqual(bought, rc.NextRound.requiredBars, why);
+        }
+
+        [Test]
+        public void SealedBar_InTheShop_ShowsTheThrowAwayButton()
+        {
+            RunController rc = SealedHollow(6);
+            for (int k = 0; k < 2; k++)
+            {
+                int chosen = rc.bag.items[0].uid;
+                foreach (int[] size in HudLint.Sizes)
+                {
+                    Hud hud;
+                    HudView v;
+                    List<string> bad = HudLint.Look(rc, size, (view, h) => view.selected = chosen, 12f, out hud, out v);
+                    Assert.IsEmpty(bad, size[0] + "x" + size[1] + ": " + string.Join(" / ", bad.ToArray()));
+                    if (size != HudLint.Sizes[0]) continue;
+                    HudHit hit = hud.g.hits.Find(h => h.act == HudAct.Discard && h.a == chosen);
+                    Assert.IsTrue(hit.on && hit.act == HudAct.Discard);
+                }
+                HudCommands.Run(new HudView { rc = rc }, new HudHit { act = HudAct.Discard, a = chosen, on = true });
+                Assert.IsNull(rc.bag.Find(chosen));
+            }
+        }
+
+        // ───── 도구 ─────
+
+        [Test]
+        public void HollowLead_IsNotOfferedAsACore()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            rc.bag.items.Clear();
+            Give(rc, PrototypeContent.FakeGold);
+            Give(rc, PrototypeContent.Lead).hollowed = true;
+            Assert.AreEqual(0, HudCommands.CanFill(rc, PrototypeContent.Lead), "눌러도 심을 수 없는 납이다");
+            Assert.AreEqual(1, HudCommands.Missing(rc, PrototypeContent.Lead));
+        }
+
+        [Test]
+        public void HollowingCompressedGold_CountsTheWeightThatIsLeft()
+        {
+            RunController rc = New(win: true);
+            rc.ConfirmResult();
+            rc.bag.items.Clear();
+            Give(rc, Stage2Items.Drill);                            // 0.4
+            for (int i = 0; i < 4; i++) Give(rc, Bag.CompressedGoldDef.id);     // 12
+            ItemInstance gold = rc.bag.items[1];
+            rc.bag.cashG = 1200;                                    // 2.4: 합 14.8 kg
+            string why;
+            Assert.IsFalse(rc.bag.Overflowing(rc.rules));
+            Assert.IsTrue(rc.TryHollow(gold.uid, out why), why);
+            Assert.AreEqual(1600, rc.bag.cashG);
+            Assert.IsFalse(rc.bag.Overflowing(rc.rules), "3 kg이 1.8 kg이 되고 0.8 kg을 돌려받는다");
+        }
+
+        // ───── 아무렇게나 누르는 손님 ─────
+
+        /// <summary>
+        /// 무작위로 고른 합법·불법 행동으로 수십 판을 끝까지 돌리고, 한 걸음마다 지켜야 할 것을 본다:
+        /// 돈과 의심의 범위, 소품이 사라지거나 둘이 되지 않는 것, 가방의 한도, 되감기의 복원, 기세와 전리품, 정산할 돈.
+        /// </summary>
+        [Test]
+        public void RandomCustomer_NeverBreaksTheRules()
+        {
+            int wins = 0, rewinds = 0, ends = 0;
+            for (int seed = 1; seed <= 70; seed++)
+            {
+                var rnd = new Random(seed);
+                var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), (uint)seed, null);
+                rc.SetCycle(1 + seed % 3);
+                rc.SetJob((JobKind)(seed / 3 % 4));
+                rc.StartRun();
+                int guard = 0;
+                for (; guard < 400; guard++)
+                {
+                    string at = "시드 " + seed + ", 거래 " + rc.DealNumber + ", " + rc.State;
+                    Check(rc, at);
+                    if (rc.State == DealState.DealIntro)
+                    {
+                        Assert.IsFalse(rc.bag.Overflowing(rc.rules), at);
+                        if (rc.Suspicion > 60) rc.DebugSetSuspicion(20);        // 뒤의 막까지 가 보게
+                        rc.Tick(3f);
+                        Assert.AreEqual(DealState.Placement, rc.State, at);
+                    }
+                    else if (rc.State == DealState.Placement) { if (Deal(rc, rnd, at, ref rewinds)) wins++; }
+                    else if (rc.State == DealState.Maintenance) Shop(rc, rnd, at);
+                    else if (!rc.ContinueAfterSettlement()) break;
+                }
+                Assert.Less(guard, 400, "시드 " + seed + ": 판이 끝나지 않는다");
+                ends++;
+            }
+            Assert.AreEqual(70, ends);
+            Assert.Greater(wins, 25);
+            Assert.Greater(rewinds, 25);
+        }
+
+        static string Sig(ItemInstance it)
+        {
+            return it == null ? "" : it.uid + it.data.id + it.durability + "," + it.trace + it.hollowed + it.polished + it.Timer + "," + it.Timer2 + "[" + Sig(it.core) + Sig(it.core2) + "]";
+        }
+
+        static string Sig(RunController rc)
+        {
+            string s = rc.bag.cashG + "/" + rc.Suspicion + "/" + rc.Streak + "/" + rc.ThrowUid + "/" + rc.BurnUid + "/";
+            foreach (ItemInstance it in rc.bag.items) s += Sig(it);
+            foreach (PlacedItem p in rc.layout.placed) s += "|" + p.uid + "@" + p.cell.x + p.cell.y + p.cell.z + p.rotated + p.walkDir;
+            return s;
+        }
+
+        static void Check(RunController rc, string at)
+        {
+            Assert.GreaterOrEqual(rc.bag.cashG, 0, at);
+            Assert.GreaterOrEqual(rc.DebtG, 0, at);
+            Assert.IsTrue(rc.Suspicion >= 0 && rc.Suspicion <= 100, at);
+            Assert.LessOrEqual(rc.bag.ItemSlots, rc.rules.bagSlots, at);
+            var seen = new HashSet<int>();
+            foreach (ItemInstance it in rc.bag.items)
+                for (int k = -1; k < 2; k++)
+                {
+                    ItemInstance part = k < 0 ? it : it.CoreAt(k);
+                    if (part == null) continue;
+                    if (!seen.Add(part.uid)) Assert.Fail(at + ": 둘이 된 소품 " + Sig(it));
+                    if (part.durability < 1 || part.durability > part.data.maxDurability || part.trace < 0) Assert.Fail(at + ": " + Sig(it));
+                }
+        }
+
+        static bool Deal(RunController rc, Random rnd, string at, ref int rewinds)
+        {
+            string why;
+            for (int k = 0; k < 150 && Off(rc) > 0.012f; k++)
+            {
+                if (rc.bag.items.Count == 0) break;
+                ItemInstance it = rc.bag.items[rnd.Next(rc.bag.items.Count)];
+                int uid = rnd.Next(5) == 0 ? Bag.CashUid(rnd.Next(3)) : it.uid;
+                PlacedItem[] was = rc.layout.Snapshot();
+                float off = Off(rc);
+                if (rnd.Next(4) == 0 && rc.RemoveFromPan(uid)) { if (Off(rc) > off) rc.layout.Restore(was); }
+                else if (rc.TryMove(uid, rnd.Next(-1, 4), rnd.Next(-1, 4), rnd.Next(2) == 0, 1, out why) && Off(rc) > off) rc.layout.Restore(was);
+            }
+            if (rc.layout.placed.Count > 0) rc.TryPlanBurn(rc.layout.placed[rnd.Next(rc.layout.placed.Count)].uid, out why);
+            if (rc.bag.items.Count > 0) rc.TryPlanThrow(rc.bag.items[rnd.Next(rc.bag.items.Count)].uid, rnd.Next(3), rnd.Next(3), 0.5f, out why);
+            bool rang = rc.RingBell(out why);
+            if (!rang) Assert.IsTrue(rc.Forfeit(), at);
+            else if (rnd.Next(3) == 0)
+            {
+                string before = Sig(rc);
+                int left = rc.RewindLeft;
+                for (int i = rnd.Next(400); i > 0 && rc.State == DealState.Countdown; i--) rc.Tick(0.01f);
+                if (rc.CanRewind)
+                {
+                    rc.RequestRewind();
+                    for (int i = 0; i < 100 && rc.State != DealState.Placement; i++) rc.Tick(0.01f);
+                    Assert.AreEqual(DealState.Placement, rc.State, at);
+                    Assert.AreEqual(before, Sig(rc), at);
+                    Assert.AreEqual(left - 1, rc.RewindLeft, at);
+                    Assert.IsTrue(rc.RingBell(out why), at + why);
+                    rewinds++;
+                }
+            }
+            for (int i = 0; i < 100 && rc.State == DealState.Countdown; i++) rc.Tick(0.05f);
+            Assert.AreEqual(DealState.CollapseJudge, rc.State, at);
+            DealResult r = rc.Result;
+            int cash = rc.bag.cashG, streak = rc.Streak, due = rc.DueG;
+            bool next = rc.HasNextDeal, win = r.outcome == DealOutcome.Success;
+            Assert.IsFalse(float.IsNaN(r.finalDeg), at);
+            Assert.AreEqual(win, r.grade != DealGrade.None, at);
+            rc.ConfirmResult();
+            Assert.AreEqual(win ? streak + 1 : r.outcome == DealOutcome.Forfeit ? streak : 0, rc.Streak, at);
+            Assert.AreEqual(win && next && !r.busted ? 3 : 0, rc.lootOffer.Count, at);
+            if (rc.State == DealState.ActSettlement) Assert.AreEqual(due, rc.Settlement.mandatoryG, at);
+            else Assert.AreEqual(cash + r.payoutDueG, rc.bag.cashG, at);
+            return win;
+        }
+
+        static float Off(RunController rc)
+        {
+            return Math.Abs(1f - LockOn.Fill(rc.PreviewNow)) + Math.Max(0, rc.Round.requiredBars - rc.layout.VisibleBarCount(false));
+        }
+
+        static void Shop(RunController rc, Random rnd, string at)
+        {
+            string why;
+            bool worked;
+            if (rc.MaintPhase != MaintenancePhase.Open)
+            {
+                if (rc.bag.items.Count > 0 && rnd.Next(2) == 0) rc.TryMoveInBag(rc.bag.items[0].uid, rnd.Next(10));
+                if (rnd.Next(2) == 0) rc.ConfirmSearch(); else rc.Tick(16f);
+                return;
+            }
+            var v = new HudView { rc = rc };
+            foreach (LootOption o in rc.lootOffer) if (o.kind == LootKind.Ease) Assert.IsTrue(o.amount > 0 && o.amount <= rc.Suspicion, at);
+            if (rc.LootOpen && rnd.Next(4) != 0) { if (rc.TryPickLoot(rnd.Next(3), out why)) Assert.IsFalse(rc.TryPickLoot(0, out why), at); }
+            for (int k = 0; k < 16; k++)
+            {
+                if (rc.bag.items.Count == 0) rc.TryBuy(PrototypeContent.FakeGold, out why);
+                if (rc.bag.items.Count == 0) break;
+                int a = rc.bag.items[rnd.Next(rc.bag.items.Count)].uid, b = rc.bag.items[rnd.Next(rc.bag.items.Count)].uid, funds = rc.FundsG;
+                bool over = rc.bag.Overflowing(rc.rules);
+                string was = Sig(rc);
+                switch (k == 0 ? 0 : rnd.Next(9))
+                {
+                    case 0: HudCommands.Restock(v, rnd.Next(2) == 0 ? PrototypeContent.FakeGold : PrototypeContent.Lead); break;
+                    case 1:
+                        int can = HudCommands.CanFill(rc, PrototypeContent.Lead);
+                        Assert.AreEqual(can, HudCommands.FillAll(rc, PrototypeContent.Lead), at);
+                        Assert.AreEqual(funds, rc.FundsG, at);
+                        break;
+                    case 2: ItemDef d = rc.catalog[rnd.Next(rc.catalog.Length)]; if (rc.TryBuy(d.id, out why)) Assert.AreEqual(funds - d.priceG, rc.FundsG, at); else Assert.AreEqual(was, Sig(rc), at); break;
+                    case 3: if (!rc.TryCombine(a, b, out why)) Assert.AreEqual(was, Sig(rc), at); else Assert.AreEqual(1, rc.FundsG == funds || rc.bag.Find(a).data.kind == ItemKind.Compressed ? 1 : 0, at); break;
+                    case 4: if (rc.TryHollow(a, out why)) Assert.AreEqual(funds, rc.FundsG, at); break;
+                    case 5: rc.TryPolish(a, out worked, out why); break;
+                    case 6: if (rc.TryCompress(out why)) Assert.AreEqual(funds, rc.FundsG, at); break;
+                    case 7: HudCommands.RepairAll(v); break;
+                    default: if (rc.fenceSlots.Count > 0) rc.TryBuyFence(rnd.Next(rc.fenceSlots.Count), out why); break;
+                }
+                Check(rc, at);
+                if (!over) Assert.IsFalse(rc.bag.Overflowing(rc.rules), at + ": 산 것 때문에 가방이 넘쳤다");
+            }
+            if (rnd.Next(5) == 0) rc.Tick(61f); else rc.NextDeal();
+            Assert.AreEqual(DealState.DealIntro, rc.State, at);
+        }
+    }
+}

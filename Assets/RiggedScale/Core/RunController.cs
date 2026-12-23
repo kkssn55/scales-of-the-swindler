@@ -325,7 +325,7 @@ namespace RiggedScale.Core
             EnvIntelKnown = intelForDeal == DealNumber;
             HeatLampOn = memory.counterActive && boss.counter.kind == CounterKind.HeatLamp;
             layout.SmokeDisabled = Mods.smokeDisabled;
-            BarShortageWarning = bag.BarCount < Round.requiredBars;
+            BarShortageWarning = BarsReady < Round.requiredBars;
             RecomputePreview();
             SetState(DealState.DealIntro);
         }
@@ -809,7 +809,7 @@ namespace RiggedScale.Core
             layout.Restore(snapshot.placed);
             rng.state = snapshot.rngState;
             Rolls = snapshot.rolls;
-            RewindLeft = 0;
+            RewindLeft = Math.Max(0, snapshot.rewindLeft - 1);       // 전리품으로 하나 더 받은 거래에서는 한 번이 남는다
             ClothStripped = false;
             Knocked = false;
             StepIndex = 0;
@@ -1140,8 +1140,7 @@ namespace RiggedScale.Core
             }
             BossDef next = acts[act];
             bool counterOn = sameAct ? memory.counterActive : next.counter.kind == CounterKind.SealTopTwoTags;
-            ItemTag seals = sameAct ? memory.sealedTags
-                : next.counter.kind == CounterKind.SealTopTwoTags ? memory.TopTags(next.counter.sealCount) : ItemTag.None;
+            ItemTag seals = NextSealedTags;
             RoundMods m = BuildMods(act, round, counterOn, seals);
             intelForDeal = DealsBefore(act) + round + 1;
             return new IntelInfo
@@ -1256,8 +1255,9 @@ namespace RiggedScale.Core
                 // 파낸 금 400G가 현금으로 돌아온다. 넣을 칸이 없으면 거부한다 (넘친 현금은 정비가 끝날 때 버려진다)
                 int refund = target.data.cashValueG - (int)Math.Round(target.data.cashValueG * ItemInstance.HollowMassFactor);
                 int cashAfter = bag.cashG + refund;
+                float weight = bag.ItemWeightKg - target.OwnMassKg * (1f - ItemInstance.HollowMassFactor);     // 파낸 만큼 가벼워진다
                 if (bag.ItemSlots + Bag.CashSlots(cashAfter, rules) > rules.bagSlots
-                    || bag.ItemWeightKg + cashAfter / (float)rules.cashPerSlotG > rules.bagMaxKg + 1e-4f)
+                    || weight + cashAfter / (float)rules.cashPerSlotG > rules.bagMaxKg + 1e-4f)
                 { reason = "돌려받을 " + refund + "G를 넣을 칸이 없다"; return false; }
             }
             reason = null;

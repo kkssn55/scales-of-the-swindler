@@ -1124,6 +1124,8 @@ namespace RiggedScale.Core
 
         public int UidOf(int point) { return uid[point]; }
         public bool IsBossPoint(int point) { return boss[point]; }
+        /// <summary>도굴꾼이 보스 접시에 던진 소품의 점인가.</summary>
+        public bool IsThrownPoint(int point) { return thrown[point]; }
         public bool IsBoardPoint(int point) { return board[point]; }
 
         /// <summary>속 아이템의 점인가. 겉 소품과 같은 uid, 같은 자리에 있고 화면에는 따로 그리지 않는다.</summary>

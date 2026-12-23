@@ -85,11 +85,11 @@ namespace RiggedScale.Core
             float sx, sy, sw = here * (size + gap) - gap;
             SlotAt(slot, x, y, size, gap, perRow, out sx, out sy);
             bool onPan = rc.layout.IsPlaced(it.uid), dragged = v.drag != null && v.drag.Active && v.drag.Uid == it.uid;
-            bool isSealed = use == BagUse.Place && rc.IsSealed(it.uid), idle = use == BagUse.Place && !it.data.placeable;
+            bool isSealed = use == BagUse.Place ? rc.IsSealed(it.uid) : (it.Tags & rc.NextSealedTags) != ItemTag.None, idle = use == BagUse.Place && !it.data.placeable;
             int a, b;
             HudAct act = ActOn(it, index, use, out a, out b);
-            var hit = new HudHit { x = sx, y = sy, w = sw, h = size, act = act, a = a, b = b, on = !isSealed && !idle, press = use == BagUse.Place,
-                why = isSealed ? "봉인된 소품이다" : idle ? "정비할 때 쓰는 도구다" : "" };
+            var hit = new HudHit { x = sx, y = sy, w = sw, h = size, act = act, a = a, b = b, on = use != BagUse.Place || !isSealed && !idle, press = use == BagUse.Place,
+                why = use != BagUse.Place ? "" : isSealed ? "봉인된 소품이다" : idle ? "정비할 때 쓰는 도구다" : "" };
             g.Hit(hit);
             bool over = hot.Same(hit), chosen = use != BagUse.Place && v.selected == it.uid, warn = WearFx.Active(rc.State) && WearFx.Warns(it);
             Ink line = chosen ? Gold : act == HudAct.Combine ? Green : it.IsContraband ? Ink.Hex(0xA35CE0) : BrassDim;

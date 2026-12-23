@@ -25,13 +25,33 @@ namespace RiggedScale.Core
         /// <summary>빠른 손의 남은 정도: 배치를 시작할 때 1, 20초가 지나면 0.</summary>
         public float SwiftLeft { get { return Math.Max(0f, 1f - PlacementSec / Rewards.SwiftSec); } }
 
-        /// <summary>이 막이 끝날 때 내야 할 돈: 이자가 붙은 빚의 25%, 마지막 보스는 전액.</summary>
+        /// <summary>이 막의 빚을 받아 갈 보스. 정산 뒤의 정비에서는 이미 다음 보스다.</summary>
+        BossDef Collector { get { return actAdvancePending ? NextBoss : boss; } }
+
+        /// <summary>이 막이 끝날 때 빚을 전부 갚아야 하는가.</summary>
+        public bool DueIsAll { get { return Collector.fullRepay; } }
+
+        /// <summary>이 막에서 앞으로 돈을 벌 수 있는 거래 수. 값을 받기 전이면 지금 거래도 센다.</summary>
+        public int DealsLeftInAct
+        {
+            get
+            {
+                if (actAdvancePending) return Collector.rounds.Length;
+                bool done = State == DealState.Maintenance || State == DealState.ActSettlement
+                    || (State == DealState.CollapseJudge && Result != null && Result.committed);
+                return boss.rounds.Length - RoundIndex - (done ? 1 : 0);
+            }
+        }
+
+        /// <summary>
+        /// 이 막이 끝날 때 내야 할 돈: 이자가 붙은 빚의 25%, 마지막 보스는 전액. 정산 뒤의 정비에서는 다음 막의 것이다.
+        /// </summary>
         public int DueG
         {
             get
             {
                 int grown = DebtG + Money.CeilPercent(DebtG, rules.compoundPercent);
-                return boss.fullRepay ? grown : Money.CeilPercent(grown, rules.mandatoryPercent);
+                return DueIsAll ? grown : Money.CeilPercent(grown, rules.mandatoryPercent);
             }
         }
         float placementBase;
@@ -75,6 +95,31 @@ namespace RiggedScale.Core
             {
                 if (!actAdvancePending && RoundIndex + 1 < boss.rounds.Length) return boss;
                 return ActIndex + 1 < acts.Length ? acts[ActIndex + 1] : null;
+            }
+        }
+
+        /// <summary>다음 거래에서 봉인될 태그: 악마의 막 안이면 지금의 봉인, 악마를 만나기 직전이면 시작 봉인.</summary>
+        public ItemTag NextSealedTags
+        {
+            get
+            {
+                BossDef next = NextBoss;
+                if (next == null) return ItemTag.None;
+                if (!actAdvancePending && RoundIndex + 1 < boss.rounds.Length) return memory.sealedTags;
+                return next.counter.kind == CounterKind.SealTopTwoTags ? memory.TopTags(next.counter.sealCount) : ItemTag.None;
+            }
+        }
+
+        /// <summary>올릴 수 있는 금괴의 수 (대형 틀은 2개). 거래 뒤에는 다음 거래를, 그 밖에는 지금 거래를 본다. 봉인된 금괴는 뺀다.</summary>
+        public int BarsReady
+        {
+            get
+            {
+                ItemTag seals = State == DealState.Maintenance ? NextSealedTags : Mods.sealedTags;
+                int n = 0;
+                for (int i = 0; i < bag.items.Count; i++)
+                    if ((bag.items[i].Tags & seals) == ItemTag.None) n += bag.items[i].data.Bars;
+                return n;
             }
         }
 
@@ -169,8 +214,7 @@ namespace RiggedScale.Core
 
             tier = RollTier(ref g, r.lootScore);
             float pick = g.NextFloat();
-            bool worn = false;
-            for (int i = 0; i < bag.items.Count && !worn; i++) worn = CanMend(bag.items[i]);
+            bool worn = AnyWorn();
             bool ease = Suspicion >= 5;
             if (tier >= 1 && (pick < 0.34f || !ease && !worn)) lootOffer.Add(new LootOption { kind = LootKind.Rewind, tier = tier, amount = 1 });
             else if (ease && (pick < 0.75f || !worn)) lootOffer.Add(new LootOption { kind = LootKind.Ease, tier = tier, amount = Math.Min(LootEase[tier], Suspicion) });
@@ -208,6 +252,34 @@ namespace RiggedScale.Core
             }
         }
 
+        /// <summary>
+        /// 전리품을 펼치기 직전: 정산이나 수색을 지나며 헛것이 된 카드를 되감기 +1로 바꾼다
+        /// (의심이 0이 됐거나, 닳은 소품을 압수당했을 때). 남은 의심보다 많이 덜어 준다고 적지도 않는다.
+        /// </summary>
+        void RefreshLoot()
+        {
+            for (int i = 0; i < lootOffer.Count; i++)
+            {
+                LootOption o = lootOffer[i];
+                bool idle = o.kind == LootKind.Ease ? Suspicion <= 0 : o.kind == LootKind.Mend && !AnyWorn();
+                if (idle) { o.kind = LootKind.Rewind; o.amount = 1; }
+                else if (o.kind == LootKind.Ease) o.amount = Math.Min(o.amount, Suspicion);
+                lootOffer[i] = o;
+            }
+        }
+
+        bool AnyWorn()
+        {
+            for (int i = 0; i < bag.items.Count; i++) if (CanMend(bag.items[i])) return true;
+            return false;
+        }
+
+        /// <summary>겉과 속을 따로 손질한다: 성한 쪽은 최대를 넘지 않는다.</summary>
+        static void Mend(ItemInstance part, int amount)
+        {
+            if (part != null) part.durability = Math.Max(part.durability, Math.Min(part.data.maxDurability, part.durability + amount));
+        }
+
         static bool CanMend(ItemInstance it) { return !it.IsContraband && !it.data.noWear && it.CanRepair; }
 
         public bool CanPickLoot(int index, out string reason)
@@ -219,6 +291,15 @@ namespace RiggedScale.Core
             ItemDef d = FindDef(o.itemId);
             if (d == null) { reason = "없는 소품이다"; return false; }
             return CanPay(0, d, out reason);        // 값은 0이지만 가방의 칸과 무게는 본다
+        }
+
+        /// <summary>고르지 않은 채 정비 시간이 다 됐다: 전리품을 통째로 잃지 않게 덤으로 받는 돈을 챙긴다.</summary>
+        void TakeCoinsLoot()
+        {
+            if (bag.Overflowing(rules)) return;     // 받아도 그대로 버려질 돈이다
+            string why;
+            for (int i = 0; LootOpen && i < lootOffer.Count; i++)
+                if (lootOffer[i].kind == LootKind.Coins) TryPickLoot(i, out why);
         }
 
         /// <summary>전리품 하나를 고른다. 나머지는 사라진다.</summary>
@@ -234,7 +315,13 @@ namespace RiggedScale.Core
                 case LootKind.Rewind: bonusRewinds += o.amount; break;
                 case LootKind.Mend:
                     for (int i = 0; i < bag.items.Count; i++)
-                        for (int k = 0; k < o.amount && CanMend(bag.items[i]); k++) bag.items[i].durability++;
+                    {
+                        ItemInstance it = bag.items[i];
+                        if (!CanMend(it)) continue;
+                        Mend(it, o.amount);
+                        Mend(it.core, o.amount);
+                        Mend(it.core2, o.amount);
+                    }
                     break;
             }
             lootOffer.Clear();

@@ -118,6 +118,7 @@ namespace RiggedScale.Core
             NoticeInspectorIfDue();
 
             MaintPhase = tidyLine != NoLine ? MaintenancePhase.Tidy : MaintenancePhase.Open;
+            if (MaintPhase == MaintenancePhase.Open) RefreshLoot();
             SetState(DealState.Maintenance);
         }
 
@@ -321,10 +322,21 @@ namespace RiggedScale.Core
             return true;
         }
 
+        /// <summary>
+        /// 이 소품을 버릴 수 있는가: 수색 전 정리에서는 무엇이든, 정비에서는 악마가 봉인해 남은 거래 내내 쓸 수 없는 것만.
+        /// 봉인된 금괴가 가방을 채운 채로는 새 금괴를 살 칸이 없어서 남은 거래를 하나도 할 수 없다.
+        /// </summary>
+        public bool CanDiscardItem(int uid)
+        {
+            if (CanDiscard) return true;
+            ItemInstance it = ShopOpen ? bag.Find(uid) : null;
+            return it != null && (it.Tags & NextSealedTags) != ItemTag.None;
+        }
+
         /// <summary>소품을 버린다. 되돌릴 수 없다.</summary>
         public bool TryDiscard(int uid)
         {
-            if (!CanDiscard || !bag.Remove(uid)) return false;
+            if (!CanDiscardItem(uid) || !bag.Remove(uid)) return false;
             Did(MaintAction.Discard);
             return true;
         }
@@ -430,6 +442,7 @@ namespace RiggedScale.Core
         {
             MaintPhase = MaintenancePhase.Open;
             stateTimer = 0f;        // 60초는 수색이 끝난 뒤에 시작한다
+            RefreshLoot();
         }
 
         /// <summary>
@@ -491,7 +504,7 @@ namespace RiggedScale.Core
                     if (stateTimer >= rules.searchResultSec) OpenMaintenance();
                     break;
                 default:
-                    if (stateTimer >= rules.maintenanceSec) EndMaintenance();
+                    if (stateTimer >= rules.maintenanceSec) { TakeCoinsLoot(); EndMaintenance(); }
                     break;
             }
         }
