@@ -54,6 +54,7 @@ namespace RiggedScale
         Mesh motes;
         readonly Vector4[] ptPos = new Vector4[NoirRig.Points], ptCol = new Vector4[NoirRig.Points];
         float slow;
+        bool unseen;            // 아무도 보지 않는 실행: 장면을 그리지 않는다
 
         static readonly Dictionary<string, int> Ids = new Dictionary<string, int>();
         static int Id(string name)
@@ -139,6 +140,10 @@ namespace RiggedScale
             scene.allowMSAA = true;
             scene.clearFlags = CameraClearFlags.SolidColor;
             scene.backgroundColor = new Color(0.01f, 0.01f, 0.014f, 6f);        // 알파는 깊이다: 빈 곳은 멀다
+            // 화면이 없는 실행(-batchmode의 테스트)에서도 유니티는 그림에 그리는 카메라를 프레임마다 돌린다. 그래픽 카드가 없는 CI에서는
+            // 아무도 안 보는 그 한 장이 0.5초라, 3초 장면 하나가 테스트의 제한 시간을 넘긴다. 카메라는 켜 두고(자리와 시야각을 테스트가 본다) 물건만 안 그린다
+            unseen = Application.isBatchMode;
+            if (unseen) scene.cullingMask = 0;
             BuildMotes();
         }
 
@@ -319,9 +324,7 @@ namespace RiggedScale
                 Quaternion.LookRotation(dir, Mathf.Abs(dir.normalized.y) > 0.9f ? Vector3.forward : Vector3.up));
             Matrix4x4 half = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0.5f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f));
             Shader.SetGlobalMatrix(Id("_RsKeyVP"), half * keyCam.projectionMatrix * keyCam.worldToCameraMatrix);
-            // 화면이 없는 실행(-batchmode의 테스트)에서는 장면 카메라가 돌지 않는다. 그림자 지도만 프레임마다 그리면
-            // 아무도 비우지 않는 그래픽 명령이 쌓였다가 한 프레임이 30초에서 2분까지 멈춘다
-            if (!Application.isBatchMode) keyCam.RenderWithShader(shadowShader, "RsCast");
+            if (!unseen) keyCam.RenderWithShader(shadowShader, "RsCast");
             Shader.SetGlobalTexture(Id("_RsShadowMap"), shadowTex);
             FrameProbe.Mark("그림자");
 

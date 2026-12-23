@@ -55,18 +55,21 @@ namespace RiggedScale.Tests
             RenderTexture.active = before;
         }
 
-        static string Render(Camera cam)
+        static void Read(string what, System.Action paint, TextureFormat format, int w, int h)
         {
-            string text = "";
-            for (int i = 0; i < 3; i++)
-            {
-                var watch = Stopwatch.StartNew();
-                cam.Render();
-                long asked = watch.ElapsedMilliseconds;
-                Sync(cam.targetTexture);
-                text += " " + asked + "+" + (watch.ElapsedMilliseconds - asked) + "ms";
-            }
-            return text;
+            var watch = Stopwatch.StartNew();
+            RenderTexture before = RenderTexture.active;
+            RenderTexture into = RenderTexture.GetTemporary(Screen.width, Screen.height, 0, RenderTextureFormat.ARGB32);
+            RenderTexture.active = into;
+            GL.Clear(true, true, Color.black);
+            if (paint != null) paint();
+            long asked = watch.ElapsedMilliseconds;
+            var picture = new Texture2D(w, h, format, false);
+            picture.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(into);
+            Object.Destroy(picture);
+            Say("읽기, " + what + " " + format + " " + w + "x" + h + ": " + asked + "+" + (watch.ElapsedMilliseconds - asked) + "ms");
         }
 
         [UnityTest, Timeout(900000)]
@@ -90,58 +93,24 @@ namespace RiggedScale.Tests
             yield return Measure("소개", 10, 20f);
             float from = Now;
             while (rc.State != DealState.Placement && Now - from < 60f) yield return null;
+            while (rc.StateTime < 0.6f && Now - from < 60f) yield return null;
             game.HoldTime = true;
-            yield return Measure("배치", 20, 40f);
-            Picture(game, "하나");
-            yield return null;
-            Picture(game, "둘");
-            yield return null;
-            Picture(game, "셋");
-            yield return Measure("배치 다시", 10, 40f);
-
-            int mask = scene.cullingMask;
-            scene.cullingMask = 0;
-            yield return Measure("장면 카메라가 아무것도 안 그림", 20, 40f);
-            Picture(game, "장면은 비움, 하나");
-            yield return null;
-            Picture(game, "장면은 비움, 둘");
-            yield return null;
-            scene.enabled = false;
-            yield return Measure("장면 카메라 끔", 20, 40f);
-            Picture(game, "장면 끔");
-            yield return null;
-
-            // 재질마다 한 장을 그리는 값: 부른 시간 + 다 그릴 때까지 기다린 시간. 첫 장에는 셰이더를 옮기는 값이 들어 있다
-            scene.cullingMask = mask;
+            yield return Measure("배치", 60, 40f);
+            int w = Screen.width, h = Screen.height;
             from = Now;
-            var by = new Dictionary<Material, List<Renderer>>();
-            foreach (Renderer r in Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            for (int turn = 0; turn < 3 && Now - from < 400f; turn++)
             {
-                if (r.sharedMaterial == null) continue;
-                List<Renderer> list;
-                if (!by.TryGetValue(r.sharedMaterial, out list)) by[r.sharedMaterial] = list = new List<Renderer>();
-                if (r.enabled) list.Add(r);
-            }
-            foreach (List<Renderer> list in by.Values) foreach (Renderer r in list) r.enabled = false;
-            Say("빈 장면:" + Render(scene));
-            foreach (KeyValuePair<Material, List<Renderer>> pair in by)
-            {
-                if (Now - from > 300f) break;
-                long tris = 0;
-                foreach (Renderer r in pair.Value)
-                {
-                    r.enabled = true;
-                    var f = r.GetComponent<MeshFilter>();
-                    if (f != null && f.sharedMesh != null) tris += f.sharedMesh.GetIndexCount(0) / 3;
-                }
-                Say(pair.Key.name + " (" + pair.Key.shader.name + "), 물건 " + pair.Value.Count + ", 삼각형 " + tris + ":" + Render(scene));
-                foreach (Renderer r in pair.Value) r.enabled = false;
+                Read("빈 종이", null, TextureFormat.RGB24, w, h);
                 yield return null;
+                Read("빈 종이", null, TextureFormat.RGBA32, w, h);
+                yield return null;
+                Read("화면", () => game.PaintHud(), TextureFormat.RGBA32, 1, 1);
+                yield return null;
+                Read("화면", () => game.PaintHud(), TextureFormat.RGBA32, w, h);
+                yield return null;
+                Picture(game, "차례 " + turn);
+                yield return Measure("쉬기", 100, 40f);
             }
-            foreach (List<Renderer> list in by.Values) foreach (Renderer r in list) r.enabled = true;
-            Say("모두:" + Render(scene));
-            Say("모두 다시:" + Render(scene));
-
             Camera.onPreRender -= Pre;
             Camera.onPostRender -= Post;
             FrameProbe.On = false;

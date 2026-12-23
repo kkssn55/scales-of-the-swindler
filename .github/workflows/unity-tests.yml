@@ -60,16 +60,17 @@ jobs:
       # 첫 컴파일이 돌아 "없는 이름" 오류가 찍힌 뒤 다시 컴파일한다. 목록을 지우고 시작하게 한다
       - name: 캐시된 스크립트 빌드 목록 지우기
         run: rm -rf Library/Bee
-      # 진단: 어느 스레드가 무엇을 하느라 바쁜지 밖에서 본다 (임시)
+      # 진단: 어느 스레드가 바쁜지 밖에서 본다 (임시)
       - name: 밖에서 재기 시작
         if: inputs.only != ''
         run: |
-          sudo apt-get install -y -qq "linux-tools-$(uname -r)" > /dev/null 2>&1 || sudo apt-get install -y -qq linux-tools-azure linux-tools-generic > /dev/null 2>&1 || true
-          PERF=$(ls /usr/lib/linux-tools/*/perf 2>/dev/null | tail -1)
-          echo "perf: $PERF, kernel $(uname -r)"
-          sudo sysctl -w kernel.perf_event_paranoid=-1 kernel.kptr_restrict=0 || true
-          mkdir -p /tmp/perf
-          [ -n "$PERF" ] && nohup sudo bash -c "for i in \$(seq -w 1 60); do date +%T > /tmp/perf/\$i.at; $PERF record -q -e cpu-clock -a -F 49 -o /tmp/perf/\$i.data -- sleep 15 > /tmp/perf/\$i.log 2>&1; done" > /dev/null 2>&1 &
+          cat > /tmp/watch.sh <<'SH'
+          while true; do
+            date +'@ %T.%N'
+            top -H -b -n 2 -d 1.5 -w 160 | awk '/^top -/{k++} k==2' | sed -n '7,17p'
+          done
+          SH
+          nohup bash /tmp/watch.sh > /tmp/top.txt 2>&1 &
           sleep 1
       - uses: game-ci/unity-test-runner@bc6f9fd0366fedf9f18b938c5e7a8e9d9714269a # v4.4.1
         env:
@@ -84,16 +85,7 @@ jobs:
           githubToken: ''
       - name: 밖에서 잰 것
         if: always() && inputs.only != ''
-        run: |
-          PERF=$(ls /usr/lib/linux-tools/*/perf 2>/dev/null | tail -1)
-          sudo pkill -INT perf || true
-          sleep 2
-          for f in /tmp/perf/*.data; do
-            n=${f%.data}
-            echo "[바깥] $(cat $n.at)"
-            sudo $PERF report -i $f --stdio --no-children -g none --sort comm,dso 2>/dev/null | grep -v '^#' | grep '%' | head -9 | sed 's/^/[바깥]   /'
-            sudo $PERF report -i $f --stdio --no-children -g none --sort dso,symbol --comm Unity 2>/dev/null | grep -v '^#' | grep '%' | head -6 | sed 's/^/[바깥]     Unity: /' | cut -c1-200
-          done || true
+        run: sed 's/^/[바깥] /' /tmp/top.txt | tail -4000
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
