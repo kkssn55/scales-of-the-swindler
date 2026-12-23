@@ -9,6 +9,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      only:
+        description: 이름이 이 정규식에 맞는 PlayMode 테스트만 돌린다 (비우면 전부)
+        required: false
+        default: ''
 
 # Unity Personal 좌석 하나를 쓰므로 이 저장소 안에서는 한 번에 하나만 돈다.
 concurrency:
@@ -62,7 +67,8 @@ jobs:
         with:
           unityVersion: auto
           cliVersion: v0.1.82
-          testMode: all
+          testMode: ${{ inputs.only != '' && 'playmode' || 'all' }}
+          customParameters: ${{ inputs.only != '' && format('-testFilter {0}', inputs.only) || '' }}
           artifactsPath: test-results
           githubToken: ''
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
