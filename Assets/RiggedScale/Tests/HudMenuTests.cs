@@ -282,6 +282,34 @@ namespace RiggedScale.Tests
             Assert.AreEqual(worst <= rc.ToleranceDeg, Says(Show(rc, out v), "버틴다"));
         }
 
+        /// <summary>오른쪽의 판이 내 접시의 칸을 덮으면 거기에는 놓을 수 없다. 시각을 정하는 소품이 셋 있어도 비어 있어야 한다.</summary>
+        [Test]
+        public void SidePanels_LeaveMyPanFree([Values] JobKind job, [Range(0, 5)] int window, [Range(0, 4)] int act)
+        {
+            RunController rc = Placing(job, act);
+            int timers = 0;
+            foreach (ItemDef def in Stage2Items.All())
+                if (def.hasTimer && timers < 3) { rc.bag.Add(rc.FindDef(def.id) ?? def); timers++; }
+            Assert.Greater(timers, 1);
+            int[] size = HudLint.Sizes[window];
+            Hud hud;
+            HudView v;
+            List<string> bad = HudLint.Look(rc, size, null, 12f, out hud, out v);
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            HudHit hit;
+            Assert.IsTrue(Find(hud, HudAct.Timer, out hit), "시각을 바꾸는 단추가 나온다");
+            Xform pan = StagePose.Pan(1, rc.CurrentThetaDeg);
+            for (int col = 0; col < 3; col++)
+                for (int row = 0; row < 3; row++)
+                {
+                    float x = ScaleGeometry.PanCenterX + (col - 1) * ScaleGeometry.CellSize, z = (row - 1) * ScaleGeometry.CellSize;
+                    Vec2f at = v.project(pan.Point(V3.Of(x, StagePose.PanLocalY(-ScaleGeometry.PanDrop), z)));
+                    foreach (HudHit h in hud.g.hits)
+                        Assert.IsFalse(at.x > h.x && at.x < h.x + h.w && at.y > h.y && at.y < h.y + h.h,
+                            size[0] + "x" + size[1] + ": " + ScaleGeometry.CellName(col, row) + " 칸(" + at.x.ToString("0") + "," + at.y.ToString("0") + ")을 " + h.act + "이 덮는다");
+                }
+        }
+
         [Test]
         public void GraveRobber_PlansAndCancels([Range(0, 4)] int act)
         {

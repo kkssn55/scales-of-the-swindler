@@ -7,8 +7,10 @@ namespace RiggedScale.Core
     {
         const float JobW = 330f, JobPad = 16f, JobIn = JobW - JobPad * 2f;
         const float JobTimerRow = 40f;
+        const float JobNarrowW = 1480f;                             // 이보다 좁은 창에서는 오른쪽 판이 내 접시 위까지 온다
 
-        void JobPanel(float right, float y)
+        /// <summary>notesEnd는 왼쪽의 쪽지가 끝나는 높이다. 좁은 창에서 판이 둘이면, 아래 판이 내 접시를 가리지 않게 그 밑으로 옮긴다.</summary>
+        void JobPanel(float right, float y, float notesEnd)
         {
             float x = right - JobW, bottom = ShelfY - 46f;         // 종 위의 "빠른 손" 자리는 비운다
             switch (rc.Job)
@@ -17,7 +19,8 @@ namespace RiggedScale.Core
                 case JobKind.GraveRobber: y = GraveRobber(x, y) + 10f; break;
                 case JobKind.Arsonist: y = Arsonist(x, y) + 10f; break;
             }
-            JobTimers(x, y, bottom);
+            if (w < JobNarrowW && rc.Job != JobKind.None) JobTimers(Edge, notesEnd + 6f, bottom);
+            else JobTimers(x, y, bottom);
         }
 
         /// <summary>직군 판의 바탕과 머리: 이름과 할 수 있는 일. 그 아래의 높이를 돌려준다.</summary>

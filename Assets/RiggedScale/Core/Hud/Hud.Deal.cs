@@ -180,7 +180,7 @@ namespace RiggedScale.Core
         void Placement()
         {
             float t = rc.StateTime, come = V3.Step(0f, 0.28f, t), y = ShelfY + 170f * (1f - come);
-            Notes(Edge, Edge + PlateH + 14f, t);
+            float notesEnd = Notes(Edge, Edge + PlateH + 14f, t);
             float left = Edge, right = w - Edge;
             const float askW = 176f, bellW = 224f;
             Ask(left, y, askW);
@@ -195,7 +195,7 @@ namespace RiggedScale.Core
             shelfX = sx;
             shelfW = total;
             BagGrid(sx + pad, y + (ShelfH - size) * 0.5f, size, gap, slots, BagUse.Place);
-            JobPanel(right, Edge + PlateH + 48f);
+            JobPanel(right, Edge + PlateH + 48f, notesEnd);
             ArmTags();
             if (rc.PlacementLimitSec > 0f) LimitClock(rc.PlacementLimitSec - t, rc.PlacementLimitSec);
             if (v.drag != null && v.drag.Active) DragTag();
@@ -213,7 +213,7 @@ namespace RiggedScale.Core
         public bool OverShelf(float x, float y) { return x >= shelfX && x < shelfX + shelfW && y >= ShelfY - 12f; }
 
         /// <summary>이 거래에 걸린 것들: 카운터, 환경, 봉인, 보스의 버릇. 하나씩 미끄러져 들어온다.</summary>
-        void Notes(float x, float y, float t)
+        float Notes(float x, float y, float t)
         {
             notes.Clear();
             string counter = ItemText.CounterNote(rc), env = ItemText.Env(rc);
@@ -232,6 +232,7 @@ namespace RiggedScale.Core
                 g.Text(notes[i], cx + 18f, cy + 15f, 16f, strong ? Ink.Hex(0xFFD9A8) : Muted);
                 g.Alpha(was);
             }
+            return y + notes.Count * 36f;
         }
 
         /// <summary>
