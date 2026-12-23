@@ -17,7 +17,7 @@ namespace RiggedScale.Core
         public Vec3f sky = V3.Of(0.050f, 0.056f, 0.078f);   // 창밖의 하늘
         public Vec3f neon = V3.Of(1.00f, 0.16f, 0.20f);
         public float neonPower = 1.1f;
-        public Vec3f city = V3.Of(0.62f, 0.55f, 0.30f);     // 불 켜진 창
+        public Vec3f city = V3.Of(0.78f, 0.46f, 0.17f);     // 불 켜진 창
         public Vec3f ambUp = V3.Of(0.030f, 0.022f, 0.026f), ambDown = V3.Of(0.018f, 0.010f, 0.012f);
         public Vec3f table = V3.Of(0.115f, 0.042f, 0.038f);  // 테이블이 되비추는 빛
         public Vec3f haze = V3.Of(0.016f, 0.010f, 0.011f);

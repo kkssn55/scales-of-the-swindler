@@ -97,7 +97,7 @@ Shader "RiggedScale/Puff"
                 float3 c = RsTint(_Color.rgb) * i.light * _Power;
                 // 제 빛으로 타는 것은 속이 희고, 덮지 않고 더해진다
                 float own = 1 - saturate(_Move.w);
-                c = lerp(c, c * (0.6 + 2.2 * soft * soft) + own * soft * soft * soft * 0.35 * _Power, own);
+                c = lerp(c, c * (0.6 + 1.6 * soft * soft) + own * soft * soft * soft * 0.30 * _Power * float3(1, 0.62, 0.16), own);
                 return float4(min(c * a, 30), a * saturate(_Move.w));
             }
             ENDCG

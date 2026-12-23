@@ -52,6 +52,33 @@ namespace RiggedScale.Core
             return Paint.Lerp(top, Dark.Shade(0.6f), depth01).Cavity(1f - 0.75f * depth01);
         }
 
+        /// <summary>진엔딩에서 날아가는 빔 조각: x로 count등분한 index번째를 한 변 1짜리 상자에 맞춘 것. size는 그 상자의 실제 크기, center는 빔에서의 자리.</summary>
+        public static MeshData BeamSlice(int index, int count, out Vec3f center, out Vec3f size)
+        {
+            MeshData beam = Beam();
+            Vec3f lo, hi;
+            beam.Bounds(out lo, out hi);
+            float from = lo.x + (hi.x - lo.x) * index / count, to = lo.x + (hi.x - lo.x) * (index + 1) / count;
+            var part = new MeshData();
+            var moved = new System.Collections.Generic.Dictionary<int, int>();
+            for (int i = 0; i < beam.tri.Count; i += 3)
+            {
+                float x = (beam.pos[beam.tri[i]].x + beam.pos[beam.tri[i + 1]].x + beam.pos[beam.tri[i + 2]].x) / 3f;
+                if (x < from || x >= to && index < count - 1) continue;
+                for (int k = 0; k < 3; k++)
+                {
+                    int v = beam.tri[i + k], at;
+                    if (!moved.TryGetValue(v, out at)) moved[v] = at = part.Add(beam.pos[v], beam.nrm[v], beam.uv[v], beam.paint[v]);
+                    part.tri.Add(at);
+                }
+            }
+            part.Bounds(out lo, out hi);
+            center = V3.Lerp(lo, hi, 0.5f);
+            size = V3.Sub(hi, lo);
+            var unit = new MeshData();
+            return unit.Append(part, Xform.Scale(1f / size.x, 1f / size.y, 1f / size.z) * Xform.Move(V3.Mul(center, -1f)));
+        }
+
         // ───── 받침과 기둥 ─────
 
         public static MeshData Stand()

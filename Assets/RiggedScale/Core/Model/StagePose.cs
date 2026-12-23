@@ -150,11 +150,82 @@ namespace RiggedScale.Core
         /// <summary>펼쳐 둔 계약서. 도장 자리가 아래쪽 귀퉁이에 온다.</summary>
         public static readonly Vec3f ContractAt = new Vec3f(BossChoreography.StampSpot.x - 0.035f, StageGeometry.TableY, BossChoreography.StampSpot.z + 0.028f);
         public const float ContractYawDeg = 82f;
+        /// <summary>종을 울리기 전에 계약서가 있는 자리: 보스의 접시 바깥쪽.</summary>
+        static readonly Vec3f ContractWait = new Vec3f(-0.60f, StageGeometry.TableY, -0.06f);
+        const float ContractWaitYawDeg = 28f, ContractSlideSec = 0.42f;
+
+        /// <summary>계약서가 도장 자리로 나온 정도 (0~1). 종이 울리면 미끄러져 나오고, 되감으면 물러난다.</summary>
+        public static float ContractOut(RunController rc)
+        {
+            switch (rc.State)
+            {
+                case DealState.Countdown:
+                    if (rc.Phase == CountdownPhase.Inspection) return V3.Step(0.10f, 0.10f + ContractSlideSec, rc.StateTime);
+                    if (rc.Phase == CountdownPhase.RewindPlayback) return V3.Step(0f, 60f, rc.PlaybackStep);
+                    return 1f;
+                case DealState.CollapseJudge:
+                case DealState.TrueEnding:
+                    return rc.Result != null && rc.Result.countdownRan ? 1f : 0f;
+                case DealState.Maintenance:
+                    return rc.Result != null && rc.Result.outcome == DealOutcome.Success ? 1f : 0f;
+                default: return 0f;
+            }
+        }
+
+        public static Xform Contract(float k)
+        {
+            return Xform.Move(V3.Lerp(ContractWait, ContractAt, k)) * Xform.RotY(V3.Mix(ContractWaitYawDeg, ContractYawDeg, k));
+        }
+
+        /// <summary>무게중심 자는 배치할 때만 나와 있다. 종이 울리면 계약서가 그 자리에 온다.</summary>
+        public static bool RulerShown(RunController rc) { return rc.State == DealState.Placement || rc.State == DealState.DealIntro; }
 
         /// <summary>정품 추를 쥔 손: 추의 꼭지가 주먹 속에 온다. weight는 접시 좌표에서 추의 가운데, size는 한 변.</summary>
         public static Vec3f HandOnWeight(Vec3f weight, float size)
         {
             return V3.Of(weight.x, StageY(weight.y) + size * 0.5f - 0.030f, weight.z);
+        }
+
+        /// <summary>보스의 손 하나를 무대에 세운 것: 손과 팔의 자세, 손 모양, 도장을 쥐었는가와 그 자리.</summary>
+        public struct HandView
+        {
+            public Xform hand, arm;
+            public HandShape shape;
+            public bool stamp;
+            public Vec3f at;
+        }
+
+        /// <summary>안무(BossChoreography)의 양손을 무대에 세운다. body는 지금 보스의 몸, back은 테이블 밖으로 물러난 거리 (진엔딩).</summary>
+        public static void Hands(RunController rc, Xform body, float back, out HandView left, out HandView right)
+        {
+            HandPose l, r;
+            BossChoreography.Hands(rc, out l, out r);
+            left = View(rc, l, -1, body, back);
+            right = View(rc, r, 1, body, back);
+        }
+
+        static HandView View(RunController rc, HandPose p, int side, Xform body, float back)
+        {
+            var v = new HandView { stamp = p.holdingStamp, at = p.holdingStamp ? StampAt(p.pos) : HandAt(p.pos) };
+            bool grip = p.holdingStamp || p.snatching;
+            if (side > 0)
+            {
+                // 거래 소개: 오른손이 지금 옮기는 추의 꼭지를 쥔다
+                for (int i = 0; rc.State == DealState.DealIntro && i < rc.Round.weights.Length; i++)
+                {
+                    float k = BossChoreography.WeightProgress(rc, i);
+                    if (k <= 0f || k >= 1f) continue;
+                    grip = true;
+                    v.at = HandOnWeight(BossChoreography.WeightPosition(rc, i), BossChoreography.WeightSize(rc.Round.weights[i].massKg));
+                }
+                if (BossChoreography.TakeProgress(rc) > 0f && BossChoreography.TakeProgress(rc) < 1f) grip = true;
+            }
+            v.at.z += back;
+            v.shape = p.snapping ? HandShape.Snap : grip ? HandShape.Grip : HandShape.Rest;
+            Vec3f shoulder = Shoulder(body, side);
+            v.hand = Hand(v.at, shoulder);
+            v.arm = Arm(v.hand, shoulder);
+            return v;
         }
 
         /// <summary>가져간 금괴가 놓이는 자리 (보스 앞의 테이블). index번째는 옆으로 쌓는다.</summary>
@@ -187,8 +258,10 @@ namespace RiggedScale.Core
         public static readonly CameraPose Place = new CameraPose(HudLayout.CameraPos, HudLayout.CameraTarget);
         /// <summary>창과 네온까지 보이는 넓은 시선 (거래 소개의 첫 순간, 막의 끝).</summary>
         public static readonly CameraPose Wide = new CameraPose(new Vec3f(0f, 0.17f, -1.52f), new Vec3f(0f, 0.01f, 0f));
-        /// <summary>쏟아지는 금화: 플레이어의 접시 가까이.</summary>
-        public static readonly CameraPose Gold = new CameraPose(new Vec3f(0.17f, 0.06f, -0.80f), new Vec3f(0.22f, -0.21f, 0f));
+        /// <summary>쏟아지는 금화: 플레이어의 접시 가까이. 화면 왼쪽은 결과 글씨의 자리다.</summary>
+        public static readonly CameraPose Gold = new CameraPose(new Vec3f(0.17f, 0.03f, -0.70f), new Vec3f(0.215f, -0.235f, 0f));
+        /// <summary>3초가 끝나갈 때: 조금 낮게 다가선다. 좁아진 시야각에서도 눈금판의 장식이 화면 안에 든다.</summary>
+        public static readonly CameraPose Tense = new CameraPose(new Vec3f(0f, 0.33f, -1.23f), new Vec3f(0f, -0.078f, 0f));
         /// <summary>정비: 저울이 화면 왼쪽으로 비켜 상점 자리를 낸다.</summary>
         public static readonly CameraPose Shop = new CameraPose(new Vec3f(0.44f, 0.30f, -1.30f), new Vec3f(0.36f, -0.12f, 0f));
 
@@ -203,8 +276,10 @@ namespace RiggedScale.Core
                     return CameraPose.Mix(Wide, Place, V3.Step(0.10f, 1f, t / Math.Max(0.1f, rc.rules.dealIntroSec)));
                 case DealState.CollapseJudge:
                     DealResult r = rc.Result;
-                    if (r != null && r.outcome == DealOutcome.Success) return CameraPose.Mix(Place, Gold, V3.Step(GoldFromSec, GoldToSec, t));
-                    return Place;
+                    CameraPose from = CameraPose.Mix(Place, Tense, CountdownFx.Level(rc));
+                    if (r != null && r.outcome == DealOutcome.Success) return CameraPose.Mix(from, Gold, V3.Step(GoldFromSec, GoldToSec, t));
+                    return from;
+                case DealState.Countdown: return CameraPose.Mix(Place, Tense, CountdownFx.Level(rc));
                 case DealState.Maintenance: return Shop;
                 case DealState.ActSettlement:
                 case DealState.RunOver: return CameraPose.Mix(Place, Wide, V3.Step(0f, 1.6f, t));

@@ -17,7 +17,7 @@ namespace RiggedScale.Core
         {
             key = V3.Of(0.98f, 0.74f, 0.40f), keyPower = 5.7f, sky = V3.Of(0.014f, 0.024f, 0.024f), neon = V3.Of(0.30f, 0.95f, 0.55f), neonPower = 0.34f,
             city = V3.Of(0.10f, 0.12f, 0.06f), ambUp = V3.Of(0.020f, 0.028f, 0.024f), ambDown = V3.Of(0.010f, 0.013f, 0.011f),
-            table = V3.Of(0.082f, 0.045f, 0.030f), haze = V3.Of(0.011f, 0.014f, 0.011f), hazePerM = 0.08f, beam = 0.028f,
+            table = V3.Of(0.082f, 0.045f, 0.030f), haze = V3.Of(0.011f, 0.014f, 0.011f), hazePerM = 0.08f, beam = 0.018f,
             fill = V3.Of(0.215f, 0.180f, 0.100f), lift = V3.Of(0.0014f, 0.0028f, 0.0020f), gain = V3.Of(0.97f, 1.01f, 0.88f), saturation = 0.92f, vignette = 0.80f,
         };
 
@@ -26,7 +26,7 @@ namespace RiggedScale.Core
         {
             key = V3.Of(1.00f, 0.63f, 0.30f), keyPower = 5.8f, sky = V3.Of(0.030f, 0.066f, 0.108f), neon = V3.Of(0.18f, 0.62f, 1.00f), neonPower = 0.62f,
             city = V3.Of(0.20f, 0.34f, 0.44f), ambUp = V3.Of(0.018f, 0.030f, 0.044f), ambDown = V3.Of(0.010f, 0.014f, 0.022f),
-            table = V3.Of(0.094f, 0.044f, 0.044f), haze = V3.Of(0.009f, 0.015f, 0.021f), hazePerM = 0.07f, beam = 0.024f,
+            table = V3.Of(0.094f, 0.044f, 0.044f), haze = V3.Of(0.009f, 0.015f, 0.021f), hazePerM = 0.07f, beam = 0.016f,
             fill = V3.Of(0.225f, 0.170f, 0.120f), lift = V3.Of(0.0010f, 0.0024f, 0.0040f), gain = V3.Of(0.99f, 0.985f, 0.96f), saturation = 0.98f, vignette = 0.76f,
         };
 
@@ -35,7 +35,7 @@ namespace RiggedScale.Core
         {
             key = V3.Of(1.00f, 0.60f, 0.24f), keyPower = 6.0f, sky = V3.Of(0.042f, 0.020f, 0.058f), neon = V3.Of(0.62f, 0.20f, 1.00f), neonPower = 0.50f,
             city = V3.Of(0.62f, 0.32f, 0.10f), ambUp = V3.Of(0.034f, 0.018f, 0.030f), ambDown = V3.Of(0.018f, 0.009f, 0.013f),
-            table = V3.Of(0.120f, 0.044f, 0.030f), haze = V3.Of(0.022f, 0.011f, 0.012f), hazePerM = 0.10f, beam = 0.034f,
+            table = V3.Of(0.120f, 0.044f, 0.030f), haze = V3.Of(0.022f, 0.011f, 0.012f), hazePerM = 0.10f, beam = 0.021f,
             fill = V3.Of(0.265f, 0.160f, 0.080f), lift = V3.Of(0.0036f, 0.0012f, 0.0024f), gain = V3.Of(1.06f, 0.97f, 0.86f), saturation = 1.04f, vignette = 0.78f,
         };
 
@@ -44,7 +44,7 @@ namespace RiggedScale.Core
         {
             key = V3.Of(1.00f, 0.56f, 0.26f), keyPower = 5.9f, sky = V3.Of(0.150f, 0.022f, 0.010f), neon = V3.Of(1.00f, 0.05f, 0.03f), neonPower = 1.55f,
             city = V3.Of(0.92f, 0.20f, 0.04f), ambUp = V3.Of(0.050f, 0.011f, 0.009f), ambDown = V3.Of(0.034f, 0.007f, 0.005f),
-            table = V3.Of(0.160f, 0.028f, 0.018f), haze = V3.Of(0.027f, 0.007f, 0.005f), hazePerM = 0.08f, beam = 0.026f,
+            table = V3.Of(0.160f, 0.028f, 0.018f), haze = V3.Of(0.027f, 0.007f, 0.005f), hazePerM = 0.08f, beam = 0.018f,
             fill = V3.Of(0.260f, 0.130f, 0.070f), lift = V3.Of(0.0060f, 0.0010f, 0.0008f), gain = V3.Of(1.10f, 0.93f, 0.84f), saturation = 1.10f, contrast = 0.28f, vignette = 0.84f,
         };
 
@@ -162,7 +162,7 @@ namespace RiggedScale.Core
             Scale(ref rig.KeyColor, lamp);
             Scale(ref rig.Table, lamp);
             Scale(ref rig.Fill, rest);
-            rig.Beam.x *= lamp;
+            rig.Beam.x *= Math.Min(1f, lamp);
 
             Xform sway = StagePose.LampSway(SwayDeg(rc));
             Vec3f bulb = sway.Point(StagePlan.BulbAt), down = sway.Dir(V3.Of(0f, -1f, 0f));
@@ -188,7 +188,7 @@ namespace RiggedScale.Core
                 bool won = rc.Result.outcome == DealOutcome.Success;
                 rig.Fx.z = (won ? 0.42f : 0.22f) * (float)Math.Exp(-t / 0.045f);
                 rig.Flash = won ? new Vec4f(1f, 0.90f, 0.66f, 1f) : new Vec4f(1f, 0.30f, 0.20f, 1f);
-                if (won) rig.Grade.x *= 1f + 0.10f * V3.Step(0.3f, 0.9f, t);
+                if (won) { rig.Grade.x *= 1f + 0.06f * V3.Step(0.3f, 0.9f, t); rig.Beam.x *= 1f - 0.55f * V3.Step(0.3f, 0.9f, t); }
                 else rig.Fx.w = Math.Max(rig.Fx.w, 0.75f * (1f - V3.Step(0.5f, 1.6f, t)) + 0.15f);
             }
         }
@@ -204,9 +204,9 @@ namespace RiggedScale.Core
                 rig.Point(5, PropPose.HolyFireGlow, V3.Mul(V3.Of(1.00f, 0.40f, 0.10f), (eating ? 1.6f : 0.95f) * flame), 1.05f);
             }
             else if (rc.Mods.env == EnvKind.Ship)
-                rig.Point(5, PropPose.CabinLampAt(SwayDeg(rc)).Point(V3.Of(0f, PropPose.CabinLampDrop, 0f)), V3.Mul(V3.Of(1.00f, 0.55f, 0.20f), 0.42f * flame), 1.1f);
+                rig.Point(5, PropPose.CabinGlow(SwayDeg(rc)), V3.Mul(V3.Of(1.00f, 0.55f, 0.20f), 0.42f * flame), 1.1f);
             else if (rc.Mods.env == EnvKind.Basement)
-                rig.Point(5, PropPose.BulbAt(EnvView.TramShakeNowDeg(rc)).Point(V3.Of(0f, PropPose.BulbDrop, 0f)), V3.Mul(V3.Of(0.85f, 0.95f, 0.55f), 0.34f * lamp), 1.1f);
+                rig.Point(5, PropPose.BulbGlow(EnvView.TramShakeNowDeg(rc)), V3.Mul(V3.Of(0.85f, 0.95f, 0.55f), 0.34f * lamp), 1.1f);
             else if (rc.boss.id == "devil")
                 rig.Point(5, V3.Of(0f, StageGeometry.TableY + 0.02f, 0.62f), V3.Mul(V3.Of(1.00f, 0.11f, 0.03f), 0.60f * flame), 1.2f);
         }
@@ -222,16 +222,23 @@ namespace RiggedScale.Core
         public const float HeatLampYawDeg = 0f;
         public static readonly Vec3f HeatLampGlow = new Vec3f(0.45f, -0.10f, 0.12f);
         public static readonly Vec3f HolyFire = new Vec3f(0.56f, StageGeometry.TableY, -0.06f);
-        public static readonly Vec3f HolyFireGlow = new Vec3f(0.55f, StageGeometry.TableY + 0.17f, -0.07f);
+        public static readonly Vec3f HolyFireGlow = new Vec3f(0.55f, StageGeometry.TableY + 0.15f, -0.07f);
+        /// <summary>불꽃이 피어나는 자리: 화로의 숯 바로 위.</summary>
+        public static readonly Vec3f HolyFireFlame = new Vec3f(HolyFire.x, StageGeometry.TableY + 0.052f, HolyFire.z);
 
-        // 매달린 것: 원점이 천장 쪽의 고리다
-        public static readonly Vec3f CabinHook = new Vec3f(-0.60f, 0.52f, 0.52f);
-        public const float CabinLampDrop = -0.24f;
-        public static readonly Vec3f BulbHook = new Vec3f(0.56f, 0.52f, 0.50f);
-        public const float BulbDrop = -0.20f;
+        // 매달린 것: 천장의 한 점에서 줄로 내려온다. 배치 화면의 위쪽 가장자리 안에 들어야 흔들림을 읽을 수 있다
+        public static readonly Vec3f CabinHook = new Vec3f(-0.66f, 0.98f, 0.42f);
+        public const float CabinCord = 0.66f;           // 등불의 고리까지
+        static readonly Vec3f CabinFlame = new Vec3f(0f, -0.095f, 0f);
+        public static readonly Vec3f BulbHook = new Vec3f(0.60f, 0.86f, 0.42f);
+        public const float BulbCord = 0.60f;            // 모델에 달린 줄의 길이 (PropModels.MakeBasementBulb)
+        static readonly Vec3f BulbGlass = new Vec3f(0f, -0.035f, 0f);
 
-        public static Xform CabinLampAt(float swayDeg) { return Xform.Move(CabinHook) * Xform.RotZ(swayDeg); }
-        public static Xform BulbAt(float shakeDeg) { return Xform.Move(BulbHook) * Xform.RotZ(shakeDeg * 7f); }
+        /// <summary>선실 등불: 바닥이 기울어도 곧게 매달려 있어서, 화면에서는 방이 기운 만큼 등이 흔들려 보인다.</summary>
+        public static Xform CabinLampAt(float swayDeg) { return Xform.Move(CabinHook) * Xform.RotZ(swayDeg) * Xform.Move(0f, -CabinCord, 0f); }
+        public static Vec3f CabinGlow(float swayDeg) { return CabinLampAt(swayDeg).Point(CabinFlame); }
+        public static Xform BulbAt(float shakeDeg) { return Xform.Move(BulbHook) * Xform.RotZ(shakeDeg * 7f) * Xform.Move(0f, -BulbCord, 0f); }
+        public static Vec3f BulbGlow(float shakeDeg) { return BulbAt(shakeDeg).Point(BulbGlass); }
 
         /// <summary>청진기: 접시 위에 떠 있다가 1.0~2.0초 동안 B열을 누른다 (접시 좌표).</summary>
         public static Vec3f Probe(bool pressing) { return new Vec3f(ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop + (pressing ? 0.05f : 0.11f), 0.085f); }

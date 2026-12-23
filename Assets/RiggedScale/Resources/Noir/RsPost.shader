@@ -192,7 +192,7 @@ Shader "Hidden/RiggedScale/Post"
         c += RS_SAMPLE(_RsBeams, i.uv).rgb;
         c = lerp(c, RS_SAMPLE(_RsBloom, i.uv).rgb * _RsBloomInfo.z, 0) + RS_SAMPLE(_RsBloom, i.uv).rgb * _RsBloomInfo.z;
 
-        c *= _RsGrade.x;
+        c *= _RsGrade.x * (1 + _RsFx.z * 3.2 * _RsFlash.rgb);
         // 비네팅은 노출 앞에서 건다: 어두워진 가장자리도 필름 곡선을 탄다
         float2 vq = q * float2(lerp(1, aspect, 0.35), 1);
         float edge = dot(vq, vq);
@@ -206,7 +206,7 @@ Shader "Hidden/RiggedScale/Post"
         c = lerp(c, c * c * (3 - 2 * c), _RsGrade.z);
         c = c * _RsGain.rgb + _RsLift.rgb * RsSq(1 - saturate(l * 1.6));
 
-        c = lerp(c, _RsFlash.rgb, _RsFx.z);
+        c = lerp(c, _RsFlash.rgb, _RsFx.z * 0.20);
         // 알갱이: 중간 밝기에서 가장 잘 보인다
         float2 g = i.pos.xy + float2(frac(_RsClock.x * 7.13) * 311, frac(_RsClock.x * 5.77) * 173);
         float n = frac(52.9829189 * frac(dot(floor(g), float2(0.06711056, 0.00583715)))) + frac(sin(dot(floor(g * 0.5), float2(12.9898, 78.233))) * 43758.5453) - 1;

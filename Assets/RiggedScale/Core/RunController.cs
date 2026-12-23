@@ -613,9 +613,13 @@ namespace RiggedScale.Core
             }
         }
 
+        /// <summary>판정이 난 뒤로 흐른 시간 (초). 판정 화면을 넘겨도 정비까지 이어서 센다: 금화는 이 시각에 맞춰 쏟아지고 쌓여 있는다.</summary>
+        public float SinceVerdict { get; private set; }
+
         public void Tick(float dt)
         {
             if (dt < 0f) dt = 0f;
+            if (State == DealState.CollapseJudge || State == DealState.Maintenance || State == DealState.ActSettlement) SinceVerdict += dt;
             switch (State)
             {
                 case DealState.DealIntro:
@@ -843,6 +847,7 @@ namespace RiggedScale.Core
             }
             r.maxAbsDeg = maxAbs;
             Result = r;
+            SinceVerdict = 0f;
             if (r.countdownRan) CaptureReplay(r);
 
             bool failed = outcome == DealOutcome.Unlevel || outcome == DealOutcome.Collapse || outcome == DealOutcome.Voided;

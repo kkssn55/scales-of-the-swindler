@@ -44,7 +44,7 @@ static class GameView
         }
         s.Draw("needle", BalanceParts.Needle, Xform.RotZ(theta) * Xform.Move(0f, 0f, -0.0165f), Skin.Painted, White);
         Dial(s, rc);
-        Ruler(s, rc);
+        if (StagePose.RulerShown(rc)) Ruler(s, rc);
         Boss(s, rc, clock);
         Props(s, rc, clock);
 
@@ -125,28 +125,17 @@ static class GameView
         string boss = rc.boss.id;
         Xform body = StagePose.Boss(StagePose.Lean(rc), V3.Sin(clock * 1.3f));
         s.Draw(BossModels.Name(boss), () => PropModels.Build(BossModels.Name(boss)), body, Skin.Painted, White, false);
-        HandPose left, right;
-        BossChoreography.Hands(rc, out left, out right);
-        bool carrying = false;
-        for (int i = 0; i < rc.Round.weights.Length; i++)
-        {
-            float k = BossChoreography.WeightProgress(rc, i);
-            if (k > 0f && k < 1f) carrying = true;
-        }
+        StagePose.HandView left, right;
+        StagePose.Hands(rc, body, 0f, out left, out right);
         for (int side = -1; side <= 1; side += 2)
         {
-            HandPose h = side < 0 ? left : right;
-            bool grip = h.holdingStamp || h.snatching || (side > 0 && (carrying || BossChoreography.TakeProgress(rc) > 0f));
-            HandShape shape = h.snapping ? HandShape.Snap : grip ? HandShape.Grip : HandShape.Rest;
-            Vec3f at = h.holdingStamp ? StagePose.StampAt(h.pos) : StagePose.HandAt(h.pos);
-            Vec3f shoulder = StagePose.Shoulder(body, side);
-            Xform hand = StagePose.Hand(at, shoulder);
-            string name = HandModels.Name(boss, shape);
-            s.Draw(name + side, () => side < 0 ? PropModels.Build(name) : Setups.Mirror(PropModels.Build(name)), hand, Skin.Painted, White);
-            s.Draw(HandModels.ArmName(boss), () => PropModels.Build(HandModels.ArmName(boss)), StagePose.Arm(hand, shoulder), Skin.Painted, White, false);
-            if (h.holdingStamp) s.Draw("stamp", () => PropModels.Build("stamp"), Xform.Move(at), Skin.Painted, White);
+            StagePose.HandView h = side < 0 ? left : right;
+            string name = HandModels.Name(boss, h.shape);
+            s.Draw(name + side, () => side < 0 ? PropModels.Build(name) : Setups.Mirror(PropModels.Build(name)), h.hand, Skin.Painted, White);
+            s.Draw(HandModels.ArmName(boss), () => PropModels.Build(HandModels.ArmName(boss)), h.arm, Skin.Painted, White, false);
+            if (h.stamp) s.Draw("stamp", () => PropModels.Build("stamp"), Xform.Move(h.at), Skin.Painted, White);
         }
-        s.Draw("contract", () => PropModels.Build("contract"), Xform.Move(StagePose.ContractAt) * Xform.RotY(StagePose.ContractYawDeg), Skin.Painted, White);
+        s.Draw("contract", () => PropModels.Build("contract"), StagePose.Contract(StagePose.ContractOut(rc)), Skin.Painted, White);
         if (rc.State == DealState.CollapseJudge && rc.Result.outcome == DealOutcome.Success)
             s.Draw("seal_mark", () => PropModels.Build("seal_mark"), Xform.Move(BossChoreography.StampSpot.x, StageGeometry.TableY + StagePose.PaperThick, BossChoreography.StampSpot.z), Skin.Painted, White, false);
     }
@@ -157,10 +146,11 @@ static class GameView
         if (rc.Mods.coverBurnStep >= 0)
         {
             s.Draw("holy_fire", () => PropModels.Build("holy_fire"), Xform.Move(PropPose.HolyFire), Skin.Painted, White);
-            s.Puff(PuffKind.Flame, Xform.Move(PropPose.HolyFireGlow.x, PropPose.HolyFireGlow.y - 0.055f, PropPose.HolyFireGlow.z) * Xform.Scale(0.030f), 0f);
-            s.Puff(PuffKind.Embers, Xform.Move(PropPose.HolyFireGlow), 0f);
+            s.Puff(PuffKind.Flame, Xform.Move(PropPose.HolyFireFlame) * Xform.Scale(0.024f), 0f);
+            s.Puff(PuffKind.Embers, Xform.Move(PropPose.HolyFireFlame), 0f);
         }
         if (rc.Mods.env == EnvKind.Ship) s.Draw("cabin_lamp", () => PropModels.Build("cabin_lamp"), PropPose.CabinLampAt(LightPlan.SwayDeg(rc)), Skin.Painted, White, false);
+        if (rc.Mods.env == EnvKind.Ship) s.Draw("cube 0", () => Shapes.Box(1f, 1f, 1f, 0f, Paint.Of(1f, 1f, 1f, 0f, 0.8f).Tinted(1f)), PropPose.CabinLampAt(LightPlan.SwayDeg(rc)) * Xform.Move(0f, PropPose.CabinCord * 0.5f, 0f) * Xform.Scale(0.0035f, PropPose.CabinCord, 0.0035f), Skin.Painted, V3.Of(0.10f, 0.08f, 0.06f), false);
         if (rc.Mods.env == EnvKind.Basement) s.Draw("basement_bulb", () => PropModels.Build("basement_bulb"), PropPose.BulbAt(EnvView.TramShakeNowDeg(rc)), Skin.Painted, White, false);
         if (rc.Mods.boardMassKg > 0f)
             for (int side = -1; side <= 1; side += 2)
@@ -242,6 +232,11 @@ static class GameView
             case "count": First(rc); rc.RingBell(out why); Run(rc, () => rc.StepIndex >= 272); break;
             case "slam": First(rc); rc.RingBell(out why); Run(rc, () => rc.State == DealState.CollapseJudge); rc.Tick(0.02f); since = rc.StateTime; break;
             case "take": First(rc); rc.RingBell(out why); Run(rc, () => rc.State == DealState.CollapseJudge); rc.Tick(0.62f); since = rc.StateTime; break;
+            case "rich":
+                rc.DebugJumpToAct(3);
+                Run(rc, () => rc.State == DealState.Placement);
+                rc.RingBell(out why); Run(rc, () => rc.State == DealState.CollapseJudge); rc.Tick(2.0f); since = rc.StateTime;
+                break;
             case "gold": First(rc); rc.RingBell(out why); Run(rc, () => rc.State == DealState.CollapseJudge); rc.Tick(1.45f); since = rc.StateTime; break;
             case "fail": Put(rc, PrototypeContent.FakeGold, 2, 0); Put(rc, PrototypeContent.FakeGold, 0, 0); rc.RingBell(out why); Run(rc, () => rc.State == DealState.CollapseJudge); rc.Tick(0.5f); break;
         }

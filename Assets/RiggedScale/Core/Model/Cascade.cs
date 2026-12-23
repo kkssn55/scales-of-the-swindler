@@ -13,13 +13,15 @@ namespace RiggedScale.Core
         public const float FirstSec = 0.42f;        // 판정 화면에서 첫 금화가 떨어지기 시작하는 때
         public const float FallSec = 0.30f;
         public const float FallHeight = 0.50f;
-        const float CoinR = 0.015f, CoinH = 0.0028f, HeapR = 0.104f;
+        /// <summary>금화의 배율. 테이블에 놓인 소품보다 커야 접시에 수북이 쌓인다.</summary>
+        public const float CoinScale = 1.32f;
+        const float CoinR = 0.015f * CoinScale, CoinH = 0.0028f * CoinScale, HeapR = 0.100f;
 
         public struct Piece
         {
             public bool gem, spilled;
             public float at;            // 떨어지기 시작하는 때
-            public float size;          // 루비의 크기 (m). 금화는 1
+            public float size;          // 루비의 크기 (m), 금화의 배율
             public Vec3f from, hit, rest;
             public float yaw, tiltX, spin;
             public Vec3f axis;
@@ -33,7 +35,7 @@ namespace RiggedScale.Core
         uint plannedSeed;
         int plannedG = -1, plannedGems = -1;
 
-        public static int CoinsFor(int payoutG) { return payoutG <= 0 ? 0 : Math.Min(MaxCoins, 18 + payoutG / 14); }
+        public static int CoinsFor(int payoutG) { return payoutG <= 0 ? 0 : Math.Min(MaxCoins, 28 + payoutG / 16); }
 
         /// <summary>쏟아지는 데 걸리는 시간: 많을수록 길지만 1초를 넘지 않는다.</summary>
         public static float PourSec(int coins) { return 0.45f + 0.55f * Math.Min(1f, coins / (float)MaxCoins); }
@@ -56,7 +58,7 @@ namespace RiggedScale.Core
             {
                 // 루비는 금화 사이에 고르게 섞는다
                 bool gem = gems > 0 && (i + 1) * gems / Count > i * gems / Count;
-                var p = new Piece { gem = gem, size = gem ? 0.0125f + 0.0065f * rng.NextFloat() : 1f };
+                var p = new Piece { gem = gem, size = gem ? 0.0165f + 0.0095f * rng.NextFloat() : CoinScale };
                 p.at = FirstSec + pour * (i + 0.6f * rng.NextFloat()) / Count;
                 float a = rng.NextFloat() * V3.Tau, u = rng.NextFloat();
                 p.spilled = i > Count / 4 && rng.NextFloat() < 0.15f;
@@ -77,7 +79,7 @@ namespace RiggedScale.Core
                     float out_ = -2.5f + 3.1f * rng.NextFloat(), far = 0.175f + 0.085f * rng.NextFloat();
                     p.hit = V3.Of(V3.Cos(out_) * 0.138f, 0.020f, V3.Sin(out_) * 0.138f);
                     float x = ScaleGeometry.PanCenterX + V3.Cos(out_) * far, z = V3.Sin(out_) * far;
-                    p.rest = V3.Of(x, StageGeometry.TableY + RoomParts.ClothHeight(x, z) + (gem ? p.size * 0.42f : 0.0022f), z);
+                    p.rest = V3.Of(x, StageGeometry.TableY + RoomParts.ClothHeight(x, z) + (gem ? p.size * 0.42f : CoinH * 0.8f), z);
                     p.tiltX = gem ? p.tiltX : 4f * (rng.NextFloat() - 0.5f);
                 }
                 pieces[i] = p;
