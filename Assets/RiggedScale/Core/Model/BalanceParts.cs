@@ -85,13 +85,13 @@ namespace RiggedScale.Core
         {
             var m = new MeshData();
             float y0 = StageGeometry.TableY + 0.024f;
-            // 받침: 겹겹이 쌓인 단과 배흘림. 배흘림에는 아칸서스 잎 여덟 장을 돋을새김하고, 아랫단에는 구슬 띠를 두른다
+            // 받침: 겹겹이 쌓인 단과 배흘림. 배흘림에는 배부른 골 열여섯을 돋을새김하고, 아랫단에는 구슬 띠를 두른다
             var baseLow = Shapes.SmoothProfile(Shapes.Profile(
                 0.000f, 0.000f, 0.098f, 0.000f, 0.104f, 0.004f, 0.104f, 0.011f, 0.097f, 0.015f, 0.092f, 0.020f,
                 0.0945f, 0.025f, 0.0935f, 0.031f, 0.084f, 0.044f, 0.066f, 0.058f, 0.050f, 0.068f, 0.044f, 0.074f), 9, 0, 1, 2, 3, 4, 5, 6, 11);
-            m.Append(Shapes.Lathe(baseLow, 208, Brass, 50f,
-                (a, y) => 1f + 0.085f * Acanthus(a * 8f / V3.Tau, (y - 0.028f) / 0.040f),
-                (a, y) => Relief(Brass, y < 0.027f || y > 0.069f ? 0f : V3.Step(0.55f, 0f, Acanthus(a * 8f / V3.Tau, (y - 0.028f) / 0.040f)))), Xform.Move(0f, y0, 0f));
+            m.Append(Shapes.Lathe(baseLow, 16 * 14, Brass, 50f,
+                (a, y) => 1f + 0.075f * Gadroon(a * 16f / V3.Tau, (y - 0.026f) / 0.042f),
+                (a, y) => Relief(Brass, y < 0.027f || y > 0.067f ? 0f : 0.9f * V3.Step(0.62f, 0.05f, Gadroon(a * 16f / V3.Tau, (y - 0.026f) / 0.042f)))), Xform.Move(0f, y0, 0f));
             for (int i = 0; i < 40; i++)
             {
                 float a = V3.Tau * i / 40f;
@@ -139,27 +139,17 @@ namespace RiggedScale.Core
         }
 
         /// <summary>
-        /// 둘레에 늘어선 잎의 돋을새김 (0 바탕, 1 잎의 가장 높은 곳). u는 잎 한 장을 1로 센 자리, v는 밑동 0에서 끝 1까지.
-        /// 큰 잎 사이의 틈에는 작은 잎이 뒤에서 솟는다.
+        /// 둘레에 늘어선 배부른 골의 돋을새김 (0 골, 1 등). u는 골 하나를 1로 센 자리, v는 밑동 0에서 끝 1까지. 두 끝은 둥글게 닫힌다.
+        /// 받침은 돈이 쏟아질 때 화면 앞쪽에 크게 보인다. 잎 무늬는 이 그물로는 녹은 덩어리처럼 뭉개져서, 멀리서도 또렷한 무늬를 쓴다.
         /// </summary>
-        static float Acanthus(float u, float v)
+        static float Gadroon(float u, float v)
         {
             if (v <= 0f || v >= 1f) return 0f;
-            float front = AcanthusLeaf(u - (float)Math.Floor(u) - 0.5f, v, 0.46f), back = AcanthusLeaf(u + 0.5f - (float)Math.Floor(u + 0.5f) - 0.5f, v, 0.34f);
-            return Math.Max(front, back * 0.62f);
-        }
-
-        static float AcanthusLeaf(float x, float v, float half)
-        {
-            // 잎 가장자리는 다섯 갈래로 갈라지고, 갈래마다 잎맥이 가운데로 모인다
-            float lobe = v * 5f + Math.Abs(x) * 2.2f, bite = Math.Abs(V3.Cos(lobe * V3.Pi));
-            float edge = half * (float)Math.Pow(Math.Max(0f, V3.Sin(V3.Pi * V3.Clamp01(v * 0.86f + 0.12f))), 0.55) * (0.70f + 0.30f * (float)Math.Sqrt(bite));
-            float inside = (edge - Math.Abs(x)) / half;
-            if (inside <= 0f) return 0f;
-            float round = V3.Step(0f, 0.22f, inside);
-            float vein = 1f - 0.34f * V3.Step(0.42f, 0f, bite) * V3.Step(0f, 0.25f, Math.Abs(x) / half);
-            float rib = 0.72f + 0.28f * V3.Step(0.14f, 0.02f, Math.Abs(x));
-            return round * vein * rib * V3.Step(1.0f, 0.82f, v);
+            float x = Math.Abs(2f * (u - (float)Math.Floor(u)) - 1f), low = V3.Clamp01(v / 0.30f), high = V3.Clamp01((1f - v) / 0.18f);
+            float half = 0.96f * (float)Math.Sqrt(low * (2f - low) * high * (2f - high));
+            if (x >= half) return 0f;
+            float k = x / half;
+            return (float)Math.Pow(1f - k * k, 0.6);
         }
 
         static float Bulge(float y, float from, float to)
