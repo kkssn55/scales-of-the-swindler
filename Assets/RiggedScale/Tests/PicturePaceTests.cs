@@ -1,0 +1,78 @@
+using NUnit.Framework;
+
+namespace RiggedScale.Core.Tests
+{
+    /// <summary>화질을 저절로 내리고 올리는 규칙.</summary>
+    public class PicturePaceTests
+    {
+        const int Lowest = 3;
+
+        static int Run(PicturePace pace, int step, float sec, float dt)
+        {
+            for (float t = 0f; t < sec; t += dt)
+            {
+                int next = pace.Next(step, Lowest, dt);
+                if (next != step) pace.Settle();
+                step = next;
+            }
+            return step;
+        }
+
+        /// <summary>Play를 누른 직후 셰이더를 준비하며 0.1~0.4초씩 끊긴다. 그것으로 화질이 떨어지면 안 된다.</summary>
+        [Test]
+        public void StartUpHitches_DoNotLowerThePicture()
+        {
+            var pace = new PicturePace();
+            int step = 0;
+            for (int i = 0; i < 24; i++) step = pace.Next(step, Lowest, i % 3 == 0 ? 0.4f : 0.12f);
+            Assert.AreEqual(0, Run(pace, step, 20f, 1f / 60f));
+        }
+
+        [Test]
+        public void SlowMachine_GoesDownToTheLastStepAndStays()
+        {
+            var pace = new PicturePace();
+            Assert.AreEqual(Lowest, Run(pace, 0, 30f, 1f / 15f));
+            Assert.AreEqual(Lowest, Run(pace, Lowest, 30f, 1f / 15f));
+        }
+
+        /// <summary>다른 일로 잠깐 느렸던 것이면 돌아온다.</summary>
+        [Test]
+        public void PassingSlowness_ComesBack()
+        {
+            var pace = new PicturePace();
+            int step = Run(pace, 0, 4f, 1f / 60f);
+            step = Run(pace, step, 5f, 1f / 15f);
+            Assert.AreEqual(2, step);
+            Assert.AreEqual(2, Run(pace, step, 5f, 1f / 60f), "바로 되돌리지는 않는다");
+            Assert.AreEqual(0, Run(pace, step, 30f, 1f / 60f));
+        }
+
+        /// <summary>올리면 느려지고 내리면 빨라지는 장치: 몇 번 해 보고 그만둔다.</summary>
+        [Test]
+        public void EdgeMachine_StopsTryingAfterAWhile()
+        {
+            var pace = new PicturePace();
+            int step = 0, changes = 0;
+            float t = 0f;
+            for (; t < 600f;)
+            {
+                float dt = step == 0 ? 1f / 18f : 1f / 60f;
+                int next = pace.Next(step, Lowest, dt);
+                if (next != step) { changes++; pace.Settle(); }
+                step = next;
+                t += dt;
+            }
+            Assert.AreEqual(1, step);
+            Assert.AreEqual(1 + PicturePace.Raises * 2, changes);
+        }
+
+        /// <summary>30프레임에 묶인 장치는 느린 것도 빠른 것도 아니다.</summary>
+        [Test]
+        public void SteadyThirty_StaysWhereItIs()
+        {
+            Assert.AreEqual(0, Run(new PicturePace(), 0, 60f, 1f / 30f));
+            Assert.AreEqual(1, Run(new PicturePace(), 1, 60f, 1f / 30f));
+        }
+    }
+}

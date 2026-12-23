@@ -33,7 +33,7 @@ namespace RiggedScale
         public const int LowestStep = 4;
         const float MaxHeight = 1440f;          // 4K 화면에서도 장면은 이 높이까지만 그린다
 
-        /// <summary>0이 가장 좋다. 느린 장치에서는 저절로 올라간다.</summary>
+        /// <summary>0이 가장 좋다. 느린 장치에서는 저절로 올라간다 (PicturePace).</summary>
         public int Step { get; private set; }
         /// <summary>그래픽 카드 없이 CPU로 그리는 장치인가 (CI의 가상 화면).</summary>
         public static bool SoftwareRenderer { get; private set; }
@@ -53,7 +53,7 @@ namespace RiggedScale
         Texture2D noise, relief, clear;
         Mesh motes;
         readonly Vector4[] ptPos = new Vector4[NoirRig.Points], ptCol = new Vector4[NoirRig.Points];
-        float slow;
+        readonly PicturePace pace = new PicturePace();
         bool unseen;            // 아무도 보지 않는 실행: 장면을 그리지 않는다
 
         static readonly Dictionary<string, int> Ids = new Dictionary<string, int>();
@@ -246,7 +246,7 @@ namespace RiggedScale
         public void SetStep(int step)
         {
             Step = Mathf.Clamp(step, 0, LowestStep);
-            slow = 0f;
+            pace.Settle();
         }
 
         void Fit()
@@ -288,14 +288,10 @@ namespace RiggedScale
         void Update()
         {
             if (!Supported || !AutoStep || SoftwareRenderer || Application.isEditor && !Application.isFocused) return;
-            // 24프레임을 넘지 못하는 때가 2초쯤 쌓이면 한 단계 내린다. 다시 올리지는 않는다 (오르내리며 깜빡이지 않게)
-            float dt = Time.unscaledDeltaTime;
-            slow = dt > 0.5f ? slow : Mathf.Max(0f, slow + (dt > 1f / 24f ? dt : -dt * 2f));
-            if (slow > 2f && Step < LowestStep - 1)
-            {
-                SetStep(Step + 1);
-                Debug.Log("[화면] 느려서 화질을 한 단계 내렸다: " + Step);
-            }
+            int next = pace.Next(Step, LowestStep - 1, Time.unscaledDeltaTime);
+            if (next == Step) return;
+            Debug.Log("[화면] " + (next > Step ? "느려서 화질을 한 단계 내린다: " : "다시 빨라져 화질을 한 단계 올린다: ") + next);
+            SetStep(next);
         }
 
         // ───── 한 프레임 ─────

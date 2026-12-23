@@ -191,7 +191,7 @@ namespace RiggedScale.Tests
         }
 
         /// <summary>글과 단추가 정말 칠해지는가. 화면 없이 도는 테스트에서는 OnGUI가 불리지 않으므로 그림에 따로 그려서 잰다.</summary>
-        [UnityTest]
+        [UnityTest, Timeout(600000)]        // CI의 에디터는 그래픽 카드가 없어 이 화면 한 장을 칠하는 데 1분 30초가 넘게 걸린다 (빌드한 게임은 그렇지 않다)
         public IEnumerator Hud_IsReallyPainted()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("그래픽 장치가 없다");
