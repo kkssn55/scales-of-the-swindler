@@ -333,6 +333,25 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(1f, RewardShow.Pop(0.3f));
         }
 
+        /// <summary>외상을 떼인 거래에서도 돈은 0부터 남는 만큼까지만 곧게 오른다. 커밋 순간에 음수로 튀던 것을 검토에서 찾았다.</summary>
+        [Test]
+        public void CashShown_NeverJumpsOrGoesNegative_WhenTheTabIsTakenFromThePayout()
+        {
+            foreach (int tab in new[] { 60, 220, 500 })
+            {
+                var r = new DealResult { outcome = DealOutcome.Success, payoutDueG = 220 };
+                int kept = 220 - Math.Min(tab, 220);
+                Assert.AreEqual(0, RewardShow.CashShown(0, r, 0f, tab));
+                int half = RewardShow.CashShown(0, r, 0.5f, tab);
+                Assert.AreEqual(kept / 2, half);
+                r.committed = true;
+                r.payoutG = 220;
+                r.tabPaidG = 220 - kept;
+                Assert.AreEqual(half, RewardShow.CashShown(kept, r, 0.5f, tab - r.tabPaidG), "커밋해도 숫자가 튀지 않는다");
+                Assert.AreEqual(kept, RewardShow.CashShown(kept, r, 1f, tab - r.tabPaidG));
+            }
+        }
+
         // ───── 수법 ─────
 
         static ItemInstance Give(RunController rc, string id) { return rc.bag.Add(rc.FindDef(id)); }

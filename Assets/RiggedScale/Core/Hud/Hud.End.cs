@@ -12,7 +12,7 @@ namespace RiggedScale.Core
         static readonly Ink PaperTop = Ink.Hex(0xE9DABA), PaperBottom = Ink.Hex(0xC9B28A), PenInk = Ink.Hex(0x2B1B12), PenFaint = Ink.Hex(0x6E563C), PenRed = Ink.Hex(0x9E1F18);
 
         readonly List<string> endNotes = new List<string>();
-        int endNotesAct = -1;                           // endNotes가 어느 막의 보스인가
+        SettlementResult endNotesOf;                    // endNotes가 어느 정산에서 적은 것인가
 
         DealState endState;                             // 끝 화면이 뜬 뒤의 시간
         float endAge, endClock = -10f;
@@ -140,11 +140,11 @@ namespace RiggedScale.Core
         void NextBoss(float x, float y, float pw, float ph, float t)
         {
             BossDef next = rc.acts[rc.ActIndex + 1];
-            if (endNotesAct != rc.ActIndex + 1)
+            if (endNotesOf != rc.Settlement)
             {
                 endNotes.Clear();
                 AboutBoss(next, rc.rules, endNotes, rc);
-                endNotesAct = rc.ActIndex + 1;
+                endNotesOf = rc.Settlement;
             }
             bool inspector = rc.InspectorDueThisAct;
             const float bh = 88f, warnH = 126f;

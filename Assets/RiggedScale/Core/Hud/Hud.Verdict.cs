@@ -22,7 +22,7 @@ namespace RiggedScale.Core
             verdictBuild = builds;
             float t = rc.SinceVerdict > 0f ? rc.SinceVerdict : rc.StateTime;
             bool won = r.outcome == DealOutcome.Success;
-            MoneyPlate(w - Edge, Edge, RewardShow.CashShown(rc.bag.cashG, r, v.landed));
+            MoneyPlate(w - Edge, Edge, RewardShow.CashShown(rc.bag.cashG, r, v.landed, rc.TabG));
             float was = g.Alpha(V3.Step(0.6f, 1.0f, t));
             BossPlate(Edge, Edge);
             g.Alpha(was);
@@ -191,7 +191,6 @@ namespace RiggedScale.Core
         {
             to.Add(r.suspicionReset ? "의심을 태워 없앴다. 지금 " + r.suspicionAfter + "%" : r.suspicionAdded > 0 ? "의심 +" + r.suspicionAdded + "  →  " + r.suspicionAfter + "%" : "아무도 의심하지 않는다");
             if (r.tabPaidG > 0) to.Add("거래값에서 외상 " + Money(r.tabPaidG) + "를 떼였다");
-            if (r.slipped) to.Add("얕보였다: 다음에 들키면 의심이 덜 오른다");
             if (r.counterNewlyActive) to.Add("보스가 눈치챘다: 다음부터 " + ItemText.Counter(rc.boss.counter.kind));
             if (r.newSealedTags != ItemTag.None) to.Add("다음부터 봉인: " + ItemText.Tags(r.newSealedTags));
             if (r.newInspectTags != ItemTag.None) to.Add("다음부터 꼼꼼히 본다: " + ItemText.Tags(r.newInspectTags));
@@ -209,6 +208,8 @@ namespace RiggedScale.Core
             if (r.thrown) to.Add("던진 소품은 돌아오지 않는다");
             if (r.burned && !r.suspicionReset) to.Add("3초를 못 채워 의심은 타지 않았다");
             if (r.acidCorroded > 0) to.Add("새어 나온 염산이 소품 " + r.acidCorroded + "개를 삭였다");
+            // 이 거래의 의심을 풀이한 줄들 뒤에 온다. 막이 끝나면 다음 보스는 다른 값을 매기므로 약속하지 않는다
+            if (r.slipped && !r.busted && !rc.IsLastRoundOfAct) to.Add("얕보였다: 다음에 들키면 의심이 덜 오른다");
         }
 
         /// <summary>다음으로 넘어가는 단추와 남은 시간.</summary>

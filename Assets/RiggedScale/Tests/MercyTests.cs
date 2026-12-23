@@ -146,15 +146,13 @@ namespace RiggedScale.Tests
             Assert.IsTrue(rc.Forfeit());
             Next(rc);
             Assert.AreEqual(0, rc.Slips, "포기");
+            rc.debugShakyHand = true;           // 5초 안에 못 놓으면 빈 접시로 종이 울린다
             S2.ToPlacement(rc);
-            rc.Tick(0.1f);
-            string why;
-            if (rc.RingBell(out why))
-            {
-                S2.TickUntil(rc, () => rc.State == DealState.CollapseJudge && rc.Result.committed);
-                Assert.AreEqual(DealOutcome.BarShortage, rc.Result.outcome);
-                Assert.IsFalse(rc.Result.slipped);
-            }
+            rc.Tick(5.1f);
+            S2.TickUntil(rc, () => rc.Result.committed);
+            Assert.AreEqual(DealOutcome.BarShortage, rc.Result.outcome);
+            Assert.AreEqual(30, rc.Result.suspicionAdded);
+            Assert.IsFalse(rc.Result.slipped);
             Assert.AreEqual(0, rc.Slips, "빈 접시로 종만 쳐서 얕보일 수는 없다");
         }
 
@@ -177,6 +175,59 @@ namespace RiggedScale.Tests
             DealResult r = S2.RingAndResolve(rc);
             Assert.IsTrue(r.lv1);
             Assert.AreEqual(18 + 60 * r.brokenCount, r.suspicionAdded, "12의 1.5배");
+        }
+
+        /// <summary>두드려도, 흔적이 많아 거래가 깨져도 들킨 것이다. 두드린 의심도 화면에 적힌 만큼만 오른다.</summary>
+        [Test]
+        public void KnockAndVoid_FollowTheSameRule()
+        {
+            RunController rc = Plain();
+            rc.rules.slipTrickPercent = new[] { 40 };
+            rc.rules.slipFailPercent = new[] { 0 };
+            S2.ToPlacement(rc);
+            S2.PlaceEmptyBars(rc);
+            rc.bag.Find(rc.layout.placed[0].uid).trace = 2;
+            Assert.AreEqual(25, rc.boss.traceKnockAdd);
+            Assert.AreEqual(10, rc.KnockAddNow);
+            string why;
+            Assert.IsTrue(rc.RingBell(out why), why);
+            bool told = false;
+            for (int i = 0; i < 100 && rc.State == DealState.Countdown; i++) { rc.Tick(0.05f); told = told || Told(rc, "두드린다!  의심 +10"); }
+            Assert.IsTrue(told);
+            S2.TickUntil(rc, () => rc.Result != null && rc.Result.committed);
+            Assert.IsTrue(rc.Result.knocked);
+            Assert.AreEqual(10, rc.Result.suspicionAdded);
+            Next(rc);
+
+            S2.ToPlacement(rc);
+            S2.PlaceEmptyBars(rc);
+            rc.bag.Find(rc.layout.placed[0].uid).trace = 5;
+            Assert.IsTrue(rc.RingBell(out why), why);
+            S2.TickUntil(rc, () => rc.Result != null && rc.Result.committed);
+            Assert.AreEqual(DealOutcome.Voided, rc.Result.outcome);
+            Assert.AreEqual(2, rc.Slips);
+        }
+
+        /// <summary>빼돌린 돈도 가진 돈이고, 외상은 가진 돈이 아니다.</summary>
+        [Test]
+        public void Wealth_CountsTheStash_AndNotTheTab()
+        {
+            RunController rc = Broke(2, 5000);
+            string why;
+            Assert.IsTrue(rc.TryStash(out why), why);
+            int line = 2 * (rc.DebtG + Money.CeilPercent(rc.DebtG, rc.rules.compoundPercent));
+            Assert.Greater(rc.StashG, 0);
+            rc.bag.cashG = line - rc.StashG;
+            Assert.IsTrue(rc.LooksRich);
+            rc.bag.cashG--;
+            Assert.IsFalse(rc.LooksRich);
+
+            rc = Broke(2, 0);
+            Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
+            rc.bag.cashG = line + rc.TabG - 1;
+            Assert.IsFalse(rc.LooksRich);
+            rc.bag.cashG++;
+            Assert.IsTrue(rc.LooksRich);
         }
 
         [Test]
@@ -228,7 +279,7 @@ namespace RiggedScale.Tests
             Assert.AreEqual(20, rc.TabG);
             Assert.AreEqual(worth - 120, Worth(rc), "외상은 공짜 돈이 아니다");
             while (rc.TryBuy(S2.Lead, out why)) rc.TryDiscard(rc.bag.items[0].uid);
-            Assert.AreEqual("외상도 한도까지 찼다", why);
+            Assert.AreEqual("외상은 " + rc.TabLeftG + "G까지 남았다", why);
             Assert.LessOrEqual(rc.TabG, limit);
             Assert.Greater(rc.TabG + 60, limit);
         }
@@ -294,6 +345,45 @@ namespace RiggedScale.Tests
                 Assert.AreEqual(canPay ? grown - (due - 60) : grown + 60, rc.DebtG, "못 갚은 외상은 빚이 된다");
                 Assert.AreEqual(canPay ? 2000 - due : 0, rc.bag.cashG);
             }
+        }
+
+        [Test]
+        public void Tab_CoversRepairsAndTheFence()
+        {
+            RunController rc = Broke(2, 0);
+            string why;
+            ItemInstance worn = rc.bag.Add(rc.FindDef(S2.Lead));
+            worn.durability = 1;
+            Assert.IsTrue(rc.TryRepair(worn.uid, out why), why);
+            Assert.AreEqual(worn.data.maxDurability, worn.durability);
+            int tab = rc.TabG;
+            Assert.Greater(tab, 0);
+
+            rc = S2.FullCampaign();
+            rc.DebugJumpToAct(0);
+            S2.ForfeitToSettlement(rc, 2000);
+            Assert.IsTrue(rc.ContinueAfterSettlement());
+            Assert.Greater(rc.fenceSlots.Count, 0);
+            rc.bag.items.Clear();
+            rc.bag.cashG = 0;
+            int slot = rc.fenceSlots.FindIndex(f => f.priceG <= rc.TabLeftG);
+            Assert.GreaterOrEqual(slot, 0);
+            Assert.IsTrue(rc.TryBuyFence(slot, out why), why);
+            Assert.AreEqual(rc.fenceSlots[slot].priceG, rc.TabG);
+        }
+
+        /// <summary>거절하는 말이 가게 머리의 한도와 어긋나지 않는다.</summary>
+        [Test]
+        public void Tab_RefusalSaysHowMuchIsLeft()
+        {
+            RunController rc = Broke(0, 0);
+            string why;
+            while (rc.TryBuy(PrototypeContent.Magnet, out why)) { }
+            Assert.Greater(rc.TabLeftG, 0);
+            Assert.AreEqual("외상은 " + rc.TabLeftG + "G까지 남았다", why);
+            rc.rules.tabPercent = 0;
+            Assert.IsFalse(rc.TryBuy(PrototypeContent.Magnet, out why));
+            Assert.AreEqual("외상도 한도까지 찼다", why);
         }
 
         [Test]
@@ -374,7 +464,63 @@ namespace RiggedScale.Tests
                 S2.ForfeitToSettlement(rc, cash);
                 rc.Tick(3f);
                 Assert.IsTrue(Told(rc, cash > 0 ? "밀린 외상" : "빚에 얹힌 외상"));
+                SettlementResult s = rc.Settlement;
+                Assert.IsTrue(Told(rc, (s.paid ? "-" : "") + Hud.Money(s.mandatoryG - 60)), "의무 상환 줄에는 외상을 섞지 않는다");
                 Fits(rc, "외상이 있는 정산");
+            }
+        }
+
+        /// <summary>다음 보스의 문장은 판마다 다시 적는다. 앞 판에서 적은 의심이 남아 있던 것을 스크린샷 65에서 찾았다.</summary>
+        [Test]
+        public void Hud_NextBossNotes_AreWrittenAnewForEveryRun()
+        {
+            RunController clean = S2.Campaign(), slipped = S2.Campaign();
+            Slip(slipped);
+            foreach (RunController rc in new[] { clean, slipped })
+            {
+                S2.ForfeitToSettlement(rc, 900);
+                rc.Tick(6f);
+            }
+            HudView v;
+            Hud hud;
+            HudLint.Look(clean, HudLint.Sizes[1], null, 12f, out hud, out v);
+            Assert.IsTrue(hud.g.draws.Exists(d => d.text != null && d.text.Contains("저울이 무너지면 의심 +45")));
+            v.rc = slipped;
+            v.drag = new DragSession(slipped);
+            for (int k = 0; k < 30; k++) hud.Build(v, 0.05f);
+            Assert.IsTrue(hud.g.draws.Exists(d => d.text != null && d.text.Contains("저울이 무너지면 의심 +30")), "한 번 들킨 손님에게는 덜 오른다");
+        }
+
+        [Test]
+        public void Hud_ResultTellsTheTabTaken()
+        {
+            RunController rc = Broke(0, 0);
+            string why;
+            Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
+            rc.bag.items.Clear();
+            rc.NextDeal();
+            Win(rc);
+            Assert.IsTrue(Told(rc, "거래값에서 외상 60G를 떼였다"));
+            Fits(rc, "외상을 떼인 결과");
+        }
+
+        /// <summary>막의 마지막 거래나 판이 끝난 거래에서는 "다음에는 덜 오른다"고 약속하지 않는다: 다음 보스가 악마면 오히려 더 오른다.</summary>
+        [Test]
+        public void Hud_PromisesNothing_WhenTheNextBossIsAnother()
+        {
+            foreach (bool last in new[] { true, false })
+            {
+                RunController rc = Plain();
+                if (last) for (int i = 0; i < 3; i++) S2.ForfeitDeal(rc);
+                else rc.DebugSetSuspicion(90);
+                if (last) rc.NextDeal();
+                S2.ToPlacement(rc);
+                S2.PlaceEmptyBars(rc);
+                DealResult r = S2.RingAndResolve(rc);
+                Assert.IsTrue(r.slipped);
+                Assert.AreEqual(!last, r.busted);
+                rc.Tick(1f);
+                Assert.IsFalse(Told(rc, "얕보였다"));
             }
         }
     }

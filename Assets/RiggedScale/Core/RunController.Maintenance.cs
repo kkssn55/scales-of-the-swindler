@@ -199,7 +199,7 @@ namespace RiggedScale.Core
             if (cash < price)
             {
                 // 모자란 값은 외상으로 단다: 가진 돈을 다 낸 뒤에만
-                if (!onTab || price - cash > TabLeftG) { reason = onTab && TabG > 0 ? "외상도 한도까지 찼다" : "현금 부족"; return false; }
+                if (!onTab || price - cash > TabLeftG) { reason = !onTab || TabG == 0 ? "현금 부족" : TabLeftG > 0 ? "외상은 " + TabLeftG + "G까지 남았다" : "외상도 한도까지 찼다"; return false; }
                 cash = price;
             }
             bool unpacked = slots != bag.ItemSlots;

@@ -235,13 +235,14 @@ namespace RiggedScale.Core
 
         /// <summary>
         /// 판정 뒤 t초에 화면에 보일 현금. 아직 받기 전(커밋 전)에도 금화가 내려앉는 만큼 올라간다.
-        /// landed는 내려앉은 금화의 비율 (Cascade.Landed).
+        /// landed는 내려앉은 금화의 비율 (Cascade.Landed). tabG는 아직 안 갚은 외상: 거래값에서 떼이는 만큼은 올라가지 않는다.
         /// </summary>
-        public static int CashShown(int cashG, DealResult r, float landed)
+        public static int CashShown(int cashG, DealResult r, float landed, int tabG = 0)
         {
             if (r == null || r.outcome != DealOutcome.Success) return cashG;
-            int before = r.committed ? cashG - r.payoutG : cashG;
-            return before + (int)Math.Round(r.payoutDueG * (double)V3.Clamp01(landed));
+            int kept = r.payoutDueG - (r.committed ? r.tabPaidG : Math.Min(tabG, r.payoutDueG));
+            int before = r.committed ? cashG - kept : cashG;
+            return before + (int)Math.Round(kept * (double)V3.Clamp01(landed));
         }
     }
 
