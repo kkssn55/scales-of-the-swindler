@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using RiggedScale.Balance;
 
 namespace RiggedScale.Tools
@@ -25,13 +26,18 @@ namespace RiggedScale.Tools
             {
                 // 빗나갈 확률은 가정이므로, 그 값을 바꿔도 결론이 서는지 본다
                 Console.WriteLine("### 보통의 빗나갈 확률을 바꾸면");
-                foreach (double miss in new[] { 0.1, 0.2, 0.3, 0.42, 0.5 })
+                Console.WriteLine("| 첫 시도 / 되감은 뒤 | 완주 | 1~5막 성사 | R17~R20 성사 | 끝낸 판의 시간 (중앙값) |");
+                Console.WriteLine("|---|---|---|---|---|");
+                foreach (double miss in new[] { 0.1, 0.2, 0.3, 0.42, 0.5, 0.6 })
                 {
                     PlayerStyle s = PlayerStyle.Ordinary();
                     s.missAgain = miss * s.missAgain / s.missFirst;
                     s.missFirst = miss;
                     Survey v = Survey.Of(s, count, null, null, first);
-                    Console.WriteLine("첫 시도 " + (miss * 100).ToString("0") + "%, 되감은 뒤 " + (s.missAgain * 100).ToString("0") + "%: 완주 " + v.ClearPercent.ToString("0.0") + "%, 성사 " + v.Wins.ToString("0.0") + "/20");
+                    double[] full = v.FullRunMinutes;
+                    Console.WriteLine("| " + (miss * 100).ToString("0") + "% / " + (s.missAgain * 100).ToString("0") + "% | " + v.ClearPercent.ToString("0.0") + "% | "
+                        + string.Join(" / ", Enumerable.Range(1, 5).Select(a => v.ActSuccessPercent(a).ToString("0"))) + "% | "
+                        + string.Join(" / ", Enumerable.Range(17, 4).Select(d => v.SuccessPercent(d).ToString("0"))) + "% | " + (full.Length == 0 ? "-" : full[(full.Length - 1) / 2].ToString("0.0") + "분") + " |");
                 }
             }
             Console.WriteLine("(" + clock.Elapsed.TotalSeconds.ToString("0") + "초)");

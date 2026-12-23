@@ -190,6 +190,8 @@ namespace RiggedScale.Core
         void ResultLines(DealResult r, List<string> to)
         {
             to.Add(r.suspicionReset ? "의심을 태워 없앴다. 지금 " + r.suspicionAfter + "%" : r.suspicionAdded > 0 ? "의심 +" + r.suspicionAdded + "  →  " + r.suspicionAfter + "%" : "아무도 의심하지 않는다");
+            if (r.tabPaidG > 0) to.Add("거래값에서 외상 " + Money(r.tabPaidG) + "를 떼였다");
+            if (r.slipped) to.Add("얕보였다: 다음에 들키면 의심이 덜 오른다");
             if (r.counterNewlyActive) to.Add("보스가 눈치챘다: 다음부터 " + ItemText.Counter(rc.boss.counter.kind));
             if (r.newSealedTags != ItemTag.None) to.Add("다음부터 봉인: " + ItemText.Tags(r.newSealedTags));
             if (r.newInspectTags != ItemTag.None) to.Add("다음부터 꼼꼼히 본다: " + ItemText.Tags(r.newInspectTags));

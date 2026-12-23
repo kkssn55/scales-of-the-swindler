@@ -86,7 +86,9 @@ namespace RiggedScale.Core
             // 판 아래: 되감기와 기세
             float cx = right, cy = y + PlateH + 24f;
             if (rc.Streak >= 2) cx -= Chip("기세 ×" + rc.Streak, cx, cy, 17f, Ink.Hex(0xFF9A4A), 0.30f, HudAlign.Right) + 8f;
-            Chip("되감기 " + rc.RewindLeft, cx, cy, 17f, rc.RewindLeft > 0 ? Ice : Faint, 0.14f, HudAlign.Right);
+            cx -= Chip("되감기 " + rc.RewindLeft, cx, cy, 17f, rc.RewindLeft > 0 ? Ice : Faint, 0.14f, HudAlign.Right) + 8f;
+            if (rc.TabG > 0) cx -= Chip("외상 " + Money(rc.TabG), cx, cy, 17f, Warn, 0.20f, HudAlign.Right) + 8f;
+            if (rc.Contempt > 0) Chip("얕보임 " + rc.Contempt, cx, cy, 17f, Muted.Light(1.25f), 0.14f, HudAlign.Right);
         }
 
         /// <summary>금화 하나.</summary>
@@ -474,7 +476,7 @@ namespace RiggedScale.Core
             if (BossChoreography.Knocks(rc) && t > BossFx.KnockStartSec)
             {
                 g.Bend(RewardShow.Pop(t - BossFx.KnockStartSec), 0f, w * 0.5f, h - 168f);
-                g.Text("두드린다!  의심 +" + Raised(rc.boss.traceKnockAdd, rc.boss.suspicionMulPercent), w * 0.5f, h - 168f, 40f, Ink.Hex(0xFFB0A0), Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
+                g.Text("두드린다!  의심 +" + Raised(rc.KnockAddNow, rc.boss.suspicionMulPercent), w * 0.5f, h - 168f, 40f, Ink.Hex(0xFFB0A0), Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
                 g.Straight();
             }
             RewindButton(w - Edge - 250f, h - 118f, 250f, false);

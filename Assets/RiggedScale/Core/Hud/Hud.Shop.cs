@@ -386,7 +386,7 @@ namespace RiggedScale.Core
             if (!loot)
             {
                 int cost;
-                if (HudCommands.RepairCost(rc, out cost) > 0) AddQuick("모두 수리 " + Money(cost), HudAct.RepairAll, null, rc.FundsG > 0, "현금 부족");
+                if (HudCommands.RepairCost(rc, out cost) > 0) AddQuick("모두 수리 " + Money(cost), HudAct.RepairAll, null, rc.FundsG + rc.TabLeftG > 0, "현금 부족");
                 if (rc.CompressOffered)
                 {
                     bool can = rc.CanCompress(out why);
@@ -441,7 +441,7 @@ namespace RiggedScale.Core
             {
                 case HudAct.Compress: return "현금을 뭉쳐 한 칸 " + Kg(Bag.CompressedGoldDef.massKg) + "짜리로";
                 case HudAct.Stash: return "가방 한 칸이 비고 점수 +" + rc.rules.stashPoints + ". 가게에서는 못 쓴다";
-                case HudAct.Unseal: return ItemText.Tags(rc.SealToBreak) + " 봉인을 푼다";
+                case HudAct.Unseal: return ItemText.Tags(rc.SealToBreak) + " 봉인을 푼다" + (OnTab(rc.rules.unsealPriceG) > 0 ? ". 외상 " + Money(OnTab(rc.rules.unsealPriceG)) : "");
                 default: return null;
             }
         }
@@ -705,7 +705,12 @@ namespace RiggedScale.Core
 
         // ───── 오른쪽: 진열 ─────
 
+        const int TabHintG = 200;           // 가진 돈이 이보다 적으면 외상을 알린다
+
         float WaresX { get { return w * 0.57f; } }
+
+        /// <summary>price를 내면 새로 달게 될 외상.</summary>
+        int OnTab(int price) { return Math.Max(0, price - rc.FundsG); }
 
         /// <summary>장물아비의 줄과 상점의 칸. 한눈에 다 보이도록 칸의 크기를 창에 맞춘다.</summary>
         void Wares(float open)
@@ -744,6 +749,7 @@ namespace RiggedScale.Core
             }
             // 아무것도 살 수 없으면 까닭을 한 번만 크게 적는다
             if (buyable == 0 && count > 0) g.Text(rc.bag.SlotsUsed(rc.rules) >= rc.rules.bagSlots ? "가방이 꽉 찼다" : closed, x + 26f + sw, y + 12f, 17f, Red);
+            else if (rc.TabLeftG > 0 && rc.FundsG < TabHintG) g.Text("돈이 모자라면 외상. " + Money(rc.TabLeftG) + "까지", x + 26f + sw, y + 12f, 15f, Warn);
             else g.Text("늘 정가. 누르면 산다", x + 26f + sw, y + 12f, 15f, Muted);
             y += 28f;
             if (count == 0) return;
@@ -774,7 +780,7 @@ namespace RiggedScale.Core
                 wareX = x + cw * 0.5f;
                 wareY = y;
                 wareH = ch;
-                wareState = "값 " + Money(price) + " · 가방 " + Math.Max(1, def.bagSlots) + "칸" + (smuggled ? " · 밀수품" : "") + (can ? "" : " · " + why);
+                wareState = "값 " + Money(price) + " · 가방 " + Math.Max(1, def.bagSlots) + "칸" + (smuggled ? " · 밀수품" : "") + (can ? OnTab(price) > 0 ? " · 외상 " + Money(OnTab(price)) : "" : " · " + why);
             }
             // 방금 산 것이 튄다
             bool bump = since >= 0f && since < 0.3f && rc.LastMaintAction == MaintAction.Buy && rc.bag.items.Count > 0 && rc.bag.items[rc.bag.items.Count - 1].data == def && (slot == null || sold);
@@ -786,7 +792,7 @@ namespace RiggedScale.Core
             Ink line = smuggled ? Smuggled : cut ? Gold : slot != null ? Brass : BrassDim, top = smuggled ? Ink.Hex(0x3A2348) : slot != null ? Ink.Hex(0x553820) : Ink.Hex(0x3B2922);
             g.Box(x, y, cw, ch, can ? top : top.Light(0.6f), Ink.Hex(can ? 0x1A1112 : 0x120C0D), 9f, over ? 2.2f : smuggled || cut ? 1.8f : 1.2f, over && can ? GoldTop : line.Fade(can ? 1f : 0.55f));
             float dim = sold ? 0.18f : can ? 1f : 0.42f;
-            Ink cost = sold ? Faint : can ? (cut ? GoldTop : Gold) : Faint, said = can ? Ivory : Faint.Light(1.15f);
+            Ink cost = sold ? Faint : can ? (OnTab(price) > 0 ? Warn : cut ? GoldTop : Gold) : Faint, said = can ? Ivory : Faint.Light(1.15f);
             string money = Money(price);
             int own = 0;
             for (int i = 0; i < rc.bag.items.Count; i++) if (rc.bag.items[i].data == def) own++;

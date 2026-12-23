@@ -31,7 +31,7 @@ namespace RiggedScale
         public int traceKnockAt = 2;
         public int traceUncoverAt = 4;
         public int traceVoidAt = 5;
-        public int failAdd = 10;
+        public int failAdd = 20;
         public int exposedAddPerItem = 20;
         public int forfeitAdd = 5;
         public int throwAdd;                    // 도굴꾼의 투척 1회에 붙는 의심. 0이면 런 규칙의 기본값

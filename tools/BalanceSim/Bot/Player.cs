@@ -13,7 +13,7 @@ namespace RiggedScale.Balance
         public uint seed;
         public bool cleared;
         public string end;
-        public int wins, lastDeal, stashG, unseals, lateShops, unplaced;      // unplaced: 계획한 배치가 게임에서 안 선 거래 (0이어야 한다)
+        public int wins, lastDeal, stashG, unseals, tabs, lateShops, unplaced;      // unplaced: 계획한 배치가 게임에서 안 선 거래 (0이어야 한다)
         public DealEnd[] deals = new DealEnd[21];
         public int[] fundsBeforeShop = new int[21], suspicionBefore = new int[21];
         public int[] fundsAtSettlement = new int[6], suspicionAtSettlement = new int[6];    // 막마다 정산 직전. 못 갔으면 -1
@@ -135,7 +135,7 @@ namespace RiggedScale.Balance
                 if (Spend(PlayerStyle.Click)) rc.Forfeit();
                 return;
             }
-            bool miss = dice.NextDouble() < (rewound > 0 ? style.missAgain : style.missFirst);
+            bool miss = dice.NextDouble() < (rewound > 0 ? style.missAgain : style.missFirst) || Array.IndexOf(style.throws, rc.DealNumber) >= 0;
             if (!style.centred || miss) Slip(miss);
             // 되감았으면 놓은 것이 그대로 있다: 하나만 고쳐 놓는다. 시간은 다 놓은 뒤에 한꺼번에 흘려서, 제한 시간이 있는 배치에서도 놓은 데까지로 저울에 오른다
             int drags = rewound > 0 ? 1 : rc.layout.placed.Count + style.adjustments;
@@ -338,6 +338,7 @@ namespace RiggedScale.Balance
                 log.deals[deal] = DealEnd.BagFull;
                 plan = null;
             }
+            if (rc.TabG > 0) log.tabs++;
             if (rc.State == DealState.Maintenance && Spend(PlayerStyle.Click)) { rc.NextDeal(); return; }
             // 60초가 다 되어 끌려 나갔다: 가방에 있는 것만으로 할 수 있는 거래를 한다
             log.lateShops++;
@@ -363,7 +364,8 @@ namespace RiggedScale.Balance
         /// <summary>악마의 봉인: 넉넉하면 뜯고, 빠듯해도 뜯어야만 거래를 할 수 있으면 뜯는다. 마지막 거래에서는 남은 빚이 먼저다.</summary>
         bool Unseal(int deal, HashSet<string> half)
         {
-            while (rc.CanUnseal(out _) && (rc.FundsG >= rules.unsealPriceG + 650 || deal < 20 && planner.SealIsInTheWay(rc, deal, half, SecLeft)))
+            int needed = deal < 20 ? planner.SealsInTheWay(rc, deal, half, SecLeft) : 0;
+            for (; rc.CanUnseal(out _) && (needed > 0 || rc.FundsG >= rules.unsealPriceG + 650); needed--)
             {
                 if (!Spend(PlayerStyle.Click)) return false;
                 if (!rc.TryUnseal(out _)) break;

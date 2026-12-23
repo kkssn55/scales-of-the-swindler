@@ -16,7 +16,8 @@ namespace RiggedScale.Balance
         const int Grades = 4;                                   // 내구도 1~3
         static readonly double[] LooseKg = { 0.6, 0.8, 0.6, 0.8, 1.0, 0.5, 0.05 };
 
-        public int cash, gold, suspicion, debt, spent;
+        public int cash, gold, suspicion, debt, spent, tab, tabLimit;
+        public int repeatPercent = 100;                         // 같은 수를 이어 쓴 의심이 지금 오르는 비율 (얕보임)
         public int[] bars = new int[4];                         // 빈 틀, 납 심, 얼음 심, 쇳덩이 심
         byte[] loose = new byte[(int)Stock.Count * Grades];
         public int thin;                                        // 빈 틀 가운데 내구도 1인 것. 얼음을 심으면 얼음 금괴도 1이 되어 못 쓴다
@@ -59,7 +60,7 @@ namespace RiggedScale.Balance
         public static Wallet Read(RunController rc, ICollection<int> without = null)
         {
             void Junk(Wallet of, ItemInstance it) { of.junkSlots += it.data.bagSlots; of.junkKg += it.BagMassKg; }
-            var w = new Wallet { cash = rc.bag.cashG, suspicion = rc.Suspicion, lastTags = rc.memory.lastRoundTags, sealedTags = rc.memory.sealedTags, freedTags = rc.memory.freedTags, debt = rc.DebtG };
+            var w = new Wallet { cash = rc.bag.cashG, suspicion = rc.Suspicion, lastTags = rc.memory.lastRoundTags, sealedTags = rc.memory.sealedTags, freedTags = rc.memory.freedTags, debt = rc.DebtG, tab = rc.TabG, repeatPercent = rc.TrickPercentNow };
             w.usesHollow = rc.memory.usesInAct[BossMemory.BitIndex(ItemTag.Hollow)];
             w.usesIceHeat = rc.memory.usesInAct[BossMemory.BitIndex(ItemTag.IceHeat)];
             foreach (ItemInstance it in rc.bag.items)
@@ -92,8 +93,10 @@ namespace RiggedScale.Balance
         bool Pay(int price, double kg, int bagSlots)
         {
             while (cash < price && gold > 0) { gold--; cash += 1000; }
-            if (cash < price) return false;
-            cash -= price;
+            int lack = Math.Max(0, price - cash);
+            if (tab + lack > Math.Max(tab, tabLimit)) return false;
+            tab += lack;
+            cash -= price - lack;
             spent += price;
             return Slots + 1 + CashSlots <= bagSlots && ItemKg + kg + cash / 500.0 <= 15.0001;
         }
@@ -198,11 +201,13 @@ namespace RiggedScale.Balance
             Wear(Stock.HollowHot, r.hollowHot);
             if (r.hang) Wear(Stock.Hang, 1);
             if (r.cloth) Wear(Stock.Cloth, 1);
-            cash += round.requiredBars * round.payoutPerBarG;
+            int pay = round.requiredBars * round.payoutPerBarG, back = Math.Min(tab, pay);
+            cash += pay - back;
+            tab -= back;
             int add = r.exposed * boss.exposedAddPerItem;
             if (r.swings) add += boss.swingAdd;
             if (counter) add += boss.counter.probeDetectAdd * r.bars[2];
-            if ((r.tags & lastTags) != ItemTag.None) add += boss.lv1SuspicionAdd;
+            if ((r.tags & lastTags) != ItemTag.None) add += Money.CeilPercent(boss.lv1SuspicionAdd, repeatPercent);
             if (boss.suspicionMulPercent != 100) add = Money.CeilPercent(add, boss.suspicionMulPercent);
             if ((r.tags & ItemTag.Hollow) != ItemTag.None) usesHollow++;
             if ((r.tags & ItemTag.IceHeat) != ItemTag.None) usesIceHeat++;
@@ -218,11 +223,12 @@ namespace RiggedScale.Balance
         /// <summary>막의 정산: 이자가 붙은 빚의 일부를 낸다. 모자라면 false.</summary>
         public bool Settle(RunRules rules)
         {
-            int due = debt + Money.CeilPercent(debt, rules.compoundPercent), pay = Money.CeilPercent(due, rules.mandatoryPercent);
+            int due = debt + Money.CeilPercent(debt, rules.compoundPercent), pay = Money.CeilPercent(due, rules.mandatoryPercent) + tab;
             if (Funds < pay) return false;
             while (cash < pay) { gold--; cash += 1000; }
             cash -= pay;
-            debt = due - pay;
+            debt = due + tab - pay;
+            tab = 0;
             if (rules.halveSuspicionBetweenActs) suspicion /= 2;
             return true;
         }

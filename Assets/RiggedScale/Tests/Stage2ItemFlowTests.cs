@@ -283,7 +283,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(r.contrabandVoid);
             Assert.Less(r.stepsRun, 5, "3초를 끝까지 보지 않는다");
             S2.TickUntil(rc, () => rc.Result.committed);
-            Assert.AreEqual(zealot.failAdd + zealot.exposedContrabandAdd, rc.Result.suspicionAdded);
+            Assert.AreEqual(30 + 40, rc.Result.suspicionAdded, "첫 실패 30 + 노출된 밀수품 40");
         }
 
         [Test]

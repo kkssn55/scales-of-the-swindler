@@ -872,7 +872,7 @@ namespace RiggedScale.Core.Tests
 
         static string Sig(RunController rc)
         {
-            string s = rc.bag.cashG + "/" + rc.Suspicion + "/" + rc.Streak + "/" + rc.ThrowUid + "/" + rc.BurnUid + "/";
+            string s = rc.bag.cashG + "/" + rc.TabG + "/" + rc.Suspicion + "/" + rc.Streak + "/" + rc.ThrowUid + "/" + rc.BurnUid + "/";
             foreach (ItemInstance it in rc.bag.items) s += Sig(it);
             foreach (PlacedItem p in rc.layout.placed) s += "|" + p.uid + "@" + p.cell.x + p.cell.y + p.cell.z + p.rotated + p.walkDir;
             return s;
@@ -882,6 +882,7 @@ namespace RiggedScale.Core.Tests
         {
             Assert.GreaterOrEqual(rc.bag.cashG, 0, at);
             Assert.GreaterOrEqual(rc.DebtG, 0, at);
+            Assert.GreaterOrEqual(rc.TabG, 0, at);
             Assert.IsTrue(rc.Suspicion >= 0 && rc.Suspicion <= 100, at);
             Assert.LessOrEqual(rc.bag.ItemSlots, rc.rules.bagSlots, at);
             var seen = new HashSet<int>();
@@ -931,15 +932,16 @@ namespace RiggedScale.Core.Tests
             for (int i = 0; i < 100 && rc.State == DealState.Countdown; i++) rc.Tick(0.05f);
             Assert.AreEqual(DealState.CollapseJudge, rc.State, at);
             DealResult r = rc.Result;
-            int cash = rc.bag.cashG, streak = rc.Streak, due = rc.DueG;
+            int cash = rc.bag.cashG, streak = rc.Streak, due = rc.DueG, tab = rc.TabG, back = r.outcome == DealOutcome.Success ? Math.Min(tab, r.payoutDueG) : 0;
             bool next = rc.HasNextDeal, win = r.outcome == DealOutcome.Success;
             Assert.IsFalse(float.IsNaN(r.finalDeg), at);
             Assert.AreEqual(win, r.grade != DealGrade.None, at);
             rc.ConfirmResult();
             Assert.AreEqual(win ? streak + 1 : r.outcome == DealOutcome.Forfeit ? streak : 0, rc.Streak, at);
             Assert.AreEqual(win && next && !r.busted ? 3 : 0, rc.lootOffer.Count, at);
-            if (rc.State == DealState.ActSettlement) Assert.AreEqual(due, rc.Settlement.mandatoryG, at);
-            else Assert.AreEqual(cash + r.payoutDueG, rc.bag.cashG, at);
+            if (rc.State == DealState.ActSettlement) Assert.AreEqual(due - back, rc.Settlement.mandatoryG, at);
+            else Assert.AreEqual(cash + r.payoutDueG - back, rc.bag.cashG, at);
+            Assert.AreEqual(rc.State == DealState.ActSettlement ? 0 : tab - back, rc.TabG, at + ": 외상은 거래값에서 갚고, 정산에서 끝난다");
             return win;
         }
 
@@ -965,7 +967,7 @@ namespace RiggedScale.Core.Tests
             {
                 if (rc.bag.items.Count == 0) rc.TryBuy(PrototypeContent.FakeGold, out why);
                 if (rc.bag.items.Count == 0) break;
-                int a = rc.bag.items[rnd.Next(rc.bag.items.Count)].uid, b = rc.bag.items[rnd.Next(rc.bag.items.Count)].uid, funds = rc.FundsG;
+                int a = rc.bag.items[rnd.Next(rc.bag.items.Count)].uid, b = rc.bag.items[rnd.Next(rc.bag.items.Count)].uid, funds = rc.FundsG - rc.TabG, owed = rc.TabG;
                 bool over = rc.bag.Overflowing(rc.rules);
                 string was = Sig(rc);
                 switch (k == 0 ? 0 : rnd.Next(9))
@@ -974,17 +976,18 @@ namespace RiggedScale.Core.Tests
                     case 1:
                         int can = HudCommands.CanFill(rc, PrototypeContent.Lead);
                         Assert.AreEqual(can, HudCommands.FillAll(rc, PrototypeContent.Lead), at);
-                        Assert.AreEqual(funds, rc.FundsG, at);
+                        Assert.AreEqual(funds, rc.FundsG - rc.TabG, at);
                         break;
-                    case 2: ItemDef d = rc.catalog[rnd.Next(rc.catalog.Length)]; if (rc.TryBuy(d.id, out why)) Assert.AreEqual(funds - d.priceG, rc.FundsG, at); else Assert.AreEqual(was, Sig(rc), at); break;
-                    case 3: if (!rc.TryCombine(a, b, out why)) Assert.AreEqual(was, Sig(rc), at); else Assert.AreEqual(1, rc.FundsG == funds || rc.bag.Find(a).data.kind == ItemKind.Compressed ? 1 : 0, at); break;
-                    case 4: if (rc.TryHollow(a, out why)) Assert.AreEqual(funds, rc.FundsG, at); break;
+                    case 2: ItemDef d = rc.catalog[rnd.Next(rc.catalog.Length)]; if (rc.TryBuy(d.id, out why)) Assert.AreEqual(funds - d.priceG, rc.FundsG - rc.TabG, at); else Assert.AreEqual(was, Sig(rc), at); break;
+                    case 3: if (!rc.TryCombine(a, b, out why)) Assert.AreEqual(was, Sig(rc), at); else Assert.AreEqual(1, rc.FundsG - rc.TabG == funds || rc.bag.Find(a).data.kind == ItemKind.Compressed ? 1 : 0, at); break;
+                    case 4: if (rc.TryHollow(a, out why)) Assert.AreEqual(funds, rc.FundsG - rc.TabG, at); break;
                     case 5: rc.TryPolish(a, out worked, out why); break;
-                    case 6: if (rc.TryCompress(out why)) Assert.AreEqual(funds, rc.FundsG, at); break;
+                    case 6: if (rc.TryCompress(out why)) Assert.AreEqual(funds, rc.FundsG - rc.TabG, at); break;
                     case 7: HudCommands.RepairAll(v); break;
                     default: if (rc.fenceSlots.Count > 0) rc.TryBuyFence(rnd.Next(rc.fenceSlots.Count), out why); break;
                 }
                 Check(rc, at);
+                if (rc.TabG > owed) Assert.IsTrue(rc.FundsG == 0 && rc.TabG <= rc.TabLimitG, at + ": 외상은 가진 돈을 다 낸 뒤에 한도까지만");
                 if (!over) Assert.IsFalse(rc.bag.Overflowing(rc.rules), at + ": 산 것 때문에 가방이 넘쳤다");
             }
             if (rnd.Next(5) == 0) rc.Tick(61f); else rc.NextDeal();

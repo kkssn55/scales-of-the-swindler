@@ -58,6 +58,8 @@ namespace RiggedScale.Core
         public float missDeg;               // 수평 실패: 허용 띠를 넘은 정도
         public bool nearMiss;               // 아깝게 놓쳤다
         public float swindledKg;            // 넘긴 금괴의 겉무게에서 진짜 무게를 뺀 것
+        public int tabPaidG;                // 거래값에서 떼어 갚은 외상
+        public bool slipped;                // 저울에서 들켜서 더 얕보이게 됐다
         public int payoutDueG;              // 성사: 커밋에서 받을 돈 (payoutG는 커밋 뒤에 채운다)
         public int streak, lootScore;       // 이 거래까지의 기세, 전리품 운 (0~8)
         public Combo combos, newCombos;
@@ -67,10 +69,10 @@ namespace RiggedScale.Core
             outcome = DealOutcome.None;
             countdownRan = bellRung = usedFallbackSolver = committed = false;
             knocked = clothStripped = lv1 = counterNewlyActive = busted = false;
-            stepsRun = payoutG = barsTaken = brokenCount = exposedCount = suspicionAdded = suspicionAfter = 0;
+            stepsRun = payoutG = tabPaidG = barsTaken = brokenCount = exposedCount = suspicionAdded = suspicionAfter = 0;
             windowMinDeg = windowMaxDeg = finalDeg = maxAbsDeg = 0f;
             tags = newInspectTags = newSealedTags = ItemTag.None;
-            coverBurned = swung = rewindPenalty = false;
+            coverBurned = swung = rewindPenalty = slipped = false;
             inspectBonus = livingMoves = probeDetected = exposedContraband = acidCorroded = 0;
             contrabandVoid = thrown = burned = suspicionReset = false;
             brokenNames.Clear();
@@ -93,6 +95,7 @@ namespace RiggedScale.Core
         public int cashAfterG;
         public int fromStashG;              // 모자라서 빼돌린 돈에서 메운 만큼
         public int overdueCount;
+        public int tabG;                // 정산에 얹힌 외상
         public string curse;                // 못 내면 "[녹슨 축]", 두 번째는 "[떨리는 손]"
 
         // 2단계
@@ -278,6 +281,7 @@ namespace RiggedScale.Core
             ResetMaintenanceState();
             ResetCycleState();
             ResetRewards();
+            ResetMercy();
             Settlement = null;
             RunOverReason = null;
             BeginAct();
@@ -296,6 +300,7 @@ namespace RiggedScale.Core
             StepIndex = 0;
             recorder.Clear();
             RewindLeft = RewindsThisDeal = rules.rewindsPerRound + bonusRewinds;
+            dealContempt = ContemptNow;
             bonusRewinds = 0;
             placementBase = 0f;
             lootOffer.Clear();
@@ -924,7 +929,9 @@ namespace RiggedScale.Core
             if (r.outcome == DealOutcome.Success)
             {
                 r.payoutG = round.requiredBars * round.payoutPerBarG;
-                bag.cashG += r.payoutG;
+                r.tabPaidG = Math.Min(TabG, r.payoutG);
+                TabG -= r.tabPaidG;
+                bag.cashG += r.payoutG - r.tabPaidG;
                 for (int i = 0; i < onScale.Length; i++)
                     if (model.IsBarVisible(onScale[i].uid, ClothStripped)) handed.Add(onScale[i].uid);
                 for (int i = 0; i < handed.Count; i++) r.barsTaken += bag.Find(handed[i]).data.Bars;      // 대형 틀은 2개
@@ -973,7 +980,7 @@ namespace RiggedScale.Core
             }
 
             // 4. 나머지 의심
-            if (r.knocked && r.bellRung) added += boss.traceKnockAdd;
+            if (r.knocked && r.bellRung) added += KnockAddNow;
             if (r.exposedCount > 0)
             {
                 // 광신도는 노출된 생물을 더 무겁게 본다
@@ -985,15 +992,15 @@ namespace RiggedScale.Core
             switch (r.outcome)
             {
                 case DealOutcome.Forfeit: added += boss.forfeitAdd; break;
-                case DealOutcome.Collapse: added += boss.collapseAdd > 0 ? boss.collapseAdd : boss.failAdd; break;
+                case DealOutcome.Collapse: added += FailAddNow(true); break;
                 case DealOutcome.Voided:
                 case DealOutcome.BarShortage:
-                case DealOutcome.Unlevel: added += boss.failAdd; break;
+                case DealOutcome.Unlevel: added += FailAddNow(false); break;
             }
             if (r.tags != ItemTag.None && (r.tags & memory.lastRoundTags) != ItemTag.None)
             {
                 r.lv1 = true;
-                added += boss.lv1SuspicionAdd;
+                added += RepeatAddNow(boss);
             }
 
             // 4-1. 보스 고유 의심 조건 (2단계 명세 2.1)
@@ -1061,6 +1068,7 @@ namespace RiggedScale.Core
                 }
             }
             memory.lastRoundTags = r.tags;
+            NoteSlip(r);
 
             // 6. 의심 100% 검사. 지급은 유지한다.
             r.suspicionAdded = added;
@@ -1187,7 +1195,7 @@ namespace RiggedScale.Core
             ItemDef def = FindDef(itemId);
             if (!ShopOpen || def == null) { reason = State == DealState.Maintenance ? SearchBusy : "정비 단계가 아니다"; return false; }
             if (!IsOnSale(def)) { reason = def.contraband ? "장물아비만 파는 밀수품이다" : "팔지 않는 소품이다"; return false; }
-            return CanPay(PriceOf(def), def, out reason);
+            return CanPay(PriceOf(def), def, out reason, true);
         }
 
         public bool TryBuy(string itemId, out string reason)
@@ -1209,7 +1217,7 @@ namespace RiggedScale.Core
             if (it.IsContraband) { reason = "밀수품은 수리할 수 없다"; return false; }
             if (it.data.noWear) { reason = "닳지 않는 소품이다"; return false; }      // 압축 금괴: 제 값을 풀어 제 수리비를 낼 수 없다
             if (!it.CanRepair) { reason = "내구도가 최대"; return false; }
-            return CanPay(it.RepairCostG, null, out reason);
+            return CanPay(it.RepairCostG, null, out reason, true);
         }
 
         public bool TryRepair(int uid, out string reason)
@@ -1405,7 +1413,8 @@ namespace RiggedScale.Core
             s.debtBeforeG = DebtG;
             s.debtWithInterestG = DebtG + Money.CeilPercent(DebtG, rules.compoundPercent);
             // 마지막 보스는 빚 전액을, 그 전에는 25%를 받아 간다
-            s.mandatoryG = s.fullRepay ? s.debtWithInterestG : Money.CeilPercent(s.debtWithInterestG, rules.mandatoryPercent);
+            s.tabG = TabG;
+            s.mandatoryG = (s.fullRepay ? s.debtWithInterestG : Money.CeilPercent(s.debtWithInterestG, rules.mandatoryPercent)) + s.tabG;
             // 압축 금괴도 1,000G 단위로 풀어 낸다. 그래도 모자라면 빼돌린 돈에서 메운다
             s.paid = FundsG + StashG >= s.mandatoryG;
             if (s.paid)
@@ -1413,11 +1422,11 @@ namespace RiggedScale.Core
                 s.fromStashG = Math.Max(0, s.mandatoryG - FundsG);
                 StashG -= s.fromStashG;
                 Pay(s.mandatoryG - s.fromStashG);
-                s.remainingDebtG = s.debtWithInterestG - s.mandatoryG;
+                s.remainingDebtG = s.debtWithInterestG + s.tabG - s.mandatoryG;
             }
             else
             {
-                s.remainingDebtG = s.debtWithInterestG;
+                s.remainingDebtG = s.debtWithInterestG + s.tabG;
                 if (s.fullRepay)
                 {
                     s.runOver = true;
@@ -1451,6 +1460,7 @@ namespace RiggedScale.Core
             s.suspicionBefore = Suspicion;
             s.suspicionAfter = rules.halveSuspicionBetweenActs ? Suspicion / 2 : Suspicion;
             DebtG = s.remainingDebtG;
+            TabG = 0;           // 갚았거나, 못 갚아서 빚에 얹혔다
             Settlement = s;
             SetState(DealState.ActSettlement);
         }

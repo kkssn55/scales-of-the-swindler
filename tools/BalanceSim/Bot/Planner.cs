@@ -44,12 +44,13 @@ namespace RiggedScale.Balance
 
         static int Price(string id) { return RecipeBook.Def(id).priceG; }
 
-        IEnumerable<Plan> Options(RunController rc, Wallet now, int deal, HashSet<string> half, bool canPress, int bagSlots, float secLeft, int suspicionCap = 100)
+        IEnumerable<Plan> Options(RunController rc, Wallet now, int deal, HashSet<string> half, bool canPress, int bagSlots, float secLeft, int suspicionCap = 100, bool onTab = true)
         {
             BossDef boss = acts[(deal - 1) / 4];
             int k = (deal - 1) % 4;
             Wallet start = now.Copy();
             start.spent = 0;
+            start.tabLimit = boss.rounds[k].requiredBars * boss.rounds[k].payoutPerBarG * (onTab ? rules.tabPercent : 0) / 100;
             if (k == 0)
             {
                 start.usesHollow = start.usesIceHeat = 0;
@@ -82,7 +83,7 @@ namespace RiggedScale.Balance
 
         double Score(Wallet w)
         {
-            return w.Funds + 30 * w.bars[0] + 60 * (w.bars[1] + w.bars[2] + w.bars[3]) + 20 * (w.Fresh(Stock.Lead) + w.Fresh(Stock.Hang))
+            return w.Funds - w.tab + 30 * w.bars[0] + 60 * (w.bars[1] + w.bars[2] + w.bars[3]) + 20 * (w.Fresh(Stock.Lead) + w.Fresh(Stock.Hang))
                 - style.fear * w.suspicion - LooseCost * w.LooseCount - SlotCost * (w.CashSlots + w.gold);
         }
 
@@ -121,14 +122,25 @@ namespace RiggedScale.Balance
             return chosen;
         }
 
-        /// <summary>지금은 할 수 있는 것이 없는데, 봉인을 하나 뜯고 남는 돈이면 할 수 있는가.</summary>
-        public bool SealIsInTheWay(RunController rc, int deal, HashSet<string> half, float secLeft)
+        /// <summary>지금은 할 수 있는 것이 없는데, 봉인을 몇 개 뜯으면 할 수 있는가. 뜯어도 안 되면 0.</summary>
+        public int SealsInTheWay(RunController rc, int deal, HashSet<string> half, float secLeft)
         {
             Wallet w = Wallet.Read(rc);
-            if (w.cash < rules.unsealPriceG || Options(rc, w, deal, half, rc.CompressOffered, rules.bagSlots, secLeft).Any()) return false;
-            w.cash -= rules.unsealPriceG;
-            w.freedTags |= rc.SealToBreak;
-            return Options(rc, w, deal, half, rc.CompressOffered, rules.bagSlots, secLeft).Any();
+            if (Options(rc, w, deal, half, rc.CompressOffered, rules.bagSlots, secLeft).Any()) return 0;
+            ItemTag seals = rc.NextSealedTags;
+            for (int n = 1; seals != ItemTag.None; n++)
+            {
+                ItemTag tag = rc.MostUsed(seals);
+                seals &= ~tag;
+                int price = rules.unsealPriceG, lack = Math.Max(0, price - w.Funds);
+                while (w.cash < price && w.gold > 0) { w.gold--; w.cash += 1000; }
+                w.tab += lack;
+                w.cash -= price - lack;
+                w.freedTags |= tag;
+                secLeft -= PlayerStyle.Click;
+                if (Options(rc, w, deal, half, rc.CompressOffered, rules.bagSlots, secLeft).Any()) return n;
+            }
+            return 0;
         }
 
         /// <summary>
@@ -144,13 +156,15 @@ namespace RiggedScale.Balance
                 ways.Add(new Room { discard = { loose[a].uid }, lossG = loose[a].data.priceG });
                 for (int b = a + 1; b < loose.Count; b++) ways.Add(new Room { discard = { loose[a].uid, loose[b].uid }, lossG = loose[a].data.priceG + loose[b].data.priceG });
             }
+            // 외상 없이 비우는 길이 먼저다: 밑천을 빼돌리고 외상으로 사면 다음이 없다
+            foreach (bool onTab in rules.tabPercent > 0 ? new[] { false, true } : new[] { false })
             foreach (Room way in ways.OrderBy(x => x.lossG))
             {
                 Wallet w = Wallet.Read(rc, way.discard);
                 float sec = secLeft - way.discard.Count * 2 * PlayerStyle.Click;
                 for (way.stashes = 0; ; way.stashes++, sec -= PlayerStyle.Click)
                 {
-                    if (Options(rc, w, deal, half, rc.CompressOffered, rules.bagSlots, sec).Any()) return way;
+                    if (Options(rc, w, deal, half, rc.CompressOffered, rules.bagSlots, sec, 100, onTab).Any()) return way;
                     if (rc.StockActNumber < rules.stashFromAct || w.Funds < rules.stashUnitG) break;
                     if (w.cash < rules.stashUnitG) { w.gold--; w.cash += 1000; }
                     w.cash -= rules.stashUnitG;

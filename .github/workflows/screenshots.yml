@@ -86,7 +86,7 @@ jobs:
             echo "::endgroup::"
           done
           test "$code" -eq 0
-          test "$(ls captures/*.png | wc -l)" -ge 61
+          test "$(ls captures/*.png | wc -l)" -ge 65
       # 게임이 내보낸 그림 450장과 audio.wav를, 같이 내보낸 README.txt의 ffmpeg 한 줄로 실제로 묶어 본다.
       # 묶인 영상과 30칸 미리보기도 로그에 남겨서 아티팩트를 내려받지 못하는 환경에서도 볼 수 있게 한다
       - name: 내보낸 리플레이를 ffmpeg로 묶어 확인

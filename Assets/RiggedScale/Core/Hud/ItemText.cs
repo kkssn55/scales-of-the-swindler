@@ -224,10 +224,18 @@ namespace RiggedScale.Core
             if (m.ghostRevealed) to.Add("성화에 유령 추가 훤히 보인다");
             if (b.suspicionMulPercent != 100) to.Add("의심이 " + Num(b.suspicionMulPercent / 100f) + "배로 오른다");
             if (b.rewindAdd > 0) to.Add("되감기를 쓰면 의심 +" + Added(rc, b.rewindAdd));
-            if (b.lv1SuspicionAdd > Hud.UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Added(rc, b.lv1SuspicionAdd));
+            if (b.lv1SuspicionAdd > Hud.UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Added(rc, rc.RepeatAddNow(b)));
+            to.Add(FailNote(rc));
             if (m.sealedTags != ItemTag.None) to.Add("봉인: " + Tags(m.sealedTags));
             ItemTag watched = rc.memory.inspectTags;
             if (watched != ItemTag.None) to.Add("흔적 +1: " + WatchedTags(watched));
+        }
+
+        /// <summary>지금 저울에서 들키면 의심이 얼마나 오르는가. 요즘 들킨 적이 있으면 얕보여서 덜 오른다.</summary>
+        static string FailNote(RunController rc)
+        {
+            int fail = Added(rc, rc.FailAddNow(false)), fall = Added(rc, rc.FailAddNow(true));
+            return (rc.Contempt > 0 ? "얕보였다. 또 들키면" : "저울에서 들키면") + " 의심 +" + fail + (fall != fail ? ", 무너지면 +" + fall : "");
         }
 
         /// <summary>네 가지가 넘으면 다 적지 않고 빠진 것만 적는다. 여러 태그가 걸려도 흔적은 1만 는다.</summary>

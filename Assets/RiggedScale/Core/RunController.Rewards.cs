@@ -51,7 +51,7 @@ namespace RiggedScale.Core
             get
             {
                 int grown = DebtG + Money.CeilPercent(DebtG, rules.compoundPercent);
-                return DueIsAll ? grown : Money.CeilPercent(grown, rules.mandatoryPercent);
+                return (DueIsAll ? grown : Money.CeilPercent(grown, rules.mandatoryPercent)) + TabG;
             }
         }
         float placementBase;
@@ -143,6 +143,7 @@ namespace RiggedScale.Core
         public bool CanStash(out string reason)
         {
             if (!ShopOpen || StockActNumber < rules.stashFromAct) { reason = "아직 빼돌릴 길이 없다"; return false; }
+            if (TabG > 0) { reason = "외상부터 갚아야 한다"; return false; }
             return CanPay(rules.stashUnitG, null, out reason);
         }
 
@@ -158,25 +159,25 @@ namespace RiggedScale.Core
         }
 
         /// <summary>돈으로 뜯을 봉인: 가장 많이 쓴 태그부터. 없으면 None.</summary>
-        public ItemTag SealToBreak
+        public ItemTag SealToBreak { get { return MostUsed(NextSealedTags); } }
+
+        /// <summary>tags 가운데 이 판에서 가장 많이 쓴 태그 하나. 비었으면 None.</summary>
+        public ItemTag MostUsed(ItemTag tags)
         {
-            get
+            ItemTag best = ItemTag.None;
+            for (int bit = 0, most = -1; bit < memory.dealsInRun.Length; bit++)
             {
-                ItemTag ahead = NextSealedTags, best = ItemTag.None;
-                for (int bit = 0, most = -1; bit < memory.dealsInRun.Length; bit++)
-                {
-                    if ((ahead & (ItemTag)(1 << bit)) == ItemTag.None || memory.dealsInRun[bit] <= most) continue;
-                    most = memory.dealsInRun[bit];
-                    best = (ItemTag)(1 << bit);
-                }
-                return best;
+                if ((tags & (ItemTag)(1 << bit)) == ItemTag.None || memory.dealsInRun[bit] <= most) continue;
+                most = memory.dealsInRun[bit];
+                best = (ItemTag)(1 << bit);
             }
+            return best;
         }
 
         public bool CanUnseal(out string reason)
         {
             if (!ShopOpen || SealToBreak == ItemTag.None) { reason = "뜯을 봉인이 없다"; return false; }
-            return CanPay(rules.unsealPriceG, null, out reason);
+            return CanPay(rules.unsealPriceG, null, out reason, true);
         }
 
         /// <summary>악마에게 값을 치르고 봉인 하나를 뜯는다. 뜯은 태그는 이 막에서 다시 봉인되지 않는다.</summary>

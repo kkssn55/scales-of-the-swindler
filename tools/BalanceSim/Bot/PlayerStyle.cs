@@ -14,6 +14,7 @@ namespace RiggedScale.Balance
         public double fear;             // 의심 1%를 몇 G로 치는가
         public double missFirst;        // 첫 시도에 도장 띠를 벗어나게 놓을 확률
         public double missAgain;        // 되감은 뒤에 또 벗어날 확률
+        public int[] throws = { };      // 일부러 지는 거래의 번호. 져서 얕보이는 것이 이득인지 볼 때만 쓴다
         public double repairs;          // 닳은 소품을 고칠 확률
         public double lootSense;        // 1이면 전리품의 값을 정확히 안다
         public bool centred;            // 가장 안 흔들리는 자리에 놓는다. 아니면 띠 안의 아무 자리

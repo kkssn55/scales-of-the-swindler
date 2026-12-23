@@ -63,18 +63,21 @@ namespace RiggedScale.Core
             g.Text(rc.boss.displayName, r, cy + 4f, 24f, PenFaint, HudAlign.Right, HudFont.Serif);
             g.Box(l, y + 82f, r - l, 2.5f, PenInk.Fade(0.8f));
 
-            float row = 62f, ry = y + 122f;
+            // 외상이 남아 있으면 한 줄이 더 들어간다
+            int lines = s.tabG > 0 ? 5 : 4;
+            float row = 62f * 4f / lines, ry = y + 122f;
             LedgerRow("빚", s.debtBeforeG, 0, "", l, r, ry, 27f, PenInk, t - 0.10f);
             LedgerRow("이자 ×" + F2(1f + rc.rules.compoundPercent / 100f), s.debtWithInterestG, s.debtBeforeG, "", l, r, ry + row, 27f, PenRed, t - 0.35f);
             string due = s.fullRepay ? "전액 상환" : "의무 상환 " + rc.rules.mandatoryPercent + "%";
-            LedgerRow(due, s.mandatoryG, 0, s.paid ? "-" : "", l, r, ry + row * 2f, 27f, PenInk, t - 0.65f);
+            LedgerRow(due, s.mandatoryG - s.tabG, 0, s.paid ? "-" : "", l, r, ry + row * 2f, 27f, PenInk, t - 0.65f);
+            if (s.tabG > 0) LedgerRow(s.paid ? "밀린 외상" : "빚에 얹힌 외상", s.tabG, 0, s.paid ? "-" : "+", l, r, ry + row * 3f, 27f, PenRed, t - 0.80f);
             float line = V3.Step(0.90f, 1.05f, t);
-            g.Box(l, ry + row * 2.5f, (r - l) * line, 2f, PenInk.Fade(0.8f));
-            LedgerRow("남은 빚", s.remainingDebtG, s.debtWithInterestG, "", l, r, ry + row * 3f, 38f, s.remainingDebtG > 0 ? PenRed : PenInk, t - 0.95f);
-            LedgerRow(s.fromStashG > 0 ? "빼돌린 돈에서 메움" : "남은 현금", s.fromStashG > 0 ? s.fromStashG : s.cashAfterG, 0, s.fromStashG > 0 ? "-" : "", l, r, ry + row * 4f, 27f, PenInk, t - 1.20f);
+            g.Box(l, ry + row * (lines - 1.5f), (r - l) * line, 2f, PenInk.Fade(0.8f));
+            LedgerRow("남은 빚", s.remainingDebtG, s.debtWithInterestG, "", l, r, ry + row * (lines - 1), 38f, s.remainingDebtG > 0 ? PenRed : PenInk, t - 0.95f);
+            LedgerRow(s.fromStashG > 0 ? "빼돌린 돈에서 메움" : "남은 현금", s.fromStashG > 0 ? s.fromStashG : s.cashAfterG, 0, s.fromStashG > 0 ? "-" : "", l, r, ry + row * lines, 27f, PenInk, t - 1.20f);
 
             // 도장
-            float sy = ry + row * 4f + (s.final ? 160f : 108f), stamp = s.final ? 112f : 78f;
+            float sy = ry + row * lines + (s.final ? 160f : 108f), stamp = s.final ? 112f : 78f;
             if (st > 0f)
             {
                 float cx = x + pw * 0.60f, burst = 1f - V3.Step(0f, 0.5f, st);
@@ -140,7 +143,7 @@ namespace RiggedScale.Core
             if (endNotesAct != rc.ActIndex + 1)
             {
                 endNotes.Clear();
-                AboutBoss(next, rc.rules, endNotes);
+                AboutBoss(next, rc.rules, endNotes, rc);
                 endNotesAct = rc.ActIndex + 1;
             }
             bool inspector = rc.InspectorDueThisAct;
@@ -184,21 +187,21 @@ namespace RiggedScale.Core
             g.Text("가는 길에 장물아비를 거친다", x + pw * 0.5f, y + ph + 24f, 16f, Muted, HudAlign.Center);
         }
 
-        /// <summary>아직 만나지 않은 보스가 어떤 자인가. 만난 뒤에는 ItemText.BossNotes가 자세히 적는다.</summary>
-        public static void AboutBoss(BossDef b, RunRules rules, List<string> to)
+        /// <summary>아직 만나지 않은 보스가 어떤 자인가. 만난 뒤에는 ItemText.BossNotes가 자세히 적는다. rc가 있으면 지금 얕보이는 만큼으로 적는다.</summary>
+        public static void AboutBoss(BossDef b, RunRules rules, List<string> to, RunController rc = null)
         {
             int percent = b.suspicionMulPercent;
             if (b.env == EnvKind.Basement) to.Add("지하실이다. 전차가 지나가면 저울이 떨린다");
             if (b.env == EnvKind.Ship) to.Add("밀수선이다. 파도에 바닥이 기운다");
             if (b.noExposure) to.Add("앞을 못 본다. 노출은 안 따진다");
             if (b.livingMoveAdd > 0) to.Add("생물이 한 칸 움직일 때마다 의심 +" + Raised(b.livingMoveAdd, percent));
-            if (b.collapseAdd > 0) to.Add("저울이 무너지면 의심 +" + Raised(b.collapseAdd, percent));
+            if (b.collapseAdd > 0) to.Add("저울이 무너지면 의심 +" + Raised(rc != null ? rc.FailAddNow(b, true) : b.collapseAdd, percent));
             if (b.swingAdd > 0) to.Add((int)b.swingLimitDeg + "° 넘게 흔들리면 성사해도 의심 +" + Raised(b.swingAdd, percent));
             if (b.exposedLivingAdd > 0) to.Add("노출된 생물은 하나에 의심 +" + Raised(b.exposedLivingAdd, percent));
             if (b.voidOnExposedContraband) to.Add("밀수품이 보이면 바로 파기한다");
             if (percent != 100) to.Add("의심이 " + F1(percent / 100f) + "배로 오른다");
             if (b.rewindAdd > 0) to.Add("되감기를 쓰면 의심 +" + Raised(b.rewindAdd, percent));
-            if (b.lv1SuspicionAdd > UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Raised(b.lv1SuspicionAdd, percent));
+            if (b.lv1SuspicionAdd > UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Raised(rc != null ? rc.RepeatAddNow(b) : b.lv1SuspicionAdd, percent));
             CounterDef c = b.counter;
             if (c.kind == CounterKind.SealTopTwoTags) to.Add("네가 가장 많이 쓴 수 " + c.sealCount + "가지를 처음부터 봉인한다");
             else if (ItemText.Counter(c.kind).Length > 0) to.Add(ItemText.TagName(c.triggerTag) + " " + b.lv2UsesInAct + "번이면 " + Josa(ItemText.Counter(c.kind), "을", "를") + " 꺼낸다");

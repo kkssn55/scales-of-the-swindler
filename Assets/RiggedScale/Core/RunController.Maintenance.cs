@@ -183,7 +183,7 @@ namespace RiggedScale.Core
         /// price를 내고 def를 가방에 넣을 수 있는가. 현금이 모자라면 압축 금괴를 1,000G 단위로 풀어 낸다고 보고,
         /// 그 뒤의 가방 칸과 무게를 본다. def가 null이면 물건이 늘지 않는 지불(수리, 첩보)이다.
         /// </summary>
-        bool CanPay(int price, ItemDef def, out string reason)
+        bool CanPay(int price, ItemDef def, out string reason, bool onTab = false)
         {
             int cash = bag.cashG;
             int slots = bag.ItemSlots;
@@ -196,7 +196,12 @@ namespace RiggedScale.Core
                 slots -= it.data.bagSlots;
                 weight -= it.BagMassKg;
             }
-            if (cash < price) { reason = "현금 부족"; return false; }
+            if (cash < price)
+            {
+                // 모자란 값은 외상으로 단다: 가진 돈을 다 낸 뒤에만
+                if (!onTab || price - cash > TabLeftG) { reason = onTab && TabG > 0 ? "외상도 한도까지 찼다" : "현금 부족"; return false; }
+                cash = price;
+            }
             bool unpacked = slots != bag.ItemSlots;
             if (def != null)
             {
@@ -219,7 +224,9 @@ namespace RiggedScale.Core
         void Pay(int price)
         {
             while (bag.cashG < price && bag.UnpackOneGold()) { }
-            bag.cashG -= price;
+            int lack = Math.Max(0, price - bag.cashG);
+            TabG += lack;
+            bag.cashG -= price - lack;
         }
 
         // ───────────── 장물아비 ─────────────
@@ -230,7 +237,7 @@ namespace RiggedScale.Core
             if (slot < 0 || slot >= fenceSlots.Count) { reason = "없는 칸"; return false; }
             FenceSlot s = fenceSlots[slot];
             if (s.sold) { reason = "이미 팔렸다"; return false; }
-            return CanPay(s.priceG, s.def, out reason);
+            return CanPay(s.priceG, s.def, out reason, true);
         }
 
         public bool TryBuyFence(int slot, out string reason)

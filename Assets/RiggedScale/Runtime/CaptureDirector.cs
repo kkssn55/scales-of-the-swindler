@@ -631,6 +631,38 @@ namespace RiggedScale
             game.HoldTime = false;
             yield return null;
 
+            // 62~65. 얕보임과 외상: 들킨 거래의 결과, 돈이 떨어진 가게, 얕보인 채 외상을 진 다음 거래, 외상이 얹힌 정산
+            game.job = JobKind.None;
+            game.NewRun();
+            rc = game.Run;
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, FirstInBag(rc, PrototypeContent.FakeGold), 2, 0, false);
+            Put(rc, FirstInBag(rc, PrototypeContent.FakeGold), 1, 0, false);
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+            if (!rc.Result.slipped) Fail("들켰는데 얕보이지 않았다: " + rc.Result.outcome);
+            yield return Settle(0.6f);
+            yield return Shot("62-result-looked-down");
+            rc.bag.cashG = 40;
+            rc.ConfirmResult();
+            yield return Until(() => rc.State == DealState.Maintenance);
+            SkipSearch(rc);
+            if (!rc.TryBuy(PrototypeContent.Magnet, out why)) Fail("외상으로 사지 못했다: " + why);
+            if (rc.TabG <= 0) Fail("외상이 달리지 않았다");
+            yield return Settle();
+            yield return Shot("63-shop-on-tab");
+            rc.NextDeal();
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, FirstInBag(rc, PrototypeContent.FakeGold), 2, 0, false);
+            yield return Settle();
+            Debug.Log("[캡처] 얕보임 " + rc.Contempt + ", 외상 " + rc.TabG + "G, 또 들키면 의심 +" + rc.FailAddNow(false));
+            yield return Shot("64-deal-looked-down-tab");
+            yield return ForfeitDeals(rc, 3);
+            yield return Until(() => rc.State == DealState.ActSettlement || rc.State == DealState.RunOver);
+            yield return Settle(5f);
+            if (rc.Settlement == null || rc.Settlement.tabG <= 0) Fail("정산에 외상이 없다");
+            yield return Shot("65-settlement-tab");
+
             // 소리 통합: 이 실행에서 사건마다 소리를 몇 번 냈는가 (가상 화면에는 소리 장치가 없어서 횟수만 남긴다)
             Debug.Log("[캡처] 소리를 낸 횟수: 올리기 " + game.FxPlayed(FxSound.Place) + ", 내리기 " + game.FxPlayed(FxSound.Remove) + ", 삐걱 " + game.FxPlayed(FxSound.BeamCreak)
                 + ", 심박 " + game.FxPlayed(FxSound.Heartbeat) + ", 도장 " + game.FxPlayed(FxSound.StampImpact) + ", 붕괴음 " + game.FxPlayed(FxSound.MetalCollapse)
