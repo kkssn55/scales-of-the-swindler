@@ -185,7 +185,7 @@ function screen(hud, W, H) {
 }
 
 window.draw = name => {
-  const shot = scene.shots.find(s => s.name === name), W = shot.width, H = shot.height, rig = shot.rig;
+  const shot = scene.shots.find(s => s.name === name), W = shot.width, H = shot.height, rig = { UNITY_MATRIX_P: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], ...shot.rig };   // P는 화면(RsHud)만 쓴다
   canvas.width = W; canvas.height = H;
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.frontFace(gl.CW); gl.disable(gl.BLEND);
   const ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
