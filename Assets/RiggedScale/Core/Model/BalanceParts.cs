@@ -17,15 +17,18 @@ namespace RiggedScale.Core
         public const float PanRimH = 0.017f;
         public const float WindowZ = 1.62f;
 
+        /// <summary>고리에서 접시 바닥까지 (m).</summary>
+        public const float HangLength = HookY + ScaleGeometry.PanDrop + PanSink;
+
         /// <summary>
-        /// 빔이 thetaDeg만큼 기울었을 때 접시가 매달린 자리의 이동 (저울 좌표, m). 접시는 사슬에 매달려 곧게 드리운다.
+        /// 빔이 thetaDeg만큼 기울었을 때 접시 바닥의 가운데 (저울 좌표, m). 접시는 빔 끝의 고리에 사슬로 매달려 있고, 고리를 축으로 조금 기운다.
         /// side는 −1 보스 쪽, +1 플레이어 쪽.
         /// </summary>
-        public static Vec3f PanShift(int side, float thetaDeg)
+        public static Vec3f PanFloor(int side, float thetaDeg, float tiltDeg)
         {
-            float a = thetaDeg * V3.Deg, c = V3.Cos(a), s = V3.Sin(a);
+            float a = thetaDeg * V3.Deg, c = V3.Cos(a), s = V3.Sin(a), t = tiltDeg * V3.Deg;
             float x = side * HookX, y = HookY;
-            return new Vec3f(x * c - y * s - x, x * s + y * c - y - PanSink, 0f);
+            return new Vec3f(x * c - y * s + V3.Sin(t) * HangLength, x * s + y * c - V3.Cos(t) * HangLength, 0f);
         }
 
         /// <summary>접시가 기우는 정도 (도). 사슬에 매달려 거의 수평이고, 빔이 크게 넘어가면 휘둘려 기운다.</summary>

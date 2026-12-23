@@ -423,7 +423,7 @@ namespace RiggedScale
 
         void BuildWearOutline()
         {
-            Shader shader = Resources.Load<Shader>("RiggedScaleOutline");
+            Shader shader = Resources.Load<Shader>("Noir/RsOutline");
             WearOutlineSupported = shader != null && shader.isSupported;
             if (WearOutlineSupported) wearOutlineMaterial = new Material(shader);
             else Debug.Log("[연출] 외곽선 셰이더를 쓸 수 없어 내구도 1 경고를 소품 색으로 그린다");

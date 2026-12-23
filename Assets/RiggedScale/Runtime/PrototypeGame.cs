@@ -439,7 +439,7 @@ namespace RiggedScale
         {
             previewBeam = new GameObject("PreviewBeam").transform;
             previewBeam.SetParent(root, false);
-            Shader shader = Resources.Load<Shader>("RiggedScaleGhost");
+            Shader shader = Resources.Load<Shader>("Noir/RsGhost");
             PreviewBeamTranslucent = shader != null && shader.isSupported;
             if (!PreviewBeamTranslucent)
             {

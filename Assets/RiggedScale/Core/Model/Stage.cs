@@ -71,7 +71,7 @@ namespace RiggedScale.Core
         /// <summary>접시 바닥의 가운데 (저울 좌표). 물건의 자리는 여기에 칸의 자리를 더한 것이다.</summary>
         public static Vec3f PanFloor(int side, float thetaDeg)
         {
-            return V3.Add(V3.Of(side * ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop, 0f), StageGeometry.PanShift(side, thetaDeg));
+            return StageGeometry.PanFloor(side, thetaDeg, StageGeometry.PanTiltDeg(thetaDeg));
         }
     }
 }
