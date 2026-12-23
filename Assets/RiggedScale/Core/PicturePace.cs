@@ -10,11 +10,12 @@ namespace RiggedScale.Core
     {
         public const float SlowFrame = 1f / 24f, FastFrame = 1f / 50f, Hitch = 0.5f;
         public const float WarmUpSec = 3f, DownSec = 2f, UpSec = 12f;
-        /// <summary>되돌려 보는 횟수. 올렸다가 다시 느려지는 장치에서 오르내리며 깜빡이지 않게 한다.</summary>
-        public const int Raises = 2;
+        /// <summary>올렸다가 이 안에 다시 느려지면 헛되이 올린 것이다. 그런 일이 두 번이면 더 올리지 않는다: 오르내리며 깜빡이지 않게 한다. 오래 버틴 것은 세지 않는다.</summary>
+        public const float HeldSec = 60f;
+        public const int Failures = 2;
 
-        float age, slow, fast;
-        int raised;
+        float age, slow, fast, sinceRaise = HeldSec;
+        int failed;
 
         /// <summary>한 프레임이 dt초 걸렸다. 다음에 그릴 단계를 돌려준다. lowest보다 아래로는 내리지 않는다.</summary>
         public int Next(int step, int lowest, float dt)
@@ -24,8 +25,20 @@ namespace RiggedScale.Core
             if (dt > Hitch) return step;
             slow = Math.Max(0f, slow + (dt > SlowFrame ? dt : -dt * 2f));
             fast = dt < FastFrame ? fast + dt : dt > SlowFrame ? 0f : fast;
-            if (slow > DownSec && step < lowest) { Settle(); return step + 1; }
-            if (fast > UpSec && step > 0 && raised < Raises) { Settle(); raised++; return step - 1; }
+            sinceRaise = Math.Min(HeldSec, sinceRaise + dt);
+            if (slow > DownSec && step < lowest)
+            {
+                if (sinceRaise < HeldSec) failed++;
+                sinceRaise = HeldSec;
+                Settle();
+                return step + 1;
+            }
+            if (fast > UpSec && step > 0 && failed < Failures)
+            {
+                sinceRaise = 0f;
+                Settle();
+                return step - 1;
+            }
             return step;
         }
 

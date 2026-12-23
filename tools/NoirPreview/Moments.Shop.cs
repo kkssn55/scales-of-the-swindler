@@ -83,7 +83,8 @@ static class ShopMoments
             rc.DebugJumpToAct(4);
             for (int i = 0; i < 80 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
             rc.Tick(1f);
-            foreach (string id in new[] { Stage2Items.HotIron, Stage2Items.DryIce, Stage2Items.UnderWeight }) rc.bag.Add(rc.FindDef(id));
+            foreach (string id in new[] { Stage2Items.HotIron, Stage2Items.DryIce }) rc.bag.Add(rc.FindDef(id));
+            rc.bag.Add(rc.FindDef(PrototypeContent.Magnet)).durability = 1;       // 폭주 딱지도 본다
             rc.bag.cashG = 1700;
             string why;
             foreach (ItemInstance it in rc.bag.items) if (it.data.id == PrototypeContent.FakeGold && rc.TryPlace(it.uid, 2, 0, false, 1, out why)) break;

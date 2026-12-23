@@ -134,7 +134,7 @@ namespace RiggedScale.Core
             if (it.IsRampage && !onPan && size < 88f && sx + sw * 0.5f + 17f > kgAt) kg = "";
             if (kg.Length > 0 && marks > 0 && sx + 7f + marks * 10f > kgAt)
             {
-                if (onPan || isSealed) kg = "";
+                if (onPan || isSealed || it.IsRampage) kg = "";
                 else my = py - 13f;
             }
             if (!it.data.noWear)
@@ -146,8 +146,11 @@ namespace RiggedScale.Core
             if (kg.Length > 0) g.Text(kg, sx + sw - 7f, py, 13f, Ivory.Fade(onPan ? 0.5f : 0.95f), Ivory.Fade(onPan ? 0.5f : 0.95f), HudAlign.Right, HudFont.Sans, 1.8f, Black.Fade(0.8f), 0f);
             // 흔적: 보스가 살필 때 걸리는 것
             for (int k = 0; k < Math.Min(5, it.TraceTotal); k++) g.Ring(sx + sw - 9f - k * 10f, sy + 10f, 3.6f, 3.6f, Red);
-            // 시한 장치: 겉이나 속의 것이 몇 초에 터지거나 켜지는가. 속의 그림과 흔적 점 사이에 적고, 좁으면 설명에 맡긴다
-            for (int k = 0; size >= 46f && k <= it.CoreCount; k++)
+            // 폭주: 좁은 칸에서는 눈금을 덮지 않게 올려 적는다. 그 자리에 봉인이나 심기가 적혀 있으면 설명에 맡긴다
+            float rage = Math.Min(size * 0.70f, size - 26f);
+            bool rampage = it.IsRampage && !onPan && !((isSealed || act == HudAct.Combine) && rage < size * 0.46f + 18f);
+            // 시한 장치: 겉이나 속의 것이 몇 초에 터지거나 켜지는가. 속의 그림과 흔적 점 사이에 적고, 좁거나 폭주가 올라와 있으면 설명에 맡긴다
+            for (int k = 0; size >= 46f && !(rampage && rage < 30f) && k <= it.CoreCount; k++)
             {
                 ItemInstance part = k == 0 ? it : it.CoreAt(k - 1);
                 if (part == null || !part.data.hasTimer) continue;
@@ -160,7 +163,7 @@ namespace RiggedScale.Core
                 if (px >= 12.5f) g.Text(when, right, sy + 12f, px, fuse, fuse, HudAlign.Right, HudFont.Sans, 2f, Black.Fade(0.85f), 0f);
                 break;
             }
-            if (it.IsRampage && !onPan) g.Text("폭주", sx + sw * 0.5f, sy + size * 0.70f, 16f, Ink.Hex(0xFFC0AE), Red, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
+            if (rampage) g.Text("폭주", sx + sw * 0.5f, sy + rage, 16f, Ink.Hex(0xFFC0AE), Red, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
             if (act == HudAct.Combine) g.Text(it.uid == a ? "여기 심기" : "심기", sx + sw * 0.5f, sy + size * 0.46f, 17f, Green, Green, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
             if (use == BagUse.Tidy) g.Text((slot + 1).ToString(), sx + 9f, sy + 13f, 13f, Muted);
         }

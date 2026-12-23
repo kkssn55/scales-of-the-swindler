@@ -48,6 +48,21 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(0, Run(pace, step, 30f, 1f / 60f));
         }
 
+        /// <summary>가장 아래까지 떨어졌어도, 몇 번을 느렸어도, 그때마다 끝까지 돌아온다.</summary>
+        [Test]
+        public void EverySlowSpell_ComesAllTheWayBack()
+        {
+            var pace = new PicturePace();
+            int step = Run(pace, 0, 4f, 1f / 60f);
+            for (int spell = 0; spell < 5; spell++)
+            {
+                step = Run(pace, step, 9f, 1f / 15f);
+                Assert.AreEqual(Lowest, step);
+                step = Run(pace, step, 120f, 1f / 60f);
+                Assert.AreEqual(0, step, spell + 1 + "번째");
+            }
+        }
+
         /// <summary>올리면 느려지고 내리면 빨라지는 장치: 몇 번 해 보고 그만둔다.</summary>
         [Test]
         public void EdgeMachine_StopsTryingAfterAWhile()
@@ -64,7 +79,7 @@ namespace RiggedScale.Core.Tests
                 t += dt;
             }
             Assert.AreEqual(1, step);
-            Assert.AreEqual(1 + PicturePace.Raises * 2, changes);
+            Assert.AreEqual(1 + PicturePace.Failures * 2, changes);
         }
 
         /// <summary>30프레임에 묶인 장치는 느린 것도 빠른 것도 아니다.</summary>

@@ -388,12 +388,28 @@ namespace RiggedScale.Tests
             if (placing) for (int i = 0; i < 80 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
             if (placing) rc.Tick(1f);
             rc.bag.items.Clear();
-            foreach (string id in new[] { PrototypeContent.Magnet, PrototypeContent.FakeGold, PrototypeContent.Lead, PrototypeContent.Ice, Stage2Items.HotIron, Stage2Items.DryIce, PrototypeContent.Magnet })
+            foreach (string id in new[] { PrototypeContent.Magnet, PrototypeContent.FakeGold, PrototypeContent.Lead, PrototypeContent.Ice, Stage2Items.Electromagnet, Stage2Items.DryIce, PrototypeContent.Magnet })
                 rc.bag.Add(rc.FindDef(id)).durability = 1;
             rc.bag.cashG = 2700;
             var all = new List<string>();
-            foreach (int[] size in HudLint.Sizes) all.AddRange(HudLint.Look(rc, size));
+            int tags = 0;
+            foreach (int[] size in HudLint.Sizes)
+            {
+                Hud hud;
+                HudView v;
+                all.AddRange(HudLint.Look(rc, size, null, 12f, out hud, out v));
+                // 눈금은 글이 아니라 네모라서 위의 검사에 걸리지 않는다: 딱지와 따로 견준다 (글의 y는 밑선이다)
+                foreach (HudDraw t in hud.g.draws)
+                {
+                    if (t.kind != HudKind.Text || t.text != "폭주") continue;
+                    tags++;
+                    foreach (HudDraw m in hud.g.draws)
+                        if (m.kind == HudKind.Box && m.w == 8f && m.h == 7f && m.x < t.x + t.w && m.x + m.w > t.x && m.y < t.y + t.h * 0.15f && m.y + m.h > t.y - t.h * 0.85f)
+                            all.Add(size[0] + "x" + size[1] + ": 폭주가 눈금을 덮는다 " + (m.y - t.y));
+                }
+            }
             Assert.IsEmpty(all, string.Join("\n", all));
+            Assert.Greater(tags, 6, "딱지가 나오기는 한다");
         }
 
         /// <summary>방금 한 일을 알리는 말은 가운데에 뜨되, 이미 펼쳐진 상점 칸을 덮지 않는다.</summary>
