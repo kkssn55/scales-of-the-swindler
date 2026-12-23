@@ -42,6 +42,17 @@ namespace RiggedScale
             }
         }
 
+        /// <summary>리플레이에서 도굴꾼이 던진 소품의 모습. 던지지 않은 거래면 null (테스트와 스크린샷용).</summary>
+        public Renderer ReplayThrown
+        {
+            get
+            {
+                for (int i = 0; replaying && i < replayItemViews.Count; i++)
+                    if (replayClip.items[i].thrown) return replayItemViews[i].GetComponent<Renderer>();
+                return null;
+            }
+        }
+
         /// <summary>리플레이를 화면에서 본다 (15초, Esc로 닫는다).</summary>
         public bool StartReplay()
         {

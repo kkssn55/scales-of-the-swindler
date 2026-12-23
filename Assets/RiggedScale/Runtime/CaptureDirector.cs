@@ -599,6 +599,38 @@ namespace RiggedScale
             game.HoldTime = false;
             yield return null;
 
+            // 57~61. 도굴꾼이 던진 소품의 다시 보기: 날아갈 때, 떨어진 뒤, 도장, 붕괴, 돈.
+            // 자석을 1.0초에 던져 넣어 성사하는 거래라 다섯 구간이 다 있다
+            game.job = JobKind.GraveRobber;
+            game.NewRun();
+            rc = game.Run;
+            rc.bag.items.Clear();
+            ItemInstance t1 = GiveBar(rc, PrototypeContent.Lead), t2 = GiveBar(rc, PrototypeContent.Lead);
+            rc.DebugJumpToAct(0);
+            yield return Until(() => rc.State == DealState.Placement);
+            Put(rc, t1, 1, 0, false);
+            Put(rc, t2, 1, 0, false);
+            Put(rc, rc.bag.Add(rc.FindDef(PrototypeContent.Lead)), 0, 2, false);
+            ItemInstance magnet = rc.bag.Add(rc.FindDef(PrototypeContent.Magnet));
+            if (!rc.TryPlanThrow(magnet.uid, 0, 0, 1.0f, out why)) Fail("던지기를 예약하지 못했다: " + why);
+            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            yield return Until(() => rc.Result != null && rc.Result.committed);
+            if (rc.Result.outcome != DealOutcome.Success || !game.CanReplay) Fail("던져서 성사한 거래의 리플레이가 없다: " + rc.Result.outcome);
+            string[] throwNames = { "57-replay-throw-flight", "58-replay-throw-landed", "59-replay-throw-stamp", "60-replay-throw-collapse", "61-replay-throw-money" };
+            float[] throwTimes = { 3.87f, 4.6f, 6.2f, 7.4f, 10.4f };
+            game.HoldTime = true;
+            for (int i = 0; i < throwNames.Length; i++)
+            {
+                if (!game.SeekReplay(throwTimes[i])) Fail("리플레이를 열지 못했다");
+                yield return null;
+                yield return null;
+                yield return Shot(throwNames[i]);
+                yield return CountThrown(throwNames[i], false);
+            }
+            game.StopReplay();
+            game.HoldTime = false;
+            yield return null;
+
             // 소리 통합: 이 실행에서 사건마다 소리를 몇 번 냈는가 (가상 화면에는 소리 장치가 없어서 횟수만 남긴다)
             Debug.Log("[캡처] 소리를 낸 횟수: 올리기 " + game.FxPlayed(FxSound.Place) + ", 내리기 " + game.FxPlayed(FxSound.Remove) + ", 삐걱 " + game.FxPlayed(FxSound.BeamCreak)
                 + ", 심박 " + game.FxPlayed(FxSound.Heartbeat) + ", 도장 " + game.FxPlayed(FxSound.StampImpact) + ", 붕괴음 " + game.FxPlayed(FxSound.MetalCollapse)
@@ -702,6 +734,41 @@ namespace RiggedScale
             yield return null;
             yield return null;
             game.HoldTime = held;
+        }
+
+        /// <summary>
+        /// 다시 보기에서 던진 소품이 정말 보이는가: 그 소품을 켠 그림과 끈 그림을 견줘 달라진 픽셀을 센다.
+        /// 켜져 있다고 적힌 것과 그림에 나오는 것은 다르다 (가려지거나 화면 밖일 수 있다). must면 보이지 않을 때 실패로 끝낸다.
+        /// </summary>
+        IEnumerator CountThrown(string name, bool must)
+        {
+            Renderer thrown = game.ReplayThrown;
+            if (thrown == null) { Fail(name + ": 던진 소품이 리플레이에 없다"); yield break; }
+            bool on = thrown.gameObject.activeInHierarchy;
+            Vector3 at = Camera.main != null ? Camera.main.WorldToScreenPoint(thrown.bounds.center) : Vector3.zero;
+            int step = game.LookStep;
+            game.LookStep = 0;
+            var shot = new Color32[3][];
+            for (int i = 0; i < 3; i++)         // 켠 것, 끈 것, 다시 켠 것. 두 번 켠 그림의 차이는 필름 알갱이다
+            {
+                thrown.enabled = i != 1;
+                yield return null;
+                yield return new WaitForEndOfFrame();
+                Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
+                shot[i] = tex.GetPixels32();
+                Destroy(tex);
+            }
+            game.LookStep = step;
+            int changed = 0;
+            for (int i = 0; i < shot[0].Length; i++)
+                if (Differ(shot[0][i], shot[1][i]) > 60 && Differ(shot[0][i], shot[2][i]) < 30) changed++;
+            Debug.Log("[캡처] " + name + ": 던진 소품 " + (on ? "켜짐" : "꺼짐") + ", 화면의 (" + at.x.ToString("0") + ", " + at.y.ToString("0") + "), 달라진 픽셀 " + changed + "개");
+            if (must && changed < 200) Fail(name + ": 던진 소품이 그림에 보이지 않는다 (" + changed + "픽셀)");
+        }
+
+        static int Differ(Color32 a, Color32 b)
+        {
+            return Mathf.Abs(a.r - b.r) + Mathf.Abs(a.g - b.g) + Mathf.Abs(a.b - b.b);
         }
 
         /// <summary>찍은 그림에 글이 보이는가: 글과 단추만 따로 그려, 밝은 글자의 자리가 찍은 그림에서도 밝은지 센다.</summary>
