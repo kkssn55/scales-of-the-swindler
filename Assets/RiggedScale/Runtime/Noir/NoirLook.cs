@@ -319,7 +319,9 @@ namespace RiggedScale
                 Quaternion.LookRotation(dir, Mathf.Abs(dir.normalized.y) > 0.9f ? Vector3.forward : Vector3.up));
             Matrix4x4 half = Matrix4x4.TRS(new Vector3(0.5f, 0.5f, 0.5f), Quaternion.identity, new Vector3(0.5f, 0.5f, 0.5f));
             Shader.SetGlobalMatrix(Id("_RsKeyVP"), half * keyCam.projectionMatrix * keyCam.worldToCameraMatrix);
-            keyCam.RenderWithShader(shadowShader, "RsCast");
+            // 화면이 없는 실행(-batchmode의 테스트)에서는 장면 카메라가 돌지 않는다. 그림자 지도만 프레임마다 그리면
+            // 아무도 비우지 않는 그래픽 명령이 쌓였다가 한 프레임이 30초에서 2분까지 멈춘다
+            if (!Application.isBatchMode) keyCam.RenderWithShader(shadowShader, "RsCast");
             Shader.SetGlobalTexture(Id("_RsShadowMap"), shadowTex);
             FrameProbe.Mark("그림자");
 

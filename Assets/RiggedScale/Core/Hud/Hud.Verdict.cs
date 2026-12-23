@@ -6,12 +6,19 @@ namespace RiggedScale.Core
     /// <summary>판정 화면. 성사는 도장이 찍히는 순간부터 바로 터진다: 등급, 돈, 재주 딱지, 새 수법. 글은 화면 왼쪽에 놓인다 (금화는 오른쪽).</summary>
     public sealed partial class Hud
     {
+        // 결과가 새로 나오거나 확정될 때 한 번만 짓는 글
         readonly List<string> marks = new List<string>();
+        readonly List<string> lines = new List<string>();
+        string failMiss = "", failHint = "", comboNames = "";
+        int verdictBuild = -2;
+        bool verdictFixed;
 
         void Verdict()
         {
             DealResult r = rc.Result;
             if (r == null) return;
+            if (verdictBuild != builds - 1 || verdictFixed != r.committed) Compose(r);
+            verdictBuild = builds;
             float t = rc.SinceVerdict > 0f ? rc.SinceVerdict : rc.StateTime;
             bool won = r.outcome == DealOutcome.Success;
             MoneyPlate(w - Edge, Edge, RewardShow.CashShown(rc.bag.cashG, r, v.landed));
@@ -19,6 +26,28 @@ namespace RiggedScale.Core
             BossPlate(Edge, Edge);
             g.Alpha(was);
             if (won) Won(r, t); else Lost(r, t);
+        }
+
+        void Compose(DealResult r)
+        {
+            verdictFixed = r.committed;
+            failMiss = failHint = comboNames = "";
+            marks.Clear();
+            lines.Clear();
+            if (r.outcome == DealOutcome.Success)
+            {
+                for (int i = 0; i < 8; i++)
+                    if ((r.feats & (DealFeat)(1 << i)) != 0) marks.Add(RewardText.Feat((DealFeat)(1 << i)));
+                for (int i = 0; i < Combos.Count; i++)
+                    if ((r.newCombos & Combos.At(i)) != 0) comboNames += (comboNames.Length > 0 ? ", " : "") + Combos.Name(Combos.At(i));
+            }
+            else
+            {
+                string miss = RewardText.NearMiss(r);
+                if (miss.Length > 0) failMiss = "*" + miss + "*로 놓쳤다";
+                failHint = ItemText.FailHint(rc);
+            }
+            if (r.committed) ResultLines(r, lines);
         }
 
         // ───── 성사 ─────
@@ -66,9 +95,6 @@ namespace RiggedScale.Core
             }
 
             // 재주 딱지
-            marks.Clear();
-            for (int i = 0; i < 8; i++)
-                if ((r.feats & (DealFeat)(1 << i)) != 0) marks.Add(RewardText.Feat((DealFeat)(1 << i)));
             float cx = x, cy = y + 190f;
             for (int i = 0; i < marks.Count; i++)
             {
@@ -86,16 +112,14 @@ namespace RiggedScale.Core
             cy += marks.Count > 0 ? 56f : 6f;
 
             // 처음 쓴 수법은 장부에 적힌다
-            if (r.newCombos != Combo.None && t > after + 0.1f)
+            if (comboNames.Length > 0 && t > after + 0.1f)
             {
                 float nt = t - after - 0.1f;
-                string names = "";
-                for (int i = 0; i < Combos.Count; i++) if ((r.newCombos & Combos.At(i)) != 0) names += (names.Length > 0 ? ", " : "") + Combos.Name(Combos.At(i));
                 g.Bend(RewardShow.Pop(nt), 0f, x + 130f, cy);
                 g.Glow(x + 160f, cy, 240f, 50f, Rare.Fade(0.10f + 0.40f * (1f - V3.Step(0f, 0.6f, nt))));
                 float lw = g.Text("새 수법", x, cy, 21f, Rare, Rare, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
-                float size = Fit(names, w * 0.42f - lw - 16f, 30f);
-                g.Text(names, x + lw + 14f, cy, size, Ivory, Ink.Hex(0xE6CCFF), HudAlign.Left, HudFont.Sans, 3.5f, Black.Fade(0.9f), 2f);
+                float size = Fit(comboNames, w * 0.42f - lw - 16f, 30f);
+                g.Text(comboNames, x + lw + 14f, cy, size, Ivory, Ink.Hex(0xE6CCFF), HudAlign.Left, HudFont.Sans, 3.5f, Black.Fade(0.9f), 2f);
                 g.Straight();
                 cy += 50f;
             }
@@ -129,10 +153,9 @@ namespace RiggedScale.Core
                 else g.Text(word, x + shake, y, size, Ink.Hex(0xFFB3A0), Ink.Hex(0xD0322A), HudAlign.Left, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
                 g.Straight();
                 float was = g.Alpha(V3.Step(0.12f, 0.32f, ft));
-                string miss = RewardText.NearMiss(r), hint = ItemText.FailHint(rc);
                 float ly = y + 74f;
-                if (miss.Length > 0) { Caption("*" + miss + "*로 놓쳤다", x + 4f, ly, 32f, HudAlign.Left); ly += 44f; }
-                if (hint.Length > 0) { Caption(hint, x + 4f, ly, 25f, HudAlign.Left); ly += 42f; }
+                if (failMiss.Length > 0) { Caption(failMiss, x + 4f, ly, 32f, HudAlign.Left); ly += 44f; }
+                if (failHint.Length > 0) { Caption(failHint, x + 4f, ly, 25f, HudAlign.Left); ly += 42f; }
                 g.Alpha(was);
                 if (r.committed) Aftermath(r, x, ly + 6f);
             }
@@ -157,13 +180,10 @@ namespace RiggedScale.Core
         /// <summary>확정된 뒤: 의심과 잃은 것. 나쁜 소식만 짧게 적는다.</summary>
         void Aftermath(DealResult r, float x, float y)
         {
-            lines.Clear();
-            ResultLines(r, lines);
+            Ink first = r.suspicionAdded > 0 ? Ink.Hex(0xFFB3A0) : Green;
             for (int i = 0; i < lines.Count && i < 6; i++)
-                g.Text(lines[i], x + 4f, y + i * 28f, 19f, i == 0 ? (r.suspicionAdded > 0 ? Ink.Hex(0xFFB3A0) : Green) : Ivory, i == 0 ? (r.suspicionAdded > 0 ? Ink.Hex(0xFFB3A0) : Green) : Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
+                g.Text(lines[i], x + 4f, y + i * 28f, 19f, i == 0 ? first : Ivory, i == 0 ? first : Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
         }
-
-        readonly List<string> lines = new List<string>();
 
         /// <summary>거래가 남긴 것을 한 줄씩. 첫 줄은 늘 의심이다.</summary>
         void ResultLines(DealResult r, List<string> to)
@@ -175,12 +195,16 @@ namespace RiggedScale.Core
             if (r.brokenCount > 0) to.Add("부서졌다: " + string.Join(", ", r.brokenNames.ToArray()));
             if (r.exposedCount > 0) to.Add("들킨 소품 " + r.exposedCount + "개" + (r.exposedContraband > 0 ? ", 그중 밀수품 " + r.exposedContraband + "개" : ""));
             if (r.contrabandVoid) to.Add("밀수품이 보여서 거래가 깨졌다");
+            if (r.clothStripped) to.Add("흔적이 많아 천을 벗겨 봤다");
+            if (r.knocked && r.bellRung) to.Add("흔적이 보여 두드려 봤다" + (r.inspectBonus > 0 ? " (아는 수라 흔적 +" + r.inspectBonus + ")" : ""));
             if (r.probeDetected > 0) to.Add("청진기가 녹는 속 " + r.probeDetected + "개를 들었다");
             if (r.livingMoves > 0 && rc.boss.livingMoveAdd > 0) to.Add("산 것이 " + r.livingMoves + "번 움직이는 소리를 들었다");
             if (r.swung) to.Add("너무 크게 흔들렸다 (" + F1(r.maxAbsDeg) + "°)");
             if (r.lv1) to.Add("같은 수를 두 번 이어 썼다");
             if (r.rewindPenalty) to.Add("악마는 되감은 것을 안다");
+            if (r.coverBurned) to.Add("성화에 천이 탔다");
             if (r.thrown) to.Add("던진 소품은 돌아오지 않는다");
+            if (r.burned && !r.suspicionReset) to.Add("3초를 못 채워 의심은 타지 않았다");
             if (r.acidCorroded > 0) to.Add("새어 나온 염산이 소품 " + r.acidCorroded + "개를 삭였다");
         }
 

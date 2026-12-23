@@ -22,7 +22,7 @@ namespace RiggedScale
 
         string dir;
         PrototypeGame game;
-        int shots;
+        int shots, missing;
         float started;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -126,8 +126,7 @@ namespace RiggedScale
             Place(rc, PrototypeContent.Cloth, 0, 0, false);
             Place(rc, PrototypeContent.Lead, 0, 0, false);
             Place(rc, PrototypeContent.Lead, 1, 0, false);
-            yield return null;
-            yield return null;
+            yield return Settle();
             Debug.Log("[캡처] 예측 빔(기준 해): 보임 " + game.PreviewBeamVisible + ", θ*(3.0) " + rc.PreviewNow.theta30.ToString("0.00") + "°, 그린 각도 "
                 + game.PreviewBeamDeg.ToString("0.00") + "°, 띠 안 " + PreviewBeam.InBand(rc.PreviewNow, rc.ToleranceDeg));
             yield return Shot("04-placement-preview");
@@ -144,16 +143,21 @@ namespace RiggedScale
                 + game.DialVerdictVisible + ", 구역 흐림 " + game.DialZonesDimmed);
             yield return Shot("07-success-take");
             yield return Until(() => rc.Result != null && rc.Result.committed);
+            yield return Settle(0.3f);
+            yield return Shot("55-success-feats");
             rc.ConfirmResult();
-            yield return Until(() => rc.State == DealState.Maintenance);
-            yield return null;
-            yield return null;
+            yield return Until(() => rc.State == DealState.Maintenance && rc.StateTime >= 1.2f);
+            yield return Settle();
             yield return Shot("08-maintenance");
+            // 54. 전리품을 고른 뒤의 상점
+            if (!rc.LootOpen) Fail("성사했는데 전리품이 없다");
+            else if (!rc.TryPickLoot(0, out why)) Fail("전리품을 고르지 못했다: " + why);
+            yield return Settle();
+            yield return Shot("54-shop");
 
             // 6. 일시정지 메뉴
             game.Pause.SetUser(true);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("09-pause-menu");
             // 53. 음소거를 켠 일시정지 메뉴를 작은 창(800×450)에서: 음소거 버튼이 글과 색으로 상태를 적는다. 설정은 찍은 뒤 되돌린다
             float volumeBefore = game.SoundVolume;
@@ -179,6 +183,9 @@ namespace RiggedScale
 
             yield return Stage2(game, rc);
 
+            Debug.Log("[캡처] 화면: 셰이더 " + (game.HudSupported ? "사용" : "못 씀") + ", 마지막 장의 조각 " + game.HudQuads + "개, 글꼴에 없던 글자 " + missing + "개");
+            if (!game.HudSupported) Fail("화면 셰이더를 쓰지 못한다");
+            if (missing > 0) Fail("글꼴에 없는 글자가 있다");
             Debug.Log("[캡처] 끝. " + shots + "장을 " + dir + "에 저장했다");
             Application.Quit(0);
         }
@@ -214,8 +221,7 @@ namespace RiggedScale
             Put(rc, GiveBar(rc, PrototypeContent.Lead), 1, 0, false);
             Put(rc, GiveBar(rc, PrototypeContent.Lead), 0, 0, false);
             Put(rc, rc.bag.Add(rc.FindDef(PrototypeContent.Magnet)), 0, 2, false);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("12-ship-placement-boards");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 120));
@@ -232,8 +238,7 @@ namespace RiggedScale
             Put(rc, GiveBar(rc, PrototypeContent.Lead), 0, 2, true);
             Put(rc, GiveBar(rc, PrototypeContent.Lead), 0, 2, true);
             Put(rc, rc.bag.Add(rc.FindDef(PrototypeContent.Lead)), 1, 0, false);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("14-zealot-placement-cloth");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 175));
@@ -245,8 +250,7 @@ namespace RiggedScale
             yield return Until(() => rc.State == DealState.Placement);
             Put(rc, GiveBar(rc, null), 2, 0, false);
             Put(rc, GiveBar(rc, null), 1, 0, false);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("16-devil-sealed-tags");
 
             // 17~18. 작은 창과 4:3 창: 패널이 접시를 가리지 않는지
@@ -273,8 +277,7 @@ namespace RiggedScale
                 if (rc.State == DealState.Maintenance) rc.NextDeal();
             }
             yield return Until(() => rc.State == DealState.ActSettlement || rc.State == DealState.RunOver);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("19-act-settlement");
 
             // 20. 정산 뒤 장물아비: 소품 30종의 상점(밀수품 포함)과, 고른 납에 쓰는 드릴·광택제
@@ -288,8 +291,7 @@ namespace RiggedScale
             ItemInstance worn = FirstInBag(rc, PrototypeContent.Lead);
             worn.trace = 1;
             game.SelectInBag(worn.uid);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("20-fence-shop-tools");
 
             // 21~23. 액트 2 첫 거래: 2단계 소품을 올린 배치, 3초 중 연기가 걷힌 순간, 결과
@@ -313,8 +315,7 @@ namespace RiggedScale
             Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.Crab)), 1, 2, false);         // 연기 속 B3에서 바깥으로
             Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight)), 1, 0, false);  // 접시 밑 고리, B열
             if (!rc.TrySetTimer(powder.uid, 0, 2.0f, 0f, out why)) Fail("화약 시각을 정하지 못했다: " + why);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("21-stage2-items-placement");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 165));
@@ -339,8 +340,7 @@ namespace RiggedScale
             rc.bag.Add(rc.FindDef(PrototypeContent.Cloth));
             rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight));
             rc.DebugNoticeSearch(0, true);                                          // 첫 가로줄(1~3칸)을 연다
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("24-search-notice");
 
             // 25~26. 다음 정비가 시작되면 정리 15초, 그리고 수색 결과
@@ -351,12 +351,10 @@ namespace RiggedScale
             rc.ConfirmResult();
             yield return Until(() => rc.State == DealState.Maintenance || rc.State == DealState.RunOver);
             if (rc.MaintPhase != MaintenancePhase.Tidy) Fail("수색 정리 단계가 아니다: " + rc.State + " " + rc.MaintPhase);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("25-search-tidy");
             rc.ConfirmSearch();
-            yield return null;
-            yield return null;
+            yield return Settle();
             if (rc.LastSearch == null) Fail("수색 결과가 없다");
             yield return Shot("26-search-result");
 
@@ -378,12 +376,10 @@ namespace RiggedScale
             rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight)).trace = 1;                   // 흔적 1: 열리면 1점
             if (!rc.ContinueAfterSettlement()) Fail("정산 뒤로 넘어가지 못했다");
             if (!rc.InspectorSearch) Fail("감찰관이 오지 않았다");
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("27-inspector-tidy");
             rc.ConfirmSearch();
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("28-inspector-result");
 
             // 29. 시계공: 1.5초 궤적 곡선
@@ -398,8 +394,7 @@ namespace RiggedScale
             Put(rc, w1, 1, 0, false);
             Put(rc, w2, 1, 0, false);                                                   // B1 2층
             Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.Snail)), 0, 2, false);            // 조금 무겁게: 곡선이 내려간다
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("29-watchmaker-trajectory");
 
             // 30~31. 도굴꾼: 던지기 예약, 그리고 착지한 뒤
@@ -417,8 +412,7 @@ namespace RiggedScale
             for (int i = 0; i < 9 && freeCol < 0; i++)
                 if (!rc.BossCellTaken(i / 3, i % 3)) { freeCol = i / 3; freeRow = i % 3; }
             if (!rc.TryPlanThrow(stone.uid, freeCol, freeRow, 1.0f, out why)) Fail("던지기를 예약하지 못했다: " + why);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("30-graverobber-plan");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 140));
@@ -439,8 +433,7 @@ namespace RiggedScale
             ItemInstance fuel = rc.bag.Add(rc.FindDef(Stage2Items.Coolant));
             Put(rc, fuel, 1, 2, false);                                                 // B3의 냉각 스프레이(0.15 kg)를 태운다
             if (!rc.TryPlanBurn(fuel.uid, out why)) Fail("태울 소품을 지정하지 못했다: " + why);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("32-arsonist-plan");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
             yield return Until(() => rc.Result != null && rc.Result.committed);
@@ -461,8 +454,7 @@ namespace RiggedScale
             Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.C4)), 0, 2, false);
             Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)), 1, 2, false);
             Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)), 2, 2, false);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("34-detonate-button");
             if (!rc.Detonate(out why)) Fail("기폭하지 못했다: " + why);
             yield return Until(() => rc.EndingTime >= 1.45f);
@@ -478,10 +470,21 @@ namespace RiggedScale
             rc = game.Run;
             yield return ForfeitDeals(rc, 4);
             if (rc.State != DealState.ActSettlement) Fail("데모 정산으로 가지 못했다: " + rc.State);
-            yield return null;
-            yield return null;
+            yield return Settle();
             yield return Shot("37-demo-end");
             game.demo = false;
+
+            // 56. 의심이 100%가 되어 들통난 끝: 점수와 기록
+            game.NewRun();
+            rc = game.Run;
+            yield return Until(() => rc.State == DealState.Placement);
+            rc.DebugSetSuspicion(95);
+            rc.Forfeit();
+            yield return null;
+            rc.ConfirmResult();
+            yield return Until(() => rc.State == DealState.RunOver && rc.StateTime >= 2.2f);
+            yield return Settle();
+            yield return Shot("56-busted");
 
             // ───── 2단계 묶음 5: 연출 5가지 (명세 4.1) ─────
             game.job = JobKind.None;
@@ -648,6 +651,21 @@ namespace RiggedScale
             while (!done()) yield return null;
         }
 
+        /// <summary>소품 그림이 다 그려지고, 판이 미끄러져 들어와 자리를 잡을 때까지 기다린다. 게임의 시간은 멈춰 둔다.</summary>
+        IEnumerator Settle(float sec = 0.7f)
+        {
+            bool held = game.HoldTime;
+            game.HoldTime = true;
+            float start = Time.realtimeSinceStartup;
+            int frames = 0;
+            while (Time.realtimeSinceStartup - start < 20f && (game.HudIconsWaiting > 0 || frames < 6 || Time.realtimeSinceStartup - start < sec))
+            {
+                frames++;
+                yield return null;
+            }
+            game.HoldTime = held;
+        }
+
         /// <summary>
         /// 화면 한 장. 찍는 그림만 가장 좋은 화질로 그린다: 가상 화면은 그래픽 카드 없이 그려서 평소에는 가장 낮은 단계로 돈다.
         /// 그동안 게임의 시간을 붙잡아 두므로, 오래 걸려도 찍으려던 순간이 그대로 찍힌다.
@@ -665,6 +683,8 @@ namespace RiggedScale
             File.WriteAllBytes(Path.Combine(dir, "jpg", name + ".jpg"), tex.EncodeToJPG(85));     // 로그로 옮길 때 쓰는 작은 판
             Destroy(tex);
             shots++;
+            if (game.HudMissingGlyphs > 0) Debug.LogError("[캡처] " + name + ": 글꼴에 없는 글자 " + game.HudMissingGlyphs + "개");
+            missing += game.HudMissingGlyphs;
             Debug.Log("[캡처] " + name + " (" + Screen.width + "x" + Screen.height + ")");
             game.LookStep = step;
             yield return null;

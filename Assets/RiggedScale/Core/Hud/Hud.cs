@@ -92,6 +92,7 @@ namespace RiggedScale.Core
             hot = g.At(view.mouseX, view.mouseY);
             if (!view.mouseDown) held = default(HudHit);
             g.Clear();
+            builds++;
             if (rc == null) return;
             switch (rc.State)
             {
@@ -108,6 +109,9 @@ namespace RiggedScale.Core
             if (v.debug) DebugPanel();
             if (v.paused) PauseMenu();
         }
+
+        /// <summary>몇 번째 그림인가. 화면이 끊기지 않고 이어졌는지 볼 때 쓴다.</summary>
+        int builds;
 
         /// <summary>마우스 단추를 눌렀다: 누른 자리. 떼는 자리(Release)와 같아야 눌린 것이다.</summary>
         public HudHit Press(float x, float y)

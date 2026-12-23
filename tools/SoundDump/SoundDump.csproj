@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- 임시 효과음 13개와 리플레이 소리 한 줄을 WAV 파일로 쓴다. Unity 없이 귀로 들어 보는 용도.
+  <!-- 효과음 전부와 리플레이 소리 두 줄을 WAV 파일로 쓴다. Unity 없이 귀로 들어 보는 용도.
        쓰는 법은 README의 '소리를 파일로 들어 보기'에 있다. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
