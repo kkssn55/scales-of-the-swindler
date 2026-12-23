@@ -347,7 +347,7 @@ namespace RiggedScale.Core.Tests
             S2.PlaceEmptyBars(rc);          // 1.2 kg 대 3.15 kg: 붕괴
             DealResult r = S2.RingAndResolve(rc);
             Assert.AreEqual(DealOutcome.Collapse, r.outcome);
-            Assert.AreEqual(30, r.suspicionAdded, "붕괴는 실패 +20 대신 +30");
+            Assert.AreEqual(30, r.suspicionAdded, "붕괴는 실패의 의심 대신 +30");
         }
 
         [Test]

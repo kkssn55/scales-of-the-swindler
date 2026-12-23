@@ -88,14 +88,14 @@ namespace RiggedScale.Balance
             b.AppendLine("### " + style.name + ": " + runs.Length + "판, 완주 " + ClearPercent.ToString("0.0") + "%, 성사 " + Wins.ToString("0.0") + "/20");
             b.AppendLine("끝: " + string.Join(", ", runs.GroupBy(r => r.end).OrderByDescending(g => g.Count()).Select(g => g.Key + " " + g.Count())));
             b.AppendLine();
-            b.AppendLine("| 막 | 들어감 | 넘어감 | 성사율 | 빗나감 | 칸이 없음 | 돈이 없음 | 늦음 | 정산 전 돈 | 정산 전 의심 | 못 갚음 |");
-            b.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|");
+            b.AppendLine("| 막 | 들어감 | 넘어감 | 성사율 | 빗나감 | 칸이 없음 | 돈이 없음 | 의심이 넘침 | 늦음 | 정산 전 돈 | 정산 전 의심 | 못 갚음 |");
+            b.AppendLine("|---|---|---|---|---|---|---|---|---|---|---|---|");
             for (int a = 1; a <= 5; a++)
             {
                 RunLog[] there = runs.Where(r => r.lastDeal > (a - 1) * 4).ToArray(), paid = there.Where(r => r.fundsAtSettlement[a] >= 0).ToArray();
                 DealEnd[] deals = there.SelectMany(r => Enumerable.Range(a * 4 - 3, 4).Where(d => d <= r.lastDeal).Select(d => r.deals[d])).ToArray();
                 string Share(DealEnd e) { return Percent(deals.Count(x => x == e), deals.Length).ToString("0") + "%"; }
-                b.AppendLine("| " + a + " | " + there.Length + " | " + PassPercent(a).ToString("0") + "% | " + Share(DealEnd.Success) + " | " + Share(DealEnd.Failed) + " | " + Share(DealEnd.BagFull) + " | " + Share(DealEnd.TooPoor) + " | " + Share(DealEnd.TooLate)
+                b.AppendLine("| " + a + " | " + there.Length + " | " + PassPercent(a).ToString("0") + "% | " + Share(DealEnd.Success) + " | " + Share(DealEnd.Failed) + " | " + Share(DealEnd.BagFull) + " | " + Share(DealEnd.TooPoor) + " | " + Share(DealEnd.TooRisky) + " | " + Share(DealEnd.TooLate)
                     + " | " + (paid.Length == 0 ? "-" : paid.Average(r => r.fundsAtSettlement[a]).ToString("0") + "G") + " | " + (paid.Length == 0 ? "-" : paid.Average(r => r.suspicionAtSettlement[a]).ToString("0") + "%")
                     + " | " + Percent(paid.Count(r => r.unpaid[a]), there.Length).ToString("0") + "% |");
             }

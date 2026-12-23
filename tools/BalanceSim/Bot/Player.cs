@@ -5,7 +5,7 @@ using RiggedScale.Core;
 
 namespace RiggedScale.Balance
 {
-    public enum DealEnd { NotReached, Success, Failed, BagFull, TooPoor, TooLate }
+    public enum DealEnd { NotReached, Success, Failed, BagFull, TooPoor, TooRisky, TooLate }
 
     /// <summary>한 판의 기록. 거래의 번호는 1부터다.</summary>
     public sealed class RunLog
@@ -145,13 +145,32 @@ namespace RiggedScale.Balance
         /// <summary>조리법대로 놓는다. 환경의 경우에 맞는 자리부터 보고, 3초를 돌려 성사하는 것을 쓴다.</summary>
         bool Arrange(Recipe r)
         {
-            foreach (int c in RecipeBook.CaseOrder(rc.Mods, r.setups.Length))
-                if (Lay(r, r.setups[c]) && Works(null)) return true;
+            RoundMods[] maybe = Believed();
+            foreach (int c in RecipeBook.CaseOrder(maybe[0], r.setups.Length))
+                if (Lay(r, r.setups[c]) && maybe.All(m => Works(null, m))) return true;
+            // 두 시각에 다 서는 자리가 없으면 하나로 찍는다
+            RoundMods guess = maybe[maybe.Length > 1 ? dice.Next(maybe.Length) : 0];
+            foreach (int c in RecipeBook.CaseOrder(guess, r.setups.Length))
+                if (Lay(r, r.setups[c]) && Works(null, guess)) return true;
             Clear();
             return false;
         }
 
-        bool Works(RampageRoll[] rolls) { return trial.Run(rc.Round, rc.boss, rc.layout.placed, rc.bag, rules, rc.Mods, rolls); }
+        /// <summary>
+        /// 사람이 아는 환경. 게임은 첩보를 사지 않으면 전차가 이른지(0.5초 아니면 1초) 늦은지(1.5초 아니면 2초)만 알려 주고,
+        /// 배치 중의 예측 빔도 전차를 빼고 보여 준다. 한 번 보고 되감은 뒤에는 안다. 파도는 바닥의 기울기로 보인다.
+        /// </summary>
+        RoundMods[] Believed()
+        {
+            RoundMods m = rc.Mods;
+            if (m.env != EnvKind.Basement || rewound > 0 || rc.EnvIntelKnown) return new[] { m };
+            RoundMods early = m, late = m;
+            early.envT0 = rc.TramIsEarly ? 0.5f : 1.5f;
+            late.envT0 = early.envT0 + 0.5f;
+            return new[] { early, late };
+        }
+
+        bool Works(RampageRoll[] rolls, RoundMods mods) { return trial.Run(rc.Round, rc.boss, rc.layout.placed, rc.bag, rules, mods, rolls); }
 
         void Clear() { foreach (PlacedItem p in rc.layout.Snapshot()) rc.RemoveFromPan(p.uid); }
 
@@ -209,7 +228,7 @@ namespace RiggedScale.Balance
                     int col = i / 6, row = i / 2 % 3;
                     bool rotated = i % 2 == 1;
                     if (!rc.TryMove(p.uid, col, row, rotated, 1, out _)) continue;
-                    if (rc.layout.placed.Count == before.Length && rc.VisibleBars >= rc.Round.requiredBars && Works(rc.Rolls) != miss) moves.Add((p.uid, col, row, rotated));
+                    if (rc.layout.placed.Count == before.Length && rc.VisibleBars >= rc.Round.requiredBars && Works(rc.Rolls, rc.Mods) != miss) moves.Add((p.uid, col, row, rotated));
                     Clear();
                     foreach (PlacedItem q in before.OrderBy(q => q.cell.z)) rc.TryPlace(q.uid, q.cell.x, q.cell.y, q.rotated, q.walkDir, out _);
                 }
@@ -309,7 +328,7 @@ namespace RiggedScale.Balance
             if (inTime && plan == null)
             {
                 bool bag = planner.OnlyBagIsShort(rc, deal, half);
-                log.deals[deal] = bag ? DealEnd.BagFull : DealEnd.TooPoor;
+                log.deals[deal] = bag ? DealEnd.BagFull : planner.OnlySuspicionIsShort(rc, deal, half) ? DealEnd.TooRisky : DealEnd.TooPoor;
                 while (rc.CompressOffered && Spend(PlayerStyle.Click) && rc.TryCompress(out _)) { }
             }
             else if (inTime && !Carry(plan))

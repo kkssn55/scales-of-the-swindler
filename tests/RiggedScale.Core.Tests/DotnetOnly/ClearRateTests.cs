@@ -59,7 +59,7 @@ namespace RiggedScale.Core.Tests
             Assert.GreaterOrEqual(won[4], 15.0, "악마의 막도 할 만하다: " + curve);
         }
 
-        /// <summary>명세 1.6: 20거래를 다 치르면 25~40분. 사람 손의 시간과 연출 대기를 다 넣는다.</summary>
+        /// <summary>명세 1.8: 20거래를 다 치르면 25~40분. 사람 손의 시간과 연출 대기를 다 넣는다.</summary>
         [Test]
         public void FullRun_TakesTwentyFiveToFortyMinutes()
         {
@@ -69,6 +69,13 @@ namespace RiggedScale.Core.Tests
                 Assert.Greater(m.Length, 20, s.style.name);
                 Assert.That(m[m.Length / 2], Is.InRange(25.0, 40.0), s.style.name + "의 가운데 값 (분)");
             }
+        }
+
+        /// <summary>명세 1.8: 거래당 75~120초. 돈이 없어 바로 포기한 거래는 빼고, 저울에 올린 거래로 본다.</summary>
+        [Test]
+        public void PlayedDeal_Takes75To120Seconds()
+        {
+            foreach (Survey s in new[] { careful, ordinary }) Assert.That(s.PlayedDealSec, Is.InRange(75.0, 120.0), s.style.name);
         }
 
         /// <summary>봇의 셈이 게임과 어긋나면 완주율도 믿을 수 없다: 다 사 놓고 못 놓는 거래가 없어야 한다.</summary>

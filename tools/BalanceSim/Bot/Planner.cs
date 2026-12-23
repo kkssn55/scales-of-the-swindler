@@ -44,7 +44,7 @@ namespace RiggedScale.Balance
 
         static int Price(string id) { return RecipeBook.Def(id).priceG; }
 
-        IEnumerable<Plan> Options(RunController rc, Wallet now, int deal, HashSet<string> half, bool canPress, int bagSlots, float secLeft)
+        IEnumerable<Plan> Options(RunController rc, Wallet now, int deal, HashSet<string> half, bool canPress, int bagSlots, float secLeft, int suspicionCap = 100)
         {
             BossDef boss = acts[(deal - 1) / 4];
             int k = (deal - 1) % 4;
@@ -75,7 +75,7 @@ namespace RiggedScale.Balance
                         if (r.part > 0 && (w.cash / 500 != r.cash || Math.Abs(w.cash % 500 - 50 * r.part) > 35)) continue;
                         var plan = new Plan { recipe = r, press = press, pressLast = last == 1, stethoscope = counter, partG = r.part > 0 ? w.cash % 500 : 0, after = w };
                         w.Deal(r, boss, boss.rounds[k], counter);
-                        if (w.suspicion < 100) yield return plan;
+                        if (w.suspicion < suspicionCap) yield return plan;
                     }
             }
         }
@@ -163,6 +163,12 @@ namespace RiggedScale.Balance
         public bool OnlyBagIsShort(RunController rc, int deal, HashSet<string> half)
         {
             return Options(rc, Wallet.Read(rc), deal, half, rc.CompressOffered, 99, rules.maintenanceSec).Any();
+        }
+
+        /// <summary>돈은 되는데, 성사해도 의심이 100%에 닿아서 못 하는가. 칸은 비우면 되므로 따지지 않는다.</summary>
+        public bool OnlySuspicionIsShort(RunController rc, int deal, HashSet<string> half)
+        {
+            return Options(rc, Wallet.Read(rc), deal, half, rc.CompressOffered, 99, rules.maintenanceSec, int.MaxValue).Any();
         }
     }
 }
