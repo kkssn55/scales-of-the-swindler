@@ -199,6 +199,7 @@ namespace RiggedScale
         void Update()
         {
             // 일시정지: 스텝과 모든 타이머, 붕괴 연출을 멈춘다. timeScale은 건드리지 않는다.
+            if (FrameProbe.On) FrameProbe.Begin(rc.State + " " + rc.Phase + " " + rc.StepIndex);
             RunPending();
             // 리플레이를 보거나 내보내는 동안에는 게임이 멈춰 있고, 장면은 리플레이가 그린다
             if (replaying)
@@ -208,12 +209,16 @@ namespace RiggedScale
             }
             float dt = pause.IsPaused || HoldTime ? 0f : FrameSec();
             if (dt > 0f) rc.Tick(dt);
+            FrameProbe.Mark("규칙");
             RecordRunIfOver();
             stageClock += dt;
             SyncView(dt);
+            FrameProbe.Mark("장면");
             SyncFx(dt);
+            FrameProbe.Mark("연출");
             // 도장 직후: 0.08초 멈췄다가 0.5초 동안 0.3배속으로 무너진다 (2단계 명세 4.1)
             if (dt > 0f) debris.Step(dt * FxTimeScale);
+            FrameProbe.Mark("파편");
         }
 
         const float LongestFrameSec = 1f / 3f;      // Unity의 Maximum Allowed Timestep과 같다

@@ -52,6 +52,7 @@ namespace RiggedScale.Tests
 
         static PrototypeGame FindOrCreate()
         {
+            FrameProbe.On = true;
             PrototypeGame game = Object.FindFirstObjectByType<PrototypeGame>();
             if (game == null) game = new GameObject("RiggedScale Prototype (test)").AddComponent<PrototypeGame>();
             return game;
