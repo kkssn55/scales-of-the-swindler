@@ -75,6 +75,28 @@ static class ShopMoments
             rc.lootOffer.Add(new LootOption { kind = LootKind.Ease, tier = 2, amount = 12 });
             return rc;
         };
+        // 현금이 넘쳐 칸이 열세 개가 된 악마의 거래: 좁은 칸에서 눈금과 무게가 겹치지 않는가
+        GameView.Moments["crowded"] = () =>
+        {
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), 7u, null);
+            rc.StartRun();
+            rc.DebugJumpToAct(4);
+            for (int i = 0; i < 80 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
+            rc.Tick(1f);
+            foreach (string id in new[] { Stage2Items.HotIron, Stage2Items.DryIce, Stage2Items.UnderWeight }) rc.bag.Add(rc.FindDef(id));
+            rc.bag.cashG = 1700;
+            string why;
+            foreach (ItemInstance it in rc.bag.items) if (it.data.id == PrototypeContent.FakeGold && rc.TryPlace(it.uid, 2, 0, false, 1, out why)) break;
+            return rc;
+        };
+        // 전리품을 고른 바로 뒤: 말이 상점 칸을 덮지 않는가
+        GameView.Moments["taken"] = () =>
+        {
+            RunController rc = Moments.Shop();
+            Pick(rc);
+            GameView.Touch = (v, hud) => v.maintAt = v.clock - 0.3f;
+            return rc;
+        };
         GameView.Moments["bought"] = () =>
         {
             RunController rc = Moments.Shop();

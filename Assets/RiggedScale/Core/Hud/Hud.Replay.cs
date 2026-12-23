@@ -134,7 +134,8 @@ namespace RiggedScale.Core
         {
             float flash = 1f - V3.Step(0f, 0.16f, t), cy = h * SubY - 20f;
             string word = clip.stamped ? "쾅!" : "와르르!";
-            if (flash > 0f) g.Box(0f, 0f, w, h, Ink.Hex(0xFFF1D0).Fade(0.30f * flash));
+            // 화면 전체를 덮으면 검은 구석이 잿빛으로 뜬다: 도장 자리에서만 번쩍인다
+            if (flash > 0f) g.Glow(w * 0.5f, cy, w * 0.40f, h * 0.55f, Ink.Hex(0xFFF1D0).Fade(0.55f * flash));
             g.Bend(1f + 0.9f * (1f - V3.Step(0f, 0.09f, t)), clip.stamped ? -4f : 5f * V3.Sin(t * 50f), w * 0.5f, cy);
             if (clip.stamped) g.Text(word, w * 0.5f, cy, 170f, Ivory, Ink.Hex(0xE8D3A8), HudAlign.Center, HudFont.Black, 10f, Black.Fade(0.94f), 7f);
             else RedText(word, w * 0.5f, cy, 150f);

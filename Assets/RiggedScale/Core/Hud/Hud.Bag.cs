@@ -125,13 +125,22 @@ namespace RiggedScale.Core
 
             // 아래 줄: 내구도 눈금과 무게
             float py = sy + size - 12f;
+            int marks = it.data.noWear ? 0 : Math.Min(6, it.data.maxDurability);
+            string kg = it.data.massCountsOnScale ? F2(it.BagMassKg) : "";
+            // 칸이 좁아 눈금과 무게가 한 줄에 못 서면 눈금을 한 줄 올린다. 가운데에 글이 적힌 칸은 무게를 뺀다 (설명에 있다)
+            float my = py;
+            if (kg.Length > 0 && marks > 0 && 7f + marks * 10f + HudFonts.Width(HudFont.Sans, kg, 13f) + 7f > sw)
+            {
+                if (onPan || isSealed) kg = "";
+                else my = py - 13f;
+            }
             if (!it.data.noWear)
             {
-                int max = Math.Min(6, it.data.maxDurability), left = it.Durability;
+                int max = marks, left = it.Durability;
                 for (int k = 0; k < max; k++)
-                    g.Box(sx + 7f + k * 10f, py - 3.5f, 8f, 7f, k < left ? (left == 1 ? Ink.Mix(Red, Ink.Hex(0xFFB09A), WearFx.Pulse(v.clock)) : Gold) : Black.Fade(0.65f), 2f);
+                    g.Box(sx + 7f + k * 10f, my - 3.5f, 8f, 7f, k < left ? (left == 1 ? Ink.Mix(Red, Ink.Hex(0xFFB09A), WearFx.Pulse(v.clock)) : Gold) : Black.Fade(0.65f), 2f);
             }
-            if (it.data.massCountsOnScale) g.Text(F2(it.BagMassKg), sx + sw - 7f, py, 13f, Ivory.Fade(onPan ? 0.5f : 0.95f), Ivory.Fade(onPan ? 0.5f : 0.95f), HudAlign.Right, HudFont.Sans, 1.8f, Black.Fade(0.8f), 0f);
+            if (kg.Length > 0) g.Text(kg, sx + sw - 7f, py, 13f, Ivory.Fade(onPan ? 0.5f : 0.95f), Ivory.Fade(onPan ? 0.5f : 0.95f), HudAlign.Right, HudFont.Sans, 1.8f, Black.Fade(0.8f), 0f);
             // 흔적: 보스가 살필 때 걸리는 것
             for (int k = 0; k < Math.Min(5, it.TraceTotal); k++) g.Ring(sx + sw - 9f - k * 10f, sy + 10f, 3.6f, 3.6f, Red);
             // 시한 장치: 겉이나 속의 것이 몇 초에 터지거나 켜지는가. 속의 그림과 흔적 점 사이에 적고, 좁으면 설명에 맡긴다

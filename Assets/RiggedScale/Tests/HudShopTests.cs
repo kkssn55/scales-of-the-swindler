@@ -380,6 +380,33 @@ namespace RiggedScale.Tests
             Assert.AreEqual(DealState.DealIntro, rc.State);
         }
 
+        /// <summary>방금 한 일을 알리는 말은 가운데에 뜨되, 이미 펼쳐진 상점 칸을 덮지 않는다.</summary>
+        [Test]
+        public void FreshWord_StaysOffTheShelves([Range(0, 5)] int size, [Values(MaintAction.Loot, MaintAction.Buy)] MaintAction done)
+        {
+            RunController rc = At(0, 0);
+            string why;
+            if (done == MaintAction.Loot)
+            {
+                rc.lootOffer.Add(Offers[0]);
+                Assert.IsTrue(rc.TryPickLoot(0, out why), why);
+            }
+            else Assert.IsTrue(rc.TryBuy(Stage2Items.DryIce, out why), why);
+            Assert.AreEqual(done, rc.LastMaintAction);
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[size], null, 12f, out hud, out v);
+            v.maintAt = v.clock - 0.3f;
+            hud.Build(v, 0.02f);
+            float shelf = float.MaxValue;
+            foreach (HudHit hit in hud.g.hits) if (hit.act == HudAct.Buy) shelf = Math.Min(shelf, hit.x);
+            HudDraw word = hud.g.draws.Find(d => d.kind == HudKind.Text && (d.text == "챙겼다!" || d.text.Contains("샀다")));
+            Assert.IsNotNull(word.text, "방금 한 일을 알린다");
+            float right = word.x + word.w;                          // 글은 여러 토막일 수 있지만 뒤의 토막이 더 오른쪽이다
+            foreach (HudDraw d in hud.g.draws) if (d.kind == HudKind.Text && d.text != null && d.y == word.y && d.h == word.h) right = Math.Max(right, d.x + d.w);
+            Assert.Less(right, shelf, word.text);
+        }
+
         /// <summary>가방 위 단추 일곱 개가 한꺼번에 나오는 가장 붐비는 정비. 4:3 창에서도 리플레이 단추를 덮지 않는다.</summary>
         [Test]
         public void QuickRow_FitsWithAllSevenButtons()

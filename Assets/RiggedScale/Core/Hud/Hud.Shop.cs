@@ -88,8 +88,11 @@ namespace RiggedScale.Core
                 case MaintAction.Intel: word = "귀띔을 *들었다*"; break;
             }
             if (word == null) return;
-            float cx = w * 0.5f, cy = QuickY - 34f, was = g.Alpha(1f - V3.Step(0.65f, 0.9f, t));
-            if (rc.LastMaintAction == MaintAction.Loot)
+            // 가운데에 뜨되 상점 칸은 덮지 않는다
+            bool taken = rc.LastMaintAction == MaintAction.Loot;
+            float half = HudFonts.Width(taken ? HudFont.Black : HudFont.Sans, word.Replace("*", ""), taken ? 76f : 30f) * 0.5f + 16f;
+            float cx = Math.Min(w * 0.5f, WaresX - half), cy = QuickY - 34f, was = g.Alpha(1f - V3.Step(0.65f, 0.9f, t));
+            if (taken)
             {
                 float k = V3.Step(0f, 0.55f, open);
                 cy = h * 0.46f;
