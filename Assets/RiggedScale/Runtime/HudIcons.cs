@@ -51,7 +51,7 @@ namespace RiggedScale
                     Want(wanted, rest);
                     wanted.Add(Bag.CompressedGoldDef);
                 }
-                sheet = new Texture2D(Columns * Cell, rows * Cell, TextureFormat.RGBA32, true) { name = "rs icons", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, mipMapBias = -0.4f, hideFlags = HideFlags.HideAndDontSave };
+                sheet = new Texture2D(Columns * Cell, rows * Cell, TextureFormat.RGBA32, true) { name = "rs icons", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, mipMapBias = -0.4f, anisoLevel = 0, hideFlags = HideFlags.HideAndDontSave };
                 sheet.SetPixels32(new Color32[Columns * Cell * rows * Cell]);
                 sheet.Apply(true);
             }

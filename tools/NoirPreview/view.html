@@ -168,7 +168,7 @@ function screen(hud, W, H) {
   const raw = Uint8Array.from(atob(hud.vertices), ch => ch.charCodeAt(0)), idx = new Uint32Array(hud.quads * 6);
   for (let i = 0; i < hud.quads; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
   const o = programs.RsHud[0], vb = buffer(gl.ARRAY_BUFFER, raw), ib = buffer(gl.ELEMENT_ARRAY_BUFFER, idx), ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  use(o, { unity_ObjectToWorld: ident, unity_WorldToObject: ident, UNITY_MATRIX_V: ident, _WorldSpaceCameraPos: [0, 0, 0], UNITY_MATRIX_VP: [2 / W, 0, 0, 0, 0, -2 / H, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1] },
+  use(o, { unity_ObjectToWorld: ident, unity_WorldToObject: ident, UNITY_MATRIX_V: ident, _WorldSpaceCameraPos: [0, 0, 0], UNITY_MATRIX_VP: ident, UNITY_MATRIX_P: [2 / W, 0, 0, 0, 0, -2 / H, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1] },
     { _FontSans: type, _FontBlack: type, _FontSerif: type, _Icons: tex.icons });
   for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
   gl.bindBuffer(gl.ARRAY_BUFFER, vb);

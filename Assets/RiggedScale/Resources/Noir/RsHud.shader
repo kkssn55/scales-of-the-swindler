@@ -79,7 +79,9 @@ Shader "RiggedScale/Hud"
             v2f vert (appdata v)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                // 정점은 이미 화면의 픽셀이다. 카메라의 자리는 읽지 않는다: OnGUI 밖에서 부른 Graphics.DrawMeshNow에는 마지막 카메라의 것이 남아 있어
+                // UnityObjectToClipPos를 쓰면 글과 단추가 비스듬히 누워 잘려 나간다
+                o.pos = mul(UNITY_MATRIX_P, float4(v.vertex.xyz, 1));
                 o.color = Tone(v.color);
                 o.uv0 = v.uv0;
                 o.uv1 = v.uv1;
@@ -121,7 +123,9 @@ Shader "RiggedScale/Hud"
             float4 frag (v2f i) : SV_Target
             {
                 float kind = i.uv1.w;
-                float2 across = ddx(i.uv0.xy), down = ddy(i.uv0.xy);
+                // 기울기는 그림에만 쓴다. 다른 종류의 uv0은 픽셀 길이라 그대로 두면 그림을 터무니없이 넓게 읽는다 (갈래를 다 셈하는 장치에서는 그 값을 치른다)
+                float drawn = kind > 5.5 ? 1 : 0;
+                float2 across = ddx(i.uv0.xy) * drawn, down = ddy(i.uv0.xy) * drawn;
                 if (kind < 0.5) return Box(i.uv0.xy, i.uv0.zw, i.uv1.x, i.uv1.y, i.uv1.z, i.color, i.rim);
                 if (kind < 1.5) return Ring(i.uv0.xy, i.uv0.z, i.uv0.w, i.uv1.x, i.uv1.y, i.color);
                 if (kind < 2.5)

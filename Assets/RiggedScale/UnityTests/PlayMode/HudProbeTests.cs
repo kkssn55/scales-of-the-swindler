@@ -65,81 +65,18 @@ namespace RiggedScale.Tests
             if (!set) Debug.Log("[탐침] SetPass가 거짓이다");
         }
 
-        static void Command(Material m, Mesh mesh, int w, int h, bool own)
-        {
-            var c = new CommandBuffer();
-            if (own)
-            {
-                c.SetRenderTarget(RenderTexture.active);
-                c.SetViewProjectionMatrices(Matrix4x4.identity, Matrix4x4.Ortho(0f, w, h, 0f, -1f, 1f));
-            }
-            else
-            {
-                GL.PushMatrix();
-                GL.LoadPixelMatrix(0f, w, h, 0f);
-            }
-            c.DrawMesh(mesh, Matrix4x4.identity, m, 0, 0);
-            Graphics.ExecuteCommandBuffer(c);
-            c.Release();
-            if (!own) GL.PopMatrix();
-        }
-
-        static Mesh Square(bool wide, bool dynamic)
-        {
-            var m = new Mesh();
-            if (dynamic) m.MarkDynamic();
-            if (wide) m.indexFormat = IndexFormat.UInt32;
-            m.vertices = new[] { new Vector3(0, 0, 0), new Vector3(320, 0, 0), new Vector3(320, 240, 0), new Vector3(0, 240, 0) };
-            m.colors32 = new[] { new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255), new Color32(255, 255, 255, 255) };
-            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
-            return m;
-        }
-
-        [UnityTest, Timeout(900000)]
-        public IEnumerator HudProbe2()
+        [UnityTest, Timeout(600000)]
+        public IEnumerator HudProbe3()
         {
             PrototypeGame game = new GameObject("probe").AddComponent<PrototypeGame>();
             yield return null;
             yield return null;
             float until = Time.realtimeSinceStartup + 20f;
             while (!(game.Run.State == DealState.Placement && game.Run.StateTime > 0.5f) && Time.realtimeSinceStartup < until) yield return null;
-            object painter = Get(game, "painter");
-            Debug.Log("[탐침] 스레드 " + SystemInfo.renderingThreadingMode + ", 비동기 컴파일 " + UnityEditor.ShaderUtil.allowAsyncCompilation);
-            Hud(game, "준비");
-            var hudMat = (Material)Get(painter, "material");
-            var mesh = (Mesh)Get(painter, "mesh");
-            var plain = new Material(Shader.Find("Hidden/Internal-Colored"));
-            Mesh a = Square(false, false), b = Square(true, false), c = Square(false, true);
-            Own("네모 16비트", false, (w, h) => Mesh(plain, a, w, h));
-            Own("네모 32비트", false, (w, h) => Mesh(plain, b, w, h));
-            Own("네모 움직이는 메시", false, (w, h) => Mesh(plain, c, w, h));
-            Own("네모 명령 버퍼", false, (w, h) => Command(plain, a, w, h, true));
-            Own("네모 다시", false, (w, h) => Mesh(plain, a, w, h));
-            Own("화면 메시 기본 셰이더", false, (w, h) => Mesh(plain, mesh, w, h));
-            Own("화면 메시 기본 셰이더 명령 버퍼", false, (w, h) => Command(plain, mesh, w, h, true));
-            Own("화면 메시 기본 셰이더 명령 버퍼 GL 행렬", false, (w, h) => Command(plain, mesh, w, h, false));
-            Own("화면 메시 기본 셰이더 다시", false, (w, h) => Mesh(plain, mesh, w, h));
-            Mesh copy = UnityEngine.Object.Instantiate(mesh);
-            Own("복사한 메시 기본 셰이더", false, (w, h) => Mesh(plain, copy, w, h));
-            Own("네모 행렬을 먼저 건 뒤", false, (w, h) => { GL.PushMatrix(); GL.LoadPixelMatrix(0f, w, h, 0f); GL.modelview = Matrix4x4.identity; plain.SetPass(0); Graphics.DrawMeshNow(a, Vector3.zero, Quaternion.identity); GL.PopMatrix(); });
-            Own("네모 z -1", false, (w, h) => { GL.PushMatrix(); GL.LoadPixelMatrix(0f, w, h, 0f); plain.SetPass(0); Graphics.DrawMeshNow(a, Matrix4x4.Translate(new Vector3(0f, 0f, -1f))); GL.PopMatrix(); });
-            Own("네모 z -50", false, (w, h) => { GL.PushMatrix(); GL.LoadPixelMatrix(0f, w, h, 0f); plain.SetPass(0); Graphics.DrawMeshNow(a, Matrix4x4.Translate(new Vector3(0f, 0f, -50f))); GL.PopMatrix(); });
-            Own("네모 LoadOrtho", false, (w, h) => { GL.PushMatrix(); GL.LoadOrtho(); plain.SetPass(0); Graphics.DrawMeshNow(a, Matrix4x4.Scale(new Vector3(1f / w, 1f / h, 1f))); GL.PopMatrix(); });
-            Own("네모 투영을 직접", false, (w, h) => { GL.PushMatrix(); GL.LoadProjectionMatrix(Matrix4x4.Ortho(0f, w, h, 0f, -1f, 1f)); GL.modelview = Matrix4x4.identity; plain.SetPass(0); Graphics.DrawMeshNow(a, Matrix4x4.identity); GL.PopMatrix(); });
-            Own("네모 화면 셰이더", false, (w, h) => Mesh(hudMat, a, w, h));
-            SubMeshDescriptor all = mesh.GetSubMesh(0);
-            foreach (int n in new[] { 1, 10, 100, 300 })
-            {
-                SubMeshDescriptor part = all;
-                part.indexCount = n * 6;
-                part.vertexCount = n * 4;
-                mesh.SetSubMesh(0, part, MeshUpdateFlags.DontRecalculateBounds);
-                Own("화면 메시 " + n + "조각", false, (w, h) => Mesh(hudMat, mesh, w, h));
-                if (n <= 100) Own("화면 메시 " + n + "조각 명령 버퍼", false, (w, h) => Command(hudMat, mesh, w, h, true));
-            }
-            mesh.SetSubMesh(0, all, MeshUpdateFlags.DontRecalculateBounds);
-            yield return new WaitForEndOfFrame();
-            Own("프레임 끝에서 네모", false, (w, h) => Mesh(plain, a, w, h));
+            Hud(game, "고친 뒤 첫째", true);
+            Hud(game, "고친 뒤 둘째");
+            yield return null;
+            Hud(game, "고친 뒤 다음 프레임");
             UnityEngine.Object.Destroy(game.gameObject);
             yield return null;
         }
@@ -196,9 +133,16 @@ using System; using System.IO; using UnityEditor; using UnityEngine;
             yield return new WaitForSecondsRealtime(2f);
             var info = new System.Diagnostics.ProcessStartInfo(UnityEditor.EditorApplication.applicationPath, "-projectPath /tmp/p2 -logFile /tmp/p2out/editor.log -force-glcore") { UseShellExecute = false };
             info.EnvironmentVariables["DISPLAY"] = ":77";
+            // 창 있는 에디터는 시작할 때 대화상자를 띄운다(관리자로 켰다는 것 등). 창 관리자를 두고 Enter를 눌러 넘긴다
+            File.WriteAllText("/tmp/p2help.sh", "export DISPLAY=:77\n(apt-get update -qq && apt-get install -y -qq openbox xdotool scrot) > /tmp/p2out/apt.log 2>&1\nopenbox &\nfor i in $(seq 1 60); do\n  sleep 10\n  echo \"$(date +%T) $(xdotool search --onlyvisible --name . getwindowname %@ 2>/dev/null | tr '\\n' '|')\" >> /tmp/p2out/windows.txt\n  [ $((i % 6)) = 2 ] && scrot -o /tmp/p2out/screen$i.png\n  [ -f /tmp/p2out/log.txt ] || xdotool key Return\ndone\n");
+            var help = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("bash", "/tmp/p2help.sh") { UseShellExecute = false });
+            yield return new WaitForSecondsRealtime(40f);
             var editor = System.Diagnostics.Process.Start(info);
-            float until = Time.realtimeSinceStartup + 1080f;
+            float until = Time.realtimeSinceStartup + 840f;
             while (!editor.HasExited && Time.realtimeSinceStartup < until) yield return new WaitForSecondsRealtime(1f);
+            if (!help.HasExited) help.Kill();
+            foreach (string f in new[] { "windows.txt", "apt.log" })
+                if (File.Exists("/tmp/p2out/" + f)) { string[] all = File.ReadAllLines("/tmp/p2out/" + f); for (int i = Math.Max(0, all.Length - 25); i < all.Length; i++) Debug.Log("[탐침] " + f + " " + all[i]); }
             Debug.Log("[탐침] 창 있는 에디터: " + (editor.HasExited ? "끝남 " + editor.ExitCode : "시간이 다 됐다"));
             if (!editor.HasExited) editor.Kill();
             if (!screen.HasExited) screen.Kill();

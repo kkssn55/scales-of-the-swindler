@@ -56,5 +56,16 @@ namespace RiggedScale.Core.Tests
             StringAssert.Contains("o.color = Tone(v.color);", text);
             StringAssert.Contains("o.rim = Tone(v.rim);", text);
         }
+
+        /// <summary>화면의 정점은 픽셀이다. 카메라의 자리를 곱하면, OnGUI 밖에서 그릴 때 마지막 카메라를 따라 기울어 잘려 나간다.</summary>
+        [Test]
+        public void Hud_DoesNotLookThroughTheCamera()
+        {
+            string path = Path.Combine(Dir(), "RsHud.shader");
+            if (!File.Exists(path)) Assert.Ignore("셰이더 폴더가 없는 곳에서 돌고 있다: " + path);
+            string text = Regex.Replace(File.ReadAllText(path), "//[^\n]*", "");
+            StringAssert.Contains("mul(UNITY_MATRIX_P, float4(v.vertex.xyz, 1))", text);
+            StringAssert.DoesNotMatch("UnityObjectToClipPos|UNITY_MATRIX_V\\b|UNITY_MATRIX_M?VP|unity_ObjectToWorld", text);
+        }
     }
 }
