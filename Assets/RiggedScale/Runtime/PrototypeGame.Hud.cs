@@ -42,7 +42,14 @@ namespace RiggedScale
         void EndGhost()
         {
             snapper.Reset();
-            if (ghost != null) ghost.SetActive(false);
+            HideGhost();
+        }
+
+        void HideGhost()
+        {
+            if (ghost == null) return;
+            ghost.SetActive(false);
+            ghostCells.SetActive(false);
         }
 
         void Defer(System.Action action) { pending.Add(action); }
@@ -192,7 +199,7 @@ namespace RiggedScale
             }
             else if (ghost.activeSelf && e.type == EventType.Repaint)
             {
-                ghost.SetActive(false);
+                HideGhost();
             }
         }
 
@@ -1172,10 +1179,10 @@ namespace RiggedScale
         bool TryGetPanCell(Vector2 guiMouse, float scale, int cols, int rows, out int col, out int row)
         {
             col = row = 0;
-            var screen = new Vector3(guiMouse.x * scale, Screen.height - guiMouse.y * scale, 0f);
-            Ray ray = cam.ScreenPointToRay(screen);
+            // 장면은 화면보다 작은 그림에 그릴 수도 있다: 마우스의 픽셀을 그 그림의 픽셀로 바꾼다
+            Ray ray = cam.ScreenPointToRay(new Vector3(guiMouse.x * scale, Screen.height - guiMouse.y * scale, 0f) * look.ScreenToScene);
             // Placement에서는 빔이 0°라 접시 면이 수평이다
-            var plane = new Plane(Vector3.up, root.TransformPoint(new Vector3(0f, -ScaleGeometry.PanDrop, 0f)));
+            var plane = new Plane(Vector3.up, root.TransformPoint(new Vector3(0f, -ScaleGeometry.PanDrop - StageGeometry.PanSink, 0f)));
             float enter;
             if (!plane.Raycast(ray, out enter)) return false;
             Vector3 hit = root.InverseTransformPoint(ray.GetPoint(enter));
@@ -1262,18 +1269,25 @@ namespace RiggedScale
             drag.Footprint(out cols, out rows);
             if (def == null || zone != ZoneScene || !TryGetPanCell(guiMouse, scale, cols, rows, out col, out row))
             {
-                ghost.SetActive(false);
+                HideGhost();
                 return;
             }
             Cell3 cell;
             string reason;
             bool ok = drag.CanDropAt(col, row, out cell, out reason);
-            Vector3 pos, size;
-            PoseOf(def, cell, drag.Rotated, out pos, out size, out Quaternion rotation);
-            ghost.transform.localRotation = rotation;
-            ghost.transform.localPosition = pos + Vector3.up * 0.002f;
-            ghost.transform.localScale = size * 1.03f;
-            BoxTint.Set(ghost.GetComponent<Renderer>(), ok ? new Color(0.2f, 0.9f, 0.3f) : new Color(0.9f, 0.15f, 0.15f));
+            Vec3f pos, size;
+            float yaw;
+            StagePose.Item(def, cell, drag.Rotated, out pos, out size, out yaw);
+            // 놓을 소품이 유리처럼 비친다. 밑에는 차지할 칸이 깔린다. 놓을 수 있으면 초록, 없으면 붉은빛
+            ghostMaterial.color = ok ? new Color(0.25f, 1f, 0.40f, 0.55f) : new Color(1f, 0.16f, 0.12f, 0.55f);
+            ghost.GetComponent<MeshFilter>().sharedMesh = MeshBank.Item(def);
+            ghost.transform.localPosition = V(pos) + Vector3.up * (0.004f + 0.002f * Mathf.Sin(Time.unscaledTime * 6f));
+            ghost.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+            ghost.transform.localScale = new Vector3(size.x * 1.02f, def.IsCover ? size.y : size.y * 1.02f, size.z * 1.02f);
+            bool turned = yaw != 0f, flat = cell.z != PlacedItem.HangLayer;
+            ghostCells.transform.localPosition = new Vector3(pos.x, -ScaleGeometry.PanDrop + 0.0015f, pos.z);
+            ghostCells.transform.localScale = new Vector3((turned ? size.z : size.x) + 0.006f, 0.0012f, (turned ? size.x : size.z) + 0.006f);
+            ghostCells.SetActive(flat);
             ghost.SetActive(true);
         }
 

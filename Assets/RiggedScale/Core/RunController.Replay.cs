@@ -43,6 +43,7 @@ namespace RiggedScale.Core
             c.ready = false;
             c.dealNumber = DealNumber;
             c.bossName = boss.displayName;
+            c.bossId = boss.id;
             c.launchSeed = unchecked(runSeed + (uint)RoundIndex * 7919u);
             c.weights = Round.weights;
             c.placementSec = replayPlaceBase;

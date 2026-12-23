@@ -77,16 +77,22 @@ namespace RiggedScale
             return mesh;
         }
 
-        /// <summary>소품의 메시. 크기 1짜리라 물건의 localScale이 곧 실제 크기다.</summary>
+        /// <summary>소품의 메시. 크기 1짜리라 물건의 localScale이 곧 실제 크기다. 모델이 없는 소품(데이터로 새로 넣은 것)은 제 색의 상자다.</summary>
         public static Mesh Item(ItemDef def)
         {
-            Vec3f box = ItemModels.BoxOf(def);
-            string id = def.id;
-            return Get(ItemKey(id, box), () => ItemModels.Unit(id, box));
+            Mesh mesh;
+            if (Items.TryGetValue(def, out mesh) && mesh != null) return mesh;
+            if (Items.Count > 200) Items.Clear();       // 판마다 소품 목록이 새로 만들어진다
+            Items[def] = mesh = ItemModels.Has(def.id) ? GetItem(def.id, ItemModels.BoxOf(def)) : Cube(0f, 0f, 0.55f);
+            return mesh;
         }
+
+        static readonly Dictionary<ItemDef, Mesh> Items = new Dictionary<ItemDef, Mesh>();
+        static Mesh GetItem(string id, Vec3f box) { return Get(ItemKey(id, box), () => ItemModels.Unit(id, box)); }
 
         public static void BakeItem(ItemDef def)
         {
+            if (!ItemModels.Has(def.id)) return;
             Vec3f box = ItemModels.BoxOf(def);
             string id = def.id;
             Bake(ItemKey(id, box), () => ItemModels.Unit(id, box));

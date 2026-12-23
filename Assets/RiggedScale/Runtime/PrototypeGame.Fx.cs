@@ -14,7 +14,8 @@ namespace RiggedScale
         AudioLowPassFilter lowPass;
         AudioClip[] fxClips;
         readonly int[] fxPlayed = new int[FxSynth.SoundCount];
-        FxPost fxPost;
+        bool fxRewinding;
+        float fxGoldAt, fxGlitterAt = -10f;     // 금화가 어디까지 내려앉은 것을 셌는가, 마지막으로 반짝인 시각
         Texture2D vignetteTex, scanlineTex;
         Vector3 camBasePosition;
         GameObject snatchCloth;         // 보스가 잡아챈 천
@@ -49,11 +50,11 @@ namespace RiggedScale
         /// <summary>붕괴 연출이 흐르는 속도 (0: 히트스톱, 0.3: 슬로모, 1).</summary>
         public float FxTimeScale { get; private set; }
         /// <summary>되감기 화면 효과(색수차, 채도)를 쓸 수 있는가. 셰이더를 못 쓰는 환경이면 false.</summary>
-        public bool FxPostSupported { get { return fxPost != null && fxPost.Supported; } }
+        public bool FxPostSupported { get { return look != null && look.Supported; } }
         /// <summary>되감기 화면 효과가 지금 켜져 있는가.</summary>
-        public bool FxPostOn { get { return fxPost != null && fxPost.enabled; } }
+        public bool FxPostOn { get { return fxRewinding && FxPostSupported; } }
         /// <summary>되감기 화면 효과가 실제로 걸린 프레임 수.</summary>
-        public int FxPostFrames { get { return fxPost != null ? fxPost.Applied : 0; } }
+        public int FxPostFrames { get; private set; }
         /// <summary>이 소리를 지금까지 몇 번 냈는가 (테스트용).</summary>
         public int FxPlayed(FxSound sound) { return fxPlayed[(int)sound]; }
         /// <summary>소리 크기(0~1)와 음소거. 일시정지 메뉴에서 바꾸고 저장한다.</summary>
@@ -120,7 +121,6 @@ namespace RiggedScale
 
         void BuildFx()
         {
-            camBasePosition = cam.transform.position;
             if (cam.GetComponent<AudioListener>() == null && FindFirstObjectByType<AudioListener>() == null)
                 cam.gameObject.AddComponent<AudioListener>();
 
@@ -149,12 +149,7 @@ namespace RiggedScale
             lowPass = world.AddComponent<AudioLowPassFilter>();
             lowPass.cutoffFrequency = CountdownFx.OpenHz;
 
-            // 장면에 원래 있던 카메라를 빌려 쓰는 경우에는 이미 붙어 있을 수 있다
-            fxPost = cam.GetComponent<FxPost>();
-            if (fxPost == null) fxPost = cam.gameObject.AddComponent<FxPost>();
-            fxPost.enabled = false;
-
-            // 비네트: 가운데는 투명하고 모서리로 갈수록 검다. 세기는 그릴 때 알파로 준다.
+            // 비네트: 느와르 셰이더를 못 쓰는 장치에서만 그린다 (쓰면 RsPost가 렌즈에 입힌다). 가운데는 투명하고 모서리로 갈수록 검다
             const int n = 64;
             vignetteTex = new Texture2D(n, n, TextureFormat.RGBA32, false);
             vignetteTex.wrapMode = TextureWrapMode.Clamp;
@@ -178,7 +173,7 @@ namespace RiggedScale
                 scanlineTex.SetPixel(0, y, new Color(0f, 0f, 0f, y < RewindFx.ScanlinePeriodPx / 2 ? 1f : 0f));
             scanlineTex.Apply();
 
-            snatchCloth = Box("Snatched Cloth", root, Vector3.zero, new Vector3(0.14f, 0.004f, 0.14f), new Color(0.45f, 0.12f, 0.12f));
+            snatchCloth = look.Make("Snatched Cloth", root, null, Skin.Painted);
             snatchCloth.SetActive(false);
             BuildWearOutline();
         }
@@ -194,8 +189,8 @@ namespace RiggedScale
             if (replayAudio != null) Destroy(replayAudio);
             if (wearOutlineMaterial != null) Destroy(wearOutlineMaterial);
             if (previewMaterial != null) Destroy(previewMaterial);
+            if (ghostMaterial != null) Destroy(ghostMaterial);
             SaveSoundIfChanged();
-            if (fxPost != null) fxPost.enabled = false;
             if (cam != null) cam.transform.position = camBasePosition;
         }
 
@@ -246,7 +241,7 @@ namespace RiggedScale
         }
 
         /// <summary>프레임마다: 카메라(시야각, 셰이크), 되감기 화면 효과, 소리. SyncView 뒤에 부른다.</summary>
-        void SyncFx()
+        void SyncFx(float dt)
         {
             // 1. 3초 카운트다운: 비네트와 시야각
             float level = CountdownFx.Level(rc);
@@ -257,16 +252,28 @@ namespace RiggedScale
             bool impact = ImpactFx.Applies(rc);
             FxTimeScale = impact ? ImpactFx.TimeScale(rc.StateTime) : 1f;
             Vec3f shake = impact ? ImpactFx.ShakeOffset(rc.StateTime, unchecked((uint)seed + (uint)rc.RoundIndex)) : new Vec3f(0f, 0f, 0f);
-            cam.transform.position = camBasePosition + cam.transform.right * shake.x + cam.transform.up * shake.y;
+            cam.transform.position += cam.transform.right * shake.x + cam.transform.up * shake.y;
             FxShakeM = Mathf.Sqrt(shake.x * shake.x + shake.y * shake.y);
 
-            // 4. 되감기: 색수차와 채도
-            bool rewinding = RewindFx.Active(rc);
-            fxPost.chromatic = RewindFx.ChromaticNow(rc);
-            fxPost.saturation = RewindFx.Saturation(rc);
-            if (fxPost.enabled != rewinding) fxPost.enabled = rewinding;
+            // 4. 되감기: 색수차와 채도는 LightPlan이 렌즈의 값(NoirRig.Fx)에 넣고 RsPost가 그린다
+            fxRewinding = RewindFx.Active(rc);
+            if (FxPostOn) FxPostFrames++;
 
+            puffs.Step(dt);
+            SyncGlitter();
             SyncFxSounds();
+        }
+
+        /// <summary>금화가 내려앉을 때마다 접시에서 금가루가 튄다. 촘촘하면 0.09초에 한 번만.</summary>
+        void SyncGlitter()
+        {
+            if (!goldShown) { fxGoldAt = 0f; return; }
+            bool gem;
+            int landed = gold.LandedBetween(fxGoldAt, rc.SinceVerdict, out gem);
+            fxGoldAt = rc.SinceVerdict;
+            if (landed == 0 || stageClock - fxGlitterAt < 0.09f) return;
+            fxGlitterAt = stageClock;
+            puffs.Play(PuffKind.Glitter, panR.TransformPoint(new Vector3(ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop + 0.018f, 0f)), Vector3.one * 0.12f, 0f, gem ? 1.5f : 1f);
         }
 
         void SyncFxSounds()
@@ -283,6 +290,8 @@ namespace RiggedScale
             switch (state)
             {
                 case DealState.DealIntro:
+                    // 막이 오르고 등이 켜지는 순간, 갓에서 먼지가 떨어진다
+                    if (rc.RoundIndex == 0 && FxCue.Crossed(before, t, 0.13f)) puffs.Play(PuffKind.LampDust, V(StagePlan.LampAt), new Vector3(0.10f, 1f, 0.10f));
                     // 5. 카운터를 꺼내는 손이 닿는 순간 그 카운터의 효과음
                     if (rc.ActiveCounter != CounterKind.None && FxCue.Crossed(before, t, BossFx.PresentReachSec))
                         PlayFx(FxSynth.CounterSound(rc.ActiveCounter));
@@ -349,8 +358,15 @@ namespace RiggedScale
                     if (ImpactFx.Applies(rc))
                     {
                         // 2. 도장 임팩트(50 Hz 서브 베이스)는 도장이 찍혔을 때만, 금속 붕괴음은 히트스톱이 끝나는 순간
-                        if (entered && ImpactFx.Stamped(rc)) PlayFx(FxSound.StampImpact);
+                        if (entered && ImpactFx.Stamped(rc))
+                        {
+                            PlayFx(FxSound.StampImpact);
+                            puffs.Play(PuffKind.StampDust, V(new Vec3f(BossChoreography.StampSpot.x, StageGeometry.TableY + 0.004f, BossChoreography.StampSpot.z)), new Vector3(0.036f, 1f, 0.036f));
+                        }
                         if (FxCue.Crossed(before, t, ImpactFx.HitStopSec)) PlayFx(FxSound.MetalCollapse);
+                        // 넘어간 빔이 경첩 끝에 부딪히는 순간 불티가 튄다
+                        if (FxCue.Crossed(before < 0f ? -1f : ImpactFx.FxTime(before), ImpactFx.FxTime(t), CollapsePlan.BeamTiltSec * 0.88f))
+                            puffs.Play(PuffKind.Sparks, beamView.TransformPoint(new Vector3(0f, -0.012f, -0.03f)), Vector3.one * 0.05f);
                     }
                     else if (entered && rc.Result != null)
                     {
@@ -394,15 +410,30 @@ namespace RiggedScale
             fxTime = t;
         }
 
-        /// <summary>보스 손에 딸린 것: 잡아챈 천.</summary>
-        void SyncFxHands(HandPose left)
+        /// <summary>보스의 왼손이 잡아챈 천: 접시에 덮여 있던 그 천이 손에 끌려간다.</summary>
+        void SyncSnatchedCloth(StagePose.HandView left)
         {
             if (snatchCloth == null) return;
+            if (left.snatching && !snatchCloth.activeSelf)
+            {
+                ItemDef cover = null;
+                for (int i = 0; i < rc.layout.placed.Count && cover == null; i++)
+                {
+                    ItemDef def = rc.layout.DefOf(rc.layout.placed[i].uid);
+                    if (def != null && def.IsCover) cover = def;
+                }
+                if (cover == null) return;
+                ItemMood mood = ItemMood.Of(rc, 0, cover, 1f, false, stageClock);
+                snatchCloth.GetComponent<MeshFilter>().sharedMesh = MeshBank.Item(cover);
+                BoxTint.Set(snatchCloth.GetComponent<Renderer>(), mood, new Color(mood.color.x, mood.color.y, mood.color.z));
+                snatchCloth.transform.localScale = V(ItemModels.BoxOf(cover));
+                snatchCloth.transform.localRotation = Quaternion.Euler(0f, 24f, 8f);
+            }
             if (snatchCloth.activeSelf != left.snatching) snatchCloth.SetActive(left.snatching);
-            if (left.snatching) snatchCloth.transform.localPosition = V(left.pos) + Vector3.down * 0.02f;
+            if (left.snatching) snatchCloth.transform.localPosition = V(left.at) + new Vector3(0f, 0.045f, -0.045f);
         }
 
-        // 내구도 1 경고의 외곽선: 소품마다 자식 상자 하나, 색은 모두 같아서 재질 하나를 같이 쓴다
+        // 내구도 1 경고의 외곽선: 소품마다 같은 모양의 자식 하나, 색은 모두 같아서 재질 하나를 같이 쓴다
         Material wearOutlineMaterial;
         readonly Dictionary<int, GameObject> wearOutlines = new Dictionary<int, GameObject>(16);
         const string WearOutlineName = "Wear Outline";
@@ -431,7 +462,7 @@ namespace RiggedScale
 
         /// <summary>
         /// 내구도 1 경고의 외곽선 (2단계 명세 4.1): 배치와 정비에서 겉이나 속의 내구도가 1인 소품에 붉은 띠를 두른다.
-        /// view는 그 소품의 상자, size는 이번 프레임에 준 상자 크기다.
+        /// view는 그 소품, size는 그 소품의 실제 크기다 (천은 늘어진 자락까지).
         /// </summary>
         void SyncWearOutline(GameObject view, int uid, Vector3 size)
         {
@@ -442,12 +473,7 @@ namespace RiggedScale
             if (outline == null)
             {
                 if (!show) return;
-                outline = Box(WearOutlineName, view.transform, Vector3.zero, Vector3.one, Color.white);
-                Renderer r = outline.GetComponent<Renderer>();
-                r.SetPropertyBlock(null);               // 큐브 색 대신 외곽선 공유 재질의 맥동 색을 쓴다
-                r.sharedMaterial = wearOutlineMaterial;
-                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-                r.receiveShadows = false;
+                outline = look.Make(WearOutlineName, view.transform, view.GetComponent<MeshFilter>().sharedMesh, wearOutlineMaterial, false);
                 wearOutlines[uid] = outline;
             }
             if (outline.activeSelf != show) outline.SetActive(show);
@@ -471,7 +497,7 @@ namespace RiggedScale
             if (Event.current.type != EventType.Repaint) return;
             Color before = GUI.color;
             var full = new Rect(0f, 0f, w, h);
-            if (FxVignette > 0f && vignetteTex != null)
+            if (FxVignette > 0f && vignetteTex != null && !look.Supported)
             {
                 GUI.color = new Color(1f, 1f, 1f, FxVignette);
                 GUI.DrawTexture(full, vignetteTex);

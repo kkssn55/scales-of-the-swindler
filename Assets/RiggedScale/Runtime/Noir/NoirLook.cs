@@ -43,7 +43,6 @@ namespace RiggedScale
         public bool AutoStep = true;
 
         public readonly NoirRig rig = new NoirRig();
-        public NoirMood mood = new NoirMood();
 
         Camera scene, output, keyCam;
         RenderTexture sceneTex, shadowTex;
@@ -96,7 +95,7 @@ namespace RiggedScale
             if (!Supported)
             {
                 Debug.Log("[화면] 느와르 셰이더를 쓸 수 없는 장치다 (" + SystemInfo.graphicsDeviceType + "). 기본 재질로 그린다");
-                standard = new Material(Shader.Find("Standard"));
+                standard = Plain();
                 output.enabled = false;
                 return;
             }
@@ -139,6 +138,17 @@ namespace RiggedScale
             scene.clearFlags = CameraClearFlags.SolidColor;
             scene.backgroundColor = new Color(0.01f, 0.01f, 0.014f, 6f);        // 알파는 깊이다: 빈 곳은 멀다
             BuildMotes();
+        }
+
+        /// <summary>기본 재질. 빌드에 Standard 셰이더가 빠졌으면 유니티가 기본 도형에 쓰는 재질을 빌린다.</summary>
+        static Material Plain()
+        {
+            Shader shader = Shader.Find("Standard");
+            if (shader != null) return new Material(shader);
+            GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            var plain = new Material(cube.GetComponent<Renderer>().sharedMaterial);
+            Destroy(cube);
+            return plain;
         }
 
         static Shader Load(string name)

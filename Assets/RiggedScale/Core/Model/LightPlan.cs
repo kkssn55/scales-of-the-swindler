@@ -193,6 +193,25 @@ namespace RiggedScale.Core
             }
         }
 
+        /// <summary>리플레이의 빛: 환경 기믹과 카운터는 빼고, 그 거래의 방과 3초의 긴장, 도장의 섬광만 옮긴다.</summary>
+        public static void ApplyReplay(ReplayClip c, float t, NoirRig rig, float clock)
+        {
+            rig.Set(Mood(c.bossId), clock);
+            float level = ReplayCut.Tension(c, t), lamp = 1f - 0.20f * level;
+            bool won = c.outcome == DealOutcome.Success, money = t >= ReplayCut.CollapseEnd;
+            if (won && money) lamp = 1f + 0.30f * V3.Step(ReplayCut.CollapseEnd, ReplayCut.CollapseEnd + 0.5f, t);
+            else if (!won && t >= ReplayCut.CountdownEnd) lamp = 0.62f;
+            Scale(ref rig.KeyColor, lamp);
+            Scale(ref rig.Table, lamp);
+            Scale(ref rig.Fill, 0.30f + 0.70f * Math.Min(1.15f, lamp));
+            rig.Beam.x *= Math.Min(1f, lamp) * (won && money ? 0.45f : 1f);
+            BossModels.Light(rig, c.bossId, V3.Mix(0.85f, 1.25f, level));
+            rig.Fx.w = 0.60f * level;
+            if (!c.stamped || t < ReplayCut.CountdownEnd) return;
+            rig.Fx.z = (won ? 0.42f : 0.22f) * (float)Math.Exp(-(t - ReplayCut.CountdownEnd) / 0.045f);
+            rig.Flash = won ? new Vec4f(1f, 0.90f, 0.66f, 1f) : new Vec4f(1f, 0.30f, 0.20f, 1f);
+        }
+
         /// <summary>막마다 하나씩 있는 다섯째 빛: 백열등, 알전구, 선실 등불, 성화, 바닥에서 올라오는 불빛.</summary>
         static void Accent(RunController rc, NoirRig rig, float clock, float lamp)
         {

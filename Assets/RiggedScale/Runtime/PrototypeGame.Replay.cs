@@ -15,6 +15,7 @@ namespace RiggedScale
         ReplayClip replayClip;
         float replayTime;
         bool replaying, replayExporting;
+        int replayStep;                 // 내보내기 전의 화질
         readonly List<GameObject> replayItemViews = new List<GameObject>();
         readonly List<GameObject> replayWeightViews = new List<GameObject>();
         AudioClip replayAudio;
@@ -59,18 +60,18 @@ namespace RiggedScale
         {
             if (!replaying) return;
             replaying = false;
+            if (replayExporting) { look.SetStep(replayStep); look.AutoStep = true; }
             replayExporting = false;
             for (int i = 0; i < replayItemViews.Count; i++) Destroy(replayItemViews[i]);
             replayItemViews.Clear();
             for (int i = 0; i < replayWeightViews.Count; i++) Destroy(replayWeightViews[i]);
             replayWeightViews.Clear();
             if (heartSource != null) heartSource.Stop();
-            // 실제 장면을 되돌린다: 소품과 추는 다음 SyncView가 다시 켜고 놓는다
-            SetLiveViewsActive(true);
+            // 실제 장면을 되돌린다: 소품과 추, 카운터, 금화는 다음 SyncView가 다시 켜고 놓는다
+            HideGold();
             SetDialShown(true);
-            handR.gameObject.SetActive(true);
             bossViewsRound = -1;
-            cam.transform.position = camBasePosition;
+            camPlaced = false;
             FxVignette = 0f;
         }
 
@@ -101,6 +102,10 @@ namespace RiggedScale
             if (!BeginReplay(true)) yield break;
             Directory.CreateDirectory(dir);
             int written = 0;
+            // 한 장씩 찍으므로 느려도 된다: 가장 좋은 화질로. 그래픽 카드 없이 CPU로 그리는 장치에서는 450장이 너무 오래 걸려 한 단계만 올린다
+            replayStep = look.Step;
+            look.AutoStep = false;
+            look.SetStep(NoirLook.SoftwareRenderer ? NoirLook.LowestStep - 1 : 0);
             for (int f = 0; f < ReplayCut.FrameCount; f += frameStep)
             {
                 replayTime = ReplayCut.FrameTime(f);
@@ -144,52 +149,57 @@ namespace RiggedScale
             debris.Clear();
             debrisUids.Clear();
             collapseSpawned = false;
-            fxPost.enabled = false;
+            puffs.Clear();
+            fxRewinding = false;
             heartSource.Stop();
             worldSource.Stop();
+            HideLiveViews();
 
             for (int i = 0; i < replayClip.items.Count; i++)
             {
                 ReplayItem item = replayClip.items[i];
-                Vector3 pos, size;
-                PoseOf(item.def, item.cell, item.rotated, out pos, out size, out _);
-                replayItemViews.Add(Box("Replay " + item.def.id, beamView, pos, size, ColorOf(item.uid, item.def)));
+                GameObject view = look.Make("Replay " + item.def.id, panR, MeshBank.Item(item.def), Skin.Painted);
+                ItemMood mood = ItemMood.Of(rc, item.uid, item.def, 1f, false, 0f);
+                mood.glow = Mathf.Min(mood.glow, 1f);
+                BoxTint.Set(view.GetComponent<Renderer>(), mood, new Color(mood.color.x, mood.color.y, mood.color.z));
+                view.transform.localScale = V(ItemModels.BoxOf(item.def));
+                replayItemViews.Add(view);
             }
             for (int i = 0; i < replayClip.weights.Length; i++)
             {
-                float s = BossChoreography.WeightSize(replayClip.weights[i].massKg);
-                replayWeightViews.Add(Box("Replay Boss Weight", beamView, V(BossChoreography.WeightCell(replayClip.weights[i])),
-                    new Vector3(s, s, s), new Color(0.75f, 0.6f, 0.25f)));
+                GameObject weight = MakeWeight("Replay Boss Weight", replayClip.weights[i].massKg);
+                Vec3f at = BossChoreography.WeightCell(replayClip.weights[i]);
+                weight.transform.localPosition = new Vector3(at.x, StagePose.PanLocalY(at.y), at.z);
+                replayWeightViews.Add(weight);
             }
+            ShowScale(true);
+            HideGold();
+            bool won = replayClip.outcome == DealOutcome.Success && replayClip.payoutG > 0;
+            PlanGold(unchecked((uint)seed + (uint)replayClip.dealNumber * 977u), won ? replayClip.payoutG : 0, GemsFor(replayClip));
             SyncReplay();
             return true;
         }
 
-        /// <summary>실제 거래의 소품, 보스 추, 손을 보이거나 숨긴다. 리플레이는 그 자리에 자기 것을 그린다.</summary>
-        void SetLiveViewsActive(bool on)
+        /// <summary>그 거래의 도장 구간에서 가장 멀리 간 각도로 센 루비 수 (실제 판정과 같은 기준).</summary>
+        static int GemsFor(ReplayClip c)
         {
-            if (!on)
-            {
-                foreach (KeyValuePair<int, GameObject> kv in itemViews) kv.Value.SetActive(false);
-                foreach (KeyValuePair<int, GameObject> kv in smokeViews) kv.Value.SetActive(false);
-                for (int i = 0; i < bossViews.Count; i++) bossViews[i].SetActive(false);
-                if (throwView != null) throwView.SetActive(false);
-                if (snatchCloth != null) snatchCloth.SetActive(false);
-                if (ghost != null) ghost.SetActive(false);
-                if (previewBeam != null) previewBeam.gameObject.SetActive(false);
-                // 흔들림 표시와 무게중심 점은 실제 플레이의 것이다. 바늘과 눈금판은 리플레이에서도 그대로 보인다
-                if (comDot != null) comDot.gameObject.SetActive(false);
-                if (peakMin != null) peakMin.gameObject.SetActive(false);
-                if (peakMax != null) peakMax.gameObject.SetActive(false);
-                seal.SetActive(false);
-            }
-            else
-            {
-                // 보스 추는 번호를 지워 다음 SyncBossWeights가 새로 만든다. 나머지는 SyncView가 프레임마다 켠다
-                for (int i = 0; i < bossViews.Count; i++) Destroy(bossViews[i]);
-                bossViews.Clear();
-            }
-            handL.gameObject.SetActive(on);
+            float worst = 0f;
+            for (int s = c.stampStartStep; s < c.steps; s++) worst = Mathf.Max(worst, Mathf.Abs(c.ThetaAt(s)));
+            return GemsFor(worst);
+        }
+
+        /// <summary>실제 거래의 것을 전부 숨긴다: 소품, 보스 추, 카운터의 도구, 표시. 리플레이는 그 자리에 자기 것을 그린다.</summary>
+        void HideLiveViews()
+        {
+            foreach (KeyValuePair<int, GameObject> kv in itemViews) kv.Value.SetActive(false);
+            foreach (KeyValuePair<int, GameObject> kv in smokeViews) kv.Value.SetActive(false);
+            for (int i = 0; i < bossViews.Count; i++) bossViews[i].SetActive(false);
+            for (int i = 0; i < hangers.Length; i++) hangers[i].SetActive(false);
+            if (throwView != null) throwView.SetActive(false);
+            // 환경 기믹의 흔들림과 카운터의 도구는 리플레이에 넣지 않는다. 흔들림 표시와 무게중심 자는 실제 플레이의 것이다.
+            // 바늘과 눈금판은 리플레이에서도 그대로 보인다
+            foreach (GameObject go in new[] { snatchCloth, ghost, ghostCells, previewBeam.gameObject, rulerRoot.gameObject, peakMin.gameObject, peakMax.gameObject,
+                seal, boardL, boardR, probe, heatLampStand, holyFireBowl, cabinLamp, basementBulb }) go.SetActive(false);
         }
 
         /// <summary>컷의 지금 시각을 장면에 옮긴다.</summary>
@@ -197,18 +207,29 @@ namespace RiggedScale
         {
             ReplayClip c = replayClip;
             float t = replayTime;
-            SetLiveViewsActive(false);
+            bool money = t >= ReplayCut.CollapseEnd, pours = money && gold.Count > 0;
 
-            // 환경 기믹의 흔들림과 카운터 도형은 리플레이에 넣지 않는다: 카메라는 기본 자세
-            cam.transform.rotation = camBaseRotation;
+            // 카메라: 3초가 조여 오면 다가가고, 돈이 쏟아지면 접시로 내려간다
             float tension = ReplayCut.Tension(c, t);
+            CameraPose pose = CameraPose.Mix(CameraPlan.Place, CameraPlan.Tense, tension);
+            float close = pours ? Mathf.SmoothStep(0f, 1f, (t - ReplayCut.CollapseEnd) / 0.6f) : 0f;
+            pose = CameraPose.Mix(pose, CameraPlan.Gold, close);
+            AimCamera(pose, Vector3.zero, 0f);
             FxVignette = CountdownFx.Vignette(tension);
             cam.fieldOfView = CountdownFx.FovDeg(HudLayout.FovDeg(Screen.width, Screen.height), tension);
             Vec3f shake = ReplayCut.Shake(c, t);
-            cam.transform.position = camBasePosition + cam.transform.right * shake.x + cam.transform.up * shake.y;
+            cam.transform.position += cam.transform.right * shake.x + cam.transform.up * shake.y;
+            if (look.Supported)
+            {
+                LightPlan.ApplyReplay(c, t, look.rig, t);
+                look.rig.Lens = CameraPlan.LensAt(pose, close);
+            }
+            Pose(lampView, Xform.Move(StagePlan.LampAt));
+            BoxTint.Glow(lampRenderer, 1f - 0.2f * tension);
 
             float theta = ReplayCut.BeamDeg(c, t);
-            beamView.localRotation = Quaternion.Euler(0f, 0f, theta);
+            if (pours) theta = gold.BeamDeg(theta, ReplayCut.PourTime(t));
+            PoseScale(theta, 0f);
             // 눈금판은 그 거래의 허용 띠, 붕괴 각도, 흔들림 한도로 그린다
             SyncDialZones(c.toleranceDeg, c.collapseDeg, c.swingLimitDeg);
             // 붕괴 구간(6.5~9초)에는 실제 판정 화면처럼 구역을 흐리게 하고 판정이 본 마지막 각도에 흰 표시를 세운다.
@@ -219,7 +240,8 @@ namespace RiggedScale
             int step = ReplayCut.StepAt(c, t);
             bool collapsing = t >= ReplayCut.StampEnd;
             float tau = ReplayCut.CollapseTime(t);
-            Quaternion finalTilt = Quaternion.Euler(0f, 0f, c.finalDeg);
+            Xform fallen = StagePose.Pan(1, c.finalDeg);
+            Quaternion fallenTilt = Quaternion.LookRotation(V(fallen.z), V(fallen.y));
             int debrisIndex = 0;
             for (int i = 0; i < c.items.Count && i < replayItemViews.Count; i++)
             {
@@ -227,8 +249,9 @@ namespace RiggedScale
                 GameObject view = replayItemViews[i];
                 int myDebris = item.collapses ? debrisIndex++ : -1;
                 bool show = ReplayCut.Placed(c, item, t);
-                Vector3 pos;
-                PoseOf(item.def, item.cell, item.rotated, out pos, out _, out Quaternion rotation);
+                Vec3f pos, size;
+                float yaw;
+                StagePose.Item(item.def, item.cell, item.rotated, out pos, out size, out yaw);
                 if (show && step >= 0)
                 {
                     // 3초 구간: 기록된 프레임으로 위치와 숨김을 덮어쓴다 (얼음, 쥐). 벗겨졌거나 탄 덮개는 보이지 않는다
@@ -241,42 +264,43 @@ namespace RiggedScale
                         if ((f.flags & ItemFrame.Hidden) != 0) show = false;
                     }
                 }
+                // 성사: 보스가 가져간 금괴는 돈이 쏟아지는 접시에 없다
+                if (money && !item.collapses) show = false;
+                Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
                 if (show && collapsing && item.collapses)
                 {
-                    // 붕괴: 마지막 각도의 자리에서 포물선으로 튀어 나간다 (부딪힘 없음). 테이블 아래로 떨어지면 숨긴다
-                    Vec3f o = ReplayCut.DebrisOffset(c, myDebris, tau);
-                    Vector3 rest = root.TransformPoint(beamView.localPosition + finalTilt * pos);
-                    Vector3 world = rest + root.TransformDirection(new Vector3(o.x, o.y, o.z));
-                    if (CollapsePlan.ShouldRecycle(root.InverseTransformPoint(world).y)) show = false;
+                    // 붕괴: 마지막 각도의 자리에서 포물선으로 튀어 나가 테이블에 눕는다. 테이블 아래로 떨어지면 숨긴다
+                    float turns;
+                    Vec3f at = ReplayCut.DebrisAt(c, myDebris, fallen.Point(pos), size.y * 0.5f, tau, out turns);
+                    if (CollapsePlan.ShouldRecycle(at.y)) show = false;
                     else
                     {
-                        view.transform.position = world;
-                        view.transform.rotation = root.rotation * finalTilt
-                            * Quaternion.AngleAxis(300f * tau * (1f + 0.4f * (myDebris % 3)), new Vector3(0.3f, 0.2f, 1f)) * rotation;
+                        view.transform.position = root.TransformPoint(V(at));
+                        view.transform.rotation = root.rotation * Quaternion.Slerp(fallenTilt, Quaternion.identity, turns)
+                            * Quaternion.AngleAxis(360f * turns, new Vector3(0.3f, 0.2f, 1f)) * rotation;
                     }
                 }
                 else
                 {
-                    view.transform.localPosition = pos;
+                    // 배치 구간: 놓이는 순간 살짝 위에서 내려앉는다
+                    float since = t < ReplayCut.PlacementEnd ? t - item.placedAt / ReplayCut.PlacementRate(c) : 1f;
+                    view.transform.localPosition = V(pos) + Vector3.up * (0.04f * Mathf.Clamp01(1f - since / 0.10f));
                     view.transform.localRotation = rotation;
                 }
                 if (view.activeSelf != show) view.SetActive(show);
             }
 
-            // 도장: 3초 구간의 끝 0.5초에 내려와 6초에 찍힌다. 찍힌 자국은 성사 때만 남는다
-            bool stampShown = c.stamped && t >= ReplayCut.CountdownEnd - 0.5f && t < ReplayCut.CollapseEnd;
-            float down = Mathf.Clamp01((t - (ReplayCut.CountdownEnd - 0.5f)) / 0.5f);
-            down = down * down * (3f - 2f * down);
-            var stampPos = new Vector3(BossChoreography.StampSpot.x,
-                BossChoreography.StampUpY + (BossChoreography.StampDownY - BossChoreography.StampUpY) * down, BossChoreography.StampSpot.z);
-            stamp.SetActive(stampShown);
-            handR.gameObject.SetActive(stampShown);
-            if (stampShown)
-            {
-                handR.localPosition = stampPos;
-                stamp.transform.localPosition = stampPos + Vector3.down * 0.008f;
-            }
-            seal.SetActive(c.stamped && c.outcome == DealOutcome.Success && t >= ReplayCut.CountdownEnd && t < ReplayCut.MoneyEnd);
+            DressBoss(c.bossId);
+            StagePose.HandView left, right;
+            Pose(bossBody.transform, StagePose.ReplayBoss(c, t, out left, out right));
+            PoseHand(handL, armL, left, false);
+            PoseHand(handR, armR, right, true);
+            ShowProp(stamp, PropModels.Stamp, right.stamp);
+            if (right.stamp) stamp.transform.localPosition = V(right.at);
+            Pose(contract.transform, StagePose.Contract(StagePose.ReplayContract(t)));
+            // 찍힌 자국은 성사 때만 남는다
+            ShowProp(seal, PropModels.SealMark, c.stamped && c.outcome == DealOutcome.Success && t >= ReplayCut.CountdownEnd);
+            PoseGold(theta, pours ? ReplayCut.PourTime(t) : -1f);
         }
 
         /// <summary>Update에서: 재생 중이면 시간을 흘리고 장면을 옮긴다. 내보내는 중에는 내보내기 쪽이 시각을 정한다.</summary>

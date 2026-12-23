@@ -138,7 +138,7 @@ const persp = (fov, aspect, n, f) => { const t = 1 / Math.tan(fov * Math.PI / 36
 window.draw = name => {
   const shot = scene.shots.find(s => s.name === name), W = shot.width, H = shot.height, rig = shot.rig;
   canvas.width = W; canvas.height = H;
-  gl.enable(gl.DEPTH_TEST); gl.enable(gl.CULL_FACE); gl.frontFace(gl.CW); gl.disable(gl.BLEND);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.frontFace(gl.CW); gl.disable(gl.BLEND);
   const ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
   // 그림자 지도

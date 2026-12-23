@@ -19,6 +19,7 @@ namespace RiggedScale
         const int DialShotStep = 16;        // 금괴만 올린 3초에서 약 5°인 순간 (24스텝에 10°를 넘어 무너진다)
 
         string dir;
+        PrototypeGame game;
         int shots;
         float started;
 
@@ -52,7 +53,6 @@ namespace RiggedScale
             Directory.CreateDirectory(Path.Combine(dir, "jpg"));
             Screen.SetResolution(1280, 720, false);
 
-            PrototypeGame game = null;
             while (game == null || game.Run == null)
             {
                 game = FindFirstObjectByType<PrototypeGame>();
@@ -645,8 +645,17 @@ namespace RiggedScale
             while (!done()) yield return null;
         }
 
+        /// <summary>
+        /// 화면 한 장. 찍는 그림만 가장 좋은 화질로 그린다: 가상 화면은 그래픽 카드 없이 그려서 평소에는 가장 낮은 단계로 돈다.
+        /// 그동안 게임의 시간을 붙잡아 두므로, 오래 걸려도 찍으려던 순간이 그대로 찍힌다.
+        /// </summary>
         IEnumerator Shot(string name)
         {
+            bool held = game.HoldTime;
+            int step = game.LookStep;
+            game.HoldTime = true;
+            game.LookStep = 0;
+            yield return null;
             yield return new WaitForEndOfFrame();
             Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
@@ -654,6 +663,10 @@ namespace RiggedScale
             Destroy(tex);
             shots++;
             Debug.Log("[캡처] " + name + " (" + Screen.width + "x" + Screen.height + ")");
+            game.LookStep = step;
+            yield return null;
+            yield return null;
+            game.HoldTime = held;
         }
 
         static ItemInstance FirstInBag(RunController rc, string id)

@@ -1037,7 +1037,7 @@ namespace RiggedScale.Tests
             Assert.AreEqual(5, game.ReplayVisibleItems);
             Transform beam = GameObject.Find("BeamView").transform;
             int upright = 0, turned = 0;
-            foreach (Transform part in beam)
+            foreach (Transform part in GameObject.Find("PanView R").transform)      // 소품은 사슬에 매달린 접시에 딸려 있다
             {
                 if (part.name != "Replay " + PrototypeContent.FakeGold || !part.gameObject.activeSelf) continue;
                 Assert.AreEqual(0.052f, part.localScale.x, 1e-5f);
@@ -1051,10 +1051,14 @@ namespace RiggedScale.Tests
             Assert.AreEqual(baseFov - 2f, game.FxFovDeg, 0.01f);
             Assert.AreEqual(0.175f, game.FxVignette, 1e-4f);
 
-            // 8.99초 (붕괴 구간의 끝): 천과 납 둘은 테이블 아래로 떨어져 사라졌고 금괴 둘이 남았다
+            // 8.99초 (붕괴 구간의 끝): 천과 납 둘은 테이블에 떨어져 누웠고, 접시에는 금괴 둘이 남았다
             Assert.IsTrue(game.SeekReplay(8.99f));
             yield return null;
-            Assert.AreEqual(2, game.ReplayVisibleItems);
+            Assert.AreEqual(5, game.ReplayVisibleItems);
+            int fallen = 0;
+            foreach (Transform part in GameObject.Find("PanView R").transform)
+                if (part.name.StartsWith("Replay ") && part.position.y < StageGeometry.TableY + 0.05f) fallen++;
+            Assert.AreEqual(3, fallen, "천과 납 둘은 테이블 위에 있다");
             Assert.AreEqual(baseFov, game.FxFovDeg, 0.01f);
             Assert.IsTrue(game.DialShown, "붕괴 구간에는 눈금판이 보인다");
             Assert.IsTrue(game.DialVerdictVisible, "붕괴 구간에는 판정 표시가 선다");
@@ -1064,6 +1068,7 @@ namespace RiggedScale.Tests
             // 돈 구간(10초)과 로고 구간(13.5초): 눈금판과 바늘을 숨겨, 흐린 구역과 판정 표시가 남지 않는다
             Assert.IsTrue(game.SeekReplay(10f));
             yield return null;
+            Assert.AreEqual(3, game.ReplayVisibleItems, "금괴는 보스가 가져갔다");
             Assert.IsFalse(game.DialShown, "돈 구간에는 눈금판이 없다");
             Assert.IsFalse(game.DialVerdictVisible);
             Assert.IsFalse(game.DialZonesDimmed);

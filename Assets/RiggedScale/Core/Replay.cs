@@ -29,6 +29,7 @@ namespace RiggedScale.Core
         public bool ready;                      // 커밋까지 끝나 재생할 수 있다
         public int dealNumber;
         public string bossName;
+        public string bossId;                   // 방의 색과 보스의 몸을 고른다
         public uint launchSeed;                 // 파편이 튀는 방향의 시드 (붕괴 연출과 같은 식)
         public readonly List<ReplayItem> items = new List<ReplayItem>(RewindBuffer.MaxItems);
         public BossWeight[] weights = new BossWeight[0];
@@ -181,6 +182,19 @@ namespace RiggedScale.Core
             return CollapsePlan.BeamAngle(clip.finalDeg, CollapseTime(t));
         }
 
+        /// <summary>
+        /// 도장의 높이 (안무 좌표): 3초 구간에는 실제 플레이의 그 스텝과 같고, 도장 구간에는 찍은 채로 눌러 두었다가 붕괴 구간에 떼어 올린다.
+        /// </summary>
+        public static float StampY(ReplayClip clip, float t)
+        {
+            if (t < CountdownEnd) return BossChoreography.StampY(StepAt(clip, t), clip.stampStartStep, clip.countdownSteps);
+            float up = Clamp01((t - StampEnd) / 0.3f);
+            return BossChoreography.StampDownY + (BossChoreography.StampUpY - BossChoreography.StampDownY) * up * up * (3f - 2f * up);
+        }
+
+        /// <summary>돈 구간에서 금화가 쏟아지기 시작한 뒤의 시각 (판정 화면의 시각으로). 실제 플레이의 폭포를 그대로 쓴다.</summary>
+        public static float PourTime(float t) { return t - CollapseEnd + 0.30f; }
+
         /// <summary>붕괴 연출 쪽에서 흐른 시간: 6.5초부터 0.3배속. 2.5초 동안 0.75초 분량이 흐른다.</summary>
         public static float CollapseTime(float t)
         {
@@ -201,6 +215,40 @@ namespace RiggedScale.Core
         {
             Vec3f v = CollapsePlan.LaunchVelocity(clip.launchSeed, index);
             return new Vec3f(v.x * tau, v.y * tau - 0.5f * Gravity * tau * tau, v.z * tau);
+        }
+
+        /// <summary>
+        /// 파편 index가 붕괴 시작 뒤 tau초에 있는 자리 (무대 좌표). from에서 포물선으로 튀어 나가 테이블에 두 번 튀고 눕는다.
+        /// half는 누웠을 때 높이의 반, turns는 그때까지 돈 바퀴 수 (누울 때 온전한 바퀴가 되어 제 모습으로 눕는다).
+        /// </summary>
+        public static Vec3f DebrisAt(ReplayClip clip, int index, Vec3f from, float half, float tau, out float turns)
+        {
+            Vec3f v = CollapsePlan.LaunchVelocity(clip.launchSeed, index), at = from, now = from;
+            float floor = StageGeometry.TableY + half, clock = 0f;
+            bool found = false;
+            for (int hop = 0; hop < 3; hop++)
+            {
+                float down = at.y > floor ? at.y - floor : 0f, t = tau - clock;
+                float land = (v.y + (float)Math.Sqrt(v.y * v.y + 2f * Gravity * down)) / Gravity;      // 이 뜀이 테이블에 닿는 때
+                float x = at.x + v.x * land, z = at.z + v.z * land;
+                bool table = Math.Abs(x) < RoomParts.TableHalfX && z > RoomParts.TableFrontZ && z < RoomParts.TableBackZ;
+                if (!found && (t < land || !table))
+                {
+                    now = new Vec3f(at.x + v.x * t, at.y + v.y * t - 0.5f * Gravity * t * t, at.z + v.z * t);
+                    found = true;
+                }
+                if (!table)
+                {
+                    turns = tau * 1.3f;         // 테이블 밖으로 떨어지는 것은 계속 돈다
+                    return now;
+                }
+                at = new Vec3f(x, floor, z);
+                v = new Vec3f(v.x * 0.5f, (Gravity * land - v.y) * 0.30f, v.z * 0.5f);
+                clock += land;
+            }
+            float k = Clamp01(tau / clock);
+            turns = (1 + index % 2) * k * (2f - k);
+            return found ? now : at;
         }
 
         /// <summary>돈 구간에서 숫자가 움직인 정도 (0~1). 9초에 0, 11초에 1.</summary>

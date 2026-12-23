@@ -44,6 +44,7 @@ static class GameView
         }
         s.Draw("needle", BalanceParts.Needle, Xform.RotZ(theta) * Xform.Move(0f, 0f, -0.0165f), Skin.Painted, White);
         Dial(s, rc);
+        if (PreviewBeam.Visible(rc.State)) Preview(s, rc);
         if (StagePose.RulerShown(rc)) Ruler(s, rc);
         Boss(s, rc, clock);
         Props(s, rc, clock);
@@ -112,6 +113,25 @@ static class GameView
             s.Draw("cube 0.5", () => Shapes.Box(1f, 1f, 1f, 0f, Paint.Of(1f, 1f, 1f, 0f, 0.5f).Tinted(1f).Glow(0.55f)),
                 Xform.Move(c.x, c.y, ScaleDial.DialZ) * Xform.RotZ((from + to) * 0.5f) * Xform.Scale(ScaleDial.SegmentLength(from, to), ScaleDial.BandThickness, 0.004f), Skin.Painted, colors[i], false);
         }
+        for (int i = 0; i < ScaleDial.TickCount; i++)
+        {
+            float deg = ScaleDial.TickDeg(i), length = Math.Abs(deg) < 0.01f ? ScaleDial.MajorTickLength : ScaleDial.MinorTickLength;
+            Vec3f at = ScaleDial.Point(deg, ScaleDial.DialRadius + ScaleDial.BandThickness + length * 0.5f);
+            s.Draw("cube 0.5", () => Shapes.Box(1f, 1f, 1f, 0f, Paint.Of(1f, 1f, 1f, 0f, 0.5f).Tinted(1f).Glow(0.55f)),
+                Xform.Move(at.x, at.y, ScaleDial.DialZ) * Xform.RotZ(deg) * Xform.Scale(0.0022f, length, 0.003f), Skin.Painted, V3.Of(0.95f, 0.90f, 0.72f), false);
+        }
+    }
+
+    /// <summary>3초 뒤의 저울: 비치는 빔, 바늘, 두 접시.</summary>
+    static void Preview(SceneDump s, RunController rc)
+    {
+        PreviewResult p = rc.PreviewNow;
+        float deg = PreviewBeam.AngleDeg(p);
+        Vec3f color = PreviewBeam.InBand(p, rc.ToleranceDeg) ? V3.Of(0.55f, 1f, 0.6f) : V3.Of(1f, 0.4f, 0.35f);
+        s.Ghost("beam", BalanceParts.Beam, Xform.RotZ(deg), new Vec4f(color, PreviewBeam.Alpha));
+        s.Ghost("needle", BalanceParts.Needle, Xform.RotZ(deg) * Xform.Move(0f, 0f, -0.0175f), new Vec4f(color, PreviewBeam.Alpha));
+        for (int side = -1; side <= 1; side += 2)
+            s.Ghost("pan", BalanceParts.Pan, StagePose.PreviewPan(side, deg), new Vec4f(color, PreviewBeam.Alpha));
     }
 
     static void Ruler(SceneDump s, RunController rc)
@@ -156,7 +176,10 @@ static class GameView
             for (int side = -1; side <= 1; side += 2)
                 s.Draw("board", () => PropModels.Build("board"), StagePose.Pan(side, rc.CurrentThetaDeg) * Xform.Move(side * ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop, 0f), Skin.Painted, White);
         if (rc.Mods.probeMassKg > 0f)
-            s.Draw("stethoscope", () => PropModels.Build("stethoscope"), StagePose.Pan(1, rc.CurrentThetaDeg) * Xform.Move(PropPose.Probe(EnvView.ProbePressing(rc))), Skin.Painted, White);
+        {
+            float held;
+            s.Draw("stethoscope", () => PropModels.Build("stethoscope"), Xform.Move(StagePose.Probe(rc, rc.CurrentThetaDeg, out held)), Skin.Painted, White);
+        }
     }
 
     /// <summary>게임의 카메라로 한 장.</summary>
@@ -205,6 +228,33 @@ static class GameView
     {
         RunController rc = New();
         string why;
+        if (what == "probe")
+        {
+            // 맹인 감정사가 청진기를 접시에 댄 순간
+            rc.DebugJumpToAct(1);
+            rc.DebugForceCounter();
+            Run(rc, () => rc.State == DealState.Placement);
+            for (int k = 0; k < 3; k++) rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold));
+            Put(rc, PrototypeContent.FakeGold, 2, 0);
+            Put(rc, PrototypeContent.FakeGold, 1, 0);
+            Put(rc, PrototypeContent.FakeGold, 0, 0);
+            Put(rc, PrototypeContent.FakeGold, 1, 2, true);
+            if (!rc.RingBell(out why)) Console.WriteLine("[game] 종: " + why);
+            Run(rc, () => rc.StepIndex >= 118 || rc.State == DealState.CollapseJudge);
+            Draw(s, rc, 12.3f);
+            Shot(s, rc, "view", 12.3f);
+            return;
+        }
+        if (what == "off")
+        {
+            // 금괴만 올린 배치: 비치는 저울이 붉게 기운다
+            Run(rc, () => rc.State == DealState.Placement);
+            Put(rc, PrototypeContent.FakeGold, 2, 0);
+            Put(rc, PrototypeContent.FakeGold, 1, 2, true);
+            Draw(s, rc, 12.3f);
+            Shot(s, rc, "view", 12.3f);
+            return;
+        }
         if (what.StartsWith("act_"))
         {
             int act = 0;

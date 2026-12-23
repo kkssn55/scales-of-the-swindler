@@ -19,13 +19,19 @@ namespace RiggedScale.Core
         /// <summary>접시에 딸린 것의 높이: 접시 좌표로 적으면 무대에서 StageY(y)에 온다 (빔이 수평일 때).</summary>
         public static float PanLocalY(float y) { return StageY(y) + StageGeometry.PanSink; }
 
-        /// <summary>접시 좌표 → 무대. 접시 바닥의 가운데(±0.30, −0.10, 0)가 사슬에 매달린 접시의 바닥으로 간다.</summary>
-        public static Xform Pan(int side, float thetaDeg)
+        /// <summary>
+        /// 접시 좌표 → 무대. 접시 바닥의 가운데(±0.30, −0.10, 0)가 사슬에 매달린 접시의 바닥으로 간다.
+        /// swingDeg는 고리를 축으로 더 흔들린 각도 (소품을 놓을 때의 출렁임).
+        /// </summary>
+        public static Xform Pan(int side, float thetaDeg, float swingDeg = 0f)
         {
-            float tilt = StageGeometry.PanTiltDeg(thetaDeg);
+            float tilt = StageGeometry.PanTiltDeg(thetaDeg) + swingDeg;
             return Xform.Move(StageGeometry.PanFloor(side, thetaDeg, tilt)) * Xform.RotZ(tilt)
                 * Xform.Move(-side * ScaleGeometry.PanCenterX, ScaleGeometry.PanDrop, 0f);
         }
+
+        /// <summary>예측 빔의 접시: 가만히 매달린 자세라 기울지 않는다 (평형을 보여 주는 것이라 휘둘리지 않는다).</summary>
+        public static Xform PreviewPan(int side, float thetaDeg) { return Xform.Move(StageGeometry.PanFloor(side, thetaDeg, 0f)); }
 
         // ───── 소품 ─────
 
@@ -191,7 +197,7 @@ namespace RiggedScale.Core
         {
             public Xform hand, arm;
             public HandShape shape;
-            public bool stamp;
+            public bool stamp, snatching;       // 도장을 쥐었다 / 천을 잡아채 가져간다
             public Vec3f at;
         }
 
@@ -204,10 +210,57 @@ namespace RiggedScale.Core
             right = View(rc, r, 1, body, back);
         }
 
+        // ───── 청진기 (맹인 감정사) ─────
+
+        static readonly Vec3f ProbeRest = new Vec3f(-0.255f, StageGeometry.TableY + 0.004f, 0.235f);
+        /// <summary>쥔 손에서 본 청진판: 주먹이 관을 잡고 청진판은 그 아래에 있다.</summary>
+        static readonly Vec3f ProbeGrip = new Vec3f(0f, -0.012f, 0.012f);
+
+        /// <summary>
+        /// 청진판의 자리 (무대 좌표). 배치할 때는 보스의 왼손 옆 테이블에 놓여 있고, 종이 울리면 보스가 집어 접시에 댄다.
+        /// 판정이 누르는 1.0~2.0초(RoundMods.ProbeActive)에는 접시까지 내려와 있다. held는 손에 들린 정도.
+        /// </summary>
+        public static Vec3f Probe(RunController rc, float thetaDeg, out float held)
+        {
+            float t = rc.StateTime, press = 0f;
+            held = 0f;
+            if (rc.State == DealState.Countdown)
+            {
+                if (rc.Phase == CountdownPhase.Inspection) held = V3.Step(0.10f, 0.72f, t);
+                else
+                {
+                    int step = rc.Phase == CountdownPhase.Running ? rc.StepIndex : rc.PlaybackStep;
+                    held = rc.Phase == CountdownPhase.Running ? 1f : V3.Step(0f, 60f, step);
+                    if (rc.Mods.ProbeActive(step)) press = 1f;
+                    else
+                    {
+                        // 누르기 0.1초 전부터 내려오고 0.1초에 걸쳐 뗀다
+                        for (int d = 1; d <= 10 && press == 0f; d++)
+                            if (rc.Mods.ProbeActive(step + d) || rc.Mods.ProbeActive(step - d)) press = 1f - V3.Step(0f, 11f, d);
+                    }
+                }
+            }
+            else if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan) held = 1f - V3.Step(0.05f, 0.42f, t);
+            Vec3f over = Pan(1, thetaDeg).Point(V3.Lerp(PropPose.Probe(false), PropPose.Probe(true), press));
+            Vec3f at = V3.Lerp(ProbeRest, over, held);
+            at.y += 0.12f * 4f * held * (1f - held);
+            return at;
+        }
+
         static HandView View(RunController rc, HandPose p, int side, Xform body, float back)
         {
-            var v = new HandView { stamp = p.holdingStamp, at = p.holdingStamp ? StampAt(p.pos) : HandAt(p.pos) };
+            var v = new HandView { stamp = p.holdingStamp, snatching = p.snatching, at = p.holdingStamp ? StampAt(p.pos) : HandAt(p.pos) };
             bool grip = p.holdingStamp || p.snatching;
+            if (side < 0 && rc.Mods.probeMassKg > 0f && !p.snatching && !p.tapping)
+            {
+                float held;
+                Vec3f probe = Probe(rc, rc.CurrentThetaDeg, out held);
+                if (held > 0f)
+                {
+                    v.at = V3.Lerp(HandAt(BossChoreography.LeftRest), V3.Add(probe, ProbeGrip), V3.Step(0f, 0.25f, held));
+                    grip = true;
+                }
+            }
             if (side > 0)
             {
                 // 거래 소개: 오른손이 지금 옮기는 추의 꼭지를 쥔다
@@ -222,11 +275,43 @@ namespace RiggedScale.Core
             }
             v.at.z += back;
             v.shape = p.snapping ? HandShape.Snap : grip ? HandShape.Grip : HandShape.Rest;
+            Reach(ref v, side, body);
+            return v;
+        }
+
+        static void Reach(ref HandView v, int side, Xform body)
+        {
             Vec3f shoulder = Shoulder(body, side);
             v.hand = Hand(v.at, shoulder);
             v.arm = Arm(v.hand, shoulder);
-            return v;
         }
+
+        // ───── 리플레이 ─────
+
+        /// <summary>리플레이의 보스: 3초가 조여 올수록 몸을 숙이고, 오른손이 도장을 들고 와서 내려찍는다. 돈 구간에는 손을 거둔다.</summary>
+        public static Xform ReplayBoss(ReplayClip c, float t, out HandView left, out HandView right)
+        {
+            Xform body = Boss(V3.Mix(0.15f, 0.9f, ReplayCut.Tension(c, t)), V3.Sin(t * 1.3f));
+            left = new HandView { at = HandAt(BossChoreography.LeftRest) };
+            right = new HandView { at = HandAt(BossChoreography.RightRest) };
+            if (t >= ReplayCut.PlacementEnd && t < ReplayCut.CollapseEnd)
+            {
+                float fetch = V3.Step(0f, BossChoreography.StampFetchSec, t - ReplayCut.PlacementEnd);
+                // 찍은 뒤에는 떼어서 돌아가고, 찍기 전에 무너진 거래에서는 그대로 거둔다
+                float away = V3.Step(c.stamped ? ReplayCut.StampEnd + 0.3f : ReplayCut.CountdownEnd, ReplayCut.StampEnd + 0.9f, t);
+                float y = c.stamped || t < ReplayCut.CountdownEnd ? ReplayCut.StampY(c, t) : BossChoreography.StampUpY;
+                Vec3f at = StampAt(V3.Of(BossChoreography.StampSpot.x, y, BossChoreography.StampSpot.z));
+                right.at = V3.Lerp(right.at, at, fetch * (1f - away));
+                right.stamp = away < 1f;
+                right.shape = right.stamp ? HandShape.Grip : HandShape.Rest;
+            }
+            Reach(ref left, -1, body);
+            Reach(ref right, 1, body);
+            return body;
+        }
+
+        /// <summary>리플레이에서 계약서가 도장 자리로 나온 정도.</summary>
+        public static float ReplayContract(float t) { return V3.Step(ReplayCut.PlacementEnd - ContractSlideSec, ReplayCut.PlacementEnd, t); }
 
         /// <summary>가져간 금괴가 놓이는 자리 (보스 앞의 테이블). index번째는 옆으로 쌓는다.</summary>
         public static Vec3f TakenBar(int index)
@@ -304,13 +389,15 @@ namespace RiggedScale.Core
         /// <summary>초점까지의 거리와 폭 (m): 저울에 맞추고, 금화를 볼 때는 접시에 맞춰 뒤를 더 흐린다.</summary>
         public static Vec4f Lens(RunController rc, CameraPose pose)
         {
-            if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.outcome == DealOutcome.Success)
-            {
-                float k = V3.Step(GoldFromSec, GoldToSec, rc.StateTime);
-                float gold = V3.Dist(pose.pos, StagePlan.PanFloor(1, 0f));
-                return new Vec4f(V3.Mix(1.32f, gold, k), 0.16f, 0.018f, V3.Mix(0.050f, 0.060f, k));
-            }
-            return new Vec4f(V3.Dist(pose.pos, V3.Of(0f, -0.08f, 0f)), 0.16f, 0.018f, 0.050f);
+            bool won = rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.outcome == DealOutcome.Success;
+            return LensAt(pose, won ? V3.Step(GoldFromSec, GoldToSec, rc.StateTime) : 0f);
+        }
+
+        /// <summary>close는 금화 쪽으로 다가간 정도 (0~1).</summary>
+        public static Vec4f LensAt(CameraPose pose, float close)
+        {
+            float scale = V3.Dist(pose.pos, V3.Of(0f, -0.08f, 0f)), pan = V3.Dist(pose.pos, StagePlan.PanFloor(1, 0f));
+            return new Vec4f(V3.Mix(scale, pan, close), 0.16f, 0.018f, V3.Mix(0.050f, 0.060f, close));
         }
     }
 }
