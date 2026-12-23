@@ -343,9 +343,9 @@ namespace RiggedScale.Core
             {
                 fw = bw * 0.5f - 4f;
                 Button(x, fy, fw, 38f, "기폭", Look.Red, HudAct.Detonate, rc.CanDetonate(out reason), reason ?? "", size: 18f);
-                Button(x + bw - fw, fy, fw, 38f, "포기 +" + forfeit, Look.Quiet, HudAct.Forfeit, size: 16f);
+                TwoStep(x + bw - fw, fy, fw, 38f, "포기 +" + forfeit, "정말?", HudAct.Forfeit, 0, "forfeit", 16f);
             }
-            else Button(x, fy, fw, 38f, "거래 포기  의심 +" + forfeit, Look.Quiet, HudAct.Forfeit, size: 16f);
+            else TwoStep(x, fy, fw, 38f, "거래 포기  의심 +" + forfeit, "정말 포기  의심 +" + forfeit, HudAct.Forfeit, 0, "forfeit", 16f);
             float swift = rc.SwiftLeft;
             if (swift > 0f)
             {

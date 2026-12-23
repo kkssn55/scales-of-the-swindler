@@ -338,6 +338,22 @@ namespace RiggedScale.Core.Tests
             Assert.AreNotEqual(HudAct.Discard, Tap(hud, v, x, y).act);
         }
 
+        [Test]
+        public void Forfeit_NeedsTwoClicks()
+        {
+            RunController rc = New();
+            rc.Tick(0.5f);                                          // 판이 다 들어온 뒤
+            Hud hud;
+            HudView v;
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
+            HudHit first = hud.g.hits.Find(h => h.id == "forfeit");
+            Assert.Greater(first.w, 0f);
+            float x = first.x + first.w * 0.5f, y = first.y + first.h * 0.5f;
+            Assert.AreNotEqual(HudAct.Forfeit, Tap(hud, v, x, y).act, "종 바로 밑의 단추다. 잘못 누른 한 번으로 거래를 잃지 않는다");
+            Assert.IsEmpty(HudLint.Check(hud.g, v.w, v.h));
+            Assert.AreEqual(HudAct.Forfeit, Tap(hud, v, x, y).act);
+        }
+
         static HudHit Tap(Hud hud, HudView v, float x, float y)
         {
             v.mouseX = x;

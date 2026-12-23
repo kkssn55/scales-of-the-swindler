@@ -641,20 +641,12 @@ namespace RiggedScale.Core
             if (junk) TossButton(bx + (bw + gap) * 3f, ly, toss, it);
         }
 
-        const int TossMark = 7302;
-        float tossAt = -100f;
-        int tossUid;
-
-        /// <summary>버리기. 되돌릴 수 없어서 처음 누르면 말만 바뀌고, 3초 안에 다시 눌러야 버린다. 봉인돼 못 쓰는 것은 한 번에 버린다.</summary>
+        /// <summary>버리기. 되돌릴 수 없어서 두 번 눌러야 한다. 봉인돼 못 쓰는 것은 한 번에 버린다.</summary>
         void TossButton(float x, float y, float bw, ItemInstance it)
         {
-            var arm = new HudHit { act = HudAct.Block, a = TossMark, b = it.uid, id = "toss" };
-            if (held.Same(arm)) { tossAt = v.clock; tossUid = it.uid; }
-            float left = tossUid == it.uid ? 1f - (v.clock - tossAt) / ArmSec : 0f;
-            bool dead = rc.IsSealedNext(it), armed = left > 0f && left <= 1f;
-            if (dead || armed) Button(x, y, bw, 40f, dead ? "버린다" : "정말?", Look.Red, HudAct.Discard, a: it.uid, size: 18f);
-            else Button(x, y, bw, 40f, "버린다", Look.Quiet, arm.act, a: arm.a, b: arm.b, id: arm.id, size: 18f);
-            if (armed && !dead) g.Box(x + 10f, y + 33f, (bw - 20f) * left, 3f, Ivory.Fade(0.85f), 1.5f);
+            bool dead = rc.IsSealedNext(it), armed = false;
+            if (dead) Button(x, y, bw, 40f, "버린다", Look.Red, HudAct.Discard, a: it.uid, size: 18f);
+            else armed = TwoStep(x, y, bw, 40f, "버린다", "정말?", HudAct.Discard, it.uid, "toss", 18f);
             Lines(dead ? "봉인돼 못 쓴다" : armed ? "한 번 더 누르면 버린다" : "칸을 비운다", x + bw * 0.5f, y + 51f, bw, 13f, dead || armed ? Ink.Hex(0xFFB3A0) : Muted, HudAlign.Center, 1.25f);
         }
 

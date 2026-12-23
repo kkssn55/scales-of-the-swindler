@@ -39,6 +39,31 @@ namespace RiggedScale.Core
             g.Text(warn, x + bw * 0.5f, y + bh + 20f, 15f, armed && lost ? Ink.Hex(0xFFB3A0) : Muted, HudAlign.Center);
         }
 
+        // ───── 되돌릴 수 없는 작은 단추 ─────
+
+        const int TwoStepMark = 7302;
+        HudHit twoStep;                                 // 마지막으로 처음 눌린 것
+        float twoStepAt = -100f;
+
+        /// <summary>
+        /// 처음 누르면 말만 sure로 바뀌고, 3초 안에 다시 눌러야 act가 된다. 다른 소품이나 단추로 옮겨 가면 풀린다.
+        /// 다시 누르기를 기다리는 중이면 true.
+        /// </summary>
+        bool TwoStep(float x, float y, float bw, float bh, string label, string sure, HudAct act, int a, string id, float size)
+        {
+            var first = new HudHit { act = HudAct.Block, a = TwoStepMark, b = a, id = id };
+            if (held.Same(first)) { twoStep = first; twoStepAt = v.clock; }
+            float left = twoStep.Same(first) ? 1f - (v.clock - twoStepAt) / ArmSec : 0f;
+            bool armed = left > 0f && left <= 1f;
+            if (!armed) Button(x, y, bw, bh, label, Look.Quiet, first.act, a: first.a, b: first.b, id: first.id, size: size);
+            else
+            {
+                Button(x, y, bw, bh, sure, Look.Red, act, a: a, size: size);
+                g.Box(x + 10f, y + bh - 7f, (bw - 20f) * left, 3f, Ivory.Fade(0.85f), 1.5f);
+            }
+            return armed;
+        }
+
         // ───── 일시정지 ─────
 
         const float MenuW = 1120f, MenuH = 786f;
