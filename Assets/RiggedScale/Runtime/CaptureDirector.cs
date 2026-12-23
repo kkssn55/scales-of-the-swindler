@@ -594,7 +594,8 @@ namespace RiggedScale
             // 소리 통합: 이 실행에서 사건마다 소리를 몇 번 냈는가 (가상 화면에는 소리 장치가 없어서 횟수만 남긴다)
             Debug.Log("[캡처] 소리를 낸 횟수: 올리기 " + game.FxPlayed(FxSound.Place) + ", 내리기 " + game.FxPlayed(FxSound.Remove) + ", 삐걱 " + game.FxPlayed(FxSound.BeamCreak)
                 + ", 심박 " + game.FxPlayed(FxSound.Heartbeat) + ", 도장 " + game.FxPlayed(FxSound.StampImpact) + ", 붕괴음 " + game.FxPlayed(FxSound.MetalCollapse)
-                + ", 되감기 " + game.FxPlayed(FxSound.TapeScrub) + ", 경고음 " + game.FxPlayed(FxSound.Warning) + ", 돈·손가락 튕김 " + game.FxPlayed(FxSound.Snap)
+                + ", 되감기 " + game.FxPlayed(FxSound.TapeScrub) + ", 경고음 " + game.FxPlayed(FxSound.Warning) + ", 손가락 튕김 " + game.FxPlayed(FxSound.Snap)
+                + ", 금화 " + game.FxPlayed(FxSound.Coin) + ", 종 " + game.FxPlayed(FxSound.Bell) + ", 성사의 화음 " + game.FxPlayed(FxSound.Win)
                 + ". 소리 크기 " + game.SoundVolume.ToString("0.00") + (game.SoundMuted ? " (음소거)" : ""));
         }
 

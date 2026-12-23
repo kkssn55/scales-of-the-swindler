@@ -123,6 +123,8 @@ namespace RiggedScale
         /// <summary>끝난 런을 회차 기록에 남긴다 (한 판에 한 번).</summary>
         void RecordRunIfOver()
         {
+            // 새 수법과 가장 긴 기세는 거래마다 적는다: 판을 끝내지 않고 꺼도 장부에 남는다
+            if (!unlockAllCycles && meta.Note(rc)) PlayerPrefs.SetString(MetaKey, meta.ToText());
             if (runRecorded) return;
             bool over = rc.State == DealState.RunOver || rc.EndingReached
                 || (rc.State == DealState.ActSettlement && rc.Settlement != null && (rc.Settlement.final || rc.Settlement.runOver));
@@ -156,13 +158,13 @@ namespace RiggedScale
             {
                 acts = Stage2Content.Campaign();
             }
-            RunRules rules = rulesData != null ? rulesData.rules : PrototypeContent.Rules();
+            RunRules rules = rulesData != null ? rulesData.rules : PrototypeContent.Rules().Quicken();
             if (demo)
             {
                 // 데모의 경계 (2단계 명세 4.2): 액트 1의 4거래, 소품 12종, 수색 예고와 현금 압축 없음
                 catalog = DemoContent.Items();
                 acts = DemoContent.Campaign();
-                rules = DemoContent.Rules();
+                rules = DemoContent.Rules().Quicken();
             }
 
             ClearStage();
@@ -179,6 +181,7 @@ namespace RiggedScale
             runRecorded = false;
             endingBlastDone = false;
             ResetFxSounds();
+            rc.KnownCombos = (Combo)meta.combos;
             rc.StartRun();
         }
 

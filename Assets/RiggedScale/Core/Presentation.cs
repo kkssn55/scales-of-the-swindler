@@ -155,6 +155,12 @@ namespace RiggedScale.Core
             return Clamp01((rc.StateTime - index * per) / per);
         }
 
+        /// <summary>정품 추 index가 접시에 닿는 때 (소개가 시작된 뒤 초).</summary>
+        public static float WeightLandSec(RunController rc, int index)
+        {
+            return rc.DealIntroSec * WeightPlaceFraction * (index + 1) / Math.Max(1, rc.Round.weights.Length);
+        }
+
         /// <summary>정품 추가 접시에 놓였을 때의 위치.</summary>
         public static Vec3f WeightCell(BossWeight w)
         {

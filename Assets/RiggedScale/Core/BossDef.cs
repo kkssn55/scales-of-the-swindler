@@ -246,6 +246,19 @@ namespace RiggedScale.Core
         public float endingCardSec = 4f;            // 엔딩 카드
         public bool demo;                           // 무료 데모: 액트 정산에서 풀버전을 안내하고 끝난다
 
+        /// <summary>
+        /// 게임이 쓰는 빠른 박자: 막의 첫 거래만 보스가 천천히 등장하고, 나머지 소개와 판정 뒤의 기다림은 줄인다.
+        /// 거래 하나에 가만히 기다리는 시간이 7.5초에서 4.2초로 준다. 되감기를 고민하는 2초와 검사 0.8초, 3초는 그대로다.
+        /// </summary>
+        public RunRules Quicken()
+        {
+            dealIntroSec = 2.0f;
+            dealIntroNextSec = 1.3f;
+            collapseShowSec = 1.0f;
+            resultAutoSec = 1.9f;
+            return this;
+        }
+
         // 2단계: 직군 (명세 3.2)
         public int watchSteps = 150;                // 시계공: 카운트다운 1.5초
         public int watchStampStartStep = 100;       // 도장 구간 스텝 100~149

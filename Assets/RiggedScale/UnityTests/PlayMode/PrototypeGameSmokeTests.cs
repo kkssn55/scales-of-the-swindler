@@ -415,12 +415,15 @@ namespace RiggedScale.Tests
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 15f, "판정");
             Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
             Assert.AreEqual(creakBeforeGood, game.FxPlayed(FxSound.BeamCreak), "띠 안에 머문 3초에는 삐걱 소리가 없다");
-            int coins = game.FxPlayed(FxSound.Snap);
+            // 성사의 소리는 판정이 난 순간부터 이어지고, 결과를 바로 넘겨도 정비까지 따라온다
             Assert.IsTrue(rc.ConfirmResult());
-            yield return WaitFor(() => game.FxPlayed(FxSound.Snap) - coins >= SoundMix.CoinCount, 6f, "돈 소리 열여섯 번");
+            yield return WaitFor(() => game.FxPlayed(FxSound.Coin) >= SoundMix.CoinCount, 6f, "금화 소리 열여섯 번");
             t0 = Time.unscaledTime;
             yield return WaitFor(() => Time.unscaledTime - t0 > 0.4f, 5f, "0.4초");
-            Assert.AreEqual(coins + SoundMix.CoinCount, game.FxPlayed(FxSound.Snap), "열여섯 번에서 멎는다");
+            Assert.AreEqual(SoundMix.CoinCount, game.FxPlayed(FxSound.Coin), "열여섯 번에서 멎는다");
+            Assert.AreEqual(1, game.FxPlayed(FxSound.Win), "성사의 화음은 한 번");
+            Assert.AreEqual(1, game.FxPlayed(FxSound.Pour), "금화는 한 번 쏟아진다");
+            Assert.AreEqual(2, game.FxPlayed(FxSound.Bell), "종을 친 만큼");
 
             // 소리 크기와 음소거: 바로 적용된다
             game.SetSound(0.4f, false);

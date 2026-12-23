@@ -690,6 +690,9 @@ namespace RiggedScale
                 view.SetActive(false);
             }
             puffs.Play(PuffKind.Blast, center, Vector3.one);
+            PlayFx(FxSound.StampImpact);
+            PlayFx(FxSound.MetalCollapse);
+            PlayFx(FxSound.Pour);
             ShowScale(false);
         }
 

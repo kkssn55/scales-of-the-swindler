@@ -89,7 +89,7 @@ namespace RiggedScale
 
             Shader lit = Load("RsLit"), gem = Load("RsGem"), window = Load("RsWindow"), postShader = Load("RsPost");
             shadowShader = Load("RsShadow");
-            Supported = lit != null && gem != null && window != null && postShader != null && shadowShader != null
+            Supported = lit != null && postShader != null && shadowShader != null
                 && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null
                 && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf) && SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RFloat);
             if (!Supported)
@@ -103,7 +103,9 @@ namespace RiggedScale
             for (int i = 0; i < skins.Length; i++)
             {
                 Skin skin = (Skin)i;
-                skins[i] = new Material(skin == Skin.Gem ? gem : skin == Skin.Window ? window : lit) { name = "rs " + skin };
+                Shader own = skin == Skin.Gem ? gem : skin == Skin.Window ? window : lit;
+                if (own == null) Debug.LogWarning("[화면] " + skin + " 셰이더를 쓸 수 없어 보통 재질로 그린다");
+                skins[i] = new Material(own != null ? own : lit) { name = "rs " + skin };
                 if (skin < Skin.Gem) skins[i].SetFloat("_Kind", i);
             }
             post = new Material(postShader);
@@ -140,10 +142,11 @@ namespace RiggedScale
             BuildMotes();
         }
 
-        /// <summary>기본 재질. 빌드에 Standard 셰이더가 빠졌으면 유니티가 기본 도형에 쓰는 재질을 빌린다.</summary>
+        /// <summary>대체 재질: 정점 색을 그대로 칠하는 간단한 셰이더. 그것도 못 쓰면 Standard, 빌드에 그마저 없으면 유니티가 기본 도형에 쓰는 재질을 빌린다.</summary>
         static Material Plain()
         {
-            Shader shader = Shader.Find("Standard");
+            Shader shader = Load("RsBasic");
+            if (shader == null) shader = Shader.Find("Standard");
             if (shader != null) return new Material(shader);
             GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
             var plain = new Material(cube.GetComponent<Renderer>().sharedMaterial);

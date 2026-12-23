@@ -177,7 +177,9 @@ namespace RiggedScale.Core
     /// </summary>
     public static class RewardShow
     {
-        public const float GradeAt = 0.10f, ChordAt = 0.16f;
+        public const float GradeAt = 0.10f, ChordAt = 0.16f, PerfectAt = 0.30f;
+        public const float PourAt = 0.60f;              // 첫 금화가 접시에 닿기 직전 (Cascade.FirstSec + 떨어지는 시간)
+        public const float CoinFrom = 0.72f, CoinEvery = 0.07f;
         public const float FeatFrom = 1.05f, FeatEvery = 0.12f;
         public const float FailWordAt = 0.10f, FailToneAt = 0.16f;
 
@@ -188,6 +190,16 @@ namespace RiggedScale.Core
             if (t >= 0.24f) return 1f;
             if (t < 0.12f) return V3.Mix(1.7f, 0.93f, V3.Step(0f, 0.12f, t));
             return V3.Mix(0.93f, 1f, V3.Step(0.12f, 0.24f, t));
+        }
+
+        /// <summary>돈이 오르는 동안 k번째 금화 소리의 때. 금화가 내려앉는 1초 남짓에 맞춘다.</summary>
+        public static float CoinAt(int k) { return CoinFrom + CoinEvery * k; }
+
+        /// <summary>판정 뒤 t초까지 난 금화 소리의 수.</summary>
+        public static int CoinsBy(float t)
+        {
+            if (t < CoinFrom) return 0;
+            return Math.Min(SoundMix.CoinCount, 1 + (int)((t - CoinFrom) / CoinEvery + 1e-4f));
         }
 
         /// <summary>재주 딱지 index가 나타나는 때.</summary>

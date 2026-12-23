@@ -86,12 +86,12 @@ Shader "RiggedScale/Gem"
                     p += d * e.w * 0.995;
                     float cosi = saturate(dot(d, e.xyz));
                     float3 outd = refract(d, -e.xyz, 1.77);
-                    float pass = dot(outd, outd) > 0.01 ? 1 - pow(1 - cosi, 3) : 0;     // 전반사면 0
-                    if (pass > 0)
+                    float leak = dot(outd, outd) > 0.01 ? 1 - pow(1 - cosi, 3) : 0;     // 전반사면 0
+                    if (leak > 0)
                     {
                         float3 w = normalize(mul((float3x3)unity_ObjectToWorld, outd));
-                        inside += RsRoom(i.world, w, 0.26) * exp(-sink * along) * (left * pass);
-                        left *= 1 - pass;
+                        inside += RsRoom(i.world, w, 0.26) * exp(-sink * along) * (left * leak);
+                        left *= 1 - leak;
                     }
                     d = reflect(d, e.xyz);
                 }

@@ -47,9 +47,10 @@ namespace RiggedScale.EditorTools
             };
             BuildReport report = BuildPipeline.BuildPlayer(options);
             Debug.Log("[스크린샷 빌드] " + report.summary.result + ", " + report.summary.totalErrors + " errors, " + path);
-            if (report.summary.result == BuildResult.Succeeded) return;
+            // 셰이더가 컴파일되지 않아도 유니티는 빌드를 성공으로 친다. 그대로 두면 화면 전체가 대체 재질로 바뀐 것을 아무도 모른다
+            if (report.summary.result == BuildResult.Succeeded && report.summary.totalErrors == 0) return;
             if (Application.isBatchMode) EditorApplication.Exit(1);
-            else throw new System.Exception("플레이어 빌드 실패: " + report.summary.result);
+            else throw new System.Exception("플레이어 빌드 실패: " + report.summary.result + ", 오류 " + report.summary.totalErrors + "개");
         }
     }
 }

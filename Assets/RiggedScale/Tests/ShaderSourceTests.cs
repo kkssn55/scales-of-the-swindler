@@ -1,0 +1,48 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+
+namespace RiggedScale.Core.Tests
+{
+    /// <summary>
+    /// 셰이더의 글자만 보는 검사. 유니티의 HLSL에서는 pass, technique 같은 낱말이 예약어라 변수 이름으로 쓰면 그 셰이더만 조용히 실패한다.
+    /// 유니티 없이 도는 테스트에서 먼저 잡는다.
+    /// </summary>
+    public class ShaderSourceTests
+    {
+        static readonly string[] Reserved =
+        {
+            "pass", "technique", "compile", "asm", "decl", "stateblock", "sampler_state", "packoffset", "register", "shared", "string", "vector", "matrix",
+            "point", "line", "triangle", "lineadj", "triangleadj", "linear", "centroid", "nointerpolation", "noperspective", "sample", "precise",
+            "pixelshader", "vertexshader", "texture", "export", "groupshared", "interface", "class", "namespace", "typename", "template", "this", "volatile",
+        };
+
+        static string Dir([CallerFilePath] string here = "") { return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(here), "../Resources/Noir")); }
+
+        [Test]
+        public void NoShader_UsesAReservedWordAsAName()
+        {
+            string dir = Dir();
+            if (!Directory.Exists(dir)) Assert.Ignore("셰이더 폴더가 없는 곳에서 돌고 있다: " + dir);
+            var bad = new List<string>();
+            int files = 0;
+            foreach (string path in Directory.GetFiles(dir))
+            {
+                if (!path.EndsWith(".shader") && !path.EndsWith(".cginc")) continue;
+                files++;
+                string[] lines = File.ReadAllLines(path);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string code = Regex.Replace(lines[i], "//.*$|\"[^\"]*\"", "");
+                    foreach (string word in Reserved)
+                        if (Regex.IsMatch(code, "\\b(float|half|fixed|int|uint|bool)[234]?(x[234])?\\b[^;(]*\\b" + word + "\\b(?!\\s*\\()"))
+                            bad.Add(Path.GetFileName(path) + ":" + (i + 1) + " " + word);
+                }
+            }
+            Assert.Greater(files, 8);
+            Assert.IsEmpty(bad, string.Join(", ", bad));
+        }
+    }
+}

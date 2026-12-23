@@ -19,7 +19,8 @@ namespace RiggedScale.Core.Tests
                 Assert.LessOrEqual(gain, 1f, s.ToString());
                 Assert.LessOrEqual(peak, 0.951f, s + ": 넘치지 않는다");
                 Assert.LessOrEqual(peak, stamp + 1e-4f, s + ": 도장보다 크지 않다");
-                Assert.GreaterOrEqual(peak, 0.25f, s + ": 묻힐 만큼 작지 않다");
+                if (FxSynth.IsLoop(s)) Assert.LessOrEqual(peak, 0.1f, s + ": 배경 소리는 있는 줄 모르게 작다");
+                else Assert.GreaterOrEqual(peak, 0.25f, s + ": 묻힐 만큼 작지 않다");
             }
             // 소품을 올리고 내리는 소리와 삐걱은 심박 아래, 내리는 소리는 올리는 소리 아래, 돈 소리는 가장 작은 쪽
             Assert.Less(SoundMix.PeakOf(FxSound.Place), heart);
@@ -59,6 +60,65 @@ namespace RiggedScale.Core.Tests
             Assert.Greater(after, 0.5f * before);
             Assert.AreEqual(0f, creak[0]);
             Assert.Less(Math.Abs(creak[creak.Length - 1]), 0.01f);
+        }
+
+        [Test]
+        public void TheWin_StacksUpWithoutClipping()
+        {
+            // 성사의 1초: 도장, 붕괴음, 화음, 완벽의 뜀음, 쏟아지는 금화, 올라가는 동전이 겹친다
+            foreach (int streak in new[] { 1, 6 })
+            {
+                var mix = new float[3 * FxSynth.SampleRate];
+                Put(mix, FxSound.StampImpact, 0f, 1f);
+                Put(mix, FxSound.MetalCollapse, ImpactFx.HitStopSec, 1f);
+                Put(mix, FxSound.Win, RewardShow.ChordAt, SoundMix.StreakPitch(streak));
+                Put(mix, FxSound.Perfect, RewardShow.PerfectAt, SoundMix.StreakPitch(streak));
+                Put(mix, FxSound.Pour, RewardShow.PourAt, 1f);
+                for (int k = 0; k < SoundMix.CoinCount; k++) Put(mix, FxSound.Coin, RewardShow.CoinAt(k), SoundMix.CoinPitch(k));
+                float peak = FxSynth.Peak(mix);
+                Console.WriteLine("[소리] 완벽한 성사(기세 " + streak + ")의 가장 큰 순간: " + peak.ToString("0.000"));
+                Assert.LessOrEqual(peak, 0.98f);
+            }
+        }
+
+        static void Put(float[] mix, FxSound sound, float at, float pitch)
+        {
+            float[] b = FxSynth.Pitched(FxSynth.Make(sound), pitch);
+            int s0 = (int)(at * FxSynth.SampleRate);
+            for (int i = 0; i < b.Length && s0 + i < mix.Length; i++) mix[s0 + i] += b[i] * SoundMix.Gain(sound);
+        }
+
+        [Test]
+        public void Pitches_OnlyClimb()
+        {
+            for (int k = 1; k < SoundMix.CoinCount; k++) Assert.GreaterOrEqual(SoundMix.CoinPitch(k), SoundMix.CoinPitch(k - 1));
+            Assert.AreEqual(1f, SoundMix.CoinPitch(0), 1e-6f);
+            for (int level = 2; level <= LockOn.DeadCenter; level++) Assert.Greater(SoundMix.LockPitch(level), SoundMix.LockPitch(level - 1));
+            Assert.AreEqual(2f, SoundMix.LockPitch(LockOn.DeadCenter), 1e-5f, "한가운데는 옥타브 위");
+            for (int i = 2; i <= 4; i++) Assert.Greater(SoundMix.TickPitch(i), SoundMix.TickPitch(i - 1));
+            Assert.AreEqual(SoundMix.StreakPitch(6), SoundMix.StreakPitch(20), "기세의 높이는 다섯 번에서 멎는다");
+            float[] coin = FxSynth.Make(FxSound.Coin), up = FxSynth.Pitched(coin, 2f);
+            Assert.AreEqual(coin.Length / 2, up.Length, 1);
+            Assert.AreEqual(FxSynth.Peak(coin), FxSynth.Peak(up), 0.15f);
+        }
+
+        [Test]
+        public void Pour_IsBright_AndTheLoopsJoinSmoothly()
+        {
+            // 기준 영상의 금화 소리는 에너지의 9할이 4 kHz 위에 있다
+            float[] pour = FxSynth.Make(FxSound.Pour), low = FxSynth.LowPass(FxSynth.LowPass(FxSynth.LowPass(pour, 4000f), 4000f), 4000f);
+            double all = 0, dull = 0;
+            for (int i = 0; i < pour.Length; i++) { all += pour[i] * pour[i]; dull += low[i] * low[i]; }
+            Console.WriteLine("[소리] 쏟아지는 금화: 4 kHz 아래 " + (100.0 * dull / all).ToString("0") + "%");
+            Assert.Less(dull / all, 0.35);
+            foreach (FxSound sound in new[] { FxSound.Rain, FxSound.Room })
+            {
+                float[] b = FxSynth.Make(sound);
+                double sum = 0, step = 0;
+                for (int i = 1; i < b.Length; i++) { sum += b[i] * b[i]; step += Math.Abs(b[i] - b[i - 1]); }
+                Assert.Less(Math.Abs(b[0] - b[b.Length - 1]), 12.0 * step / b.Length, sound + ": 이음매가 튀지 않는다");
+                Console.WriteLine("[소리] " + sound + ": 게임에서의 rms " + (Math.Sqrt(sum / b.Length) * SoundMix.Gain(sound)).ToString("0.0000"));
+            }
         }
 
         [Test]
