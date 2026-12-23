@@ -621,11 +621,10 @@ namespace RiggedScale
             throwView.GetComponent<MeshFilter>().sharedMesh = MeshBank.Item(it.data);
             ItemMood mood = ItemMood.Of(rc, it.uid, it.data, 1f, false, stageClock);
             BoxTint.Set(throwView.GetComponent<Renderer>(), mood, new Color(mood.color.x, mood.color.y, mood.color.z));
-            Vector3 at = V(ThrowView.Position(rc));
-            bool flying = rc.State == DealState.Countdown && rc.Phase == CountdownPhase.Running && !ThrowView.Landed(rc) && rc.StepIndex * ScaleGeometry.Dt > rc.ThrowT - ThrowView.ArcSec;
-            throwView.transform.localPosition = at;
+            float turn;
+            throwView.transform.localPosition = V(ThrowView.Position(rc, it.data, out turn));
             throwView.transform.localScale = V(ItemModels.BoxOf(it.data));
-            throwView.transform.localRotation = Quaternion.Euler(0f, 0f, flying ? 360f * (rc.StepIndex * ScaleGeometry.Dt - rc.ThrowT) / ThrowView.ArcSec : 0f);
+            throwView.transform.localRotation = Quaternion.Euler(0f, 0f, turn);
             throwView.SetActive(true);
         }
 

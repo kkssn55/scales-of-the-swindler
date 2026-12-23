@@ -763,25 +763,46 @@ namespace RiggedScale.Core
             return rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan && !rc.Result.committed;
         }
 
-        /// <summary>착지했는가. 그 뒤에는 보스 접시 칸에 있다.</summary>
-        public static bool Landed(RunController rc)
+        /// <summary>3초가 시작된 뒤 몇 초인가. 시작하기 전에는 음수, 배치 중에는 아주 먼 앞이다. 3초 도중에 무너졌으면 그 순간에 멈춘다.</summary>
+        public static float Clock(RunController rc)
         {
-            if (rc.State == DealState.CollapseJudge) return rc.Result != null && rc.Result.stepsRun * ScaleGeometry.Dt >= rc.ThrowT;
-            return rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection && rc.StepIndex * ScaleGeometry.Dt >= rc.ThrowT;
+            if (rc.State == DealState.CollapseJudge) return rc.Result == null ? 0f : rc.Result.stepsRun * ScaleGeometry.Dt;
+            if (rc.State != DealState.Countdown) return float.MinValue;
+            return rc.Phase == CountdownPhase.Inspection ? rc.StateTime - rc.rules.inspectionSec : rc.StepIndex * ScaleGeometry.Dt;
         }
 
-        /// <summary>빔 좌표에서의 위치. 착지 전에는 플레이어 접시 위에서 보스 접시 칸으로 호를 그린다.</summary>
-        public static Vec3f Position(RunController rc)
+        /// <summary>착지했는가. 그 뒤에는 보스 접시 칸에 있다.</summary>
+        public static bool Landed(RunController rc) { return Clock(rc) >= rc.ThrowT; }
+
+        /// <summary>던지기 전에 들고 있는 자리: 플레이어 접시 위쪽. 접시 바깥(오른쪽)에 두면 오른쪽 패널에 가려진다.</summary>
+        public static readonly Vec3f Hand = new Vec3f(ScaleGeometry.PanCenterX - 0.02f, 0.14f, -0.12f);
+
+        /// <summary>다시 보기에서 날아오는 자리: 화면 아래 끝의 바깥, 보는 사람의 손. 다시 보기에는 예약해 둔 소품이 떠 있지 않다.</summary>
+        public static readonly Vec3f FromViewer = new Vec3f(0.12f, -0.10f, -0.85f);
+        public const float ReplayArcSec = 0.4f;     // 더 먼 데서 오므로 조금 더 오래 난다
+
+        /// <summary>지금 그릴 자리와 도는 각도.</summary>
+        public static Vec3f Position(RunController rc, ItemDef def, out float turnDeg)
         {
-            var cell = new Vec3f(-ScaleGeometry.ArmOfColumn(rc.ThrowCol), -ScaleGeometry.PanDrop + 0.02f, (rc.ThrowRow - 1) * ScaleGeometry.CellSize);
-            if (Landed(rc)) return cell;
-            // 던지기 전에는 플레이어 접시 위쪽에 들고 있다. 접시 바깥(오른쪽)에 두면 오른쪽 패널에 가려진다.
-            var hand = new Vec3f(ScaleGeometry.PanCenterX - 0.02f, 0.14f, -0.12f);
-            float t = rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection ? rc.StepIndex * ScaleGeometry.Dt : 0f;
-            float k = 1f - (rc.ThrowT - t) / ArcSec;
-            if (k <= 0f) return hand;
-            if (k > 1f) k = 1f;
-            return new Vec3f(hand.x + (cell.x - hand.x) * k, hand.y + (cell.y - hand.y) * k + ArcHeight * (float)Math.Sin(Math.PI * k), hand.z + (cell.z - hand.z) * k);
+            return Fly(Hand, ArcSec, def, rc.ThrowCol, rc.ThrowRow, rc.ThrowT, Clock(rc), out turnDeg);
+        }
+
+        /// <summary>
+        /// 접시 좌표에서의 위치. throwT초에 보스 접시의 칸에 닿도록 그 arcSec초 전에 from을 떠나, 한 바퀴 돌며 호를 그린다.
+        /// 0초에 던진 것은 3초가 시작되기 전(sec이 음수일 때)에 날아서 시작과 함께 닿는다.
+        /// </summary>
+        public static Vec3f Fly(Vec3f from, float arcSec, ItemDef def, int col, int row, float throwT, float sec, out float turnDeg)
+        {
+            Vec3f cell, size;
+            float yaw;
+            StagePose.Item(def, new Cell3(col, row, 0), false, out cell, out size, out yaw);
+            cell.x = -ScaleGeometry.ArmOfColumn(col);
+            turnDeg = 0f;
+            float k = 1f - (throwT - sec) / arcSec;
+            if (k >= 1f) return cell;
+            if (!(k > 0f)) return from;
+            turnDeg = -360f * (1f - k);
+            return new Vec3f(from.x + (cell.x - from.x) * k, from.y + (cell.y - from.y) * k + ArcHeight * (float)Math.Sin(Math.PI * k), from.z + (cell.z - from.z) * k);
         }
     }
 

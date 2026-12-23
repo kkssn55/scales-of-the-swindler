@@ -77,12 +77,12 @@ namespace RiggedScale.Core
                 c.items.Add(item);
             }
 
-            // 도굴꾼이 던진 소품: 배치 구간에는 없고, 떨어진 뒤부터 보스 접시에 있다 (그 전의 프레임은 숨김이다)
+            // 도굴꾼이 던진 소품: 저울에 놓은 적이 없다. 날아오는 모습과 떨어진 자리는 ReplayCut.Thrown이 정한다
             if (throwUid != 0 && layout.DefOf(throwUid) != null)
                 c.items.Add(new ReplayItem
                 {
                     uid = throwUid, def = layout.DefOf(throwUid), cell = new Cell3(throwCol, throwRow, 0),
-                    placedAt = float.MaxValue, thrown = true, goneAtSec = float.MaxValue
+                    placedAt = float.MaxValue, thrown = true, throwT = throwT, goneAtSec = float.MaxValue
                 });
             int n = Math.Min(model.PointCount, recorder.ItemCount);
             c.pointCount = n;

@@ -896,7 +896,27 @@ namespace RiggedScale.Tests
                     + ", 의심 +" + r.suspicionAdded + " → " + r.suspicionAfter + "%");
                 Assert.IsFalse(r.usedFallbackSolver);
                 if (job == JobKind.Watchmaker) Assert.AreEqual(150, r.stepsRun);
-                if (job == JobKind.GraveRobber) Assert.IsTrue(r.thrown);
+                if (job == JobKind.GraveRobber)
+                {
+                    Assert.IsTrue(r.thrown);
+                    // 다시 보기: 던진 소품이 날아가는 동안에도, 떨어진 뒤에도 보인다 (0.5초에 던졌다)
+                    game.HoldTime = true;
+                    Assert.IsTrue(game.SeekReplay(ReplayCut.PlacementEnd + 0.3f), "리플레이를 연다");
+                    yield return null;
+                    Renderer flying = game.ReplayThrown;
+                    Assert.IsNotNull(flying);
+                    Assert.IsTrue(flying.enabled && flying.gameObject.activeInHierarchy, "날아가는 동안 보인다");
+                    float air = flying.transform.position.y;
+                    float half = flying.transform.localPosition.x;
+                    Assert.IsTrue(game.SeekReplay(ReplayCut.PlacementEnd + Mathf.Min(0.55f, (r.stepsRun - 1) * 3f / 300f)));
+                    yield return null;
+                    Assert.IsTrue(flying.gameObject.activeInHierarchy, "떨어진 뒤에도 보인다");
+                    Assert.Less(flying.transform.localPosition.x, half - 0.02f, "보스 접시 쪽으로 갔다");
+                    Assert.Less(flying.transform.position.y, air - 0.02f, "내려앉았다");
+                    game.StopReplay();
+                    game.HoldTime = false;
+                    yield return null;
+                }
                 if (job == JobKind.Arsonist) Assert.IsTrue(r.burned);
             }
 

@@ -278,6 +278,8 @@ namespace RiggedScale
                 Vec3f pos, size;
                 float yaw;
                 StagePose.Item(item.def, item.cell, item.rotated, out pos, out size, out yaw);
+                float turn = 0f;
+                if (item.thrown) show = ReplayCut.Thrown(c, item, t, out pos, out turn);
                 if (show && step >= 0)
                 {
                     // 3초 구간: 기록된 프레임으로 위치와 숨김을 덮어쓴다 (얼음, 쥐). 벗겨졌거나 탄 덮개는 보이지 않는다
@@ -286,13 +288,15 @@ namespace RiggedScale
                     {
                         if (!c.pointDrawn[p] || c.pointUid[p] != item.uid) continue;
                         ItemFrame f = c.FrameAt(step, p);
+                        bool hidden = (f.flags & ItemFrame.Hidden) != 0;
+                        if (item.thrown && hidden) break;       // 아직 날아가는 중이다: 저울에는 없지만 보인다
                         pos.x = f.localPos.x;
-                        if ((f.flags & ItemFrame.Hidden) != 0) show = false;
+                        if (hidden) show = false;
                     }
                 }
                 // 성사: 보스가 가져간 금괴는 돈이 쏟아지는 접시에 없다
                 if (money && !item.collapses && !item.thrown) show = false;
-                Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
+                Quaternion rotation = Quaternion.Euler(0f, yaw, turn);
                 if (show && collapsing && item.collapses)
                 {
                     // 붕괴: 마지막 각도의 자리에서 포물선으로 튀어 나가 테이블에 눕는다. 테이블 아래로 떨어지면 숨긴다
@@ -309,7 +313,7 @@ namespace RiggedScale
                 else
                 {
                     // 배치 구간: 놓이는 순간 살짝 위에서 내려앉는다
-                    float since = t < ReplayCut.PlacementEnd ? t - item.placedAt / ReplayCut.PlacementRate(c) : 1f;
+                    float since = t < ReplayCut.PlacementEnd && !item.thrown ? t - item.placedAt / ReplayCut.PlacementRate(c) : 1f;
                     view.transform.localPosition = V(pos) + Vector3.up * (0.04f * Mathf.Clamp01(1f - since / 0.10f));
                     view.transform.localRotation = rotation;
                 }

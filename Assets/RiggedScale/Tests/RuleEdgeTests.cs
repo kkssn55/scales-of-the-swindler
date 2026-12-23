@@ -205,6 +205,115 @@ namespace RiggedScale.Core.Tests
             Assert.IsFalse(item.collapses, "실제 판정에서도 보스 접시의 것은 튀어 나가지 않는다");
         }
 
+        /// <summary>
+        /// 도굴꾼이 R1에서 (0, 0)에 throwT초에 던지는 거래를 배치까지 마친다. balanced면 스크린샷이 찍는 거래와 같은 배치라 3초를 버티고,
+        /// 아니면 던지기 전에 무너진다.
+        /// </summary>
+        static RunController ThrowDeal(float throwT, bool balanced, out ItemInstance thrown)
+        {
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), 7u, null);
+            rc.SetJob(JobKind.GraveRobber);
+            rc.StartRun();
+            rc.Tick(3f);
+            string why;
+            for (int i = 0; balanced && i < 2; i++)
+            {
+                ItemInstance bar = rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold)), core = rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
+                Assert.IsTrue(bar.TryInsertCore(core));
+                rc.bag.Remove(core.uid);
+                Assert.IsTrue(rc.TryPlace(bar.uid, 1, 0, false, 1, out why), why);
+            }
+            if (balanced) Put(rc, PrototypeContent.Lead, 0, 2);
+            else
+            {
+                Put(rc, PrototypeContent.FakeGold, 2, 0);
+                Put(rc, PrototypeContent.FakeGold, 1, 2, true);
+            }
+            thrown = rc.bag.Add(rc.FindDef(balanced ? PrototypeContent.Magnet : PrototypeContent.Lead));
+            Assert.IsTrue(rc.TryPlanThrow(thrown.uid, 0, 0, throwT, out why), why);
+            return rc;
+        }
+
+        static float Apart(Vec3f a, Vec3f b)
+        {
+            return (float)Math.Sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+        }
+
+        [TestCase(0f), TestCase(0.5f), TestCase(2.5f)]
+        public void ThrownItem_FliesToTheBossPan_AndNeverJumps(float throwT)
+        {
+            ItemInstance thrown;
+            RunController rc = ThrowDeal(throwT, true, out thrown);
+            float turn;
+            Assert.AreEqual(0f, Apart(ThrowView.Hand, ThrowView.Position(rc, thrown.data, out turn)), 1e-5f, "종을 치기 전에는 들고 있다");
+            string why;
+            Assert.IsTrue(rc.RingBell(out why), why);
+            Vec3f last = ThrowView.Hand;
+            bool midway = false, landed = false;
+            const float frame = 1f / 60f;
+            // 던진 거리를 0.25초에 간다: 한 프레임에 갈 수 있는 거리의 두 배를 넘으면 순간이동이다
+            float limit = 2f * frame / ThrowView.ArcSec * Apart(ThrowView.Hand, new Vec3f(-ScaleGeometry.ArmOfColumn(0), -ScaleGeometry.PanDrop, 0f));
+            for (int i = 0; i < 600 && rc.State == DealState.Countdown; i++)
+            {
+                rc.Tick(frame);
+                if (rc.State != DealState.Countdown) break;
+                Vec3f at = ThrowView.Position(rc, thrown.data, out turn);
+                Assert.Less(Apart(last, at), limit, "프레임 " + i + ": " + last.x + " → " + at.x);
+                midway |= Math.Abs(turn) > 90f && Math.Abs(turn) < 270f;
+                if (ThrowView.Landed(rc) != landed)
+                {
+                    landed = true;
+                    Assert.AreEqual(CountdownPhase.Running, rc.Phase);
+                    Assert.AreEqual(throwT, rc.StepIndex * ScaleGeometry.Dt, 0.021f, "예약한 시각에 닿는다");
+                    Assert.AreEqual(-ScaleGeometry.ArmOfColumn(0), at.x, 1e-4f);
+                    Assert.AreEqual(0f, turn);
+                }
+                last = at;
+            }
+            Assert.IsTrue(midway, "날아가는 모습이 보인다");
+            Assert.IsTrue(landed);
+        }
+
+        [TestCase(0f), TestCase(1f)]
+        public void Replay_ShowsTheThrow_FromTheAirToThePan(float throwT)
+        {
+            ItemInstance thrown;
+            RunController rc = ThrowDeal(throwT, true, out thrown);
+            Judge(rc);
+            rc.ConfirmResult();
+            ReplayClip c = rc.LastReplay;
+            Assert.AreEqual(300, c.steps, "끝까지 간 거래다");
+            ReplayItem item = c.items.Find(i => i.uid == thrown.uid);
+            Assert.AreEqual(throwT, item.throwT);
+            float lands = ReplayCut.PlacementEnd + throwT, turn;
+            Vec3f pos;
+            Assert.IsFalse(ReplayCut.Thrown(c, item, lands - ThrowView.ReplayArcSec - 0.05f, out pos, out turn), "던지기 전에는 없다");
+            Assert.IsTrue(ReplayCut.Thrown(c, item, lands - ThrowView.ReplayArcSec * 0.5f, out pos, out turn), "날아가는 동안 보인다");
+            Assert.Greater(pos.x, -ScaleGeometry.ArmOfColumn(0) + 0.05f, "아직 가는 중이다");
+            Assert.AreNotEqual(0f, turn, "돌면서 난다");
+            foreach (float t in new[] { lands + 0.05f, ReplayCut.CountdownEnd - 0.1f, ReplayCut.StampEnd + 0.5f, ReplayCut.CollapseEnd - 0.1f })
+            {
+                Assert.IsTrue(ReplayCut.Thrown(c, item, t, out pos, out turn), t + "초");
+                Assert.AreEqual(-ScaleGeometry.ArmOfColumn(0), pos.x, 1e-4f, t + "초: 보스 접시의 칸");
+                Assert.AreEqual(0f, turn);
+            }
+        }
+
+        [Test]
+        public void Replay_OfACollapseBeforeTheThrow_HasNoFlyingItem()
+        {
+            ItemInstance thrown;
+            RunController rc = ThrowDeal(2.5f, false, out thrown);
+            Judge(rc);
+            rc.ConfirmResult();
+            ReplayClip c = rc.LastReplay;
+            Assert.Less(c.steps, 210, "던지기 전에 무너진 거래다");
+            ReplayItem item = c.items.Find(i => i.uid == thrown.uid);
+            Vec3f pos;
+            float turn;
+            for (float t = 0f; t < ReplayCut.TotalSec; t += 0.1f) Assert.IsFalse(ReplayCut.Thrown(c, item, t, out pos, out turn), t + "초");
+        }
+
         // ───── 막이 끝날 때 낼 돈 ─────
 
         [Test]

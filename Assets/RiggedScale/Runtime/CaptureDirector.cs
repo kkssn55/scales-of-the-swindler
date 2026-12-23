@@ -617,7 +617,7 @@ namespace RiggedScale
             yield return Until(() => rc.Result != null && rc.Result.committed);
             if (rc.Result.outcome != DealOutcome.Success || !game.CanReplay) Fail("던져서 성사한 거래의 리플레이가 없다: " + rc.Result.outcome);
             string[] throwNames = { "57-replay-throw-flight", "58-replay-throw-landed", "59-replay-throw-stamp", "60-replay-throw-collapse", "61-replay-throw-money" };
-            float[] throwTimes = { 3.87f, 4.6f, 6.2f, 7.4f, 10.4f };
+            float[] throwTimes = { 3.80f, 4.6f, 6.2f, 7.4f, 10.4f };
             game.HoldTime = true;
             for (int i = 0; i < throwNames.Length; i++)
             {
@@ -625,7 +625,7 @@ namespace RiggedScale
                 yield return null;
                 yield return null;
                 yield return Shot(throwNames[i]);
-                yield return CountThrown(throwNames[i], false);
+                yield return CountThrown(throwNames[i], i < 4);         // 돈의 구간에는 카메라가 내 접시로 내려가 보스 접시가 화면 밖이다
             }
             game.StopReplay();
             game.HoldTime = false;
