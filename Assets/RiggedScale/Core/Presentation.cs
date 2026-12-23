@@ -428,10 +428,6 @@ namespace RiggedScale.Core
 
         const float Deg2Rad = (float)(Math.PI / 180.0);
 
-        // 옛 화면(PrototypeGame.Hud.cs의 두 옆 패널)이 쓰는 값. 새 화면을 끼우면 지운다
-        public const float LeftWidth = 310f, RightWidth = 320f;
-        public static float Scale(float screenHeight) { return Math.Max(0.6f, screenHeight / DesignHeight); }
-
         /// <summary>화면 단위 하나가 몇 픽셀인가.</summary>
         public static float Scale(float screenWidth, float screenHeight)
         {

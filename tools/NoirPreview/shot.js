@@ -32,7 +32,7 @@ function translate(name) {
 }
 
 (async () => {
-  const names = ['RsLit', 'RsGem', 'RsWindow', 'RsShadow', 'RsMote', 'RsPost', ...['RsGhost', 'RsOutline', 'RsPuff'].filter(n => fs.existsSync(path.join(noir, n + '.shader')))];
+  const names = ['RsLit', 'RsGem', 'RsWindow', 'RsShadow', 'RsMote', 'RsPost', ...['RsGhost', 'RsOutline', 'RsPuff', 'RsHud'].filter(n => fs.existsSync(path.join(noir, n + '.shader')))];
   const shaders = {};
   for (const n of names) shaders[n] = translate(n);
   fs.writeFileSync(path.join(out, 'shaders.json'), JSON.stringify(shaders));

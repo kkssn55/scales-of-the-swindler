@@ -589,7 +589,7 @@ namespace RiggedScale.Core
 
         void RecomputePreview()
         {
-            PreviewNow = Preview.Compute(Round, layout, bag, rules, Mods, ToleranceDeg, previewModel);
+            PreviewNow = Preview.Compute(Round, layout, bag, rules, Mods, ToleranceDeg, previewModel, CountdownSteps * ScaleGeometry.Dt);
         }
 
         // ───────────── Countdown ─────────────
@@ -675,7 +675,13 @@ namespace RiggedScale.Core
                     TickMaintenance(dt);
                     break;
 
+                case DealState.ActSettlement:
+                case DealState.RunOver:
+                    stateTimer += dt;           // 화면과 카메라가 이 시간으로 움직인다. 규칙은 쓰지 않는다
+                    break;
+
                 case DealState.TrueEnding:
+                    stateTimer += dt;
                     TickEnding(dt);
                     break;
             }
@@ -1412,7 +1418,7 @@ namespace RiggedScale.Core
                 if (s.fullRepay)
                 {
                     s.runOver = true;
-                    RunOverReason = "빚 " + s.debtWithInterestG + "G를 다 갚지 못했다";
+                    RunOverReason = "빚 " + s.debtWithInterestG.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + "G를 다 갚지 못했다";
                 }
                 else
                 {

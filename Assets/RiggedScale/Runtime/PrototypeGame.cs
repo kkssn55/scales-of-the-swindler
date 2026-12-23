@@ -80,19 +80,28 @@ namespace RiggedScale
         {
             if (!AutoStartEnabled) return;
             if (FindFirstObjectByType<PrototypeGame>() != null) return;
-            new GameObject("RiggedScale Prototype").AddComponent<PrototypeGame>();
+            var game = new GameObject("RiggedScale Prototype").AddComponent<PrototypeGame>();
+            game.fresh = !Application.isBatchMode && !CaptureDirector.Requested;
         }
 
         void Start()
         {
             ScaleSimulator.ConfigureProject();
             BuildScene();
+            BuildHud();
             LoadMeta();
+            if (fresh) seed = PlayerPrefs.GetInt(SeedKey, seed);
             StartRun();
         }
 
-        /// <summary>런을 처음부터 다시 시작한다 (임시 화면의 새 판 버튼과 같다).</summary>
+        /// <summary>같은 시드로 런을 처음부터 다시 시작한다 (화면의 "같은 판으로"와 같다).</summary>
         public void NewRun() { StartRun(); }
+
+        // 새 판은 시드를 한 걸음 옮긴다: 보스의 추와 상점, 사건이 달라진다. 처음 켠 게임의 첫 판만 언제나 같다
+        const string SeedKey = "rigged-scale.seed";
+        bool fresh;                     // 사람이 켠 게임이다: 지난번에 하던 판 다음의 시드로 시작한다 (테스트와 스크린샷은 언제나 같은 시드)
+
+        static int NextSeed(int seed) { return unchecked(seed * 1664525 + 1013904223); }
 
         // ───── 2단계 묶음 4: 회차, 데모 ─────
         const string MetaKey = "rigged-scale.meta";
@@ -182,7 +191,23 @@ namespace RiggedScale
             endingBlastDone = false;
             ResetFxSounds();
             rc.KnownCombos = (Combo)meta.combos;
+            view.nextCycle = cycle;
+            view.nextJob = job;
+            view.throwUid = 0;
+            view.throwT = 0f;
+            HudIcons.Begin(StartItems(catalog, rules), catalog);
             rc.StartRun();
+            if (fresh) PlayerPrefs.SetInt(SeedKey, NextSeed(seed));
+        }
+
+        /// <summary>처음 가방에 든 소품: 그림을 먼저 그린다.</summary>
+        static ItemDef[] StartItems(ItemDef[] catalog, RunRules rules)
+        {
+            var first = new List<ItemDef>();
+            for (int i = 0; rules.startItemIds != null && i < rules.startItemIds.Length; i++)
+                for (int k = 0; k < catalog.Length; k++)
+                    if (catalog[k].id == rules.startItemIds[i]) first.Add(catalog[k]);
+            return first.ToArray();
         }
 
         void OnStateChanged(DealState state)
@@ -213,6 +238,7 @@ namespace RiggedScale
             RecordRunIfOver();
             stageClock += dt;
             SyncView(dt);
+            SyncPointer();
             FrameProbe.Mark("장면");
             SyncFx(dt);
             FrameProbe.Mark("연출");
@@ -239,6 +265,13 @@ namespace RiggedScale
         /// <summary>3초 도중에 창 포커스를 잃으면 멈추고, 돌아오면 이어서 진행한다 (명세 2.2).</summary>
         void OnApplicationFocus(bool hasFocus)
         {
+            if (!hasFocus)
+            {
+                // 창 밖에서 뗀 글쇠와 단추는 알려 오지 않는다
+                keysDown.Clear();
+                view.mouseDown = false;
+                volumeHeld = false;
+            }
             if (rc == null || IgnoreFocus || Application.isBatchMode) return;
             pause.OnFocusChanged(hasFocus, rc.State);
         }

@@ -224,6 +224,7 @@ namespace RiggedScale
             if (wearOutlineMaterial != null) Destroy(wearOutlineMaterial);
             if (previewMaterial != null) Destroy(previewMaterial);
             if (ghostMaterial != null) Destroy(ghostMaterial);
+            if (painter != null) painter.Dispose();
             SaveSoundIfChanged();
             if (cam != null) cam.transform.position = camBasePosition;
         }
@@ -650,21 +651,6 @@ namespace RiggedScale
                     GUI.DrawTexture(full, Texture2D.whiteTexture);
                 }
             }
-            GUI.color = before;
-        }
-
-        /// <summary>종 테두리의 붉은 점: 저울 위의 폭주 소품 수만큼. 종 버튼을 그린 직후에 부른다.</summary>
-        void DrawBellDots(Rect bell)
-        {
-            if (Event.current.type != EventType.Repaint) return;
-            int dots = WearFx.Dots(WearFx.RampageOnPan(rc));
-            if (dots <= 0) return;
-            Color before = GUI.color;
-            float pulse = 0.55f + 0.45f * WearFx.Pulse(Time.unscaledTime);
-            GUI.color = new Color(1f, 0.1f, 0.08f, pulse);
-            const float size = 7f, gap = 4f;
-            for (int i = 0; i < dots; i++)
-                GUI.DrawTexture(new Rect(bell.x + 5f + i * (size + gap), bell.y + 3f, size, size), Texture2D.whiteTexture);
             GUI.color = before;
         }
     }

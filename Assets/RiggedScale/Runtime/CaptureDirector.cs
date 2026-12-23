@@ -15,6 +15,8 @@ namespace RiggedScale
     public sealed class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
+        /// <summary>스크린샷 모드로 켰는가.</summary>
+        public static bool Requested { get { return Array.IndexOf(Environment.GetCommandLineArgs(), Arg) >= 0; } }
         const float TimeoutSec = 780f;
         const int DialShotStep = 16;        // 금괴만 올린 3초에서 약 5°인 순간 (24스텝에 10°를 넘어 무너진다)
 

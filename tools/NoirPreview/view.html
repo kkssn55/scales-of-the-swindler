@@ -18,11 +18,11 @@ function compile(name, i, src) {
   const p = gl.createProgram();
   gl.attachShader(p, make(gl.VERTEX_SHADER, src.vs)); gl.attachShader(p, make(gl.FRAGMENT_SHADER, src.fs)); gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ' ' + i + ' link: ' + gl.getProgramInfoLog(p));
-  const o = { p, attr: {}, fields: [], samplers: [], blocks: [] };
+  const o = { p, attr: {}, names: {}, fields: [], samplers: [], blocks: [] };
   for (let k = 0; k < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); k++) {
     const a = gl.getActiveAttrib(p, k), n = a.name.toLowerCase();
     const key = /vertex/.test(n) ? 'pos' : /normal/.test(n) ? 'nrm' : /color/.test(n) ? 'col' : /mat|pick/.test(n) ? 'mat' : 'uv';
-    o.attr[key] = gl.getAttribLocation(p, a.name);
+    o.attr[key] = o.names[a.name] = gl.getAttribLocation(p, a.name);
   }
   const blocks = gl.getProgramParameter(p, gl.ACTIVE_UNIFORM_BLOCKS);
   for (let b = 0; b < blocks; b++) {
@@ -135,7 +135,7 @@ function look(pos, fwd, upHint) {
 }
 const persp = (fov, aspect, n, f) => { const t = 1 / Math.tan(fov * Math.PI / 360); return [t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (n + f) / (n - f), -1, 0, 0, 2 * n * f / (n - f), 0]; };
 
-// ───── 화면의 글과 단추 (HudList를 캔버스에) ─────
+// ───── 화면의 글과 단추 ─────
 const icons = {};
 window.prepare = async files => {
   for (const [name, file] of Object.entries(files.fonts)) { const f = new FontFace(name, `url(/${file})`); await f.load(); document.fonts.add(f); }
@@ -145,36 +145,43 @@ window.prepare = async files => {
     const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').putImageData(img, 0, 0); icons[id] = c;
   }
 };
-function screen(list, W, H) {
-  const page = document.createElement('canvas'); page.width = W; page.height = H;
-  const c = page.getContext('2d'), k = Math.max(0.4, Math.min(H / 900, W / 1180)), rgba = v => `rgba(${v[0]},${v[1]},${v[2]},${v[3]})`;
-  c.drawImage(canvas, 0, 0); c.fontKerning = 'none';
-  for (const d of list) {
-    c.save(); c.setTransform(k, 0, 0, k, 0, 0);
-    if (d.zoom !== 1 || d.turn) { c.translate(d.px, d.py); c.rotate(d.turn * Math.PI / 180); c.scale(d.zoom, d.zoom); c.translate(-d.px, -d.py); }
-    const fade = (y0, y1) => { if (d.top.join() === d.bottom.join()) return rgba(d.top); const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, rgba(d.top)); g.addColorStop(1, rgba(d.bottom)); return g; };
-    if (d.k === 'Box') {
-      if (d.soft > 0) c.filter = `blur(${d.soft * k * 0.5}px)`;
-      c.beginPath(); c.roundRect(d.x, d.y, d.w, d.h, d.radius); c.fillStyle = fade(d.y, d.y + d.h); c.fill(); c.filter = 'none';
-      if (d.border > 0) { c.beginPath(); c.roundRect(d.x + d.border / 2, d.y + d.border / 2, d.w - d.border, d.h - d.border, Math.max(0, d.radius - d.border / 2)); c.lineWidth = d.border; c.strokeStyle = rgba(d.line); c.stroke(); }
-    } else if (d.k === 'Ring') {
-      c.beginPath(); const a = (d.from - 90) * Math.PI / 180; c.arc(d.x, d.y, Math.max(0.01, d.w - d.h / 2), a, a + d.sweep * Math.PI / 180); c.lineWidth = d.h; c.strokeStyle = rgba(d.top); c.stroke();
-    } else if (d.k === 'Glow') {
-      c.globalCompositeOperation = 'lighter'; c.translate(d.x + d.w / 2, d.y + d.h / 2); c.scale(d.w / 2, d.h / 2);
-      const g = c.createRadialGradient(0, 0, 0, 0, 0, 1); for (let i = 0; i <= 8; i++) { const t = i / 8, f = (1 - t) * (1 - t); g.addColorStop(t, `rgba(${d.top[0]},${d.top[1]},${d.top[2]},${d.top[3] * f})`); }
-      c.fillStyle = g; c.fillRect(-1, -1, 2, 2);
-    } else if (d.k === 'Icon') {
-      c.globalAlpha = d.top[3]; const i = icons[d.text];
-      if (i) c.drawImage(i, d.x, d.y, d.w, d.h); else { c.fillStyle = '#f0f'; c.fillRect(d.x + d.w * 0.2, d.y + d.h * 0.2, d.w * 0.6, d.h * 0.6); }
-    } else {
-      c.font = `${d.h}px ${d.font}`; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
-      if (d.border > 0) { c.lineWidth = d.border * 2; c.strokeStyle = rgba(d.line); if (d.soft > 0) c.strokeText(d.text, d.x, d.y + d.soft); c.strokeText(d.text, d.x, d.y); }
-      else if (d.soft > 0) { c.fillStyle = rgba(d.line); c.fillText(d.text, d.x, d.y + d.soft); }
-      c.fillStyle = fade(d.y - d.h * 0.78, d.y + d.h * 0.1); c.fillText(d.text, d.x, d.y);
-    }
-    c.restore();
+const sheet = document.createElement('canvas');
+/** 장면 위에 화면의 메시를 얹는다: HudPainter가 하는 일과 같다. 글자 그림만 Unity의 글꼴 대신 캔버스로 만든다. */
+function screen(hud, W, H) {
+  sheet.width = hud.width; sheet.height = hud.height;
+  const c = sheet.getContext('2d'); c.clearRect(0, 0, hud.width, hud.height); c.fillStyle = '#fff'; c.textBaseline = 'alphabetic'; c.fontKerning = 'none';
+  for (const [font, code, px, x, y] of hud.cells) { c.font = `${px}px ${font}`; c.fillText(String.fromCharCode(code), x, y); }
+  const upload = (source, premultiply, filter) => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (filter !== gl.LINEAR) gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
+  };
+  const type = upload(sheet, false, gl.LINEAR);
+  if (!tex.icons) {
+    const a = document.createElement('canvas'); a.width = 1408; a.height = 704;
+    hud.icons.forEach((id, i) => { if (icons[id]) a.getContext('2d').drawImage(icons[id], i % 8 * 176 + 8, Math.floor(i / 8) * 176 + 8, 160, 160); });
+    tex.icons = upload(a, true, gl.LINEAR_MIPMAP_LINEAR);
   }
-  return page.toDataURL('image/png');
+  const raw = Uint8Array.from(atob(hud.vertices), ch => ch.charCodeAt(0)), idx = new Uint32Array(hud.quads * 6);
+  for (let i = 0; i < hud.quads; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  const o = programs.RsHud[0], vb = buffer(gl.ARRAY_BUFFER, raw), ib = buffer(gl.ELEMENT_ARRAY_BUFFER, idx), ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  use(o, { unity_ObjectToWorld: ident, unity_WorldToObject: ident, UNITY_MATRIX_V: ident, _WorldSpaceCameraPos: [0, 0, 0], UNITY_MATRIX_VP: [2 / W, 0, 0, 0, 0, -2 / H, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1] },
+    { _FontSans: type, _FontBlack: type, _FontSerif: type, _Icons: tex.icons });
+  for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  for (const [name, count, kind, at] of [['vertex', 3, gl.FLOAT, 0], ['color', 4, gl.UNSIGNED_BYTE, 12], ['uv0', 4, gl.FLOAT, 16], ['uv1', 4, gl.FLOAT, 32], ['rim', 4, gl.UNSIGNED_BYTE, 48]]) {
+    const where = o.names[Object.keys(o.names).find(n => n.toLowerCase().endsWith(name))];
+    gl.enableVertexAttribArray(where); gl.vertexAttribPointer(where, count, kind, kind !== gl.FLOAT, 52, at);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.colorMask(true, true, true, false);
+  gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_INT, 0);
+  gl.disable(gl.BLEND); gl.colorMask(true, true, true, true); gl.enable(gl.CULL_FACE);
+  gl.deleteTexture(type); gl.deleteBuffer(vb); gl.deleteBuffer(ib);
+  console.log(`화면: 사각형 ${hud.quads}개, 글자 ${hud.cells.length}자`);
 }
 
 window.draw = name => {
@@ -248,7 +255,8 @@ window.draw = name => {
   let low = down[5];
   for (let i = 4; i >= 0; i--) { const t = hdr(down[i].w, down[i].h); blit(low, t, 5, { _RsBloom: down[i].t }); up.push(t); low = t; }
   blit(color, null, 6, { _RsBokeh: bokeh.t, _RsBeams: soft.t, _RsBloom: low.t });
-  const url = shot.hud ? screen(shot.hud, W, H) : canvas.toDataURL('image/png');
+  if (shot.hud) screen(shot.hud, W, H);
+  const url = canvas.toDataURL('image/png');
   [shadow, color, half, bokeh, beams, soft, bright, ...down.slice(1), ...up].forEach(drop);
   gl.deleteFramebuffer(ms); [mc, md, sd].forEach(r => gl.deleteRenderbuffer(r));
   return url;

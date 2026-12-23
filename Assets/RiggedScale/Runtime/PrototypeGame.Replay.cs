@@ -19,7 +19,6 @@ namespace RiggedScale
         readonly List<GameObject> replayItemViews = new List<GameObject>();
         readonly List<GameObject> replayWeightViews = new List<GameObject>();
         AudioClip replayAudio;
-        GUIStyle replayTitleStyle, replayTextStyle, replaySmallStyle;
 
         /// <summary>리플레이를 재생하거나 내보내는 중인가.</summary>
         public bool ReplayActive { get { return replaying; } }
@@ -126,8 +125,8 @@ namespace RiggedScale
             LastReplayDir = dir;
             LastReplayFrames = written;
             StopReplay();
-            message = "리플레이를 저장했다: " + dir + " (그림 " + written + "장과 audio.wav)";
-            Debug.Log("[리플레이] " + message);
+            view.Say("리플레이를 저장했다: " + dir, false, 6f);
+            Debug.Log("[리플레이] 저장: " + dir + " (그림 " + written + "장과 audio.wav)");
         }
 
         /// <summary>리플레이의 소리 15초를 audio.wav로 쓴다.</summary>
@@ -305,81 +304,6 @@ namespace RiggedScale
                 return;
             }
             SyncReplay();
-        }
-
-        // ───── 리플레이 화면의 글 ─────
-
-        void EnsureReplayStyles()
-        {
-            if (replayTitleStyle != null) return;
-            replayTitleStyle = new GUIStyle(GUI.skin.label) { fontSize = 54, alignment = TextAnchor.MiddleCenter };
-            replayTextStyle = new GUIStyle(GUI.skin.label) { fontSize = 30, alignment = TextAnchor.MiddleCenter };
-            replaySmallStyle = new GUIStyle(GUI.skin.label) { fontSize = 18, alignment = TextAnchor.UpperLeft };
-        }
-
-        /// <summary>리플레이 동안에는 게임의 패널 대신 이것만 그린다: 거래 이름, 판정, 돈과 빚, 로고.</summary>
-        void DrawReplayOverlay(float w, float h)
-        {
-            EnsureReplayStyles();
-            ReplayClip c = replayClip;
-            float t = replayTime;
-            ReplayPart part = ReplayCut.PartAt(t);
-            Color before = GUI.color;
-
-            if (part != ReplayPart.Logo)
-                GUI.Label(new Rect(24f, 18f, w - 48f, 30f), "거래 " + c.dealNumber + " · " + c.bossName, replaySmallStyle);
-            if (part == ReplayPart.Collapse)
-                // 눈금판 오른쪽의 빈 어둠에 적는다. 전의 자리(가운데, 12%)는 눈금판과 바늘 끝에 겹쳤고,
-                // 눈금판 바로 아래 가운데는 무너지며 기운 바늘 줄기가 지나간다
-                GUI.Label(new Rect(w * 0.6f, h * 0.08f, w * 0.26f, 50f), OutcomeName(c.outcome), replayTextStyle);
-
-            if (part == ReplayPart.Money)
-            {
-                // 9~12초: 돈이 들어오고 남은 빚이 줄어든다
-                GUI.color = new Color(0f, 0f, 0f, 0.55f);
-                GUI.DrawTexture(new Rect(w * 0.25f, h * 0.22f, w * 0.5f, h * 0.5f), Texture2D.whiteTexture);
-                GUI.color = before;
-                float y = h * 0.26f;
-                GUI.Label(new Rect(0f, y, w, 50f), OutcomeName(c.outcome) + (c.payoutG > 0 ? "  +" + c.payoutG + "G" : ""), replayTextStyle);
-                GUI.Label(new Rect(0f, y + 80f, w, 70f), "현금 " + ReplayCut.CashShown(c, t) + "G", replayTitleStyle);
-                GUI.Label(new Rect(0f, y + 170f, w, 50f), "남은 빚 " + ReplayCut.DebtLeftShown(c, t) + "G", replayTextStyle);
-                GUI.Label(new Rect(0f, y + 230f, w, 50f), "의심 " + c.suspicionBefore + "% → " + c.suspicionAfter + "%", replayTextStyle);
-            }
-            else if (part == ReplayPart.Logo)
-            {
-                // 12~15초: 로고
-                float a = ReplayCut.LogoAlpha(t);
-                GUI.color = new Color(0f, 0f, 0f, 0.85f * a);
-                GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
-                GUI.color = new Color(1f, 1f, 1f, a);
-                GUI.Label(new Rect(0f, h * 0.36f, w, 80f), "사기꾼의 저울", replayTitleStyle);
-                GUI.Label(new Rect(0f, h * 0.36f + 84f, w, 50f), "RIGGED SCALE", replayTextStyle);
-                GUI.color = before;
-            }
-
-            if (!replayExporting)
-            {
-                // 화면에서 볼 때만: 닫는 방법. 내보내는 그림에는 넣지 않는다
-                GUI.Label(new Rect(24f, h - 40f, w - 48f, 30f), "리플레이 " + t.ToString("0.0") + " / 15초 · Esc로 닫기", replaySmallStyle);
-                Event e = Event.current;
-                if (e.type == EventType.KeyDown && e.keyCode == KeyCode.Escape)
-                {
-                    Defer(StopReplay);
-                    e.Use();
-                }
-            }
-            GUI.color = before;
-        }
-
-        /// <summary>판정 결과와 정비 화면에 넣는 리플레이 버튼 두 개.</summary>
-        void DrawReplayButtons()
-        {
-            if (!CanReplay) return;
-            GUILayout.BeginHorizontal();
-            if (GUILayout.Button("리플레이 보기 (15초)", GUILayout.Height(26f))) Defer(() => StartReplay());
-            if (GUILayout.Button("내보내기", GUILayout.Width(84f), GUILayout.Height(26f)))
-                Defer(() => StartCoroutine(ExportReplay(DefaultReplayDir())));
-            GUILayout.EndHorizontal();
         }
     }
 }

@@ -25,13 +25,14 @@ namespace RiggedScale.Core
 
         public string note = "";                        // 화면에 잠깐 띄우는 말: 거절당한 까닭(붉은색)이나 알림
         public bool noteBad;
-        public float noteAt = -10f;
+        public float noteAt = -10f, noteSec = 1.8f;
 
-        public void Say(string text, bool bad)
+        public void Say(string text, bool bad, float sec = 1.8f)
         {
             note = text ?? "";
             noteBad = bad;
             noteAt = clock;
+            noteSec = sec;
         }
 
         public void Refused(bool ok, string why) { if (!ok) Say(why, true); }
@@ -52,6 +53,7 @@ namespace RiggedScale.Core
         public int throwUid, throwCol, throwRow;        // 도굴꾼이 고르는 중인 것
         public float throwT;
         public string dragNote = "";                    // 끌고 있는 소품을 지금 자리에 놓을 수 없는 까닭
+        public int hoverUid;                            // 배치에서 마우스 밑에 있는 접시 위의 소품 (없으면 0)
 
         public bool debug;                              // 디버그 판을 연다
         public string debugText = "";
@@ -314,14 +316,14 @@ namespace RiggedScale.Core
             if (fill > 1f) g.Box(x + 1.5f, y + 1.5f, Math.Max(fill, bh - 3f), bh - 3f, from, to, bh * 0.5f, 0f, default(Ink));
         }
 
-        /// <summary>거절의 말(붉은색)이나 알림: 1.8초 동안 화면 아래쪽에 뜬다.</summary>
+        /// <summary>거절의 말(붉은색)이나 알림: 잠깐(noteSec) 화면 아래쪽에 뜬다.</summary>
         void Note()
         {
             float t = v.clock - v.noteAt;
-            if (string.IsNullOrEmpty(v.note) || t < 0f || t > 2.2f) return;
-            float was = g.Alpha(1f - V3.Step(1.8f, 2.2f, t));
+            if (string.IsNullOrEmpty(v.note) || t < 0f || t > v.noteSec + 0.4f) return;
+            float was = g.Alpha(1f - V3.Step(v.noteSec, v.noteSec + 0.4f, t));
             float shake = t < 0.3f ? V3.Sin(t * 70f) * 6f * (1f - t / 0.3f) : 0f;
-            float size = 22f, tw = HudFonts.Width(HudFont.Sans, v.note, size) + 44f, y = h - 232f;
+            float size = Fit(v.note, w - 100f, 22f), tw = HudFonts.Width(HudFont.Sans, v.note, size) + 44f, y = h - 232f;
             if (!v.noteBad) shake = 0f;
             g.Box(w * 0.5f - tw * 0.5f + shake, y - 21f, tw, 42f, Ink.Hex(v.noteBad ? 0x3A0F0E : 0x2A1C10, 0.92f), Ink.Hex(v.noteBad ? 0x210808 : 0x140C08, 0.95f), 21f, 1.5f, (v.noteBad ? Red : Gold).Fade(0.8f));
             g.Text(v.note, w * 0.5f + shake, y, size, v.noteBad ? Ink.Hex(0xFFD9CF) : GoldTop, HudAlign.Center);

@@ -192,13 +192,25 @@ namespace RiggedScale.Core
             float total = size * slots + gap * (slots - 1) + pad * 2f, sx = V3.Clamp(w * 0.5f - total * 0.5f, left + askW + 12f, right - bellW - 12f - total);
             BalanceMeter(sx + total * 0.5f, y - 20f, Math.Min(330f, total * 0.5f - 130f), come);
             Panel(sx, y, total, ShelfH);
+            shelfX = sx;
+            shelfW = total;
             BagGrid(sx + pad, y + (ShelfH - size) * 0.5f, size, gap, slots, BagUse.Place);
             JobPanel(right, Edge + PlateH + 48f);
             ArmTags();
             if (rc.PlacementLimitSec > 0f) LimitClock(rc.PlacementLimitSec - t, rc.PlacementLimitSec);
             if (v.drag != null && v.drag.Active) DragTag();
-            else ItemTip();
+            else
+            {
+                // 접시 위의 소품도 마우스를 올리면 무엇인지 알려 준다
+                if (tipUid == 0 && v.hoverUid != 0) { tipUid = v.hoverUid; tipX = v.mouseX; tipY = v.mouseY - 18f; }
+                ItemTip();
+            }
         }
+
+        float shelfX, shelfW;
+
+        /// <summary>그 자리가 배치 화면의 가방 위인가. 끌던 것을 여기 놓으면 가방으로 돌아간다. 위로 조금 벗어나도 받아 준다.</summary>
+        public bool OverShelf(float x, float y) { return x >= shelfX && x < shelfX + shelfW && y >= ShelfY - 12f; }
 
         /// <summary>이 거래에 걸린 것들: 카운터, 환경, 봉인, 보스의 버릇. 하나씩 미끄러져 들어온다.</summary>
         void Notes(float x, float y, float t)
@@ -257,7 +269,7 @@ namespace RiggedScale.Core
             g.Straight();
             Ink told = p.unstable ? Red : locked ? Gold : Ivory;
             string then = p.unstable ? "자석 때문에 못 버틴다" : Math.Abs(p.theta30) >= rc.boss.collapseDeg ? (p.theta30 > 0f ? "보스 쪽으로 쓰러진다" : "내 쪽으로 쓰러진다")
-                : "3초 뒤 " + GaugeText.Readout(p.theta30) + (p.magnetUncertain ? " ?" : "");
+                : (rc.CountdownSteps < 300 ? F1(rc.CountdownSteps * ScaleGeometry.Dt) : "3") + "초 뒤 " + GaugeText.Readout(p.theta30) + (p.magnetUncertain ? " ?" : "");
             if (rc.layout.placed.Count > 0) g.Text(then, cx, y - 25f, 18f, told, told, HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 1f);
             g.Alpha(was);
             if (level >= 2 && !p.unstable) LockWord(level, since);

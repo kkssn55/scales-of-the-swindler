@@ -168,27 +168,19 @@ sealed class SceneDump
             shots.Append(']');
         }
         shots.Append("}");
-        if (hud != null) shots.Append(",\n\"hud\":").Append(Screen(hud));
+        if (hud != null) shots.Append(",\n\"hud\":").Append(Screen(hud, HudLayout.Scale(width, height)));
         shots.Append("}");
     }
 
-    static string C(Ink c) { return "[" + (int)(c.r * 255f + 0.5f) + "," + (int)(c.g * 255f + 0.5f) + "," + (int)(c.b * 255f + 0.5f) + "," + N(c.a) + "]"; }
-
-    /// <summary>화면의 글과 단추. view.html이 캔버스에 그린다.</summary>
-    static string Screen(HudList hud)
+    /// <summary>화면의 글과 단추: 게임이 그리는 것과 같은 메시(HudMesh). 글자 그림은 view.html이 Sheet의 칸에 그린다.</summary>
+    static string Screen(HudList hud, float scale)
     {
-        var s = new StringBuilder("[");
-        for (int i = 0; i < hud.draws.Count; i++)
-        {
-            HudDraw d = hud.draws[i];
-            s.Append(i > 0 ? ",\n" : "").Append("{\"k\":\"").Append(d.kind).Append("\",\"x\":").Append(N(d.x)).Append(",\"y\":").Append(N(d.y)).Append(",\"w\":").Append(N(d.w)).Append(",\"h\":").Append(N(d.h))
-                .Append(",\"top\":").Append(C(d.top)).Append(",\"bottom\":").Append(C(d.bottom)).Append(",\"line\":").Append(C(d.line)).Append(",\"border\":").Append(N(d.border)).Append(",\"radius\":").Append(N(d.radius))
-                .Append(",\"soft\":").Append(N(d.soft)).Append(",\"from\":").Append(N(d.from)).Append(",\"sweep\":").Append(N(d.sweep)).Append(",\"font\":\"").Append(d.font).Append("\",\"zoom\":").Append(N(d.zoom))
-                .Append(",\"turn\":").Append(N(d.turn)).Append(",\"px\":").Append(N(d.px)).Append(",\"py\":").Append(N(d.py));
-            if (d.text != null) s.Append(",\"text\":\"").Append(d.text.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append("\"");
-            s.Append("}");
-        }
-        return s.Append("]").ToString();
+        var sheet = new Sheet();
+        var mesh = new HudMesh();
+        mesh.Build(hud, scale, sheet);
+        byte[] raw = System.Runtime.InteropServices.MemoryMarshal.AsBytes(new ReadOnlySpan<HudVertex>(mesh.vertices, 0, mesh.count)).ToArray();
+        return "{\"height\":" + Sheet.Height + ",\"width\":" + Sheet.Width + ",\"cells\":[" + string.Join(",\n", sheet.cells) + "],\"icons\":[\"" + string.Join("\",\"", ItemIcon.Ids)
+            + "\"],\"quads\":" + mesh.count / 4 + ",\"vertices\":\"" + Convert.ToBase64String(raw) + "\"}";
     }
 
     public string Summary() { return drawCount + " draws, " + meshes.Count + " meshes, " + triangles + " triangles, " + shotCount + " shots"; }
@@ -211,5 +203,42 @@ sealed class SceneDump
             }
         }
         File.WriteAllText(Path.Combine(dir, name + ".json"), "{\"draws\":[\n" + draws + "],\n\"shots\":[\n" + shots + "]}\n");
+    }
+}
+
+/// <summary>Unity의 글꼴 그림을 대신하는 것: 쓰이는 글자마다 칸을 하나 주고, 그 칸에 글자를 그리는 일은 캔버스에 맡긴다.</summary>
+sealed class Sheet : IHudArt
+{
+    public const int Width = 2048, Height = 4096, Pad = 3;
+    public readonly List<string> cells = new List<string>();
+    readonly Dictionary<(HudFont, char, int), HudGlyph> ready = new Dictionary<(HudFont, char, int), HudGlyph>();
+    readonly string[] icons = ItemIcon.Ids;
+    int x, y, row;
+
+    public bool Glyph(HudFont font, char c, int px, out HudGlyph glyph)
+    {
+        if (ready.TryGetValue((font, c, px), out glyph)) return true;
+        int advance = HudFonts.Advance(font, c);
+        if (advance == 0) return false;
+        int w = (int)Math.Ceiling(advance * px * 0.001f) + Pad * 2 + px / 8, up = (int)Math.Ceiling(px * 1.05f) + Pad, h = up + (int)Math.Ceiling(px * 0.35f) + Pad;
+        if (x + w > Width) { x = 0; y += row; row = 0; }
+        if (y + h > Height) throw new InvalidOperationException("글자 그림이 가득 찼다");
+        glyph = new HudGlyph { minX = -Pad, maxX = w - Pad, maxY = up, minY = up - h, topLeft = At(x, y), topRight = At(x + w, y), bottomRight = At(x + w, y + h), bottomLeft = At(x, y + h) };
+        cells.Add("[\"" + font + "\"," + (int)c + "," + px + "," + (x + Pad) + "," + (y + up) + "]");
+        ready.Add((font, c, px), glyph);
+        x += w;
+        row = Math.Max(row, h);
+        return true;
+    }
+
+    static Vec2f At(int x, int y) { return new Vec2f(x / (float)Width, y / (float)Height); }
+
+    /// <summary>그림은 여덟 칸씩 네 줄, 한 칸은 176픽셀이고 그림은 그 안의 160픽셀이다 (HudIcons와 같다).</summary>
+    public bool Icon(string id, out Vec2f topLeft, out Vec2f bottomRight)
+    {
+        int i = Array.IndexOf(icons, id);
+        topLeft = new Vec2f((i % 8 * 176 + 8) / 1408f, (i / 8 * 176 + 8) / 704f);
+        bottomRight = new Vec2f((i % 8 * 176 + 168) / 1408f, (i / 8 * 176 + 168) / 704f);
+        return i >= 0;
     }
 }
