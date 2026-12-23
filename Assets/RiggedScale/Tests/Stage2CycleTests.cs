@@ -371,6 +371,22 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(1700, rc.EndingScoreG, "빼돌린 돈도 내 돈이다");
         }
 
+        /// <summary>기폭하면 악마의 장부는 사라지지만, 장물아비의 외상은 남의 돈이다.</summary>
+        [TestCase(700, 300, 400)]
+        [TestCase(100, 300, 0)]
+        public void EndingScore_LeavesOutTheTab(int cash, int tab, int score)
+        {
+            RunController rc = AtR20(3);
+            S2.Place(rc, S2.Give(rc, Stage2Items.C4), "A3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "B3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "C3");
+            rc.bag.cashG = cash;
+            typeof(RunController).GetProperty("TabG").SetValue(rc, tab);
+            string reason;
+            Assert.IsTrue(rc.Detonate(out reason), reason);
+            Assert.AreEqual(score, rc.EndingScoreG);
+        }
+
         [Test]
         public void Detonate_RunsTheEnding_WithoutJudgementOrRepayment()
         {

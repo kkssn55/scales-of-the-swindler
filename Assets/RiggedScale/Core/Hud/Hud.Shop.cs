@@ -439,18 +439,12 @@ namespace RiggedScale.Core
         {
             switch (act)
             {
-                case HudAct.Restock:
-                {
-                    // 외상이 한도에 닿으면 거기까지만 산다
-                    int price = rc.PriceOf(rc.FindDef(id)), n = HudCommands.Missing(rc, id);
-                    while (n > 1 && OnTab(n * price) > rc.TabLeftG) n--;
-                    return TabNote(n * price);
-                }
+                case HudAct.Restock: return TabUpTo(HudCommands.Missing(rc, id) * rc.PriceOf(rc.FindDef(id)));
                 case HudAct.RepairAll:
                 {
                     int cost;
                     HudCommands.RepairCost(rc, out cost);
-                    return TabNote(Math.Min(cost, rc.FundsG + rc.TabLeftG));
+                    return TabUpTo(cost);
                 }
                 case HudAct.Compress: return "현금을 뭉쳐 한 칸 " + Kg(Bag.CompressedGoldDef.massKg) + "짜리로";
                 case HudAct.Stash: return "가방 한 칸이 비고 점수 +" + rc.rules.stashPoints + ". 가게에서는 못 쓴다";
@@ -461,6 +455,11 @@ namespace RiggedScale.Core
 
         /// <summary>price를 내면 새로 다는 외상. 없으면 null.</summary>
         string TabNote(int price) { return OnTab(price) > 0 ? "외상 " + Money(OnTab(price)) : null; }
+
+        /// <summary>
+        /// 여럿을 한꺼번에 하는 단추는 가방이나 한도가 차면 도중에 멈춘다. 얼마가 달릴지 못 박지 않고 어디까지 달 수 있는지만 말한다.
+        /// </summary>
+        string TabUpTo(int price) { return OnTab(price) > 0 && rc.TabLeftG > 0 ? "모자란 돈은 외상으로, " + Money(rc.TabLeftG) + "까지" : null; }
 
         bool UnderMouse(float x, float y, float bw, float bh) { return v.mouseX >= x && v.mouseX < x + bw && v.mouseY >= y && v.mouseY < y + bh; }
 

@@ -635,15 +635,26 @@ namespace RiggedScale
             game.job = JobKind.None;
             game.NewRun();
             rc = game.Run;
-            yield return Until(() => rc.State == DealState.Placement);
-            Put(rc, FirstInBag(rc, PrototypeContent.FakeGold), 2, 0, false);
-            Put(rc, FirstInBag(rc, PrototypeContent.FakeGold), 1, 0, false);
-            if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
-            yield return Until(() => rc.Result != null && rc.Result.committed);
-            if (!rc.Result.slipped) Fail("들켰는데 얕보이지 않았다: " + rc.Result.outcome);
+            // 첫 거래는 세지 않고 한 번으로는 얕보지 않으니, 규칙대로 세 거래를 내리 들킨다
+            for (int deal = 0; deal < 3; deal++)
+            {
+                yield return Until(() => rc.State == DealState.Placement);
+                rc.DebugSetSuspicion(deal * 12);
+                for (int i = 0; i < rc.Round.requiredBars; i++) Put(rc, AnyBar(rc), i < 3 ? 2 - i : 0, i < 3 ? 0 : 2, i == 3);
+                if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+                yield return Until(() => rc.Result != null && rc.Result.committed);
+                if (rc.Result.slipped != (deal == 2)) Fail("R" + (deal + 1) + "의 얕보임이 규칙과 다르다: " + rc.Result.outcome + ", 들킨 횟수 " + rc.Slips);
+                if (deal == 2) break;
+                rc.ConfirmResult();
+                yield return Until(() => rc.State == DealState.Maintenance);
+                SkipSearch(rc);
+                rc.NextDeal();
+            }
             yield return Settle(0.6f);
             yield return Shot("62-result-looked-down");
             rc.bag.cashG = 40;
+            for (int i = rc.bag.items.Count - 1, bars = 0; i >= 0; i--)
+                if (rc.bag.items[i].data.id == PrototypeContent.FakeGold && ++bars > 2) rc.bag.Remove(rc.bag.items[i].uid);      // 쥐여 준 금괴로 가방이 차면 살 수 없다
             rc.ConfirmResult();
             yield return Until(() => rc.State == DealState.Maintenance);
             SkipSearch(rc);
@@ -653,11 +664,11 @@ namespace RiggedScale
             yield return Shot("63-shop-on-tab");
             rc.NextDeal();
             yield return Until(() => rc.State == DealState.Placement);
-            Put(rc, FirstInBag(rc, PrototypeContent.FakeGold), 2, 0, false);
+            Put(rc, AnyBar(rc), 2, 0, false);
             yield return Settle();
             Debug.Log("[캡처] 얕보임 " + rc.Contempt + ", 외상 " + rc.TabG + "G, 또 들키면 의심 +" + rc.FailAddNow(false));
             yield return Shot("64-deal-looked-down-tab");
-            yield return ForfeitDeals(rc, 3);
+            yield return ForfeitDeals(rc, 1);
             yield return Until(() => rc.State == DealState.ActSettlement || rc.State == DealState.RunOver);
             yield return Settle(5f);
             if (rc.Settlement == null || rc.Settlement.tabG <= 0) Fail("정산에 외상이 없다");
@@ -693,6 +704,14 @@ namespace RiggedScale
         static void SkipSearch(RunController rc)
         {
             for (int i = 0; i < 2 && rc.State == DealState.Maintenance && rc.MaintPhase != MaintenancePhase.Open; i++) rc.ConfirmSearch();
+        }
+
+        /// <summary>가방에 남은 성한 금괴 하나. 없으면 하나 쥐여 준다: 닳은 것은 저울이 무너질 때 깨져 의심이 치솟는다.</summary>
+        static ItemInstance AnyBar(RunController rc)
+        {
+            foreach (ItemInstance it in rc.bag.items)
+                if (it.data.id == PrototypeContent.FakeGold && it.Durability > 1 && !rc.layout.IsPlaced(it.uid)) return it;
+            return GiveBar(rc, null);
         }
 
         static ItemInstance GiveBar(RunController rc, string coreId)

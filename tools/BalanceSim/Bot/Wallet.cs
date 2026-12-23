@@ -198,7 +198,7 @@ namespace RiggedScale.Balance
             for (int k = 0; k < 4; k++) bars[k] -= r.bars[k];
             thin = Math.Max(0, thin - r.bars[0]);
             // 얕보임은 장을 다 본 뒤, 거래가 시작될 때의 돈으로 정해진다
-            int repeatPercent = RunController.At(rules.slipTrickPercent, RunController.Rich(Funds + stash - tab, debt, rules) ? 0 : slips);
+            int repeatPercent = RunController.At(rules.slipTrickPercent, RunController.ContemptOf(slips, RunController.Rich(Funds + stash - tab, debt, rules), rules));
             Wear(Stock.Lead, r.lead);
             Wear(Stock.HollowLead, r.hollowLead);
             Wear(Stock.HollowHot, r.hollowHot);

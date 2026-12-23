@@ -54,23 +54,23 @@ namespace RiggedScale.Core.Tests
             S2.ForfeitDeal(rc); rc.NextDeal();
             S2.ForfeitDeal(rc); rc.NextDeal();
             S2.ForfeitDeal(rc); rc.NextDeal();
-            // 네 번째는 빈 금괴를 올려 실패한다: 포기 15 + 첫 실패 30 (명세 20의 1.5배) + 빈 틀은 태그가 없다 = 45, 여기에 노출 없음
+            // 네 번째는 빈 금괴를 올려 실패한다: 포기 15 + 실패 24 (명세 20의 1.2배) + 빈 틀은 태그가 없다 = 39, 여기에 노출 없음
             S2.ToPlacement(rc);
             S2.PlaceEmptyBars(rc);
             rc.bag.cashG = 1000;
             S2.RingAndResolve(rc);
             rc.ConfirmResult();
-            Assert.AreEqual(45, rc.Suspicion);
+            Assert.AreEqual(39, rc.Suspicion);
             S2.NextAct(rc);
-            Assert.AreEqual(22, rc.Suspicion, "45의 절반은 내려서 22");
+            Assert.AreEqual(19, rc.Suspicion, "39의 절반은 내려서 19");
 
             S2.ForfeitDeal(rc);
-            Assert.AreEqual(27, rc.Suspicion);
+            Assert.AreEqual(24, rc.Suspicion);
             rc.NextDeal();
             S2.ForfeitToSettlement(rc, 1000);
-            Assert.AreEqual(42, rc.Suspicion);
+            Assert.AreEqual(39, rc.Suspicion);
             S2.NextAct(rc);
-            Assert.AreEqual(21, rc.Suspicion);
+            Assert.AreEqual(19, rc.Suspicion);
         }
 
         [Test]
@@ -326,7 +326,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(0, r.exposedCount, "천 없는 쥐도 노출이 아니다: 노출 판정이 없다");
             Assert.AreEqual(1, r.livingMoves, "전차가 지나가는 동안의 이동은 못 듣는다");
             Assert.AreNotEqual(DealOutcome.Collapse, r.outcome);
-            int fail = r.outcome == DealOutcome.Success ? 0 : 30;
+            int fail = r.outcome == DealOutcome.Success ? 0 : 24;
             Assert.AreEqual(fail + 5, r.suspicionAdded, "들린 이동 1번에 +5");
 
             // 전차가 없다면 두 번 다 들린다
@@ -348,7 +348,7 @@ namespace RiggedScale.Core.Tests
             DealResult r = S2.RingAndResolve(rc);
             Assert.AreEqual(DealOutcome.Collapse, r.outcome);
             Assert.AreEqual(30, rc.boss.collapseAdd);
-            Assert.AreEqual(45, r.suspicionAdded, "붕괴는 실패의 의심 20 대신 30. 안 들킨 손님이라 1.5배");
+            Assert.AreEqual(36, r.suspicionAdded, "붕괴는 실패의 의심 20 대신 30. 얕보지 않는 손님이라 1.2배");
         }
 
         [Test]
@@ -420,7 +420,7 @@ namespace RiggedScale.Core.Tests
             DealResult r = S2.RingAndResolve(rc);
             Assert.Greater(r.maxAbsDeg, 6f);
             Assert.IsTrue(r.swung);
-            Assert.AreEqual(30 + 10, r.suspicionAdded, "첫 실패 30 + 흔들림 10");
+            Assert.AreEqual(24 + 10, r.suspicionAdded, "실패 24 + 흔들림 10");
         }
 
         [Test]
@@ -491,7 +491,7 @@ namespace RiggedScale.Core.Tests
             DealResult r = S2.RingAndResolve(rc);
             Assert.AreNotEqual(DealOutcome.Success, r.outcome);
             Assert.AreEqual(2, r.exposedCount);
-            Assert.AreEqual(30 + 20 + 40, r.suspicionAdded, "첫 실패 30 + 납 노출 20 + 생물 노출 40");
+            Assert.AreEqual(24 + 20 + 40, r.suspicionAdded, "실패 24 + 납 노출 20 + 생물 노출 40");
         }
 
         [Test]
@@ -614,13 +614,14 @@ namespace RiggedScale.Core.Tests
         public void Devil_MultipliesSuspicion_AndChargesForRewind()
         {
             RunController rc = S2.Solo(Stage2Content.Devil());
+            rc.rules.slipsBefore = 0;       // 첫 번부터 얕보게 해서, 줄어든 의심에도 1.5배가 붙는지 본다
             S2.ToPlacement(rc);
             rc.Forfeit();
             rc.ConfirmResult();
             Assert.AreEqual(8, rc.Suspicion, "포기 5 × 1.5를 올림");
             rc.NextDeal();
 
-            // 첫 실패 45 (30의 1.5배) + 되감기 10 = 55, 악마의 1.5배로 82.5를 올려 83
+            // 첫 실패 36 (30의 1.2배) + 되감기 10 = 46, 악마의 1.5배로 69
             S2.ToPlacement(rc);
             S2.PlaceEmptyBars(rc);
             string reason;
@@ -629,7 +630,7 @@ namespace RiggedScale.Core.Tests
             S2.TickUntil(rc, () => rc.State == DealState.Placement, 3f);
             DealResult r = S2.RingAndResolve(rc);
             Assert.IsTrue(r.rewindPenalty);
-            Assert.AreEqual(83, r.suspicionAdded);
+            Assert.AreEqual(69, r.suspicionAdded);
             rc.ConfirmResult();
             rc.NextDeal();
 
@@ -639,7 +640,7 @@ namespace RiggedScale.Core.Tests
             S2.Place(rc, S2.Give(rc, Lead), "C3");
             r = S2.RingAndResolve(rc);
             Assert.IsFalse(r.rewindPenalty);
-            Assert.AreEqual(75, r.suspicionAdded, "(두 번째 실패 30 + 노출 20) × 1.5");
+            Assert.AreEqual(57, r.suspicionAdded, "(얕보인 실패 18 + 노출 20) × 1.5");
         }
 
         [Test]

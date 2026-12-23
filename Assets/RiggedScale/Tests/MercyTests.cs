@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using RiggedScale.Core;
@@ -45,11 +46,12 @@ namespace RiggedScale.Tests
             Assert.IsTrue(rc.NextDeal());
         }
 
-        /// <summary>빚의 두 배에는 못 미치는 돈을 든 손님. 부서지는 값은 빼고 본다.</summary>
-        static RunController Plain()
+        /// <summary>빚의 두 배에는 못 미치는 돈을 들고 2막에 선 손님. 부서지거나 무너지거나 흔들리는 값은 빼고 본다.</summary>
+        static RunController Plain(int act = 1)
         {
             RunController rc = S2.FullCampaign();
-            for (int i = 0; i < 4; i++) rc.acts[i].breakAdd = 0;
+            rc.DebugJumpToAct(act);
+            for (int i = 0; i < 4; i++) rc.acts[i].breakAdd = rc.acts[i].collapseAdd = rc.acts[i].swingAdd = 0;
             rc.bag.items.Clear();
             rc.bag.cashG = 1000;
             Assert.IsFalse(rc.LooksRich);
@@ -58,51 +60,58 @@ namespace RiggedScale.Tests
 
         // ───────────── 얕보임 ─────────────
 
+        /// <summary>첫 번은 덤이 없다. 첫 번부터 깎아 주던 안에서는 잘하는 봇(빗나갈 확률 30%)이 거래 하나를 일부러 지면 완주가 17%p 올랐다.</summary>
         [Test]
-        public void FirstSlipIsDear_LaterOnesAreCheaper_ButNeverFree()
+        public void FirstSlipBuysNothing_LaterOnesHalve_ButNeverFree()
         {
             RunController rc = Plain();
             var paid = new List<int>();
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 5; i++)
             {
                 Assert.AreEqual(i, rc.Slips);
+                Assert.AreEqual(Math.Max(0, i - 1), rc.Contempt);
                 rc.DebugSetSuspicion(0);
-                paid.Add(Slip(rc).suspicionAdded);
+                DealResult r = Slip(rc);
+                paid.Add(r.suspicionAdded);
+                Assert.AreEqual(i > 0, r.slipped, "덜 오른다는 약속은 정말 덜 오를 때만 한다: " + (i + 1) + "번째");
             }
-            CollectionAssert.AreEqual(new[] { 30, 20, 13, 9 }, paid);
+            CollectionAssert.AreEqual(new[] { 24, 24, 12, 6, 3 }, paid);
         }
 
         /// <summary>
         /// 들킨 횟수는 판이 끝날 때까지 남는다. 최근 열 거래만 세던 안에서는 R9 하나를 일부러 지면 보통의 완주가 8%p 올랐다.
+        /// 2막의 첫 거래에서 들킨 뒤 열세 거래를 이겨도 그대로인지 본다.
         /// </summary>
         [Test]
         public void Slips_LastTheWholeRun()
         {
             RunController rc = Plain();
             Slip(rc);
-            Win(rc);
-            Next(rc);
-            Assert.AreEqual(1, rc.Slips, "이겨도 지워지지 않는다");
-            rc.bag.cashG = 1000;
-            S2.ForfeitDeal(rc);
-            rc.NextDeal();
-            S2.ForfeitToSettlement(rc, 1000);
-            Assert.IsTrue(rc.ContinueAfterSettlement());
-            Assert.AreEqual(1, rc.Slips, "막이 바뀌어도 남는다");
+            Assert.AreEqual(1, rc.Slips);
+            int won = 0;
+            for (; rc.ActIndex < 4; won++)
+            {
+                rc.DebugSetSuspicion(0);
+                Win(rc);
+                Next(rc);
+                Assert.AreEqual(1, rc.Slips, "이겨도, 막이 바뀌어도 남는다: " + (won + 1) + "번 이긴 뒤");
+            }
+            Assert.AreEqual(11, won);
         }
 
-        /// <summary>한 번 들킬 때마다 비슷한 만큼씩만 준다. 유난히 많이 깎아 주는 한 번이 있으면 그 자리에서 일부러 지게 된다.</summary>
+        /// <summary>
+        /// 판의 첫 거래에서 들킨 것은 세지 않는다. R1은 거래값이 가장 적고, 의심은 막마다 반으로 준다.
+        /// 세던 안에서는 보통이 R1 하나를 일부러 지면 완주가 9%p 올랐다.
+        /// </summary>
         [Test]
-        public void EverySlip_HelpsAboutTheSame()
+        public void VeryFirstDeal_IsNotCounted()
         {
-            RunRules rules = PrototypeContent.Rules();
-            Assert.AreEqual(100, rules.slipTrickPercent[0]);
-            foreach (int[] table in new[] { rules.slipFailPercent, rules.slipTrickPercent })
-            {
-                double keep = (double)table[1] / table[0];
-                for (int i = 1; i < table.Length; i++) Assert.That(table[i], Is.EqualTo(table[i - 1] * keep).Within(1.5), "들킨 횟수 " + i);
-                Assert.Greater(table[table.Length - 1], 0, "공짜가 되지는 않는다");
-            }
+            RunController rc = Plain(0);
+            Slip(rc);
+            Assert.AreEqual(0, rc.Slips, "R1");
+            rc.DebugSetSuspicion(0);
+            Slip(rc);
+            Assert.AreEqual(1, rc.Slips, "R2부터 센다");
         }
 
         /// <summary>
@@ -118,11 +127,11 @@ namespace RiggedScale.Tests
             int owed = rc.DebtG + Money.CeilPercent(rc.DebtG, rc.rules.compoundPercent);
             Assert.AreEqual(3, rc.Slips);
             rc.bag.cashG = owed * 2 - 1;
-            Assert.AreEqual(3, rc.Contempt);
-            Assert.AreEqual(9, rc.FailAddNow(false));
+            Assert.AreEqual(2, rc.Contempt);
+            Assert.AreEqual(6, rc.FailAddNow(false));
             rc.bag.cashG = owed * 2;
             Assert.AreEqual(0, rc.Contempt);
-            Assert.AreEqual(30, rc.FailAddNow(false));
+            Assert.AreEqual(24, rc.FailAddNow(false));
             Assert.AreEqual(rc.boss.lv1SuspicionAdd, rc.RepeatAddNow(rc.boss));
             Assert.AreEqual(rc.boss.traceKnockAdd, rc.KnockAddNow);
         }
@@ -133,6 +142,8 @@ namespace RiggedScale.Tests
         {
             RunController rc = Plain();
             rc.rules.slipTrickPercent = new[] { 100, 40 };
+            Slip(rc, S2.Lead);
+            Assert.AreEqual(0, rc.Contempt, "한 번으로는 얕보지 않는다");
             Slip(rc, S2.Lead);
             rc.memory.lastRoundTags = ItemTag.Hollow;
             Assert.AreEqual(1, rc.Contempt);
@@ -164,7 +175,7 @@ namespace RiggedScale.Tests
             rc.Tick(5.1f);
             S2.TickUntil(rc, () => rc.Result.committed);
             Assert.AreEqual(DealOutcome.BarShortage, rc.Result.outcome);
-            Assert.AreEqual(30, rc.Result.suspicionAdded);
+            Assert.AreEqual(24, rc.Result.suspicionAdded);
             Assert.IsFalse(rc.Result.slipped);
             Assert.AreEqual(0, rc.Slips, "빈 접시로 종만 쳐서 얕보일 수는 없다");
         }
@@ -175,10 +186,10 @@ namespace RiggedScale.Tests
             RunController rc = S2.FullCampaign();
             rc.DebugJumpToAct(4);
             BossDef devil = rc.boss;
-            Assert.AreEqual(30, devil.lv1SuspicionAdd);
-            Assert.AreEqual(30, rc.RepeatAddNow(devil), "안 들킨 손님");
+            Assert.AreEqual(25, devil.lv1SuspicionAdd);
+            Assert.AreEqual(25, rc.RepeatAddNow(devil), "안 들킨 손님");
             rc.rules.slipTrickPercent = new[] { 40 };
-            Assert.AreEqual(12, rc.RepeatAddNow(devil));
+            Assert.AreEqual(10, rc.RepeatAddNow(devil));
             rc.memory.lastRoundTags = ItemTag.Hollow;
             rc.memory.freedTags = (ItemTag)(-1);
             rc.memory.sealedTags = ItemTag.None;
@@ -187,7 +198,7 @@ namespace RiggedScale.Tests
             S2.PlaceEmptyBars(rc, S2.Lead);
             DealResult r = S2.RingAndResolve(rc);
             Assert.IsTrue(r.lv1);
-            Assert.AreEqual(18 + 60 * r.brokenCount, r.suspicionAdded, "12의 1.5배");
+            Assert.AreEqual(15 + 60 * r.brokenCount, r.suspicionAdded, "10의 1.5배");
         }
 
         /// <summary>두드려도, 흔적이 많아 거래가 깨져도 들킨 것이다. 두드린 의심도 화면에 적힌 만큼만 오른다.</summary>
@@ -315,6 +326,10 @@ namespace RiggedScale.Tests
             string why;
             Assert.IsFalse(rc.CanStash(out why));
             Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
+            int tab = rc.TabG;
+            typeof(RunController).GetProperty("IntelOffered").SetValue(rc, true);
+            Assert.IsFalse(rc.TryBuyIntel(out why), "첩보는 현금으로만 판다");
+            Assert.AreEqual(tab, rc.TabG);
             rc.bag.cashG = 1000;
             Assert.IsFalse(rc.TryStash(out why), "빚을 지고 빼돌릴 수는 없다");
             Assert.AreEqual("외상부터 갚아야 한다", why);
@@ -436,10 +451,19 @@ namespace RiggedScale.Tests
             RunController rc = Plain();
             S2.ToPlacement(rc);
             rc.Tick(1f);
-            Assert.IsTrue(Told(rc, "저울에서 들키면 의심 +30"));
+            Assert.IsTrue(Told(rc, "저울에서 들키면 의심 +24"));
             Assert.IsFalse(Told(rc, "얕보임"));
             S2.PlaceEmptyBars(rc);
             DealResult r = S2.RingAndResolve(rc);
+            Assert.IsFalse(r.slipped);
+            rc.Tick(1f);
+            Assert.IsFalse(Told(rc, "얕보였다"), "첫 번은 덤이 없으니 약속하지 않는다");
+            Next(rc);
+            S2.ToPlacement(rc);
+            rc.Tick(1f);
+            Assert.IsTrue(Told(rc, "저울에서 들키면 의심 +24"));
+            S2.PlaceEmptyBars(rc);
+            r = S2.RingAndResolve(rc);
             Assert.IsTrue(r.slipped);
             rc.Tick(1f);
             Assert.IsTrue(Told(rc, "얕보였다: 다음에 들키면 의심이 덜 오른다"));
@@ -447,7 +471,7 @@ namespace RiggedScale.Tests
             Next(rc);
             S2.ToPlacement(rc);
             rc.Tick(1f);
-            Assert.IsTrue(Told(rc, "얕보였다. 또 들키면 의심 +20"));
+            Assert.IsTrue(Told(rc, "얕보였다. 또 들키면 의심 +12"));
             Assert.IsTrue(Told(rc, "얕보임 1"));
             Fits(rc, "얕보인 거래");
         }
@@ -488,6 +512,7 @@ namespace RiggedScale.Tests
         public void Hud_NextBossNotes_AreWrittenAnewForEveryRun()
         {
             RunController clean = S2.Campaign(), slipped = S2.Campaign();
+            slipped.rules.slipFreeDeals = slipped.rules.slipsBefore = 0;
             Slip(slipped);
             foreach (RunController rc in new[] { clean, slipped })
             {
@@ -497,11 +522,11 @@ namespace RiggedScale.Tests
             HudView v;
             Hud hud;
             HudLint.Look(clean, HudLint.Sizes[1], null, 12f, out hud, out v);
-            Assert.IsTrue(hud.g.draws.Exists(d => d.text != null && d.text.Contains("저울이 무너지면 의심 +45")));
+            Assert.IsTrue(hud.g.draws.Exists(d => d.text != null && d.text.Contains("저울이 무너지면 의심 +36")));
             v.rc = slipped;
             v.drag = new DragSession(slipped);
             for (int k = 0; k < 30; k++) hud.Build(v, 0.05f);
-            Assert.IsTrue(hud.g.draws.Exists(d => d.text != null && d.text.Contains("저울이 무너지면 의심 +30")), "한 번 들킨 손님에게는 덜 오른다");
+            Assert.IsTrue(hud.g.draws.Exists(d => d.text != null && d.text.Contains("저울이 무너지면 의심 +18")), "한 번 들킨 손님에게는 덜 오른다");
         }
 
         [Test]
@@ -524,6 +549,7 @@ namespace RiggedScale.Tests
             foreach (bool last in new[] { true, false })
             {
                 RunController rc = Plain();
+                rc.rules.slipsBefore = 0;
                 if (last) for (int i = 0; i < 3; i++) S2.ForfeitDeal(rc);
                 else rc.DebugSetSuspicion(90);
                 if (last) rc.NextDeal();
@@ -546,18 +572,20 @@ namespace RiggedScale.Tests
             int cost;
             Assert.AreEqual(8, HudCommands.RepairCost(rc, out cost));
             Assert.Greater(cost, 100);
-            Assert.AreEqual("외상 " + Hud.Money(cost - 100), Hover(rc, HudAct.RepairAll, null));
+            Assert.AreEqual("모자란 돈은 외상으로, " + Hud.Money(rc.TabLeftG) + "까지", Hover(rc, HudAct.RepairAll, null));
             rc.bag.items.Clear();
             int bars = HudCommands.Missing(rc, S2.FakeGold), price = rc.PriceOf(rc.FindDef(S2.FakeGold));
             Assert.Greater(bars * price, 0);
             rc.bag.cashG = price;
-            Assert.AreEqual("외상 " + Hud.Money((bars - 1) * price), Hover(rc, HudAct.Restock, S2.FakeGold));
+            Assert.AreEqual("모자란 돈은 외상으로, " + Hud.Money(rc.TabLeftG) + "까지", Hover(rc, HudAct.Restock, S2.FakeGold));
+            rc.bag.cashG = bars * price;
+            Assert.IsNull(Hover(rc, HudAct.Restock, S2.FakeGold), "돈이 되면 외상을 말하지 않는다");
         }
 
-        /// <summary>단추 위에 마우스를 올렸을 때 "외상"으로 시작하는 한마디. 머리의 꼬리표는 뺀다.</summary>
+        /// <summary>단추 위에 마우스를 올렸을 때 나오는 외상의 한마디.</summary>
         static string Hover(RunController rc, HudAct act, string id)
         {
-            string chip = "외상 " + Hud.Money(rc.TabG), said = null;
+            string said = null;
             HudView v;
             Hud hud;
             rc.Tick(1f);
@@ -565,7 +593,7 @@ namespace RiggedScale.Tests
             {
                 foreach (HudHit hit in h.g.hits) if (hit.act == act && (id == null || hit.id == id)) { view.mouseX = hit.x + hit.w * 0.5f; view.mouseY = hit.y + hit.h * 0.5f; }
             }, 12f, out hud, out v);
-            foreach (HudDraw d in hud.g.draws) if (d.text != null && d.text.StartsWith("외상 ") && d.text != chip) said = d.text;
+            foreach (HudDraw d in hud.g.draws) if (d.text != null && d.text.Contains("외상으로")) said = d.text;
             return said;
         }
 

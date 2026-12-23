@@ -5,8 +5,9 @@ namespace RiggedScale.Core.Tests
 {
     /// <summary>
     /// 완화 장치가 꼼수가 되지 않는가: 일부러 져서 얕보여도 더 이기지 못한다.
-    /// 앞서 버린 두 안에는 구멍이 있었다. 돈을 보지 않은 안에서는 신중이 R14~R16을 져서 82.5%에서 97.5%로 올랐고,
-    /// 최근 열 거래만 센 안에서는 보통이 R9 하나를 져서 1,800판에서 8%p 올랐다 (docs/03-balance.md).
+    /// 버린 세 안에는 구멍이 있었다. 돈을 보지 않은 안에서는 신중이 R14~R16을 져서 82.5%에서 97.5%로 올랐고,
+    /// 최근 열 거래만 센 안에서는 보통이 R9 하나를 져서 1,800판에서 8%p 올랐고,
+    /// 1막부터 판 전체를 센 안에서는 보통이 R1 하나를 져서 600판에서 9%p 올랐다 (docs/03-balance.md).
     /// </summary>
     [TestFixture]
     public sealed class ThrowTests
@@ -34,10 +35,10 @@ namespace RiggedScale.Core.Tests
             double plain = Clear(PlayerStyle.Ordinary(), runs);
             string all = "보통 " + plain.ToString("0.0") + "%";
             double best = -100;
-            foreach (int deal in new[] { 9, 12 })
+            foreach (int deal in new[] { 1, 5, 9, 12 })
             {
                 double thrown = Clear(PlayerStyle.Ordinary(), runs, deal);
-                all += ", R" + deal + "을 일부러 지면 " + thrown.ToString("0.0") + "%";
+                all += ", R" + deal + "만 일부러 지면 " + thrown.ToString("0.0") + "%";
                 if (thrown - plain > best) best = thrown - plain;
             }
             TestContext.Progress.WriteLine(all);

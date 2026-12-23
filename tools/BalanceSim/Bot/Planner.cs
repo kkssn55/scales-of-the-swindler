@@ -168,6 +168,7 @@ namespace RiggedScale.Balance
                     if (rc.StockActNumber < rules.stashFromAct || w.Funds < rules.stashUnitG) break;
                     if (w.cash < rules.stashUnitG) { w.gold--; w.cash += 1000; }
                     w.cash -= rules.stashUnitG;
+                    w.stash += rules.stashUnitG;
                 }
             }
             return null;
