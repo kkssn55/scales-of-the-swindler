@@ -99,7 +99,7 @@ namespace RiggedScale.Core
         public int traceKnockAt = 2;
         public int traceUncoverAt = 4;
         public int traceVoidAt = 5;
-        public int failAdd = 20;                // 요즘 들킨 횟수에 따라 늘고 준다 (RunRules.slipFailPercent)
+        public int failAdd = 20;                // 이 판에서 들킨 횟수에 따라 늘고 준다 (RunRules.slipFailPercent)
         public int exposedAddPerItem = 20;
         public int forfeitAdd = 5;              // 명세 10에서 낮췄다
         public int throwAdd;                    // 도굴꾼의 투척 1회에 붙는 의심. 0이면 런 규칙의 기본값 (맹인 감정사 20)
@@ -235,9 +235,10 @@ namespace RiggedScale.Core
         public int unsealPriceG = 200;          // 악마의 봉인 하나를 뜯는 값
 
         // 얕보임과 외상 (RunController.Mercy)
-        public int slipWindow = 10;             // 저울에 올린 최근 몇 거래를 보는가
-        public int[] slipFailPercent = { 150, 100, 40, 10 };        // 그 안에서 0, 1, 2, 3번 넘게 들켰을 때 실패의 의심이 오르는 비율. 안 들킨 손님은 경계한다
-        public int[] slipTrickPercent = { 100, 100, 60, 10 };       // 아는 수의 의심(같은 수를 이어 쓴 것, 흔적을 두드린 것)이 오르는 비율
+        // 이 판에서 0, 1, 2, … 번 들킨 손님에게 의심이 오르는 비율(%). 한 번 들킬 때마다 고르게 준다(×0.65, ×0.77):
+        // 어느 한 번이 유난히 많이 깎아 주면 그 자리에서 일부러 지는 것이 이득이 된다 (docs/03-balance.md)
+        public int[] slipFailPercent = { 150, 98, 63, 41, 27, 17, 11, 7 };      // 들켰을 때. 안 들키던 손님이 들키면 크게 의심한다
+        public int[] slipTrickPercent = { 100, 77, 59, 46, 35, 27, 21, 16 };    // 아는 수: 같은 수를 이어 쓴 것, 흔적을 두드린 것
         public int richPercent = 200;           // 가진 돈이 이자 붙은 빚의 몇 %를 넘으면 얕보지 않는가
         public int tabPercent = 80;             // 외상의 한도: 다음 거래값의 몇 %. 0이면 외상이 없다
         public float searchTidySec = 15f;       // 수색 전 정리 시간

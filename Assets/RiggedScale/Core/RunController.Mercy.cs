@@ -4,31 +4,24 @@ namespace RiggedScale.Core
 {
     /// <summary>
     /// 몰린 사람에게 틈을 주는 규칙 둘 (docs/03-balance.md). 누가 노는지는 모르고, 판에서 보이는 것만 본다.
-    /// 얕보임: 요즘 저울에서 들킨 횟수가 많을수록 보스가 얕봐서 의심이 덜 오른다. 잘나가면 경계가 돌아온다.
+    /// 얕보임: 이 판에서 저울에 올렸다가 들킬 때마다 보스가 더 얕봐서, 다음 의심이 조금씩 덜 오른다.
     /// 외상: 현금이 다 떨어지면 장물아비가 모자란 값을 달아 두고 물건을 준다. 다음에 받는 거래값에서 뗀다.
     /// </summary>
     public sealed partial class RunController
     {
         // ───────────── 얕보임 ─────────────
 
-        int slipBits;           // 저울에 올린 거래마다 한 비트. 맨 아래가 가장 최근이고, 들켰으면 1
         int dealContempt;       // 이 거래가 시작될 때의 얕보임
 
-        /// <summary>요즘 저울에 올린 거래(rules.slipWindow개) 가운데 들킨 수. 포기한 거래와 금괴를 덜 올린 거래는 세지 않는다.</summary>
-        public int Slips
-        {
-            get
-            {
-                int n = 0;
-                for (int i = 0; i < rules.slipWindow; i++) n += slipBits >> i & 1;
-                return n;
-            }
-        }
+        /// <summary>이 판에서 저울에 올렸다가 들킨 거래의 수. 포기한 거래와 금괴를 덜 올린 거래는 세지 않는다.</summary>
+        public int Slips { get; private set; }
 
         /// <summary>외상을 빼고 가진 돈이 이자 붙은 빚의 rules.richPercent%를 넘는가.</summary>
-        public bool LooksRich
+        public bool LooksRich { get { return Rich(FundsG + StashG - TabG, DebtG, rules); } }
+
+        public static bool Rich(int wealthG, int debtG, RunRules rules)
         {
-            get { return (FundsG + StashG - TabG) * 100 >= (DebtG + Money.CeilPercent(DebtG, rules.compoundPercent)) * rules.richPercent; }
+            return wealthG * 100 >= (debtG + Money.CeilPercent(debtG, rules.compoundPercent)) * rules.richPercent;
         }
 
         /// <summary>
@@ -40,7 +33,8 @@ namespace RiggedScale.Core
 
         int ContemptNow { get { return LooksRich ? 0 : Slips; } }
 
-        static int At(int[] percents, int level) { return percents[Math.Min(level, percents.Length - 1)]; }
+        /// <summary>level번 들킨 손님의 비율. 표의 끝을 넘으면 끝의 값이다.</summary>
+        public static int At(int[] percents, int level) { return percents[Math.Min(level, percents.Length - 1)]; }
 
         /// <summary>지금 저울에서 들키면 오르는 의심. 보스가 곱하는 배수는 빼고.</summary>
         public int FailAddNow(bool collapsed) { return FailAddNow(boss, collapsed); }
@@ -63,7 +57,7 @@ namespace RiggedScale.Core
         {
             // 속이려 들지도 않은 거래는 세지 않는다: 빈 접시로 종만 쳐서 얕보일 수는 없다
             bool slip = r.outcome == DealOutcome.Unlevel || r.outcome == DealOutcome.Collapse || r.outcome == DealOutcome.Voided;
-            if (slip || r.outcome == DealOutcome.Success) slipBits = slipBits << 1 | (slip ? 1 : 0);
+            if (slip) Slips++;
             r.slipped = slip && At(rules.slipFailPercent, ContemptNow) < At(rules.slipFailPercent, dealContempt);
         }
 
@@ -88,7 +82,7 @@ namespace RiggedScale.Core
 
         void ResetMercy()
         {
-            slipBits = dealContempt = 0;
+            Slips = dealContempt = 0;
             TabG = 0;
         }
     }

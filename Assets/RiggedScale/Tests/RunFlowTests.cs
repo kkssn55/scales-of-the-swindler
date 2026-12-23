@@ -516,7 +516,7 @@ namespace RiggedScale.Core.Tests
                 }
                 rc.NextDeal();
             }
-            Assert.AreEqual(66, rc.Suspicion, "실패 30 + 20 + 8, 이어 쓴 수 5 + 3");
+            Assert.AreEqual(70, rc.Suspicion, "실패 30 + 20 + 13, 이어 쓴 수 4 + 3");
             Assert.IsTrue(rc.HeatLampOn, "3회째 사용한 거래의 다음 거래부터");
             Assert.That(rc.MeltRateMul, Is.EqualTo(3f));
             Assert.That(rc.PreviewNow.theta0, Is.Not.NaN);

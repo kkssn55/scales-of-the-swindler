@@ -17,7 +17,8 @@ namespace RiggedScale.Balance
         static readonly double[] LooseKg = { 0.6, 0.8, 0.6, 0.8, 1.0, 0.5, 0.05 };
 
         public int cash, gold, suspicion, debt, spent, tab, tabLimit;
-        public int repeatPercent = 100;                         // 같은 수를 이어 쓴 의심이 지금 오르는 비율 (얕보임)
+        public int slips, stash;                                // 이 판에서 들킨 횟수와 빼돌린 돈: 얕보임을 셈한다
+        public RunRules rules;
         public int[] bars = new int[4];                         // 빈 틀, 납 심, 얼음 심, 쇳덩이 심
         byte[] loose = new byte[(int)Stock.Count * Grades];
         public int thin;                                        // 빈 틀 가운데 내구도 1인 것. 얼음을 심으면 얼음 금괴도 1이 되어 못 쓴다
@@ -60,7 +61,7 @@ namespace RiggedScale.Balance
         public static Wallet Read(RunController rc, ICollection<int> without = null)
         {
             void Junk(Wallet of, ItemInstance it) { of.junkSlots += it.data.bagSlots; of.junkKg += it.BagMassKg; }
-            var w = new Wallet { cash = rc.bag.cashG, suspicion = rc.Suspicion, lastTags = rc.memory.lastRoundTags, sealedTags = rc.memory.sealedTags, freedTags = rc.memory.freedTags, debt = rc.DebtG, tab = rc.TabG, repeatPercent = rc.TrickPercentNow };
+            var w = new Wallet { cash = rc.bag.cashG, suspicion = rc.Suspicion, lastTags = rc.memory.lastRoundTags, sealedTags = rc.memory.sealedTags, freedTags = rc.memory.freedTags, debt = rc.DebtG, tab = rc.TabG, slips = rc.Slips, stash = rc.StashG, rules = rc.rules };
             w.usesHollow = rc.memory.usesInAct[BossMemory.BitIndex(ItemTag.Hollow)];
             w.usesIceHeat = rc.memory.usesInAct[BossMemory.BitIndex(ItemTag.IceHeat)];
             foreach (ItemInstance it in rc.bag.items)
@@ -196,6 +197,8 @@ namespace RiggedScale.Balance
         {
             for (int k = 0; k < 4; k++) bars[k] -= r.bars[k];
             thin = Math.Max(0, thin - r.bars[0]);
+            // 얕보임은 장을 다 본 뒤, 거래가 시작될 때의 돈으로 정해진다
+            int repeatPercent = RunController.At(rules.slipTrickPercent, RunController.Rich(Funds + stash - tab, debt, rules) ? 0 : slips);
             Wear(Stock.Lead, r.lead);
             Wear(Stock.HollowLead, r.hollowLead);
             Wear(Stock.HollowHot, r.hollowHot);

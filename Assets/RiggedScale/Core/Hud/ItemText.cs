@@ -231,7 +231,7 @@ namespace RiggedScale.Core
             if (watched != ItemTag.None) to.Add("흔적 +1: " + WatchedTags(watched));
         }
 
-        /// <summary>지금 저울에서 들키면 의심이 얼마나 오르는가. 요즘 들킨 적이 있으면 얕보여서 덜 오른다.</summary>
+        /// <summary>지금 저울에서 들키면 의심이 얼마나 오르는가. 이 판에서 들킨 적이 있으면 얕보여서 덜 오른다.</summary>
         static string FailNote(RunController rc)
         {
             int fail = Added(rc, rc.FailAddNow(false)), fall = Added(rc, rc.FailAddNow(true));

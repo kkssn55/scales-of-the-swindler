@@ -313,7 +313,7 @@ namespace RiggedScale.Core
             Ending = EndingPhase.Drop;
             EndingTime = 0f;
             DebtG = 0;
-            EndingScoreG = bag.cashG + bag.CompressedValueG + StashG;
+            EndingScoreG = Math.Max(0, bag.cashG + bag.CompressedValueG + StashG - TabG);        // 빚 장부는 악마의 것이고 외상은 장물아비의 것이다
             Emit("기폭. 빚 장부는 사라지고 최종 점수는 " + EndingScoreG + "G");
             SetState(DealState.TrueEnding);
             return true;

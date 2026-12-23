@@ -1430,7 +1430,7 @@ namespace RiggedScale.Core
                 if (s.fullRepay)
                 {
                     s.runOver = true;
-                    RunOverReason = "빚 " + s.debtWithInterestG.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + "G를 다 갚지 못했다";
+                    RunOverReason = (s.tabG > 0 ? "빚과 외상 " : "빚 ") + s.mandatoryG.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture) + "G를 다 갚지 못했다";
                 }
                 else
                 {

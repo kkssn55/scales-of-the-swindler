@@ -429,22 +429,38 @@ namespace RiggedScale.Core
                 bool needed = quickOn[i] && (quickAct[i] == HudAct.FillAll || quickId[i] == PrototypeContent.FakeGold);
                 if (needed) g.Glow(x + bw * 0.5f, y + QuickH * 0.5f, bw * 0.62f, 34f, Gold.Fade(0.16f + 0.10f * V3.Sin(v.clock * 4f)));
                 bool over = Button(x, y, bw, QuickH, quickText[i], needed ? Look.Gold : Look.Plain, quickAct[i], quickOn[i], quickWhy[i], id: quickId[i], size: size);
-                if (!quickOn[i] && UnderMouse(x, y, bw, QuickH) || over && QuickHelp(quickAct[i]) != null) QuickNote(quickOn[i] ? QuickHelp(quickAct[i]) : quickWhy[i], x + bw * 0.5f, y - 18f, quickOn[i]);
+                if (!quickOn[i] && UnderMouse(x, y, bw, QuickH) || over && QuickHelp(quickAct[i], quickId[i]) != null) QuickNote(quickOn[i] ? QuickHelp(quickAct[i], quickId[i]) : quickWhy[i], x + bw * 0.5f, y - 18f, quickOn[i]);
                 x += bw + gap;
             }
         }
 
         /// <summary>올려 보면 나오는 한마디. 이름만으로 알 수 있는 단추에는 없다.</summary>
-        string QuickHelp(HudAct act)
+        string QuickHelp(HudAct act, string id)
         {
             switch (act)
             {
+                case HudAct.Restock:
+                {
+                    // 외상이 한도에 닿으면 거기까지만 산다
+                    int price = rc.PriceOf(rc.FindDef(id)), n = HudCommands.Missing(rc, id);
+                    while (n > 1 && OnTab(n * price) > rc.TabLeftG) n--;
+                    return TabNote(n * price);
+                }
+                case HudAct.RepairAll:
+                {
+                    int cost;
+                    HudCommands.RepairCost(rc, out cost);
+                    return TabNote(Math.Min(cost, rc.FundsG + rc.TabLeftG));
+                }
                 case HudAct.Compress: return "현금을 뭉쳐 한 칸 " + Kg(Bag.CompressedGoldDef.massKg) + "짜리로";
                 case HudAct.Stash: return "가방 한 칸이 비고 점수 +" + rc.rules.stashPoints + ". 가게에서는 못 쓴다";
-                case HudAct.Unseal: return ItemText.Tags(rc.SealToBreak) + " 봉인을 푼다" + (OnTab(rc.rules.unsealPriceG) > 0 ? ". 외상 " + Money(OnTab(rc.rules.unsealPriceG)) : "");
+                case HudAct.Unseal: return ItemText.Tags(rc.SealToBreak) + " 봉인을 푼다" + (OnTab(rc.rules.unsealPriceG) > 0 ? ". " + TabNote(rc.rules.unsealPriceG) : "");
                 default: return null;
             }
         }
+
+        /// <summary>price를 내면 새로 다는 외상. 없으면 null.</summary>
+        string TabNote(int price) { return OnTab(price) > 0 ? "외상 " + Money(OnTab(price)) : null; }
 
         bool UnderMouse(float x, float y, float bw, float bh) { return v.mouseX >= x && v.mouseX < x + bw && v.mouseY >= y && v.mouseY < y + bh; }
 
@@ -638,7 +654,7 @@ namespace RiggedScale.Core
             bool junk = rc.CanDiscardItem(it.uid);
             float bw = (pw - 28f - gap * 2f - (junk ? toss + gap : 0f)) / 3f, bx = x + 14f;
             bool can = rc.CanRepair(it.uid, out why);
-            Work(bx, ly, bw, can ? "수리 " + Money(it.RepairCostG) : "수리", HudAct.Repair, it.uid, can, can ? "내구도 가득, 흔적 +1" : why);
+            Work(bx, ly, bw, can ? "수리 " + Money(it.RepairCostG) : "수리", HudAct.Repair, it.uid, can, can ? "내구도 가득, 흔적 +1" + (OnTab(it.RepairCostG) > 0 ? ". " + TabNote(it.RepairCostG) : "") : why);
             can = rc.CanHollow(it.uid, out why);
             ItemInstance drill = rc.FindTool(ItemKind.Drill);
             Work(bx + bw + gap, ly, bw, "속 파내기", HudAct.Hollow, it.uid, can, can ? "무게 ×" + F1(ItemInstance.HollowMassFactor) + ", 흔적 +" + (drill.PartRampage ? 2 : 1) : why);

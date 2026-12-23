@@ -69,32 +69,45 @@ namespace RiggedScale.Tests
                 rc.DebugSetSuspicion(0);
                 paid.Add(Slip(rc).suspicionAdded);
             }
-            CollectionAssert.AreEqual(new[] { 30, 20, 8, 2 }, paid);
+            CollectionAssert.AreEqual(new[] { 30, 20, 13, 9 }, paid);
         }
 
+        /// <summary>
+        /// 들킨 횟수는 판이 끝날 때까지 남는다. 최근 열 거래만 세던 안에서는 R9 하나를 일부러 지면 보통의 완주가 8%p 올랐다.
+        /// </summary>
         [Test]
-        public void Winning_BringsTheGuardBack()
+        public void Slips_LastTheWholeRun()
         {
             RunController rc = Plain();
-            rc.rules.slipWindow = 3;
             Slip(rc);
-            Slip(rc);
-            Assert.AreEqual(2, rc.Slips);
             Win(rc);
             Next(rc);
-            Assert.AreEqual(2, rc.Slips, "한 번 이겼다고 바로 경계하지는 않는다");
-            Win(rc);
-            Next(rc);
-            Assert.AreEqual(1, rc.Slips);
-            Win(rc);
-            Next(rc);
-            Assert.AreEqual(0, rc.Slips);
-            Assert.AreEqual(30, rc.FailAddNow(false));
+            Assert.AreEqual(1, rc.Slips, "이겨도 지워지지 않는다");
+            rc.bag.cashG = 1000;
+            S2.ForfeitDeal(rc);
+            rc.NextDeal();
+            S2.ForfeitToSettlement(rc, 1000);
+            Assert.IsTrue(rc.ContinueAfterSettlement());
+            Assert.AreEqual(1, rc.Slips, "막이 바뀌어도 남는다");
+        }
+
+        /// <summary>한 번 들킬 때마다 비슷한 만큼씩만 준다. 유난히 많이 깎아 주는 한 번이 있으면 그 자리에서 일부러 지게 된다.</summary>
+        [Test]
+        public void EverySlip_HelpsAboutTheSame()
+        {
+            RunRules rules = PrototypeContent.Rules();
+            Assert.AreEqual(100, rules.slipTrickPercent[0]);
+            foreach (int[] table in new[] { rules.slipFailPercent, rules.slipTrickPercent })
+            {
+                double keep = (double)table[1] / table[0];
+                for (int i = 1; i < table.Length; i++) Assert.That(table[i], Is.EqualTo(table[i - 1] * keep).Within(1.5), "들킨 횟수 " + i);
+                Assert.Greater(table[table.Length - 1], 0, "공짜가 되지는 않는다");
+            }
         }
 
         /// <summary>
         /// 돈이 많은 손님은 얕보지 않는다. 이것이 없으면 신중한 사람이 R14~R16을 일부러 지고 악마를 만나는 편이 나았다
-        /// (봇으로 재니 완주가 80%에서 89%로 올랐다. docs/03-balance.md).
+        /// (봇으로 재니 완주가 82.5%에서 97.5%로 올랐다. docs/03-balance.md).
         /// </summary>
         [Test]
         public void RichCustomer_IsNeverLookedDownOn()
@@ -106,7 +119,7 @@ namespace RiggedScale.Tests
             Assert.AreEqual(3, rc.Slips);
             rc.bag.cashG = owed * 2 - 1;
             Assert.AreEqual(3, rc.Contempt);
-            Assert.AreEqual(2, rc.FailAddNow(false));
+            Assert.AreEqual(9, rc.FailAddNow(false));
             rc.bag.cashG = owed * 2;
             Assert.AreEqual(0, rc.Contempt);
             Assert.AreEqual(30, rc.FailAddNow(false));
@@ -522,6 +535,51 @@ namespace RiggedScale.Tests
                 rc.Tick(1f);
                 Assert.IsFalse(Told(rc, "얕보였다"));
             }
+        }
+
+        /// <summary>한꺼번에 사거나 고치는 단추도 외상이 달린다고 미리 말한다.</summary>
+        [Test]
+        public void Hud_QuickButtonsTellTheTab()
+        {
+            RunController rc = Broke(4, 100);
+            for (int i = 0; i < 8; i++) { ItemInstance it = rc.bag.Add(rc.FindDef(S2.Lead)); it.durability = 1; }
+            int cost;
+            Assert.AreEqual(8, HudCommands.RepairCost(rc, out cost));
+            Assert.Greater(cost, 100);
+            Assert.AreEqual("외상 " + Hud.Money(cost - 100), Hover(rc, HudAct.RepairAll, null));
+            rc.bag.items.Clear();
+            int bars = HudCommands.Missing(rc, S2.FakeGold), price = rc.PriceOf(rc.FindDef(S2.FakeGold));
+            Assert.Greater(bars * price, 0);
+            rc.bag.cashG = price;
+            Assert.AreEqual("외상 " + Hud.Money((bars - 1) * price), Hover(rc, HudAct.Restock, S2.FakeGold));
+        }
+
+        /// <summary>단추 위에 마우스를 올렸을 때 "외상"으로 시작하는 한마디. 머리의 꼬리표는 뺀다.</summary>
+        static string Hover(RunController rc, HudAct act, string id)
+        {
+            string chip = "외상 " + Hud.Money(rc.TabG), said = null;
+            HudView v;
+            Hud hud;
+            rc.Tick(1f);
+            HudLint.Look(rc, HudLint.Sizes[1], (view, h) =>
+            {
+                foreach (HudHit hit in h.g.hits) if (hit.act == act && (id == null || hit.id == id)) { view.mouseX = hit.x + hit.w * 0.5f; view.mouseY = hit.y + hit.h * 0.5f; }
+            }, 12f, out hud, out v);
+            foreach (HudDraw d in hud.g.draws) if (d.text != null && d.text.StartsWith("외상 ") && d.text != chip) said = d.text;
+            return said;
+        }
+
+        [Test]
+        public void FinalSettlement_NamesTheTab()
+        {
+            RunController rc = Broke(4, 0);
+            string why;
+            Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
+            int owed = rc.DueG;
+            rc.NextDeal();
+            S2.ForfeitToSettlement(rc, owed - 1);
+            Assert.IsFalse(rc.Settlement.paid);
+            Assert.AreEqual("빚과 외상 " + Hud.Num(owed) + "G를 다 갚지 못했다", rc.RunOverReason);
         }
     }
 }
