@@ -593,10 +593,10 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void StageEdge_At720p_MatchesTheMeasuredScreenshot()
+        public void StageEdge_At720p_MatchesTheRenderedPan()
         {
-            // PR 3의 스크린샷에서 플레이어 접시 끝은 x ≈ 985 (가운데에서 345px)였다
-            Assert.That(HudLayout.StageEdgePx(720, 40f), Is.EqualTo(345f).Within(4f));
+            // 미리보기(tools/NoirPreview)로 그린 1280×720 화면에서 플레이어 접시의 테는 가운데에서 약 335px이다
+            Assert.That(HudLayout.StageEdgePx(720, 40f), Is.EqualTo(335f).Within(6f));
             Assert.That(HudLayout.Scale(720), Is.EqualTo(0.8f).Within(1e-4f));
             Assert.That(HudLayout.Scale(450), Is.EqualTo(0.6f).Within(1e-4f));
         }

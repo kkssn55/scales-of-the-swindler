@@ -102,7 +102,8 @@ sealed class SceneDump
     }
 
     /// <summary>물건 하나를 놓는다. color는 _Color, skin은 셰이더.</summary>
-    public void Draw(string mesh, Func<MeshData> build, Xform at, Skin skin, Vec3f color, bool casts = true, float dim = 1f, float glow = 1f, Vec3f? heat = null, string shader = null)
+    public void Draw(string mesh, Func<MeshData> build, Xform at, Skin skin, Vec3f color, bool casts = true, float dim = 1f, float glow = 1f, Vec3f? heat = null, string shader = null,
+        string set = null)
     {
         int m = Mesh(mesh, build);
         triangles += meshes[m].TriangleCount;
@@ -114,7 +115,28 @@ sealed class SceneDump
             .Append(N(at.z.x)).Append(',').Append(N(at.z.y)).Append(',').Append(N(at.z.z)).Append(",0,")
             .Append(N(at.t.x)).Append(',').Append(N(at.t.y)).Append(',').Append(N(at.t.z)).Append(",1]")
             .Append(",\"color\":").Append(V(color)).Append(",\"casts\":").Append(casts ? "true" : "false")
-            .Append(",\"dim\":").Append(N(dim)).Append(",\"glow\":").Append(N(glow)).Append(",\"heat\":").Append(V(heat ?? V3.Zero)).Append('}');
+            .Append(",\"dim\":").Append(N(dim)).Append(",\"glow\":").Append(N(glow)).Append(",\"heat\":").Append(V(heat ?? V3.Zero))
+            .Append(Only == null ? "" : ",\"only\":\"" + Only + "\"").Append(set == null ? "" : ",\"set\":{" + set + "}").Append('}');
+    }
+
+    /// <summary>비어 있지 않으면 그다음에 놓는 것은 이 이름의 카메라(쉼표로 여럿)에서만 보인다.</summary>
+    public string Only;
+
+    public static string Set(string name, Vec4f v) { return "\"" + name + "\":[" + N(v.x) + "," + N(v.y) + "," + N(v.z) + "," + N(v.w) + "]"; }
+    public static string Set(string name, float v) { return "\"" + name + "\":" + N(v); }
+
+    /// <summary>비치는 것 (RsGhost).</summary>
+    public void Ghost(string mesh, Func<MeshData> build, Xform at, Vec4f color)
+    {
+        Draw(mesh, build, at, Skin.Painted, V3.One, false, 1f, 1f, null, "RsGhost", Set("_Color", color));
+    }
+
+    /// <summary>흩어지는 것 (RsPuff). age는 터진 뒤의 시간 (되풀이하는 것은 0).</summary>
+    public void Puff(PuffKind kind, Xform at, float age, float power = 1f)
+    {
+        PuffLook p = Puffs.Of(kind);
+        Draw(p.mesh, p.build, at, Skin.Painted, V3.One, false, 1f, 1f, null, "RsPuff",
+            Set("_Color", p.color) + "," + Set("_Shape", p.shape) + "," + Set("_Move", p.move) + "," + Set("_Age", age) + "," + Set("_Power", p.power * power));
     }
 
     int shotCount;

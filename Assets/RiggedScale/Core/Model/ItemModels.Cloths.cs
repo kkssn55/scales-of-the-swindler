@@ -465,6 +465,132 @@ namespace RiggedScale.Core
             return 0.80f + 0.16f * band + 0.34f * (worn - 0.35f);
         }
 
-        static MeshData CashSack() { return Shapes.Ball(0.020f, 0.017f, 0.020f, 24, Paint.Fuzzy(0.55f, 0.45f, 0.3f)); }
+        // ───── 현금 자루 ─────
+
+        // 자루의 옆모습 (반지름, 높이 mm): 바닥에 퍼져 앉고, 목이 졸렸다가 입이 벌어진다
+        static readonly float[] SackShape =
+        {
+            16.5f, 0f, 21.5f, 1.4f, 24.0f, 5.5f, 23.6f, 10.5f, 20.4f, 15.8f, 14.2f, 20.2f, 9.4f, 22.8f, 8.8f, 24.4f, 11.2f, 26.8f, 14.6f, 29.6f,
+        };
+
+        // 천을 밀어내는 돈: 앞에서 잰 각, 높이, 반지름, 솟은 정도 (mm)
+        static readonly float[] SackLumps =
+        {
+            -62f, 8f, 6.0f, 1.7f, 60f, 7f, 6.5f, 1.8f, 43f, 15f, 5.0f, 1.3f, -46f, 15.5f, 5.0f, 1.3f, 105f, 11f, 6f, 1.6f, -110f, 10f, 6f, 1.6f, 160f, 8f, 7f, 1.6f, -34f, 3.5f, 5f, 1.1f, 30f, 3f, 5f, 1.0f,
+        };
+
+        /// <summary>자루 겉의 한 점 (a는 앞에서 잰 각, y는 높이). fold에는 주름의 골(1)과 등(0)을 돌려준다.</summary>
+        static Vec3f SackSkin(Vec2f[] side, float a, float y, float lift, out float fold)
+        {
+            float mm = y * 1000f, gather = V3.Step(8f, 21f, mm), wave = 0.5f + 0.5f * V3.Sin(a * 13f + 1.4f * V3.Sin(a * 3f) + 0.6f);
+            fold = wave * wave * gather;
+            float r = ChemRadius(side, y) - fold * 0.0021f * (mm < 24.5f ? 1f : 1.3f);
+            for (int i = 0; i < SackLumps.Length; i += 4)
+            {
+                float d = a - SackLumps[i] * V3.Deg;
+                d -= V3.Tau * (float)Math.Round(d / V3.Tau);
+                float u = d * 0.022f, v = y - SackLumps[i + 1] * ChemMm, far = (float)Math.Sqrt(u * u + v * v) / (SackLumps[i + 2] * ChemMm);
+                r += SackLumps[i + 3] * ChemMm * V3.Step(1f, 0.55f, far);
+            }
+            r += lift;
+            float flare = V3.Step(25f, 29.6f, mm);          // 벌어진 입은 위아래로 물결친다
+            return V3.Of(V3.Sin(a) * r, y + flare * 0.0016f * V3.Sin(a * 5f + 1f), -V3.Cos(a) * r);
+        }
+
+        /// <summary>현금 자루: 금화로 불룩한 삼베 자루. 밧줄로 묶은 목 위로 금화가 넘치고, 앞에는 왕관 도장이 찍혔다.</summary>
+        static MeshData CashSack()
+        {
+            Paint burlap = Paint.Fuzzy(0.42f, 0.26f, 0.12f), shade = Paint.Fuzzy(0.11f, 0.055f, 0.025f), pale = Paint.Fuzzy(0.58f, 0.39f, 0.20f);
+            Vec2f[] side = ChemTurned(4, SackShape);
+            var m = new MeshData();
+            m.Append(Shapes.Sheet(66, 18, (u, v) =>
+            {
+                float f;
+                return SackSkin(side, u >= 1f ? 0f : u * V3.Tau, v * 0.0296f, 0f, out f);
+            }, (u, v) =>
+            {
+                float f, y = v * 0.0296f;
+                Vec3f p = SackSkin(side, u * V3.Tau, y, 0f, out f);
+                float stain = Noise.Fbm(p.x * 90f, p.y * 90f, p.z * 90f + 5f, 3), weave = ((int)(u * 66f + 0.5f) + (int)(v * 18f + 0.5f)) % 2 == 0 ? 1.06f : 0.92f;
+                Paint c = Paint.Lerp(burlap, pale, V3.Step(0.45f, 0.75f, stain) * 0.7f);
+                c = Paint.Lerp(c, shade, 0.70f * f + 0.55f * V3.Step(0.004f, 0f, y));
+                return c.Shade(weave).Cavity(1f - 0.55f * f);
+            }, 70f));
+            // 입의 안쪽: 돈 밑으로 어둡게 꺼진다
+            m.Append(Shapes.Sheet(40, 2, (u, v) =>
+            {
+                float f, y = V3.Mix(0.0296f, 0.0255f, v);
+                Vec3f p = SackSkin(side, u >= 1f ? 0f : u * V3.Tau, y, -0.0011f * V3.Clamp01(v * 3f), out f);
+                return p;
+            }, (u, v) => Paint.Lerp(pale, shade, v * 1.3f).Cavity(1f - 0.7f * v), 70f));
+
+            // 목을 두 번 감은 밧줄과 매듭
+            Paint rope = Paint.Fuzzy(0.74f, 0.53f, 0.27f), groove = Paint.Fuzzy(0.16f, 0.085f, 0.035f);
+            for (int k = 0; k < 2; k++)
+            {
+                var ring = new Vec3f[38];
+                for (int i = 0; i < ring.Length; i++)
+                {
+                    float a = V3.Tau * i / ring.Length, y = 0.0226f + k * 0.0023f + 0.0005f * V3.Sin(a * 2f + k);
+                    ring[i] = V3.Of(V3.Cos(a) * 0.0096f, y, V3.Sin(a) * 0.0096f);
+                }
+                m.Append(Shapes.Tube(ring, t => 0.00150f, 6, true, rope, 1f, V3.Up, true, 60f, (t, w) => SackTwist(rope, groove, t * 26f, w)));
+            }
+            m.Append(Shapes.Ball(0.0029f, 0.0026f, 0.0024f, 12, rope).Repaint((p, n, c) => Paint.Lerp(c, groove, V3.Step(0.2f, 0.9f, V3.Sin((p.x + p.y) * 3200f)) * 0.7f)), Xform.Move(0.0042f, 0.0236f, -0.0106f));
+            Vec3f[][] tails =
+            {
+                Shapes.Spline(new[] { V3.Of(0.0040f, 0.0236f, -0.0115f), V3.Of(0.0072f, 0.0215f, -0.0160f), V3.Of(0.0105f, 0.0165f, -0.0200f), V3.Of(0.0112f, 0.0115f, -0.0229f) }, 6),
+                Shapes.Spline(new[] { V3.Of(0.0050f, 0.0236f, -0.0110f), V3.Of(0.0105f, 0.0222f, -0.0125f), V3.Of(0.0160f, 0.0180f, -0.0150f), V3.Of(0.0186f, 0.0135f, -0.0170f) }, 6),
+            };
+            for (int i = 0; i < tails.Length; i++)
+            {
+                m.Append(Shapes.Tube(tails[i], t => 0.00125f, 8, false, rope, 1f, null, true, 60f, (t, w) => SackTwist(rope, groove, t * 6f, w)));
+                m.Append(Shapes.Ball(0.0018f, 0.0021f, 0.0018f, 10, pale), Xform.Move(tails[i][tails[i].Length - 1]));
+            }
+
+            // 넘치는 금화: 밑에는 누운 더미, 위에는 선 것들
+            MeshData coin = SackCoin();
+            float[] coins =                                 // 자리 (mm), 앞으로 숙인 각, 돌린 각
+            {
+                -5.5f, 28.0f, 3.5f, -14f, 20f, 5.5f, 28.4f, 3.0f, -10f, -30f, 0f, 28.0f, -5.5f, -16f, 0f, 0.5f, 30.4f, 1.0f, -8f, 50f,
+                -5.8f, 32.6f, 1.5f, -66f, 28f, 1.2f, 34.6f, 3.0f, -74f, -8f, 7.2f, 32.2f, 0.5f, -58f, -34f, -0.8f, 31.0f, -4.0f, -38f, 10f,
+            };
+            for (int i = 0; i < coins.Length; i += 5)
+                m.Append(coin, Xform.Move(coins[i] * ChemMm, coins[i + 1] * ChemMm, coins[i + 2] * ChemMm) * Xform.RotY(coins[i + 4]) * Xform.RotX(coins[i + 3]));
+            // 자루 앞에 떨어진 두 닢
+            m.Append(coin, Xform.Move(-0.0180f, 0.0008f, -0.0195f) * Xform.RotY(25f));
+            m.Append(coin, Xform.Move(-0.0140f, 0.0030f, -0.0205f) * Xform.RotY(-20f) * Xform.RotZ(-17f));
+
+            // 왕관 도장
+            Paint ink = Paint.Of(0.022f, 0.010f, 0.012f, 0f, 0.8f);
+            Func<float, float, Vec3f> on = (u, v) => { float f; return SackSkin(side, u / 0.0236f, v, 0.00035f, out f); };
+            Vec2f[] crown =
+            {
+                new Vec2f(0f, 6.0f), new Vec2f(1.0f, 3.6f), new Vec2f(2.0f, 1.2f), new Vec2f(3.8f, 3.0f), new Vec2f(5.8f, 4.9f), new Vec2f(5.4f, 1.6f), new Vec2f(4.9f, -1.6f), new Vec2f(2.4f, -2.0f), new Vec2f(0f, -2.1f),
+                new Vec2f(-2.4f, -2.0f), new Vec2f(-4.9f, -1.6f), new Vec2f(-5.4f, 1.6f), new Vec2f(-5.8f, 4.9f), new Vec2f(-3.8f, 3.0f), new Vec2f(-2.0f, 1.2f), new Vec2f(-1.0f, 3.6f),
+            };
+            ChemPatch(m, on, 0f, 8.6f, crown, 4, ink, ink);
+            ChemStroke(m, on, -5.0f, 5.2f, 5.0f, 5.2f, 1.5f, ink);
+            for (int i = -1; i <= 1; i++) ChemPatch(m, on, i * 6.0f, i == 0 ? 15.2f : 14.1f, ChemOval(1.15f, 1.15f, 10), 1, ink, ink);
+            return ChemStand(m, 0.14f);
+        }
+
+        /// <summary>꼬인 밧줄의 칠: 세 가닥 사이의 골이 비스듬히 돈다.</summary>
+        static Paint SackTwist(Paint rope, Paint groove, float turns, float w)
+        {
+            float k = V3.Step(0.35f, 0.95f, V3.Sin(w * 2f + turns * V3.Tau));
+            return Paint.Lerp(rope, groove, k * 0.85f).Cavity(1f - 0.4f * k);
+        }
+
+        /// <summary>금화 한 닢: 테가 도톰하고 윗면에 왕관이 돋았다 (밑면은 보이지 않아 민짜다). 누운 채 가운데가 원점이다.</summary>
+        static MeshData SackCoin()
+        {
+            Paint gold = Paint.Of(1f, 0.76f, 0.30f, 1f, 0.24f), deep = Paint.Of(0.66f, 0.40f, 0.10f, 1f, 0.36f);
+            var half = Shapes.Lathe(ChemTurned(1, new[] { 5.6f, 0f, 5.6f, 0.55f, 5.3f, 0.80f, 4.6f, 0.80f, 4.3f, 0.50f, 0f, 0.50f }), 16, gold, 35f, null, (a, y) => y > 0.00045f && y < 0.00052f ? deep : gold);
+            Func<float, float, Vec3f> on = (u, v) => V3.Of(u, 0.00068f, v);
+            var mark = new[] { new Vec2f(0f, 2.8f), new Vec2f(0.9f, 0.6f), new Vec2f(2.7f, 2.2f), new Vec2f(2.2f, -1.8f), new Vec2f(-2.2f, -1.8f), new Vec2f(-2.7f, 2.2f), new Vec2f(-0.9f, 0.6f) };
+            ChemPatch(half, on, 0f, 0f, mark, 1, gold, gold);
+            return new MeshData().Append(half).Append(Shapes.Lathe(ChemTurned(1, new[] { 5.6f, 0f, 5.3f, 0.5f, 0f, 0.5f }), 16, gold, 35f), Xform.RotX(180f));
+        }
     }
 }

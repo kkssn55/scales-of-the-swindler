@@ -150,7 +150,7 @@ window.draw = name => {
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sd);
   gl.viewport(0, 0, size, size); gl.clearColor(100, 100, 100, 100); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.CULL_FACE);
-  for (const d of scene.draws) if (d.casts) {
+  for (const d of scene.draws) if (d.casts && (!d.only || d.only.split(',').includes(name))) {
     const o = programs.RsShadow[0]; use(o, { ...rig, unity_ObjectToWorld: d.m, unity_WorldToObject: invert(d.m), UNITY_MATRIX_VP: kvp, UNITY_MATRIX_V: kc.v, _WorldSpaceCameraPos: kp }, {});
     attribs(o, scene.meshes[d.mesh]); gl.drawElements(gl.TRIANGLES, scene.meshes[d.mesh].n, gl.UNSIGNED_INT, 0);
   }
@@ -165,11 +165,24 @@ window.draw = name => {
   gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
   const common = { ...rig, _RsKeyVP: mul(bias, kvp), UNITY_MATRIX_VP: vp, UNITY_MATRIX_V: cam.v, _WorldSpaceCameraPos: shot.pos };
   const maps = { _RsShadowMap: shadow.t, _RsNoise: tex.noise, _RsRelief: tex.relief, _MainTex: tex.white };
-  for (const d of scene.draws) {
-    const o = programs[d.shader][0];
-    use(o, { ...common, unity_ObjectToWorld: d.m, unity_WorldToObject: invert(d.m), _Color: [...d.color, 1], _Heat: [...d.heat, 0], _Wash: [0, 0, 0, 0], _Kind: d.skin, _Dim: d.dim, _Glow: d.glow }, maps);
+  const put = (d, pass) => {
+    const o = programs[d.shader][pass];
+    use(o, { ...common, unity_ObjectToWorld: d.m, unity_WorldToObject: invert(d.m), _Color: [...d.color, 1], _Heat: [...d.heat, 0], _Wash: [0, 0, 0, 0], _Kind: d.skin, _Dim: d.dim, _Glow: d.glow, _Rim: 1, ...d.set }, maps);
     attribs(o, scene.meshes[d.mesh]); gl.drawElements(gl.TRIANGLES, scene.meshes[d.mesh].n, gl.UNSIGNED_INT, 0);
+  };
+  const here = d => !d.only || d.only.split(',').includes(name);
+  for (const d of scene.draws) if (d.shader !== 'RsGhost' && d.shader !== 'RsPuff' && here(d)) { gl.cullFace(d.shader === 'RsOutline' ? gl.FRONT : gl.BACK); put(d, 0); }
+  gl.cullFace(gl.BACK);
+  // 비치는 것: 깊이만 채우고, 그 위에 한 겹만 섞는다
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -1);
+  for (const d of scene.draws) if (d.shader === 'RsGhost' && here(d)) {
+    gl.colorMask(false, false, false, false); put(d, 0);
+    gl.colorMask(true, true, true, false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); put(d, 1);
+    gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(true, true, true, true);
   }
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.colorMask(true, true, true, false); gl.disable(gl.CULL_FACE);
+  for (const d of scene.draws) if (d.shader === 'RsPuff' && here(d)) put(d, 0);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.colorMask(true, true, true, false); gl.disable(gl.CULL_FACE);
   { const o = programs.RsMote[0]; use(o, common, maps); attribs(o, motes); gl.drawElements(gl.TRIANGLES, motes.n, gl.UNSIGNED_INT, 0); }
   gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(true, true, true, true); gl.disable(gl.DEPTH_TEST);

@@ -14,7 +14,9 @@ static class Setups
             case "parts": Parts(s); break;
             case "items": Items(s); break;
             default:
+                if (name.StartsWith("game_")) { GameView.Moment(s, name.Substring(5)); break; }
                 if (ItemModels.Has(name)) { Item(s, name); break; }
+                if (name.StartsWith("boss_") && PropModels.Has(name)) { Boss(s, name); break; }
                 if (PropModels.Has(name)) { Prop(s, name); break; }
                 throw new ArgumentException("unknown setup " + name);
         }
@@ -23,10 +25,11 @@ static class Setups
     static readonly Vec3f White = V3.One;
 
     /// <summary>방과 저울. theta만큼 기운 채로 놓는다.</summary>
-    public static void Room(SceneDump s, float theta)
+    public static void Room(SceneDump s, float theta, bool bossPan = true)
     {
         foreach (StagePiece p in StagePlan.Pieces)
         {
+            if (!bossPan && p.group == StageGroup.BossPan) continue;
             Xform at = Xform.Move(p.at);
             if (p.group == StageGroup.Beam) at = Xform.RotZ(theta) * at;
             else if (p.group == StageGroup.BossPan || p.group == StageGroup.PlayerPan)
@@ -106,7 +109,7 @@ static class Setups
     /// <summary>보스의 도구나 손 하나를 테이블 위, 보스 쪽 자리에서 본다.</summary>
     static void Prop(SceneDump s, string id)
     {
-        Room(s, 0f);
+        Room(s, 0f, !id.StartsWith("hand_"));
         MeshData m = PropModels.Build(id);
         Vec3f lo, hi;
         m.Bounds(out lo, out hi);
@@ -127,6 +130,47 @@ static class Setups
         rig.Set(new NoirMood(), 3f);
         rig.Lens.x = 1.45f;
         s.Shot("real", 1280, 720, V3.Of(0f, 0.42f, -1.22f), V3.Of(0f, -0.12f, 0f), 40f, rig);
+    }
+
+    /// <summary>보스를 제자리에 앉히고 본다: 게임의 시선(game), 넓은 시선(wide), 얼굴 가까이(close), 밝게 한 옆모습(clay).</summary>
+    static void Boss(SceneDump s, string id)
+    {
+        Room(s, 0f);
+        string boss = id.Substring(5);
+        s.Draw(id, () => PropModels.Build(id), Xform.Move(BossModels.At), Skin.Painted, White, false);
+        for (int side = -1; side <= 1; side += 2)
+        {
+            // 주인의 오른손은 화면 왼쪽(−x)에 온다. 왼손은 거울에 비춘 것이다
+            Vec3f hand = V3.Of(BossModels.At.x + side * 0.15f, StageGeometry.TableY + 0.002f, 0.30f), shoulder = V3.Add(BossModels.At, V3.Of(side * 0.17f, 0.25f, -0.06f));
+            Vec3f to = V3.Sub(shoulder, hand);
+            float yaw = (float)Math.Atan2(to.x, to.z) / V3.Deg, pitch = -(float)Math.Asin(to.y / V3.Len(to)) / V3.Deg;
+            string name = HandModels.Name(boss, HandShape.Rest);
+            s.Draw(name + side, () => side < 0 ? PropModels.Build(name) : Mirror(PropModels.Build(name)), Xform.Move(hand) * Xform.RotY(yaw * 0.5f), Skin.Painted, White);
+            Vec3f wrist = V3.Add(hand, V3.Of(to.x * 0.20f, 0.045f, 0.17f));
+            float reach = V3.Dist(wrist, shoulder);
+            s.Draw(HandModels.ArmName(boss), () => PropModels.Build(HandModels.ArmName(boss)), Xform.Move(wrist) * Xform.RotY(yaw) * Xform.RotX(pitch) * Xform.Scale(1f, 1f, reach), Skin.Painted, White, false);
+        }
+        var rig = new NoirRig();
+        Vec3f head = V3.Add(BossModels.At, V3.Of(0f, 0.44f, 0f));
+        rig.Set(new NoirMood(), 3f);
+        BossModels.Light(rig, boss);
+        rig.Lens.x = 1.32f;
+        s.Shot("game", 1280, 720, V3.Of(0f, 0.42f, -1.22f), V3.Of(0f, -0.12f, 0f), 40f, rig);
+        s.Shot("wide", 1280, 720, V3.Of(0f, 0.16f, -1.42f), V3.Zero, 42f, rig);
+        rig.Lens = new Vec4f(0.95f, 0.30f, 0.010f, 0.030f);
+        s.Shot("close", 720, 720, V3.Of(-0.12f, 0.16f, 0.05f), V3.Add(head, V3.Of(0f, -0.08f, 0f)), 40f, rig);
+        rig.AmbUp = new Vec4f(0.55f, 0.55f, 0.58f, 1f);
+        rig.AmbDown = new Vec4f(0.10f, 0.10f, 0.10f, 1f);
+        rig.Point(5, V3.Add(head, V3.Of(0.5f, 0.35f, -0.7f)), V3.Of(1.1f, 1.0f, 0.9f), 3f);
+        s.Shot("clay", 720, 720, V3.Add(head, V3.Of(0.42f, 0.10f, -0.85f)), V3.Add(head, V3.Of(0f, -0.12f, 0f)), 40f, rig);
+    }
+
+    /// <summary>x를 뒤집은 메시 (왼손).</summary>
+    public static MeshData Mirror(MeshData m)
+    {
+        var o = new MeshData();
+        o.Append(m, Xform.Scale(-1f, 1f, 1f));
+        return o;
     }
 
     /// <summary>소품 전부를 테이블에 늘어놓고 한눈에 견준다.</summary>

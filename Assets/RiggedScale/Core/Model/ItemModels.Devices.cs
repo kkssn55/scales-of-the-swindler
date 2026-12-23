@@ -496,10 +496,502 @@ namespace RiggedScale.Core
             }
         }
 
-        static MeshData Electromagnet() { return Shapes.Box(0.040f, 0.030f, 0.040f, 0.003f, Paint.Of(0.85f, 0.42f, 0.14f, 1f, 0.35f)); }
-        static MeshData RepelMagnet() { return Shapes.Box(0.044f, 0.014f, 0.044f, 0.003f, Paint.Of(0.15f, 0.25f, 0.8f, 0f, 0.35f)); }
-        static MeshData MilitaryMagnet() { return Shapes.Box(0.044f, 0.024f, 0.044f, 0.003f, Paint.Of(0.28f, 0.33f, 0.18f, 0f, 0.6f)); }
-        static MeshData Drill() { return Shapes.Box(0.016f, 0.030f, 0.050f, 0.003f, Paint.Steel); }
-        static MeshData C4() { return Shapes.Box(0.046f, 0.020f, 0.034f, 0.003f, Paint.Of(0.8f, 0.74f, 0.58f, 0f, 0.7f)); }
+        // ───── 이 아래 모델들이 같이 쓰는 도구 ─────
+
+        /// <summary>물레로 깎은 것을 from에 놓고 단면의 높이 방향이 dir을 향하게 눕힌다.</summary>
+        static void DeviceTurned(MeshData m, MeshData lathe, Vec3f from, Vec3f dir) { m.Append(lathe, Xform.Move(from) * Xform.YTo(dir)); }
+
+        /// <summary>꺾인 외곽선의 모서리를 반지름 r로 둥글린 닫힌 길.</summary>
+        static List<Vec2f> DeviceRound(Vec2f[] corner, float r, int seg)
+        {
+            var o = new List<Vec2f>();
+            int n = corner.Length;
+            for (int i = 0; i < n; i++)
+            {
+                Vec2f b = corner[i], a = corner[(i + n - 1) % n] - b, c = corner[(i + 1) % n] - b;
+                Vec2f p = b + a * (r / a.Length), q = b + c * (r / c.Length);
+                for (int k = 0; k <= seg; k++)
+                {
+                    float t = k / (float)seg, s = 1f - t;
+                    o.Add(p * (s * s) + b * (2f * s * t) + q * (t * t));
+                }
+            }
+            return o;
+        }
+
+        /// <summary>yz 평면의 닫힌 길을 감는 납작한 띠 (테이프, 끈). 길은 (z, y)로, z를 오른쪽에 두고 볼 때 시계 방향이다.</summary>
+        static MeshData DeviceStrap(List<Vec2f> zy, float x, float half, float thick, Paint c)
+        {
+            var m = new MeshData();
+            int n = zy.Count;
+            for (int i = 0; i < n; i++)
+            {
+                Vec2f d = zy[(i + 1) % n] - zy[(i + n - 1) % n];
+                d = d * (1f / Math.Max(1e-9f, d.Length));
+                Vec2f o = zy[i] + new Vec2f(-d.y, d.x) * thick;
+                // 손으로 감은 테이프라 가장자리가 조금씩 어긋난다
+                float w = half * (0.94f + 0.12f * Noise.At(i * 0.7f, x * 300f, 3f));
+                Paint p = c.Shade(0.8f + 0.5f * Noise.At(i * 1.3f, x * 200f, 9f));
+                m.Add(V3.Of(x - w, zy[i].y, zy[i].x), p);
+                m.Add(V3.Of(x - w, o.y, o.x), p);
+                m.Add(V3.Of(x + w, o.y, o.x), p);
+                m.Add(V3.Of(x + w, zy[i].y, zy[i].x), p);
+            }
+            for (int i = 0; i < n; i++)
+                for (int k = 0; k < 3; k++)
+                {
+                    int a = i * 4 + k, b = (i + 1) % n * 4 + k;
+                    m.Quad(a, b, b + 1, a + 1);
+                }
+            return m.Smooth(40f);
+        }
+
+        /// <summary>반구처럼 봉긋한 나사 머리: 위(+y)를 보고, 일자 홈이 파여 있다.</summary>
+        static MeshData DeviceScrew(float r, Paint c)
+        {
+            MeshData m = Shapes.Lathe(Shapes.Profile(r * 1.15f, -r * 0.3f, r, r * 0.25f, r * 0.72f, r * 0.55f, 0f, r * 0.62f), 10, c, 40f);
+            return m.Append(Shapes.Box(r * 1.5f, r * 0.1f, r * 0.34f, 0f, Paint.Of(0.05f, 0.04f, 0.04f, 0f, 0.8f).Cavity(0.3f)), Xform.Move(0f, r * 0.62f, 0f) * Xform.RotY(28f));
+        }
+
+        // ───── 전자석 ─────
+
+        /// <summary>
+        /// 눕힌 철심에 굵은 구리선을 한 바퀴씩 감은 실험실 전자석. 앞쪽 베이클라이트 받침 위에 붉은 누름단추와 황동 단자 둘이 있고,
+        /// 붉은 선과 푸른 선이 단자에서 코일의 양 끝으로 올라간다.
+        /// </summary>
+        static MeshData Electromagnet()
+        {
+            var m = new MeshData();
+            Paint bake = Paint.Of(0.27f, 0.085f, 0.045f, 0f, 0.24f), worn = Paint.Of(0.40f, 0.16f, 0.09f, 0f, 0.34f);
+            const float top = 0.0064f;
+            m.Append(DeviceLoft(new List<DeviceRow>
+            {
+                DeviceFlat(0f, 0f, 0f, 0.0236f, 0.0236f, 0.0040f, bake.Cavity(0.4f)), DeviceFlat(0f, 0.0012f, 0f, 0.0246f, 0.0246f, 0.0046f, bake.Cavity(0.6f)),
+                DeviceFlat(0f, 0.0014f, 0f, 0.0260f, 0.0260f, 0.0054f, bake), DeviceFlat(0f, 0.0036f, 0f, 0.0260f, 0.0260f, 0.0054f, bake),
+                DeviceFlat(0f, 0.0046f, 0f, 0.0255f, 0.0255f, 0.0052f, worn), DeviceFlat(0f, 0.0050f, 0f, 0.0242f, 0.0242f, 0.0046f, bake.Cavity(0.6f)),
+                DeviceFlat(0f, 0.0060f, 0f, 0.0236f, 0.0236f, 0.0044f, worn), DeviceFlat(0f, top, 0f, 0.0230f, 0.0230f, 0.0040f, bake),
+            }, 4, 1, 1, 30f));
+
+            // 철심과 두 극
+            var axis = V3.Of(0f, 0.0198f, 0.0078f);
+            Paint iron = Paint.Of(0.34f, 0.34f, 0.37f, 1f, 0.42f), pole = Paint.Of(0.74f, 0.74f, 0.76f, 1f, 0.24f), fibre = Paint.Of(0.10f, 0.045f, 0.035f, 0f, 0.4f);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                Vec3f dir = V3.Of(side, 0f, 0f);
+                DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0100f, 0f, 0.0134f, 0f, 0.0140f, 0.0005f, 0.0140f, 0.0017f, 0.0132f, 0.0022f, 0.0076f, 0.0022f), 24, fibre, 35f, null,
+                    (a, y) => y > 0.0004f && y < 0.0018f ? Paint.Of(0.34f, 0.15f, 0.09f, 0f, 0.4f) : fibre), V3.Add(axis, V3.Mul(dir, 0.0158f)), dir);
+                DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0062f, 0f, 0.0062f, 0.0030f, 0.0080f, 0.0036f, 0.0080f, 0.0088f, 0.0070f, 0.0098f, 0.0024f, 0.0098f, 0.0018f, 0.0090f, 0f, 0.0090f), 22, iron, 30f, null,
+                    (a, y) => y > 0.0092f ? pole : (y > 0.0086f ? pole : (y < 0.0032f ? iron.Cavity(0.5f) : iron))), V3.Add(axis, V3.Mul(dir, 0.0180f)), dir);
+                // 코일을 받침에 붙드는 황동 발
+                m.Append(Shapes.Box(0.0026f, 0.0040f, 0.0150f, 0.0007f, Paint.OldBrass, 1), Xform.Move(side * 0.0170f, top + 0.0014f, axis.z));
+                for (int k = -1; k <= 1; k += 2) m.Append(DeviceScrew(0.0016f, Paint.Brass), Xform.Move(side * 0.0208f, top, axis.z + k * 0.0125f));
+            }
+
+            // 구리선: 진짜로 이어진 나선 한 가닥
+            const int turns = 11, per = 19;
+            const float reach = 0.0144f, ring = 0.0112f;
+            DeviceTurned(m, Shapes.Lathe(Shapes.Profile(ring - 0.0004f, 0f, ring - 0.0004f, reach * 2f + 0.002f), 18, Paint.Of(0.22f, 0.08f, 0.03f, 1f, 0.6f).Cavity(0.25f), 60f), V3.Of(-reach - 0.001f, axis.y, axis.z), V3.Of(1f, 0f, 0f));
+            var coil = new Vec3f[turns * per + 1];
+            for (int i = 0; i < coil.Length; i++)
+            {
+                float w = V3.Tau * i / per, x = V3.Mix(-reach, reach, i / (float)(turns * per));
+                coil[i] = V3.Of(x, axis.y + V3.Sin(w) * ring, axis.z - V3.Cos(w) * ring);
+            }
+            Paint copper = Paint.Of(0.95f, 0.47f, 0.20f, 1f, 0.24f), dull = Paint.Of(0.55f, 0.20f, 0.09f, 1f, 0.45f);
+            m.Append(Shapes.Tube(coil, k => 0.00138f, 6, false, copper, 1f, V3.Of(1f, 0f, 0f), true, 70f,
+                (k, w) => Paint.Lerp(copper, dull, V3.Step(0.45f, 0.75f, Noise.At(k * 60f, 4f, 1f))).Cavity(1f - 0.75f * Math.Abs(V3.Sin(w)))));
+
+            // 단자, 단추, 선
+            Paint brass = Paint.Brass;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var at = V3.Of(side * 0.0168f, top, -0.0158f);
+                m.Append(Shapes.Lathe(Shapes.Profile(0.0046f, -0.0004f, 0.0046f, 0.0008f, 0.0040f, 0.0013f, 0.0018f, 0.0013f, 0.0018f, 0.0030f, 0.0034f, 0.0030f, 0.0038f, 0.0035f, 0.0038f, 0.0062f, 0.0033f, 0.0068f, 0.0016f, 0.0068f, 0.0016f, 0.0088f, 0.0011f, 0.0093f, 0f, 0.0093f), 18, brass, 30f,
+                    (a, y) => y > 0.0033f && y < 0.0064f ? 1f + 0.05f * V3.Cos(a * 9f) : 1f, (a, y) => y > 0.0012f && y < 0.0031f ? Paint.OldBrass.Cavity(0.4f) : brass), Xform.Move(at));
+                Paint wire = side < 0 ? Paint.Of(0.68f, 0.05f, 0.04f, 0f, 0.42f) : Paint.Of(0.08f, 0.20f, 0.62f, 0f, 0.42f);
+                Vec3f end = side < 0 ? coil[0] : coil[coil.Length - 1];
+                var path = Shapes.Spline(new[]
+                {
+                    V3.Of(at.x, top + 0.0022f, at.z), V3.Of(at.x + side * 0.0048f, top + 0.0026f, at.z + 0.0004f), V3.Of(at.x + side * 0.0070f, top + 0.0066f, at.z + 0.0050f),
+                    V3.Of(at.x + side * 0.0030f, top + 0.0116f, at.z + 0.0070f), V3.Of(end.x + side * 0.0004f, end.y + 0.0012f, end.z - 0.0018f), end,
+                }, 5);
+                m.Append(Shapes.Tube(path, k => k < 0.10f || k > 0.93f ? 0.0008f : 0.00125f, 7, false, wire, 1f, null, true, 60f, (k, w) => k < 0.10f || k > 0.93f ? copper : wire));
+                // 극성 표시: 왼쪽 +, 오른쪽 −
+                Paint mark = Paint.Of(0.80f, 0.72f, 0.56f, 0f, 0.5f);
+                m.Append(Shapes.Box(0.0036f, 0.0004f, 0.0010f, 0f, mark), Xform.Move(side * 0.0098f, top + 0.0001f, -0.0205f));
+                if (side < 0) m.Append(Shapes.Box(0.0010f, 0.0004f, 0.0036f, 0f, mark), Xform.Move(side * 0.0098f, top + 0.00012f, -0.0205f));
+            }
+            var button = Xform.Move(0f, top, -0.0142f) * Xform.RotX(-6f);
+            m.Append(Shapes.Lathe(Shapes.Profile(0.0082f, -0.0010f, 0.0082f, 0.0014f, 0.0074f, 0.0022f, 0.0064f, 0.0022f, 0.0061f, 0.0010f), 24, brass, 30f, null, (a, y) => y < 0.0012f && y > 0f ? brass.Cavity(0.5f) : brass), button);
+            Paint red = Paint.Of(0.78f, 0.025f, 0.02f, 0f, 0.20f);
+            m.Append(Shapes.Lathe(Shapes.Profile(0.0058f, 0.0008f, 0.0058f, 0.0046f, 0.0053f, 0.0056f, 0.0042f, 0.0061f, 0.0022f, 0.0059f, 0f, 0.0058f), 24, red, 50f, null, (a, y) => y < 0.001f ? red.Cavity(0.2f) : red), button);
+            return DeviceSettle(m);
+        }
+
+        // ───── 반발 자석 ─────
+
+        /// <summary>
+        /// 황동 막대에 꿴 푸른 고리 자석 둘. 같은 극(N)끼리 마주 보아 위의 고리가 떠 있고, 살짝 기울어 막대에 기댄다.
+        /// 바깥 모서리를 크게 깎아서 흰 N이 등빛을 받는다.
+        /// </summary>
+        static MeshData RepelMagnet()
+        {
+            var m = new MeshData();
+            Paint brass = Paint.Brass, dark = Paint.OldBrass.Cavity(0.45f);
+            m.Append(Shapes.Lathe(Shapes.Profile(0f, 0f, 0.0250f, 0f, 0.0260f, 0.0008f, 0.0260f, 0.0022f, 0.0250f, 0.0032f, 0.0236f, 0.0034f, 0.0228f, 0.0030f, 0.0070f, 0.0030f, 0.0060f, 0.0045f,
+                0.0031f, 0.0045f, 0.0031f, 0.0362f, 0.0040f, 0.0366f, 0.0040f, 0.0374f, 0.0026f, 0.0380f, 0.0040f, 0.0392f, 0.0046f, 0.0408f, 0.0040f, 0.0424f, 0.0022f, 0.0433f, 0f, 0.0435f), 28, brass, 32f, null,
+                (a, y) => y > 0.0029f && y < 0.0031f || y > 0.0376f && y < 0.0384f ? dark : brass));
+            m.Append(RepelRing(3), Xform.Move(0f, 0.0034f, 0f) * Xform.RotY(9f) * Xform.Scale(1f, 0.86f, 1f));
+            m.Append(RepelRing(8), Xform.Move(0f, 0.0240f, 0f) * Xform.RotZ(-4.5f) * Xform.RotX(-1f) * Xform.RotY(-8f) * Xform.Scale(0.84f));
+            return DeviceSettle(m);
+        }
+
+        // 고리 하나: 바닥이 y = 0. seed로 벗겨진 자리가 달라진다
+        static MeshData RepelRing(uint seed)
+        {
+            Paint blue = Paint.Of(0.03f, 0.12f, 0.52f, 0f, 0.26f), deep = Paint.Of(0.02f, 0.07f, 0.36f, 0f, 0.34f), steel = Paint.Of(0.62f, 0.63f, 0.66f, 1f, 0.32f);
+            MeshData m = Shapes.Lathe(Shapes.Profile(0.0052f, 0.0008f, 0.0060f, 0f, 0.0222f, 0f, 0.0236f, 0.0010f, 0.0236f, 0.0034f, 0.0230f, 0.0044f, 0.0168f, 0.0100f, 0.0156f, 0.0105f, 0.0098f, 0.0105f,
+                0.0094f, 0.0099f, 0.0076f, 0.0099f, 0.0060f, 0.0099f, 0.0052f, 0.0092f, 0.0052f, 0.0008f), 36, blue, 28f, null,
+                (a, y) => y < 0.0009f ? deep.Cavity(0.6f) : blue);
+            // 가운데 구멍 둘레는 맨 쇠
+            m.Repaint((p, n, c) => p.x * p.x + p.z * p.z < 0.0096f * 0.0096f && p.y > 0.0005f ? steel : c);
+            var rng = new XorShift32(seed * 97 + 5);
+            var chips = new List<DeviceChip>();
+            for (int i = 0; i < 9; i++)
+            {
+                float a = V3.Tau * (i + 0.8f * rng.NextFloat()) / 9f;
+                bool low = i % 2 == 0;
+                float r = low ? 0.0232f : 0.0163f;
+                chips.Add(DeviceChipAt(V3.Of(V3.Cos(a) * r, low ? 0.0038f : 0.0102f, V3.Sin(a) * r), V3.Of(-V3.Sin(a), 0f, V3.Cos(a)), 0.0007f + 0.0009f * rng.NextFloat(), 2.0f));
+            }
+            DeviceWear(m, 0.0022f, p => DeviceChipField(chips, p));
+            Paint white = Paint.Of(0.88f, 0.86f, 0.80f, 0f, 0.42f);
+            // 글자를 고리의 둥근 비탈에 맞게 휜다: 평평한 채로 두면 옆에서 볼 때 양 끝이 떠 보인다
+            MeshData mark = new MeshData().Append(DevicePoleMark(true, 0.0080f, 0.0011f, white), Xform.Move(0f, 0.0072f, -0.0199f) * Xform.RotX(48f));
+            mark.Warp(p => V3.Of(p.x, p.y, -(float)Math.Sqrt(p.z * p.z - p.x * p.x))).Smooth(30f);
+            for (int i = 0; i < 3; i++) m.Append(mark, Xform.RotY(i * 120f));
+            return m;
+        }
+
+        // ───── 군용 자석 ─────
+
+        /// <summary>
+        /// 밀수한 군용 자석: 두꺼운 쇠 극판 둘 사이에 국방색 몸통을 끼웠다. 비스듬한 앞면에 형판으로 찍은 별과 노랑·검정 경고 띠,
+        /// 위에는 고무 손잡이.
+        /// </summary>
+        static MeshData MilitaryMagnet()
+        {
+            var m = new MeshData();
+            Paint olive = Paint.Of(0.27f, 0.31f, 0.13f, 0f, 0.56f), white = Paint.Of(0.84f, 0.82f, 0.72f, 0f, 0.6f);
+            Paint steel = Paint.Of(0.60f, 0.61f, 0.64f, 1f, 0.34f), bolt = Paint.Of(0.30f, 0.30f, 0.32f, 1f, 0.42f);
+            // 외곽선은 (z, y), 앞에서 위로 뒤로
+            MeshData body = new MeshData().Append(Shapes.Plate(new[]
+            {
+                new Vec2f(-0.0225f, 0.0028f), new Vec2f(-0.0225f, 0.0090f), new Vec2f(-0.0035f, 0.0230f), new Vec2f(0.0205f, 0.0230f), new Vec2f(0.0205f, 0.0028f),
+            }, 0.0350f, 0.0006f, olive), Xform.RotY(-90f));
+            Vec3f foot = V3.Of(0f, 0.0090f, -0.0225f), up = V3.Norm(V3.Of(0f, 0.0140f, 0.0190f)), face = V3.Of(0f, up.z, -up.y);
+            float lean = (float)Math.Atan2(up.y, up.z) / V3.Deg;                    // 비스듬한 면이 누운 각도
+            Func<float, float, Vec3f> on = (s, h) => V3.Mad(V3.Mad(foot, up, s), face, h);
+            // 별: 형판의 살이 남긴 끊긴 자리까지
+            new DeviceKnife(body, p =>
+            {
+                Vec3f d = V3.Sub(p, on(0.0148f, 0f));
+                return Math.Min(MilitaryStar(d.x, V3.Dot(d, up), 0.0094f), 0.0012f - Math.Abs(V3.Dot(d, face)));
+            }).Refine(0.0012f).Cut(0f, (p, n, c) => Paint.Lerp(white, olive, 0.55f * V3.Step(0.55f, 0.80f, Noise.Fbm(p.x * 420f, p.y * 420f, p.z * 420f, 2))));
+            var chips = new List<DeviceChip>
+            {
+                DeviceChipAt(V3.Of(-0.0125f, 0.0230f, -0.0035f), V3.Of(1f, 0f, 0f), 0.0010f, 2.6f), DeviceChipAt(V3.Of(0.0090f, 0.0230f, -0.0035f), V3.Of(1f, 0f, 0f), 0.0010f, 2.6f),
+                DeviceChipAt(V3.Of(0.0135f, 0.0150f, -0.0143f), V3.Of(1f, 1f, 1f), 0.0009f, 1.8f), DeviceChipAt(V3.Of(0.0030f, 0.0230f, 0.0060f), V3.Of(1f, 0f, 0.4f), 0.0008f, 2.4f),
+                DeviceChipAt(V3.Of(-0.0060f, 0.0090f, -0.0225f), V3.Of(1f, 0f, 0f), 0.0012f, 2.4f),
+            };
+            DeviceWear(body, 0.0013f, p => DeviceChipField(chips, p));
+            m.Append(body);
+
+            // 경고 띠
+            m.Append(MilitaryHazard(0.0330f, 0.0064f), Xform.Move(on(0.0036f, 0.0003f)) * Xform.RotX(lean));
+
+            for (int side = -1; side <= 1; side += 2)
+            {
+                // 극판: 몸통보다 한 치수 크고 접시에 직접 닿는다
+                MeshData plate = Shapes.Plate(new[]
+                {
+                    new Vec2f(-0.0250f, 0f), new Vec2f(-0.0250f, 0.0104f), new Vec2f(-0.0238f, 0.0116f), new Vec2f(-0.0052f, 0.0252f), new Vec2f(-0.0036f, 0.0258f), new Vec2f(0.0208f, 0.0258f),
+                    new Vec2f(0.0226f, 0.0240f), new Vec2f(0.0226f, 0f),
+                }, 0.0092f, 0.0010f, steel);
+                m.Append(plate, Xform.Move(side * 0.0216f, 0f, 0f) * Xform.RotY(-90f));
+                foreach (float s in new[] { 0.0048f, 0.0190f })
+                    DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0030f, 0f, 0.0030f, 0.0004f, 0.0026f, 0.0005f, 0.0026f, 0.0018f, 0.0020f, 0.0022f, 0f, 0.0022f), 6, bolt, 25f), V3.Add(on(s, 0.0016f), V3.Of(side * 0.0216f, 0f, 0f)), face);
+                // 손잡이의 발
+                m.Append(Shapes.Box(0.0060f, 0.0030f, 0.0090f, 0.0008f, bolt, 1), Xform.Move(side * 0.0128f, 0.0240f, 0.0100f));
+            }
+            // 손잡이
+            Vec3f[] arch = Shapes.Spline(new[]
+            {
+                V3.Of(-0.0128f, 0.0235f, 0.0100f), V3.Of(-0.0128f, 0.0320f, 0.0106f), V3.Of(-0.0098f, 0.0386f, 0.0112f), V3.Of(0f, 0.0398f, 0.0114f), V3.Of(0.0098f, 0.0386f, 0.0112f), V3.Of(0.0128f, 0.0320f, 0.0106f), V3.Of(0.0128f, 0.0235f, 0.0100f),
+            }, 6);
+            m.Append(Shapes.Tube(arch, k => 0.0018f, 8, false, steel));
+            Paint rubber = Paint.Of(0.045f, 0.045f, 0.045f, 0f, 0.62f);
+            var grip = new List<float>();
+            for (int i = 0; i <= 7; i++)
+            {
+                float y = i * 0.0023f;
+                grip.AddRange(new[] { 0.0028f, y, 0.0036f, y + 0.0005f, 0.0036f, y + 0.0014f, 0.0028f, y + 0.0018f });
+            }
+            DeviceTurned(m, Shapes.Lathe(Shapes.Profile(grip.ToArray()), 12, rubber, 40f, null, null), V3.Of(-0.0090f, 0.0393f, 0.0114f), V3.Of(1f, 0f, 0f));
+            return DeviceSettle(m);
+        }
+
+        /// <summary>오각별까지의 거리 (양수가 안쪽). 가운데에서 골짜기로 나가는 형판의 살은 비워 둔다.</summary>
+        static float MilitaryStar(float x, float y, float r)
+        {
+            float a = (float)Math.Atan2(x, y), len = (float)Math.Sqrt(x * x + y * y), slice = V3.Tau / 5f;
+            a -= slice * (float)Math.Round(a / slice);
+            a = Math.Abs(a);
+            // 뾰족한 끝 (0, r)과 골짜기 (각 36°, 0.42r)를 잇는 변
+            float px = V3.Sin(a) * len, py = V3.Cos(a) * len, qx = V3.Sin(slice * 0.5f) * r * 0.42f, qy = V3.Cos(slice * 0.5f) * r * 0.42f;
+            float ex = qx, ey = qy - r, l = (float)Math.Sqrt(ex * ex + ey * ey);
+            float edge = (px * ey - (py - r) * ex) / l;
+            float web = (qx / (r * 0.42f)) * py - (qy / (r * 0.42f)) * px;
+            return Math.Min(edge, Math.Abs(web) - 0.00020f);
+        }
+
+        /// <summary>노란 판 위에 검은 빗금을 친 경고 띠. 앞은 −z.</summary>
+        static MeshData MilitaryHazard(float w, float h)
+        {
+            Paint yellow = Paint.Of(0.90f, 0.62f, 0.04f, 0f, 0.46f), black = Paint.Of(0.03f, 0.03f, 0.03f, 0f, 0.5f);
+            MeshData m = Shapes.Box(w, h, 0.0012f, 0f, yellow);
+            const float pitch = 0.0062f;
+            float hw = w * 0.5f - 0.0001f, hh = h * 0.5f - 0.0001f;
+            for (float x = -hw - h; x < hw; x += pitch)
+            {
+                // 평행사변형을 판의 양 끝에서 자른다: 왼쪽과 오른쪽 변이 끝을 넘으면 그 끝까지만
+                var p = new List<Vec2f> { new Vec2f(x, -hh), new Vec2f(x + hh * 2f, hh), new Vec2f(x + hh * 2f + pitch * 0.5f, hh), new Vec2f(x + pitch * 0.5f, -hh) };
+                p = MilitaryClip(MilitaryClip(p, 1f, -hw), -1f, -hw);
+                if (p.Count >= 3) m.Append(Shapes.Plate(p.ToArray(), 0.0003f, 0f, black), Xform.Move(0f, 0f, -0.0007f));
+            }
+            return m;
+        }
+
+        // 다각형에서 side·x가 limit보다 큰 쪽만 남긴다
+        static List<Vec2f> MilitaryClip(List<Vec2f> p, float side, float limit)
+        {
+            var o = new List<Vec2f>();
+            for (int i = 0; i < p.Count; i++)
+            {
+                Vec2f a = p[i], b = p[(i + 1) % p.Count];
+                float da = a.x * side - limit, db = b.x * side - limit;
+                if (da >= 0f) o.Add(a);
+                if (da > 0f != db > 0f && Math.Abs(da - db) > 1e-7f) o.Add(a + (b - a) * (da / (da - db)));
+            }
+            return o;
+        }
+
+        // ───── 수동 드릴 ─────
+
+        /// <summary>
+        /// 옆으로 누운 손돌림 드릴. 붉은 큰 톱니바퀴가 위를 보고, 그 위에 크랭크와 나무 손잡이가 있다.
+        /// 나무 자루는 왼쪽 뒤, 나선 날은 오른쪽 앞으로 뻗어 상자의 대각선을 다 쓴다.
+        /// </summary>
+        static MeshData Drill()
+        {
+            var m = new MeshData();
+            Paint wood = Paint.Of(0.50f, 0.24f, 0.09f, 0f, 0.34f), grain = Paint.Of(0.27f, 0.11f, 0.04f, 0f, 0.42f);
+            Paint steel = Paint.Of(0.68f, 0.69f, 0.72f, 1f, 0.26f), iron = Paint.Of(0.13f, 0.14f, 0.15f, 0.6f, 0.40f);
+            Vec3f ahead = V3.Of(1f, 0f, 0f);
+            Func<float, float, Paint> timber = (a, y) => Paint.Lerp(wood, grain, V3.Step(0.42f, 0.68f, Noise.Fbm(V3.Cos(a) * 3f, y * 90f, V3.Sin(a) * 3f, 2)));
+
+            // 자루: 배가 부른 나무와 황동 테
+            DeviceTurned(m, Shapes.Lathe(Shapes.SmoothProfile(Shapes.Profile(0f, 0f, 0.0044f, 0.0005f, 0.0066f, 0.0030f, 0.0072f, 0.0075f, 0.0064f, 0.0125f, 0.0046f, 0.0168f, 0.0050f, 0.0185f), 3, 0), 18, wood, 60f, null, timber), V3.Of(-0.0345f, 0f, 0f), ahead);
+            DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0046f, 0f, 0.0054f, 0.0003f, 0.0054f, 0.0026f, 0.0046f, 0.0032f, 0.0030f, 0.0032f), 18, Paint.Brass, 30f), V3.Of(-0.0163f, 0f, 0f), ahead);
+
+            // 몸틀과 축
+            DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0030f, 0f, 0.0036f, 0.0030f, 0.0032f, 0.0060f, 0.0032f, 0.0210f, 0.0044f, 0.0220f, 0.0044f, 0.0250f, 0.0030f, 0.0258f), 14, iron, 35f), V3.Of(-0.0135f, 0f, 0f), ahead);
+            m.Append(Shapes.Lathe(Shapes.Profile(0.0054f, -0.0052f, 0.0054f, 0.0030f, 0.0044f, 0.0038f, 0.0030f, 0.0038f), 16, iron, 35f), Xform.Move(-0.0010f, 0f, 0f));
+            // 옆 손잡이 (뒤쪽으로 짧게)
+            DeviceTurned(m, Shapes.Lathe(Shapes.SmoothProfile(Shapes.Profile(0.0022f, 0f, 0.0022f, 0.0060f, 0.0040f, 0.0070f, 0.0046f, 0.0110f, 0.0030f, 0.0140f, 0f, 0.0146f), 2, 1), 12, wood, 45f, null, (a, y) => y < 0.0062f ? steel : timber(a, y)), V3.Of(-0.0010f, -0.0004f, 0.0040f), V3.Of(0f, 0f, 1f));
+
+            // 큰 톱니바퀴, 작은 톱니
+            m.Append(DrillGear(), Xform.Move(-0.0010f, 0.0062f, 0f));
+            DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0030f, 0f, 0.0056f, 0f, 0.0044f, 0.0034f, 0.0028f, 0.0034f), 40, Paint.Brass, 25f, (a, y) => V3.Cos(a * 10f) > 0f ? 1f : 0.78f), V3.Of(0.0118f, 0.0004f, 0f), ahead);
+
+            // 크랭크: 톱니바퀴를 가리지 않게 뒤로 뻗고 끝에 나무 손잡이가 선다
+            Vec3f hub = V3.Of(-0.0010f, 0.0098f, 0f), knob = V3.Of(0.0045f, 0.0108f, 0.0190f);
+            m.Append(Shapes.Lathe(Shapes.Profile(0.0040f, -0.0030f, 0.0040f, 0.0012f, 0.0032f, 0.0020f, 0.0018f, 0.0020f, 0.0014f, 0.0030f, 0f, 0.0032f), 14, steel, 30f), Xform.Move(hub));
+            m.Append(Shapes.Tube(Shapes.Spline(new[] { hub, V3.Lerp(hub, knob, 0.5f), knob }, 3), k => V3.Mix(0.0026f, 0.0021f, k), 8, false, steel, 0.55f, V3.Up));
+            m.Append(Shapes.Lathe(Shapes.SmoothProfile(Shapes.Profile(0.0030f, -0.0008f, 0.0030f, 0.0010f, 0.0022f, 0.0016f, 0.0040f, 0.0044f, 0.0048f, 0.0080f, 0.0036f, 0.0110f, 0f, 0.0120f), 2, 1, 2), 16, wood, 40f, null, (a, y) => y < 0.0012f ? Paint.Brass : timber(a, y)), Xform.Move(knob));
+
+            // 척: 우툴두툴한 몸통과 오므린 코
+            DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0030f, 0f, 0.0052f, 0.0004f, 0.0058f, 0.0010f, 0.0058f, 0.0058f, 0.0052f, 0.0064f, 0.0050f, 0.0070f, 0.0054f, 0.0076f, 0.0032f, 0.0118f, 0.0016f, 0.0118f), 36, steel, 28f,
+                (a, y) => y > 0.0009f && y < 0.0059f ? (V3.Cos(a * 12f) > 0f ? 1f : 0.92f) : 1f, (a, y) => y > 0.0062f && y < 0.0072f ? steel.Cavity(0.35f) : (y > 0.0009f && y < 0.0059f && V3.Cos(a * 12f) <= 0f ? steel.Cavity(0.5f) : steel)), V3.Of(0.0146f, 0f, 0f), ahead);
+
+            // 나선 날: 단면의 두 골이 돌며 나아간다
+            const float bit = 0.0165f, twist = 860f;
+            var edge = new Vec2f[29];
+            for (int i = 0; i < edge.Length; i++)
+            {
+                float y = bit * i / (edge.Length - 1f);
+                edge[i] = new Vec2f(i == edge.Length - 1 ? 0f : 0.0032f * Math.Min(1f, (bit - y) / 0.0028f), y);
+            }
+            DeviceTurned(m, Shapes.Lathe(edge, 14, steel, 50f, (a, y) => 1f - 0.52f * DrillFlute(a, y * twist), (a, y) => Paint.Lerp(Paint.Of(0.82f, 0.82f, 0.84f, 1f, 0.18f), Paint.Of(0.18f, 0.17f, 0.18f, 1f, 0.5f).Cavity(0.3f), DrillFlute(a, y * twist))), V3.Of(0.0258f, 0f, 0f), ahead);
+
+            // 큰 바퀴가 보이게 앞으로 조금 기울여 눕힌다
+            return DeviceSettle(new MeshData().Append(m, Xform.RotY(42f) * Xform.RotZ(-4f) * Xform.RotX(-10f)));
+        }
+
+        static float DrillFlute(float a, float turn)
+        {
+            float c = V3.Cos(a - turn);
+            return V3.Step(0.25f, 0.95f, c * c);
+        }
+
+        /// <summary>붉게 칠한 톱니바퀴 (y축, 위가 앞). 이 끝과 둘레는 닳아서 쇠가 드러났고, 휜 살 다섯 사이로 뒤가 보인다.</summary>
+        static MeshData DrillGear()
+        {
+            const int teeth = 24, per = 4;
+            Paint red = Paint.Of(0.62f, 0.035f, 0.025f, 0f, 0.28f), steel = Paint.Of(0.74f, 0.73f, 0.72f, 1f, 0.28f);
+            // 단면을 한 바퀴: 반지름, 이의 높이(골에서 더하는 양), 높이
+            float[] r = { 0.0100f, 0.0104f, 0.0124f, 0.0128f, 0.0130f, 0.0130f, 0.0104f, 0.0100f };
+            float[] tooth = { 0f, 0f, 0f, 0f, 0.0024f, 0.0024f, 0f, 0f };
+            float[] y = { 0.0014f, 0.0019f, 0.0019f, 0.0012f, 0.0010f, -0.0012f, -0.0014f, -0.0010f };
+            var m = new MeshData();
+            int n = teeth * per, rows = r.Length;
+            for (int j = 0; j < rows; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    float a = V3.Tau * (i + (i % per == 1 ? 0.25f : (i % per == 2 ? -0.25f : 0f))) / n;
+                    bool tip = i % per == 1 || i % per == 2;
+                    float rr = r[j] + (tip ? tooth[j] : 0f);
+                    m.Add(V3.Of(V3.Cos(a) * rr, y[j], V3.Sin(a) * rr), j >= 3 && j <= 5 ? (tip ? steel : steel.Cavity(0.45f)) : red);
+                }
+            for (int j = 0; j < rows; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    int a = j * n + i, b = j * n + (i + 1) % n, c = (j + 1) % rows * n + i, d = (j + 1) % rows * n + (i + 1) % n;
+                    m.Quad(a, b, d, c);
+                }
+            m.Smooth(30f);
+            for (int s = 0; s < 5; s++)
+            {
+                float a = V3.Tau * s / 5f + 0.2f;
+                var path = new Vec3f[6];
+                for (int i = 0; i < path.Length; i++)
+                {
+                    float k = i / 5f, w = a + 0.55f * V3.Sin(k * V3.Pi * 0.5f), l = V3.Mix(0.0026f, 0.0106f, k);
+                    path[i] = V3.Of(V3.Cos(w) * l, 0.0002f, V3.Sin(w) * l);
+                }
+                m.Append(Shapes.Tube(path, k => 0.0015f - 0.0006f * V3.Sin(k * V3.Pi), 6, false, red, 0.8f, V3.Up));
+            }
+            m.Append(Shapes.Lathe(Shapes.Profile(0f, -0.0018f, 0.0044f, -0.0018f, 0.0048f, 0.0012f, 0.0040f, 0.0020f, 0f, 0.0020f), 16, red, 35f));
+            return m;
+        }
+
+        // ───── C4 ─────
+
+        /// <summary>
+        /// 테이프로 묶은 점토빛 폭약 세 덩이. 아래 둘, 뒤로 하나를 얹은 계단에 시한장치가 비스듬히 기대어 붉은 숫자를 보인다.
+        /// 뇌관은 위 덩이에 꽂혀 있고 붉은 선과 푸른 선이 말려 들어간다.
+        /// </summary>
+        static MeshData C4()
+        {
+            var m = new MeshData();
+            m.Append(C4Brick(0.0505f, 0.0140f, 0.0232f, 1f), Xform.Move(0f, 0.0070f, -0.0120f) * Xform.RotY(0.8f));
+            m.Append(C4Brick(0.0500f, 0.0140f, 0.0232f, 2f), Xform.Move(0.0005f, 0.0070f, 0.0120f) * Xform.RotY(-0.7f));
+            m.Append(C4Brick(0.0490f, 0.0132f, 0.0226f, 3f), Xform.Move(-0.0004f, 0.0204f, 0.0112f) * Xform.RotY(1.2f));
+
+            // 테이프: 계단을 팽팽하게 가로질러 감는다
+            Paint tape = Paint.Of(0.040f, 0.040f, 0.045f, 0f, 0.36f);
+            List<Vec2f> wrap = DeviceRound(new[] { new Vec2f(-0.0240f, -0.0002f), new Vec2f(-0.0240f, 0.0142f), new Vec2f(-0.0008f, 0.0274f), new Vec2f(0.0240f, 0.0274f), new Vec2f(0.0240f, -0.0002f) }, 0.0026f, 3);
+            m.Append(DeviceStrap(wrap, -0.0194f, 0.0032f, 0.0005f, tape));
+            m.Append(DeviceStrap(wrap, 0.0194f, 0.0032f, 0.0005f, tape));
+
+            // 덩이 위에 찍힌 글자
+            Paint ink = Paint.Of(0.16f, 0.10f, 0.05f, 0f, 0.7f);
+            Xform stamp = Xform.Move(-0.0072f, 0.0271f, 0.0118f) * Xform.RotX(90f);
+            m.Append(DeviceStroke(DeviceCurve(4, 0.0024f, 0.0030f, 0.0004f, 0.0050f, -0.0024f, 0.0036f, -0.0030f, 0f, -0.0024f, -0.0036f, 0.0004f, -0.0050f, 0.0024f, -0.0030f), 0.0017f, 0.0006f, 0.0001f, ink), stamp * Xform.Move(-0.0042f, 0f, 0f));
+            m.Append(DeviceStroke(new[] { new Vec2f(0.0038f, -0.0018f), new Vec2f(-0.0030f, -0.0018f), new Vec2f(0.0012f, 0.0050f) }, 0.0016f, 0.0006f, 0.0001f, ink), stamp * Xform.Move(0.0046f, 0f, 0f));
+            m.Append(DeviceStroke(new[] { new Vec2f(0.0018f, 0.0052f), new Vec2f(0.0018f, -0.0052f) }, 0.0017f, 0.00064f, 0.0001f, ink), stamp * Xform.Move(0.0046f, 0f, 0f));
+
+            // 시한장치
+            Vec3f up = V3.Norm(V3.Of(0f, 0.0132f, 0.0232f)), face = V3.Of(0f, up.z, -up.y);
+            Xform lean = Xform.Move(V3.Mad(V3.Of(0f, 0.0208f, -0.0124f), face, 0.0022f)) * Xform.RotX((float)Math.Atan2(up.y, up.z) / V3.Deg);
+            m.Append(C4Timer(), lean);
+
+            // 뇌관: 위 덩이에 비스듬히 꽂힌 알루미늄 관
+            Vec3f root = V3.Of(0.0095f, 0.0262f, 0.0150f), dir = V3.Norm(V3.Of(-0.12f, 1f, 0.10f)), cap = V3.Mad(root, dir, 0.0130f);
+            DeviceTurned(m, Shapes.Lathe(Shapes.Profile(0.0046f, 0f, 0.0044f, 0.0012f, 0.0028f, 0.0016f, 0.0028f, 0.0068f, 0.0024f, 0.0072f, 0.0028f, 0.0076f, 0.0028f, 0.0104f, 0.0020f, 0.0110f, 0.0018f, 0.0136f, 0f, 0.0138f), 16, Paint.Steel, 32f, null,
+                (a, y) => y < 0.0014f ? Paint.Of(0.52f, 0.42f, 0.26f, 0f, 0.8f).Cavity(0.5f) : (y > 0.0107f ? Paint.Black : (y > 0.0070f && y < 0.0074f ? Paint.Steel.Cavity(0.3f) : Paint.Of(0.80f, 0.80f, 0.82f, 1f, 0.26f)))), root, dir);
+
+            // 선: 시한장치의 양옆에서 나와 용수철처럼 말린 뒤 뇌관으로
+            m.Append(C4Wire(new[] { lean.Point(V3.Of(-0.0130f, 0.0060f, 0f)), V3.Of(-0.0185f, 0.0285f, -0.0050f), V3.Of(-0.0180f, 0.0315f, 0.0050f) }, V3.Of(-0.0160f, 0.0318f, 0.0195f), V3.Of(0.0030f, 0.0322f, 0.0205f), 5, V3.Add(cap, V3.Of(-0.0010f, 0f, 0f)), Paint.Of(0.80f, 0.04f, 0.03f, 0f, 0.36f)));
+            m.Append(C4Wire(new[] { lean.Point(V3.Of(0.0130f, 0.0060f, 0f)), V3.Of(0.0170f, 0.0275f, -0.0065f) }, V3.Of(0.0195f, 0.0316f, -0.0020f), V3.Of(0.0195f, 0.0320f, 0.0125f), 4, V3.Add(cap, V3.Of(0.0010f, 0f, 0f)), Paint.Of(0.05f, 0.20f, 0.80f, 0f, 0.36f)));
+            return DeviceSettle(m);
+        }
+
+        /// <summary>손으로 눌러 빚은 폭약 한 덩이: 면이 울퉁불퉁하고 모서리가 물렁하게 뭉개졌다.</summary>
+        static MeshData C4Brick(float sx, float sy, float sz, float seed)
+        {
+            Paint clay = Paint.Of(0.66f, 0.54f, 0.33f, 0f, 0.72f), dirt = Paint.Of(0.44f, 0.33f, 0.18f, 0f, 0.8f);
+            var rows = new List<DeviceRow>();
+            const int n = 9;
+            for (int i = -2; i <= n + 2; i++)
+            {
+                // 양 끝은 세 줄에 걸쳐 둥글게 오므린다
+                int off = i < 0 ? -i : (i > n ? i - n : 0);
+                float shrink = off == 0 ? 0f : (off == 1 ? 0.0007f : 0.0022f), poke = off == 0 ? 0.0022f : (off == 1 ? 0.0007f : 0f);
+                float x = i <= 0 ? -sx * 0.5f + poke : (i >= n ? sx * 0.5f - poke : V3.Mix(-sx * 0.5f + 0.0022f, sx * 0.5f - 0.0022f, i / (float)n));
+                rows.Add(DeviceRowAt(V3.Of(x, 0f, 0f), V3.Of(0f, 0f, 1f), V3.Of(0f, 1f, 0f), sz * 0.5f - shrink, sy * 0.5f - shrink, 0.0022f, clay));
+            }
+            MeshData m = DeviceLoft(rows, 2, 5, 3, 60f);
+            m.Warp(p =>
+            {
+                float d = (Noise.At(p.x * 170f + seed * 7f, p.y * 170f, p.z * 170f) - 0.62f) * 0.0011f;
+                return V3.Of(p.x, p.y + d * Math.Sign(p.y) * V3.Step(0f, 0.004f, Math.Abs(p.y)), p.z + d * Math.Sign(p.z) * V3.Step(0.004f, 0.009f, Math.Abs(p.z)));
+            }).Smooth(60f);
+            return m.Repaint((p, nn, c) => Paint.Lerp(clay, dirt, 0.75f * V3.Step(0.50f, 0.85f, Noise.Fbm(p.x * 130f + seed * 3f, p.y * 130f, p.z * 130f, 2))).Cavity(V3.Mix(0.55f, 1f, V3.Step(-sy * 0.5f, -sy * 0.2f, p.y))));
+        }
+
+        /// <summary>시한장치 (앞은 −z): 검은 상자, 붉은 창, 일곱 획 숫자 00:13, 단추 셋과 붉은 등.</summary>
+        static MeshData C4Timer()
+        {
+            Paint shell = Paint.Of(0.13f, 0.135f, 0.15f, 0f, 0.40f), rim = Paint.Of(0.42f, 0.43f, 0.45f, 1f, 0.35f);
+            var m = new MeshData();
+            m.Append(Shapes.Box(0.0300f, 0.0210f, 0.0066f, 0.0014f, shell));
+            m.Append(Shapes.Box(0.0276f, 0.0130f, 0.0012f, 0.0005f, rim, 1), Xform.Move(0f, 0.0026f, -0.0033f));
+            m.Append(Shapes.Box(0.0260f, 0.0114f, 0.0006f, 0f, Paint.Of(0.045f, 0.004f, 0.004f, 0f, 0.18f)), Xform.Move(0f, 0.0026f, -0.0038f));
+            Paint lit = Paint.Of(1f, 0.07f, 0.03f, 0f, 0.4f).Glow(4.5f), off = Paint.Of(0.13f, 0.010f, 0.008f, 0f, 0.4f);
+            int[] digits = { 0x3F, 0x3F, 0x06, 0x4F };                                 // 0, 0, 1, 3 (획 a부터 g)
+            float[] at = { -0.0098f, -0.0040f, 0.0040f, 0.0098f };
+            for (int d = 0; d < 4; d++)
+                for (int s = 0; s < 7; s++)
+                {
+                    bool on = (digits[d] >> s & 1) != 0, flat = s == 0 || s == 3 || s == 6;
+                    float half = flat ? 0.0017f : 0.0019f, t = on ? 0.00052f : 0.00038f;
+                    float x = flat ? 0f : (s == 1 || s == 2 ? 0.0019f : -0.0019f), y = s == 0 ? 0.0040f : (s == 3 ? -0.0040f : (s == 6 ? 0f : (s == 1 || s == 5 ? 0.0020f : -0.0020f)));
+                    var o = new[] { new Vec2f(-half, 0f), new Vec2f(-half + t, t), new Vec2f(half - t, t), new Vec2f(half, 0f), new Vec2f(half - t, -t), new Vec2f(-half + t, -t) };
+                    m.Append(Shapes.Plate(o, 0.0004f, 0f, on ? lit : off), Xform.Move(at[d] + x + y * 0.08f, 0.0026f + y, -0.0042f) * Xform.RotZ(flat ? 0f : 86f));
+                }
+            for (int k = -1; k <= 1; k += 2) m.Append(Shapes.Box(0.0010f, 0.0010f, 0.0004f, 0f, lit), Xform.Move(0f, 0.0026f + k * 0.0019f, -0.0042f));
+            for (int i = 0; i < 3; i++)
+                m.Append(Shapes.Box(0.0044f, 0.0026f, 0.0016f, 0.0005f, i == 2 ? Paint.Of(0.66f, 0.04f, 0.03f, 0f, 0.4f) : Paint.Of(0.50f, 0.50f, 0.48f, 0f, 0.5f), 1), Xform.Move(-0.0100f + i * 0.0062f, -0.0071f, -0.0036f));
+            m.Append(Shapes.Ball(0.0013f, 0.0013f, 0.0010f, 8, Paint.Of(1f, 0.10f, 0.04f, 0f, 0.3f).Glow(5f)), Xform.Move(0.0104f, -0.0071f, -0.0034f));
+            return m;
+        }
+
+        /// <summary>처음 점들을 지나 a에서 b까지 용수철처럼 말리고 end로 꺾여 들어가는 피복선.</summary>
+        static MeshData C4Wire(Vec3f[] lead, Vec3f a, Vec3f b, int turns, Vec3f end, Paint c)
+        {
+            const int per = 8;
+            const float r = 0.0026f;
+            var p = new List<Vec3f>(lead);
+            Vec3f dir = V3.Norm(V3.Sub(b, a)), side = V3.Norm(V3.Cross(dir, V3.Up)), up = V3.Cross(side, dir);
+            for (int i = 0; i <= turns * per; i += 1)
+            {
+                float w = V3.Tau * i / per - V3.Pi * 0.5f;
+                p.Add(V3.Add(V3.Lerp(a, b, i / (float)(turns * per)), V3.Add(V3.Mul(up, V3.Sin(w) * r), V3.Mul(side, V3.Cos(w) * r))));
+            }
+            p.Add(V3.Add(end, V3.Of(0f, 0.0022f, 0.0020f)));
+            p.Add(end);
+            return Shapes.Tube(Shapes.Spline(p.ToArray(), 2), 0.00095f, 5, false, c);
+        }
     }
 }

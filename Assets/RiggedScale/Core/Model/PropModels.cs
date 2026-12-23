@@ -13,7 +13,7 @@ namespace RiggedScale.Core
 
         static readonly Dictionary<string, Func<MeshData>> Makers = new Dictionary<string, Func<MeshData>>
         {
-            // 도구 (PropModels.Tools.cs)
+            // 도구 (PropModels.Tools.cs)와 불빛 (PropModels.Lamps.cs)
             { Stamp, MakeStamp }, { SealMark, MakeSealMark }, { Contract, MakeContract }, { Board, MakeBoard }, { Stethoscope, MakeStethoscope },
             { HeatLamp, MakeHeatLamp }, { HolyFire, MakeHolyFire }, { CabinLamp, MakeCabinLamp }, { BasementBulb, MakeBasementBulb }, { Hanger, BalanceParts.Hanger },
         };
@@ -27,6 +27,12 @@ namespace RiggedScale.Core
                     HandShape s = shape;
                     Makers.Add(HandModels.Name(b, s), () => HandModels.Build(b, s));
                 }
+            foreach (string boss in HandModels.Bosses)
+            {
+                string b = boss;
+                Makers.Add(HandModels.ArmName(b), () => HandModels.Arm(b));
+                Makers.Add(BossModels.Name(b), () => BossModels.Build(b));
+            }
         }
 
         public static bool Has(string id) { return Makers.ContainsKey(id); }

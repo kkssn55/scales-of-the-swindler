@@ -1,0 +1,241 @@
+using System;
+
+namespace RiggedScale.Core
+{
+    /// <summary>
+    /// 계산의 자리를 화면의 자리로 옮긴다. 계산에 쓰는 저울은 접시가 피벗 0.10 m 아래에 빔과 한 몸으로 붙어 있고(접시 좌표),
+    /// 화면의 저울은 접시가 사슬에 매달려 더 낮은 테이블 위에 떠 있다(무대 좌표). 판정에는 영향이 없다.
+    /// 유니티와 미리보기(tools/NoirPreview)가 이 식을 같이 쓴다.
+    /// </summary>
+    public static class StagePose
+    {
+        /// <summary>계산 좌표의 높이를 무대의 높이로. 테이블은 테이블에, 접시 높이부터 위는 접시가 내려간 만큼 내린다.</summary>
+        public static float StageY(float y)
+        {
+            float k = V3.Clamp01((y - BossChoreography.TableTopY) / (-ScaleGeometry.PanDrop - BossChoreography.TableTopY));
+            return y + V3.Mix(StageGeometry.TableY - BossChoreography.TableTopY, -StageGeometry.PanSink, k);
+        }
+
+        /// <summary>접시에 딸린 것의 높이: 접시 좌표로 적으면 무대에서 StageY(y)에 온다 (빔이 수평일 때).</summary>
+        public static float PanLocalY(float y) { return StageY(y) + StageGeometry.PanSink; }
+
+        /// <summary>접시 좌표 → 무대. 접시 바닥의 가운데(±0.30, −0.10, 0)가 사슬에 매달린 접시의 바닥으로 간다.</summary>
+        public static Xform Pan(int side, float thetaDeg)
+        {
+            float tilt = StageGeometry.PanTiltDeg(thetaDeg);
+            return Xform.Move(StageGeometry.PanFloor(side, thetaDeg, tilt)) * Xform.RotZ(tilt)
+                * Xform.Move(-side * ScaleGeometry.PanCenterX, ScaleGeometry.PanDrop, 0f);
+        }
+
+        // ───── 소품 ─────
+
+        public const float CoverRest = 0.047f;          // 한 층짜리 소품을 덮은 천의 높이 (접시 바닥에서)
+
+        /// <summary>접시 좌표에서 소품의 가운데 자리와 크기, 도는 각도 (명세 3.4).</summary>
+        public static void Item(ItemDef def, Cell3 cell, bool rotated, out Vec3f pos, out Vec3f size, out float yawDeg)
+        {
+            const float c = ScaleGeometry.CellSize;
+            yawDeg = 0f;
+            size = ItemModels.BoxOf(def);
+            if (def.IsCover)
+            {
+                pos = V3.Of(ScaleGeometry.PanCenterX + (cell.x - 1 + (def.coverSize.x - 1) * 0.5f) * c,
+                    -ScaleGeometry.PanDrop + CoverRest, (cell.y - 1 + (def.coverSize.y - 1) * 0.5f) * c);
+                return;
+            }
+            if (cell.z == PlacedItem.HangLayer)
+            {
+                // 밑걸이 추: 접시 밑 고리에 매달려 있다. 고른 열의 가운데
+                pos = V3.Of(ScaleGeometry.PanCenterX + (cell.x - 1) * c, -ScaleGeometry.PanDrop - 0.045f, 0f);
+                return;
+            }
+            int cols, rows;
+            PanLayout.Footprint(def, rotated, out cols, out rows);
+            Vec3f center = ScaleGeometry.PanLocalCenter(cell, cols, rows);
+            // 점유 칸은 배치 중심만 정한다. 메시의 크기는 회전 전 치수로 유지한다. 대형 틀은 두 층 높이다
+            pos = V3.Of(ScaleGeometry.PanCenterX + center.x, -ScaleGeometry.PanDrop + center.y + (def.tall ? ScaleGeometry.LayerHeight * 0.5f : 0f), center.z);
+            if (rotated) yawDeg = 90f;
+        }
+
+        /// <summary>
+        /// 덮개가 떠 있는 높이 (접시 바닥에서): 밑에 있는 가장 높은 것 위에 얹힌다. 밑이 비었으면 한 층 높이 그대로다.
+        /// 천의 모델은 이 높이에 맞춰 아래로 늘어나므로 자락이 접시에 닿는다.
+        /// </summary>
+        public static float CoverHeight(PanLayout layout, PlacedItem cover)
+        {
+            ItemDef def = layout.DefOf(cover.uid);
+            float top = CoverRest;
+            if (def == null) return top;
+            for (int i = 0; i < layout.placed.Count; i++)
+            {
+                PlacedItem p = layout.placed[i];
+                ItemDef d = layout.DefOf(p.uid);
+                if (d == null || d.IsCover || p.cell.z < 0 || p.onBossPan != cover.onBossPan) continue;
+                int cols, rows;
+                PanLayout.Footprint(d, p.rotated, out cols, out rows);
+                if (p.cell.x + cols <= cover.cell.x || p.cell.x >= cover.cell.x + def.coverSize.x) continue;
+                if (p.cell.y + rows <= cover.cell.y || p.cell.y >= cover.cell.y + def.coverSize.y) continue;
+                top = Math.Max(top, (p.cell.z + (d.tall ? 2 : 1)) * ScaleGeometry.LayerHeight + 0.007f);
+            }
+            return top;
+        }
+
+        /// <summary>살아 있는 것이 바라보는 쪽 (도). 걸어갈 방향으로 비스듬히 서서 얼굴은 플레이어에게 보인다. 게는 옆으로 걸으니 앞을 본다.</summary>
+        public static float FacingDeg(ItemDef def, int walkDir)
+        {
+            bool walks = def.walkIntervalSec > 0f || def.kind == ItemKind.Toad || def.kind == ItemKind.Snail;
+            if (!walks || def.kind == ItemKind.Crab) return 0f;
+            return walkDir < 0 ? 58f : -58f;
+        }
+
+        // ───── 보스 ─────
+
+        /// <summary>보스의 몸이 앞으로 숙인 정도 (0~1): 살피고, 찍고, 가져갈 때 불빛 쪽으로 다가온다.</summary>
+        public static float Lean(RunController rc)
+        {
+            float t = rc.StateTime;
+            switch (rc.State)
+            {
+                case DealState.DealIntro: return 0.55f * V3.Step(0f, 0.35f, t) * (1f - V3.Step(rc.rules.dealIntroSec * 0.8f, rc.rules.dealIntroSec, t));
+                case DealState.Countdown:
+                    if (rc.Phase == CountdownPhase.Inspection) return 0.8f * V3.Step(0f, 0.3f, t);
+                    if (rc.Phase == CountdownPhase.Running) return V3.Mix(0.45f, 1f, V3.Step(rc.StampStartStep - 90, rc.StampStartStep - 10, rc.StepIndex));
+                    return 0.45f;
+                case DealState.CollapseJudge:
+                    if (rc.Result == null || !rc.Result.countdownRan) return 0.3f;
+                    return rc.Result.outcome == DealOutcome.Success ? 1f - V3.Step(0.9f, 1.4f, t) : 1f - 0.4f * V3.Step(0.3f, 0.9f, t);
+                default: return 0f;
+            }
+        }
+
+        public static readonly Vec3f LeanBy = new Vec3f(0.03f, -0.035f, -0.24f);
+        public const float LeanDeg = 9f;
+
+        /// <summary>보스의 몸. breath는 숨 (−1~1).</summary>
+        public static Xform Boss(float lean, float breath)
+        {
+            Vec3f at = V3.Mad(BossModels.At, LeanBy, lean);
+            at.y += 0.0025f * breath;
+            return Xform.Move(at) * Xform.RotX(-LeanDeg * lean);
+        }
+
+        /// <summary>어깨의 자리. side −1이 화면 왼쪽(보스의 오른팔).</summary>
+        public static Vec3f Shoulder(Xform boss, int side) { return boss.Point(V3.Of(side * 0.17f, 0.25f, -0.06f)); }
+
+        public const float WristBack = 0.20f, WristUp = 0.045f;     // 손의 모델에서 소매가 끝나는 자리 (HandModels)
+
+        /// <summary>손: 원점이 손바닥 밑이고 손끝이 −z다. 소매가 어깨를 향하게 돌린다.</summary>
+        public static Xform Hand(Vec3f at, Vec3f shoulder)
+        {
+            float yaw = (float)Math.Atan2(shoulder.x - at.x, Math.Max(0.05f, shoulder.z - at.z)) / V3.Deg;
+            return Xform.Move(at) * Xform.RotY(V3.Clamp(yaw * 0.85f, -50f, 50f));
+        }
+
+        /// <summary>손목에서 어깨까지 잇는 팔. z = 0이 손목, z = 1이 어깨다.</summary>
+        public static Xform Arm(Xform hand, Vec3f shoulder)
+        {
+            Vec3f wrist = hand.Point(V3.Of(0f, WristUp, WristBack)), to = V3.Sub(shoulder, wrist);
+            float length = Math.Max(0.05f, V3.Len(to));
+            float yaw = (float)Math.Atan2(to.x, to.z) / V3.Deg, pitch = -(float)Math.Asin(V3.Clamp(to.y / length, -1f, 1f)) / V3.Deg;
+            return Xform.Move(wrist) * Xform.RotY(yaw) * Xform.RotX(pitch) * Xform.Scale(1f, 1f, length);
+        }
+
+        /// <summary>안무의 손 자리(HandPose.pos)를 무대의 손 자리로. 쉬는 손의 바닥이 테이블에 닿는다.</summary>
+        public static Vec3f HandAt(Vec3f pos) { return V3.Of(pos.x, StageY(pos.y - 0.015f), pos.z); }
+
+        /// <summary>도장의 찍는 면 (안무에서는 손 아래 18 mm). 쥔 손의 원점도 같은 자리다: 손잡이가 주먹을 지난다.</summary>
+        public static Vec3f StampAt(Vec3f pos) { return V3.Of(pos.x, StageY(pos.y - 0.018f) + PaperThick, pos.z); }
+
+        public const float PaperThick = 0.002f;
+        /// <summary>펼쳐 둔 계약서. 도장 자리가 아래쪽 귀퉁이에 온다.</summary>
+        public static readonly Vec3f ContractAt = new Vec3f(BossChoreography.StampSpot.x - 0.035f, StageGeometry.TableY, BossChoreography.StampSpot.z + 0.028f);
+        public const float ContractYawDeg = 82f;
+
+        /// <summary>정품 추를 쥔 손: 추의 꼭지가 주먹 속에 온다. weight는 접시 좌표에서 추의 가운데, size는 한 변.</summary>
+        public static Vec3f HandOnWeight(Vec3f weight, float size)
+        {
+            return V3.Of(weight.x, StageY(weight.y) + size * 0.5f - 0.030f, weight.z);
+        }
+
+        /// <summary>가져간 금괴가 놓이는 자리 (보스 앞의 테이블). index번째는 옆으로 쌓는다.</summary>
+        public static Vec3f TakenBar(int index)
+        {
+            return V3.Of(BossChoreography.TakeTarget.x + (index % 3 - 1) * 0.062f, StageGeometry.TableY + 0.019f + index / 3 * 0.038f, BossChoreography.TakeTarget.z);
+        }
+
+        // ───── 등 ─────
+
+        public static readonly Vec3f LampPivot = new Vec3f(StagePlan.LampAt.x, StagePlan.LampAt.y + 0.90f, StagePlan.LampAt.z);
+
+        /// <summary>천장에 매달린 등이 deg만큼 기운 자세 (밀수선). 등에 딸린 것은 이 자세를 따라 옮긴다.</summary>
+        public static Xform LampSway(float deg) { return Xform.Move(LampPivot) * Xform.RotZ(deg) * Xform.Move(V3.Mul(LampPivot, -1f)); }
+    }
+
+    public struct CameraPose
+    {
+        public Vec3f pos, target;
+        public CameraPose(Vec3f pos, Vec3f target) { this.pos = pos; this.target = target; }
+        public static CameraPose Mix(CameraPose a, CameraPose b, float k) { return new CameraPose(V3.Lerp(a.pos, b.pos, k), V3.Lerp(a.target, b.target, k)); }
+    }
+
+    /// <summary>
+    /// 카메라의 길. 시야각은 HudLayout과 CountdownFx가 정하고, 여기는 어디서 어디를 보는지만 정한다.
+    /// 런 상태와 시각만 보는 순수 함수라서 되감기나 일시정지에서도 어긋나지 않는다.
+    /// </summary>
+    public static class CameraPlan
+    {
+        public static readonly CameraPose Place = new CameraPose(HudLayout.CameraPos, HudLayout.CameraTarget);
+        /// <summary>창과 네온까지 보이는 넓은 시선 (거래 소개의 첫 순간, 막의 끝).</summary>
+        public static readonly CameraPose Wide = new CameraPose(new Vec3f(0f, 0.17f, -1.52f), new Vec3f(0f, 0.01f, 0f));
+        /// <summary>쏟아지는 금화: 플레이어의 접시 가까이.</summary>
+        public static readonly CameraPose Gold = new CameraPose(new Vec3f(0.17f, 0.06f, -0.80f), new Vec3f(0.22f, -0.21f, 0f));
+        /// <summary>정비: 저울이 화면 왼쪽으로 비켜 상점 자리를 낸다.</summary>
+        public static readonly CameraPose Shop = new CameraPose(new Vec3f(0.44f, 0.30f, -1.30f), new Vec3f(0.36f, -0.12f, 0f));
+
+        public const float GoldFromSec = 0.32f, GoldToSec = 0.95f;
+
+        public static CameraPose At(RunController rc)
+        {
+            float t = rc.StateTime;
+            switch (rc.State)
+            {
+                case DealState.DealIntro:
+                    return CameraPose.Mix(Wide, Place, V3.Step(0.10f, 1f, t / Math.Max(0.1f, rc.rules.dealIntroSec)));
+                case DealState.CollapseJudge:
+                    DealResult r = rc.Result;
+                    if (r != null && r.outcome == DealOutcome.Success) return CameraPose.Mix(Place, Gold, V3.Step(GoldFromSec, GoldToSec, t));
+                    return Place;
+                case DealState.Maintenance: return Shop;
+                case DealState.ActSettlement:
+                case DealState.RunOver: return CameraPose.Mix(Place, Wide, V3.Step(0f, 1.6f, t));
+                case DealState.TrueEnding: return CameraPose.Mix(Place, Wide, V3.Step(0.2f, 3f, rc.EndingTime));
+                default: return Place;
+            }
+        }
+
+        /// <summary>손에 든 카메라처럼 아주 조금 떠다니는 정도 (m). 3초와 판정에서는 멎는다.</summary>
+        public static Vec3f Drift(float clock, float amount)
+        {
+            return V3.Mul(V3.Of(V3.Sin(clock * 0.41f) + 0.5f * V3.Sin(clock * 0.97f + 1f), V3.Sin(clock * 0.53f + 2f), 0f), 0.0032f * amount);
+        }
+
+        /// <summary>목표를 따라가는 빠르기: 이 시간 동안 남은 거리의 이만큼을 간다.</summary>
+        public static float Follow(DealState state, float dt)
+        {
+            float rate = state == DealState.CollapseJudge ? 16f : (state == DealState.DealIntro ? 14f : 6.5f);
+            return 1f - (float)Math.Exp(-rate * Math.Max(0f, dt));
+        }
+
+        /// <summary>초점까지의 거리와 폭 (m): 저울에 맞추고, 금화를 볼 때는 접시에 맞춰 뒤를 더 흐린다.</summary>
+        public static Vec4f Lens(RunController rc, CameraPose pose)
+        {
+            if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.outcome == DealOutcome.Success)
+            {
+                float k = V3.Step(GoldFromSec, GoldToSec, rc.StateTime);
+                float gold = V3.Dist(pose.pos, StagePlan.PanFloor(1, 0f));
+                return new Vec4f(V3.Mix(1.32f, gold, k), 0.16f, 0.018f, V3.Mix(0.050f, 0.060f, k));
+            }
+            return new Vec4f(V3.Dist(pose.pos, V3.Of(0f, -0.08f, 0f)), 0.16f, 0.018f, 0.050f);
+        }
+    }
+}

@@ -115,17 +115,21 @@ namespace RiggedScale.Core
     public static class BossChoreography
     {
         public const float WeightPlaceFraction = 0.8f;      // 소개 연출의 앞 80% 동안 추를 놓는다
-        public const int StampDescendStep = 230;            // 2.3초부터 내려와 2.5초에 닿는다
+        public const int StampDescendSteps = 20;            // 도장 구간이 시작되기 0.2초 전부터 종이 바로 위까지 내려온다
+        public const int StampSlamSteps = 14;               // 3초의 마지막 0.14초: 살짝 들었다가 내리찍는다
         public const float TableTopY = -0.305f;
-        public const float StampDownY = -0.285f;
+        public const float StampDownY = -0.285f;            // 종이에 닿은 높이
+        public const float StampHoverY = -0.245f;           // 도장 구간 내내 여기서 떨고 있다
         public const float StampUpY = -0.12f;
+        public const float StampHoldSec = 0.08f;            // 찍은 채로 멈춰 있는 시간 (히트스톱)
+        public const float StampLiftSec = 0.24f;            // 도장을 떼는 때
         public const float TakeStartSec = 0.4f;             // 성사: 0.4초에 금괴를 잡고 1.0초까지 가져간다
         public const float TakeEndSec = 1.0f;
 
         public static readonly Vec3f LeftRest = new Vec3f(-0.45f, -0.29f, 0.30f);
         public static readonly Vec3f RightRest = new Vec3f(-0.15f, -0.29f, 0.30f);
         public static readonly Vec3f WeightTray = new Vec3f(-0.30f, -0.28f, 0.34f);     // 추를 꺼내 오는 자리
-        public static readonly Vec3f StampSpot = new Vec3f(0f, StampUpY, 0.24f);
+        public static readonly Vec3f StampSpot = new Vec3f(-0.115f, StampUpY, -0.225f);  // 저울 앞, 플레이어가 보는 자리
         public static readonly Vec3f PlayerPanHover = new Vec3f(ScaleGeometry.PanCenterX, -0.02f, 0f);
         public static readonly Vec3f TakeTarget = new Vec3f(-0.30f, -0.22f, 0.36f);
 
@@ -176,6 +180,31 @@ namespace RiggedScale.Core
         {
             if (rc.State != DealState.CollapseJudge || rc.Result == null || rc.Result.outcome != DealOutcome.Success) return 0f;
             return Smooth((rc.StateTime - TakeStartSec) / (TakeEndSec - TakeStartSec));
+        }
+
+        public const float StampFetchSec = 0.35f;           // 3초가 시작되면 도장을 들고 종이 위로 온다
+        const float StampLiftM = 0.075f, StampWindM = 0.050f;
+
+        /// <summary>
+        /// 3초의 스텝에서 도장의 높이. 도장 구간이 시작될 때 종이 바로 위에 닿을 듯 내려와 있고,
+        /// 끝으로 갈수록 떨다가 마지막 0.14초에 살짝 들어 내리찍는다. 스텝이 steps가 되는 순간 종이에 닿는다.
+        /// </summary>
+        public static float StampY(int step, int stampStart, int steps)
+        {
+            float down = Smooth((step - (stampStart - StampDescendSteps)) / (float)StampDescendSteps);
+            float y = StampUpY + (StampHoverY - StampUpY) * down;
+            if (step <= stampStart) return y;
+            int left = steps - step;
+            if (left >= StampSlamSteps)
+            {
+                float nerve = (step - stampStart) / (float)Math.Max(1, steps - stampStart);
+                return y + 0.0022f * nerve * (float)Math.Sin(step * 1.7);
+            }
+            // 앞 절반 넘게는 들어 올리고, 나머지에 떨어진다
+            float k = 1f - left / (float)StampSlamSteps;
+            if (k < 0.62f) return y + StampWindM * Smooth(k / 0.62f);
+            float fall = (k - 0.62f) / 0.38f;
+            return y + StampWindM + (StampDownY - y - StampWindM) * fall * fall;
         }
 
         public static void Hands(RunController rc, out HandPose left, out HandPose right)
@@ -246,10 +275,10 @@ namespace RiggedScale.Core
                             left.pos = Lerp(from, LeftRest, k);
                             left.pos.y += 0.10f * (float)Math.Sin(Math.PI * k);
                         }
-                        // 오른손이 도장을 들고 있다가 2.3초부터 내려와 2.5~3.0초 동안 찍는다
+                        // 오른손이 도장을 들고 있다가 도장 구간에 맞춰 종이 바로 위까지 내려오고, 3초가 끝나는 스텝에 내리찍는다
                         right.holdingStamp = true;
-                        float down = Smooth((rc.StepIndex - StampDescendStep) / (float)(rc.boss.stampWindowStartStep - StampDescendStep));
-                        right.pos = new Vec3f(StampSpot.x, StampUpY + (StampDownY - StampUpY) * down, StampSpot.z);
+                        right.pos = new Vec3f(StampSpot.x, StampY(rc.StepIndex, rc.StampStartStep, rc.CountdownSteps), StampSpot.z);
+                        if (run >= 0f && run < StampFetchSec) right.pos = Lerp(RightRest, right.pos, Smooth(run / StampFetchSec));
                     }
                     else
                     {
@@ -260,13 +289,35 @@ namespace RiggedScale.Core
 
                 case DealState.CollapseJudge:
                     if (rc.Result == null) break;
-                    if (rc.Result.outcome == DealOutcome.Success)
+                    bool success = rc.Result.outcome == DealOutcome.Success;
+                    Vec3f lifted = new Vec3f(StampSpot.x, StampDownY + StampLiftM, StampSpot.z);
+                    if (ImpactFx.Stamped(rc) && t < StampLiftSec)
+                    {
+                        // 찍은 채로 히트스톱만큼 눌러 있다가 뗀다
+                        right.holdingStamp = true;
+                        right.pos = lifted;
+                        right.pos.y = StampDownY + StampLiftM * Smooth((t - StampHoldSec) / (StampLiftSec - StampHoldSec));
+                    }
+                    else if (success)
                     {
                         // 접시로 가서 금괴를 잡고 (0.4초) 보스 쪽으로 가져간다 (1.0초)
-                        if (t < TakeStartSec) right.pos = Lerp(RightRest, PlayerPanHover, Smooth(t / TakeStartSec));
+                        if (t < TakeStartSec) right.pos = Lerp(lifted, PlayerPanHover, Smooth((t - StampLiftSec) / (TakeStartSec - StampLiftSec)));
                         else right.pos = Lerp(PlayerPanHover, TakeTarget, TakeProgress(rc));
                     }
-                    else if (rc.Result.outcome != DealOutcome.Forfeit)
+                    else if (ImpactFx.Stamped(rc))
+                    {
+                        // 도장을 쥔 채 물러난다
+                        float k = Smooth((t - StampLiftSec) / 0.30f);
+                        right.holdingStamp = k < 1f;
+                        right.pos = Lerp(lifted, RightRest, k);
+                    }
+                    else if (rc.Result.countdownRan && t < StampLiftSec)
+                    {
+                        // 도장을 찍기 전에 무너졌다: 들고 있던 손을 거둔다
+                        right.holdingStamp = true;
+                        right.pos = Lerp(StampSpot, RightRest, Smooth(t / StampLiftSec));
+                    }
+                    if (!success && rc.Result.outcome != DealOutcome.Forfeit)
                     {
                         // 실패: 왼손으로 테이블을 내리친다
                         left.pos.y += 0.10f * (float)Math.Sin(Math.PI * Clamp01(t / 0.35f));
@@ -368,8 +419,8 @@ namespace RiggedScale.Core
         public const float MaxFovDeg = 75f;
 
         // 카메라 자리와 바라보는 곳 (PrototypeGame이 그대로 쓴다)
-        public static readonly Vec3f CameraPos = new Vec3f(0f, 0.55f, -1.05f);
-        public static readonly Vec3f CameraTarget = new Vec3f(0f, -0.08f, 0f);
+        public static readonly Vec3f CameraPos = new Vec3f(0f, 0.42f, -1.22f);
+        public static readonly Vec3f CameraTarget = new Vec3f(0f, -0.10f, 0f);
 
         const float Deg2Rad = (float)(Math.PI / 180.0);
 
@@ -387,14 +438,14 @@ namespace RiggedScale.Core
 
         /// <summary>
         /// 카메라 공간에서 무대(두 접시)의 가장 바깥 점이 x ÷ 깊이로 얼마인가.
-        /// 접시 끝 ±0.40 m, 카메라에 가까운 모서리 z = −0.10 m, 접시 면 높이.
+        /// 접시의 테 ±0.45 m, 카메라에 가까운 쪽 z = −0.06 m, 사슬에 매달린 접시의 높이 (StageGeometry).
         /// </summary>
         public static float StageRatio()
         {
             float fx = CameraTarget.x - CameraPos.x, fy = CameraTarget.y - CameraPos.y, fz = CameraTarget.z - CameraPos.z;
             float len = (float)Math.Sqrt(fx * fx + fy * fy + fz * fz);
             fx /= len; fy /= len; fz /= len;
-            float px = ScaleGeometry.PanCenterX + 0.10f, py = -ScaleGeometry.PanDrop, pz = -0.10f;
+            float px = ScaleGeometry.PanCenterX + StageGeometry.PanRimR, py = -ScaleGeometry.PanDrop - StageGeometry.PanSink, pz = -0.06f;
             float depth = (px - CameraPos.x) * fx + (py - CameraPos.y) * fy + (pz - CameraPos.z) * fz;
             return (px - CameraPos.x) / depth;
         }

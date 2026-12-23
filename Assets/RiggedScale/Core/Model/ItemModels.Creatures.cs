@@ -167,6 +167,95 @@ namespace RiggedScale.Core
             Vec3f d = V3.Norm(toward);
             m.Append(Shapes.Ball(size, size * 0.35f, size, 8, Paint.Of(1f, 0.93f, 0.80f, 0f, 0.3f).Glow(2.2f)), Xform.Move(V3.Mad(eye, d, radius * 0.985f)) * Xform.YTo(d));
         }
+
+        /// <summary>눈동자를 얹을 온전한 눈알. 보는 쪽(toward)에서 바깥으로 가며 iris에서 rim으로 어두워진다.</summary>
+        public static MeshData Orb(float r, Vec3f toward, int sides, Paint iris, Paint rim)
+        {
+            const int rows = 8;
+            var profile = new Vec2f[rows + 1];
+            for (int i = 0; i <= rows; i++)
+            {
+                float a = V3.Pi * (1f - i / (float)rows);
+                profile[i] = new Vec2f(i == 0 || i == rows ? 0f : V3.Sin(a) * r, V3.Cos(a) * r);
+            }
+            return new MeshData().Append(Shapes.Lathe(profile, sides, iris, 180f, null, (a, y) => Paint.Lerp(rim, iris, V3.Step(0.15f, 0.62f, y / r))), Xform.YTo(toward));
+        }
+
+        /// <summary>눈동자: 눈알 겉에 붙인 얇은 타원. 가로로 길면 두꺼비, 세로로 길면 뱀이다. pointed가 크면 양 끝이 뾰족하다.</summary>
+        public static void Pupil(MeshData m, Vec3f eye, float r, Vec3f toward, float halfWide, float halfHigh, float pointed, Paint c)
+        {
+            const int sides = 16, rings = 3;
+            Xform x = Xform.Move(eye) * Xform.YTo(toward);
+            Vec3f d = V3.Norm(toward);
+            int start = m.VertexCount;
+            m.Add(x.Point(V3.Of(0f, r * 1.022f, 0f)), d, new Vec2f(0f, 0f), c);
+            for (int k = 1; k <= rings; k++)
+                for (int i = 0; i < sides; i++)
+                {
+                    float a = V3.Tau * i / sides, s = V3.Sin(a), q = V3.Cos(a);
+                    // 긴 쪽 끝으로 갈수록 짧은 쪽을 더 좁힌다
+                    float along = halfWide > halfHigh ? Math.Abs(q) : Math.Abs(s), thin = 1f - pointed * along * along;
+                    float px = halfWide * q * k / rings * (halfWide > halfHigh ? 1f : thin), pz = halfHigh * s * k / rings * (halfWide > halfHigh ? thin : 1f);
+                    float up = (float)Math.Sqrt(Math.Max(0f, r * r - px * px - pz * pz));
+                    Vec3f p = V3.Of(px, up, pz);
+                    m.Add(x.Point(V3.Mul(p, 1.022f)), V3.Norm(x.Dir(p)), new Vec2f(0f, 0f), c);
+                }
+            for (int i = 0; i < sides; i++)
+            {
+                int j = (i + 1) % sides, a = start + 1 + i, b = start + 1 + j;
+                Facing(m, start, a, b, d);
+                for (int k = 0; k < rings - 1; k++, a += sides, b += sides)
+                {
+                    Facing(m, a, a + sides, b + sides, d);
+                    Facing(m, a, b + sides, b, d);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 눈꺼풀: 눈알을 덮는 두툼한 반구. open은 보는 쪽에서 꺼풀 끝까지의 각(작을수록 졸리다), roll은 눈매의 기울기,
+        /// upper가 거짓이면 아래 꺼풀이다. 끝은 도톰하게 접히고 안쪽은 어둡다.
+        /// </summary>
+        public static MeshData Lid(float r, float thick, Vec3f toward, float open, float roll, bool upper, int sides, Paint c)
+        {
+            const float cap = 84f;
+            Xform x = Xform.YTo(toward);
+            float a = (cap + open) * V3.Deg, t = roll * V3.Deg;
+            Vec3f up = V3.Add(V3.Mul(x.z, V3.Cos(t)), V3.Mul(x.x, V3.Sin(t)));
+            Vec3f pole = V3.Add(V3.Mul(V3.Norm(toward), V3.Cos(a)), V3.Mul(up, (upper ? 1f : -1f) * V3.Sin(a)));
+            float o = r + thick;
+            var p = new Vec2f[7];
+            p[0] = new Vec2f(V3.Sin(cap * V3.Deg) * r * 0.99f, V3.Cos(cap * V3.Deg) * r);
+            p[1] = new Vec2f((r + thick * 0.55f), V3.Cos((cap + 4f) * V3.Deg) * r);
+            for (int i = 0; i < 5; i++)
+            {
+                float b = V3.Mix(cap - 6f, 0f, i / 4f) * V3.Deg;
+                p[2 + i] = new Vec2f(i == 4 ? 0f : V3.Sin(b) * o, V3.Cos(b) * o);
+            }
+            float low = p[1].y + 0.001f, fold = V3.Cos((cap - 30f) * V3.Deg) * o;
+            return new MeshData().Append(Shapes.Lathe(p, sides, c, 80f, null,
+                (w, y) => y <= low + r * 0.02f ? c.Shade(0.45f).Cavity(0.6f) : (y < fold ? c.Shade(1.25f) : c)), Xform.YTo(pole));
+        }
+
+        /// <summary>밖에서 안으로 걸어가 살갗에 닿는 자리. 사마귀나 입술 선을 떠낸 몸 위에 얹을 때 쓴다.</summary>
+        public static Vec3f Onto(Func<Vec3f, float> sdf, Vec3f from, Vec3f dir)
+        {
+            Vec3f d = V3.Norm(dir), p = from;
+            for (int i = 0; i < 48; i++)
+            {
+                float h = sdf(p);
+                if (h < 0.02f) break;
+                p = V3.Mad(p, d, h * 0.85f);
+            }
+            return p;
+        }
+
+        public static Vec3f Slope(Func<Vec3f, float> sdf, Vec3f p)
+        {
+            const float h = 0.4f;
+            return V3.Norm(V3.Of(sdf(V3.Of(p.x + h, p.y, p.z)) - sdf(V3.Of(p.x - h, p.y, p.z)),
+                sdf(V3.Of(p.x, p.y + h, p.z)) - sdf(V3.Of(p.x, p.y - h, p.z)), sdf(V3.Of(p.x, p.y, p.z + h)) - sdf(V3.Of(p.x, p.y, p.z - h))));
+        }
     }
 
     // 생물: 쥐, 게, 달팽이, 두꺼비, 뱀
@@ -579,8 +668,452 @@ namespace RiggedScale.Core
                 (a, y) => 1f + 0.09f * V3.Cos(a * 4.5f), (a, y) => y > r * 0.35f && y < r * 0.5f ? chalk.Shade(0.15f).Cavity(0.2f) : chalk.Shade(0.75f + 0.25f * V3.Cos(a * 4.5f))), Xform.Move(at) * Xform.YTo(up));
         }
 
-        static MeshData Snail() { return Shapes.Ball(0.018f, 0.016f, 0.018f, 24, Paint.Of(0.75f, 0.6f, 0.4f, 0f, 0.35f)); }
-        static MeshData Toad() { return Shapes.Ball(0.022f, 0.016f, 0.020f, 24, Paint.Of(0.35f, 0.5f, 0.22f, 0f, 0.45f)); }
-        static MeshData Snake() { return Shapes.Ball(0.020f, 0.014f, 0.052f, 24, Paint.Of(0.5f, 0.65f, 0.2f, 0f, 0.4f)); }
+        // ───── 달팽이 ─────
+
+        /// <summary>
+        /// 졸린 달팽이. 줄무늬 껍데기의 소용돌이가 이쪽을 보게 비스듬히 기어가고, 고개만 돌려 눈을 반쯤 감고 쳐다본다.
+        /// 몸은 곧게 빚어 등뼈를 따라 휘고, 껍데기는 로그 나선을 따라 감은 관이다.
+        /// </summary>
+        static MeshData Snail()
+        {
+            var body = new MeshData();
+            body.Append(Beast.Emboss(Sculpt.Mesh(SnailFlesh, V3.Of(-11.5f, -0.6f, -31f), V3.Of(11.5f, 23f, 30f), 1.84f, SnailSkin), 0.4f, SnailGrain));
+            for (int s = -1; s <= 1; s += 2) SnailHorns(body, s);
+            var spine = new Beast.Spine(-40f, 34f, V3.Of(1.5f, 0f, -1.0f), z => V3.Mix(V3.Mix(80f, 22f, V3.Step(-9f, -26f, z)), 96f, V3.Step(8f, 30f, z)));
+            spine.Bend(body);
+            body.Append(SnailShell(), Xform.Move(spine.Point(V3.Of(0f, 0f, 3f))) * Xform.RotY(80f) * Xform.RotZ(7f));
+            return Beast.Seat(body);
+        }
+
+        /// <summary>곧게 편 살의 거리 함수 (mm). 머리가 z = −29, 꼬리 끝이 z = 28이다.</summary>
+        static float SnailFlesh(Vec3f p)
+        {
+            Vec3f q = V3.Of(Math.Abs(p.x), p.y, p.z);
+            // 물결치는 치마: 폭을 z에 따라 출렁이게 한다
+            float wave = 1f + 0.075f * V3.Sin(p.z * 0.95f) + 0.03f * V3.Sin(p.z * 2.1f + 1f);
+            float d = Sculpt.Egg(V3.Of(q.x / wave, q.y, q.z), V3.Of(0f, 1.0f, 0f), 9.4f, 2.5f, 28.5f);
+            float back = Sculpt.Limb(q, V3.Of(0f, 2.6f, 23f), V3.Of(0f, 5.8f, 5f), 1.6f, 6.2f);
+            back = Sculpt.Blend(back, Sculpt.Limb(q, V3.Of(0f, 5.8f, 5f), V3.Of(0f, 7.6f, -11f), 6.2f, 5.6f), 4f);
+            back = Sculpt.Blend(back, Sculpt.Limb(q, V3.Of(0f, 7.6f, -11f), V3.Of(0f, 11.4f, -21.5f), 5.6f, 4.7f), 4f);
+            d = Sculpt.Blend(d, back, 2.2f);
+            if (p.z < -14f)
+            {
+                // 뺨, 윗입술 두 쪽, 더듬이 뿌리
+                d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(2.2f, 9.2f, -24.4f), 3.1f, 2.7f, 3.3f), 0.9f);
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(2.2f, 13.6f, -22.4f), V3.Of(3.5f, 18.0f, -23.4f), 2.4f, 1.6f), 1.2f);
+            }
+            return Math.Max(d, 0.4f - p.y);
+        }
+
+        /// <summary>젖은 살갗의 그물 같은 알갱이 (mm).</summary>
+        static float SnailGrain(Vec3f p, Vec3f n)
+        {
+            float k = V3.Sin(p.z * 0.95f + p.y * 0.45f) * V3.Sin(p.y * 0.95f - p.z * 0.30f + 0.8f);
+            return 0.20f * k * V3.Step(1.0f, 3.5f, p.y);
+        }
+
+        static Paint SnailSkin(Vec3f p, Vec3f n)
+        {
+            float k = SnailGrain(p, n) / 0.20f, x = Math.Abs(p.x);
+            Paint skin = Paint.Lerp(Paint.Of(0.46f, 0.345f, 0.27f, 0f, 0.22f), Paint.Of(0.70f, 0.55f, 0.42f, 0f, 0.15f), V3.Step(-0.8f, 0.7f, k));
+            // 목덜미에는 어두운 줄 둘이 더듬이까지 흐른다
+            skin = Paint.Lerp(skin, Paint.Of(0.24f, 0.17f, 0.14f, 0f, 0.18f), 0.65f * V3.Step(1.5f, 0.2f, Math.Abs(x - 2.6f)) * V3.Step(0.2f, 0.7f, n.y) * V3.Step(4f, -8f, p.z));
+            // 치마는 밝고 가장자리에 빗살이 진다
+            Paint skirt = Paint.Of(0.74f, 0.60f, 0.43f, 0f, 0.10f).Shade(0.82f + 0.18f * V3.Sin(p.z * 2.9f));
+            skin = Paint.Lerp(skin, skirt, V3.Step(3.4f, 1.8f, p.y));
+            // 입: 뺨 아래의 짧은 가로 주름
+            float mouth = V3.Step(0.9f, 0.2f, Math.Abs(p.y - 7.6f - 0.12f * x * x)) * V3.Step(4.0f, 3.0f, x) * V3.Step(-25.5f, -26.5f, p.z);
+            return Paint.Lerp(skin, Paint.Of(0.16f, 0.05f, 0.04f, 0f, 0.3f).Cavity(0.3f), mouth);
+        }
+
+        /// <summary>긴 더듬이 끝의 졸린 눈과 아래쪽 짧은 더듬이.</summary>
+        static void SnailHorns(MeshData m, int s)
+        {
+            Paint dark = Paint.Of(0.25f, 0.20f, 0.18f, 0f, 0.16f), pale = Paint.Of(0.58f, 0.47f, 0.38f, 0f, 0.14f);
+            float lift = s > 0 ? 0f : -2.2f;    // 한쪽을 낮게 들어 표정을 준다
+            Vec3f eye = V3.Of(s * 7.0f, 29.6f + lift, -28.6f);
+            var stalk = Shapes.Spline(new[] { V3.Of(s * 2.7f, 13.8f, -22.4f), V3.Of(s * 4.2f, 20.5f, -24.0f), V3.Of(s * 6.0f, 25.0f + lift * 0.6f, -25.8f), V3.Of(s * 6.9f, 28.4f + lift, -28.2f) }, 4);
+            m.Append(Shapes.Tube(stalk, k => V3.Mix(2.0f, 1.2f, V3.Step(0f, 0.75f, k)) * (1f + 0.05f * V3.Sin(k * 40f)), 9, false, pale, 1f, null, false, 180f, (k, w) => Paint.Lerp(pale, dark, 0.35f + 0.4f * V3.Sin(k * 40f))));
+            Vec3f gaze = V3.Of(s * 0.16f - 0.04f, 0.52f, -0.85f);
+            const float r = 3.0f;
+            Paint white = Paint.Of(0.90f, 0.80f, 0.56f, 0f, 0.08f);
+            m.Append(Beast.Orb(r, gaze, 18, white, white.Shade(0.55f)), Xform.Move(eye));
+            Beast.Pupil(m, eye, r, V3.Add(gaze, V3.Of(0f, -0.10f, 0f)), 1.45f, 1.5f, 0f, Paint.Of(0.02f, 0.014f, 0.012f, 0f, 0.06f));
+            Paint lid = Paint.Of(0.46f, 0.36f, 0.30f, 0f, 0.18f);
+            m.Append(Beast.Lid(r, 0.42f, gaze, 12f, s * 10f, true, 18, lid), Xform.Move(eye));
+            m.Append(Beast.Lid(r, 0.30f, gaze, 42f, 0f, false, 16, lid.Shade(0.85f)), Xform.Move(eye));
+            Beast.Glint(m, eye, r, V3.Of(-0.30f, 0.50f, -0.85f), 0.42f);
+            var feeler = Shapes.Spline(new[] { V3.Of(s * 2.6f, 9.6f, -25.4f), V3.Of(s * 3.7f, 8.4f, -28.4f), V3.Of(s * 4.8f, 7.6f, -31.0f) }, 3);
+            m.Append(Shapes.Tube(feeler, k => V3.Mix(1.25f, 0.80f, k), 8, false, pale, 1f, null, false, 180f));
+            m.Append(Shapes.Ball(1.15f, 1.1f, 1.15f, 8, pale.Shade(1.1f)), Xform.Move(s * 4.9f, 7.5f, -31.2f));
+        }
+
+        /// <summary>
+        /// 껍데기: 한 바퀴에 0.55배로 줄어드는 나선. 앞 아래의 입구에서 시작해 앞, 위, 뒤로 감기고, 안쪽으로 갈수록 +x로 솟는다.
+        /// 보이는 바깥쪽 둘레에 정점을 몰아 띠무늬를 곱게 낸다. 원점은 바닥, 축은 x다.
+        /// </summary>
+        static MeshData SnailShell()
+        {
+            const int turn = 30, rows = 96, sides = 22;
+            const float reach = 13.4f, centre = 20.0f;
+            var m = new MeshData();
+            for (int i = 0; i <= rows; i++)
+            {
+                float t = i / (float)turn, size = (float)Math.Pow(0.55, t), a = (-52f + 360f * t) * V3.Deg;
+                float c = reach * size, w = c * 0.44f, lip = 1f + 0.13f * V3.Step(0.09f, 0.0f, t);
+                float ridge = 1f + 0.022f * V3.Sin(t * V3.Tau * 13f) + 0.02f * (Noise.At(t * 9f, 5f, 1f) - 0.5f);
+                for (int s = 0; s <= sides; s++)
+                {
+                    float u = V3.Tau * (s % sides) / sides, b = u - 0.42f * V3.Sin(u);
+                    float outward = V3.Cos(b) * w * lip * ridge, side = V3.Sin(b) * w * 1.42f * lip * ridge;
+                    float q = c + outward, x = side + 6.4f * (1f - size);
+                    m.Add(V3.Of(x, centre + V3.Sin(a) * q, -V3.Cos(a) * q), V3.Up, new Vec2f(t, u), SnailShellPaint(t, b));
+                }
+            }
+            for (int i = 0; i < rows; i++)
+                for (int s = 0; s < sides; s++)
+                {
+                    int p = i * (sides + 1) + s, q = p + sides + 1;
+                    m.Quad(p, q, q + 1, p + 1);
+                }
+            m.Smooth(180f);
+            // 소용돌이의 눈: 관이 끝나는 자리를 둥근 꼭지로 막는다
+            m.Append(Shapes.Ball(2.3f, 1.75f, 1.75f, 12, Paint.Of(0.62f, 0.27f, 0.085f, 0f, 0.18f)), Xform.Move(5.0f, centre, 0f));
+            // 입구 안: 껍데기 속은 비어 보이지 않게 살로 막는다
+            m.Append(Shapes.Ball(8.6f, 6.2f, 5.2f, 14, Paint.Of(0.44f, 0.35f, 0.29f, 0f, 0.14f)), Xform.Move(0f, 9.4f, -9.0f) * Xform.RotX(24f));
+            return m;
+        }
+
+        static Paint SnailShellPaint(float t, float b)
+        {
+            Paint honey = Paint.Lerp(Paint.Of(0.90f, 0.70f, 0.33f, 0f, 0.20f), Paint.Of(0.70f, 0.36f, 0.13f, 0f, 0.20f), V3.Step(0.9f, 2.8f, t));
+            honey = honey.Shade(0.86f + 0.22f * Noise.At(t * 26f, 2f, 7f));
+            float side = b > V3.Pi ? b - V3.Tau : b;
+            // 굵은 초콜릿색 띠 하나와 가는 띠 둘이 나선을 따라 돈다
+            float band = V3.Step(0.27f, 0.17f, Math.Abs(side - 0.62f));
+            band = Math.Max(band, V3.Step(0.17f, 0.08f, Math.Abs(side - 1.22f)));
+            band = Math.Max(band, V3.Step(0.25f, 0.15f, Math.Abs(side + 0.10f)));
+            band = Math.Max(band, V3.Step(0.30f, 0.20f, Math.Abs(side + 0.9f)));
+            Paint c = Paint.Lerp(honey, Paint.Of(0.115f, 0.040f, 0.022f, 0f, 0.16f), band * V3.Step(0.015f, 0.05f, t));
+            // 자란 자국: 어두운 실금
+            c = c.Shade(1f - 0.32f * V3.Step(0.90f, 1f, V3.Sin(t * V3.Tau * 6.5f + 0.6f)));
+            // 바퀴와 바퀴 사이의 골
+            c = Paint.Lerp(c, c.Shade(0.35f).Cavity(0.35f), V3.Step(1.55f, 2.1f, side));
+            // 입술은 크림색으로 두툼하다
+            return Paint.Lerp(Paint.Of(0.94f, 0.84f, 0.62f, 0f, 0.18f), c, V3.Step(0.02f, 0.05f, t));
+        }
+
+        // ───── 두꺼비 ─────
+
+        /// <summary>
+        /// 뚱뚱한 두꺼비. 입을 한일자로 다물고 금빛 눈을 반쯤 내리깐 채 버티고 앉았다. 전당포 주인보다 이 자리에 오래 앉아 있었을 얼굴이다.
+        /// 몸과 다리는 한 덩어리로 빚고, 사마귀는 살갗을 찾아 하나씩 얹는다.
+        /// </summary>
+        static MeshData Toad()
+        {
+            var m = new MeshData();
+            MeshData skin = Sculpt.Mesh(ToadBody, V3.Of(-28f, -0.8f, -23f), V3.Of(28f, 33f, 28f), 2.2f, ToadSkin);
+            m.Append(Beast.Emboss(skin, 0.5f, (p, n) => 0.28f * (Noise.At(p.x * 0.75f + 50f, p.y * 0.75f, p.z * 0.75f) - 0.5f) * V3.Step(-0.3f, 0.3f, n.y)));
+            ToadWarts(m);
+            ToadMouth(m);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                Xform mirror = Xform.Scale(s, 1f, 1f);
+                ToadEye(m, s);
+                // 얼굴에도 사마귀 몇 개: 눈 밑과 입가
+                for (int i = 0; i < 4; i++)
+                {
+                    float a = (38f + i * 17f + s * 3f) * V3.Deg;
+                    Vec3f d = V3.Of(s * V3.Sin(a), 0f, -V3.Cos(a)), p = Beast.Onto(ToadBody, V3.Of(d.x * 36f, 20.4f + (i & 1) * 1.5f, -7f + d.z * 36f), V3.Mul(d, -1f));
+                    m.Append(ToadWartDome(1.25f - 0.12f * i), Xform.Move(p) * Xform.YTo(Beast.Slope(ToadBody, p)));
+                }
+                m.Append(ToadFoot(4, 5.6f, 0.78f), mirror * Xform.Move(14.0f, 0f, -14.2f) * Xform.RotY(12f));
+                m.Append(ToadFoot(5, 8.2f, 0.62f), mirror * Xform.Move(21.0f, 0f, 5.0f) * Xform.RotY(16f));
+                m.Append(Shapes.Ball(0.75f, 0.55f, 0.6f, 8, Paint.Of(0.03f, 0.022f, 0.012f, 0f, 0.3f).Cavity(0.3f)),
+                    Xform.Move(Beast.Onto(ToadBody, V3.Of(s * 2.7f, 22.4f, -40f), V3.Of(0f, 0f, 1f))));
+            }
+            return Beast.Seat(new MeshData().Append(m, Xform.Move(0f, 0f, -1.5f) * Xform.RotY(13f)));
+        }
+
+        /// <summary>두꺼비 몸의 거리 함수 (mm). 앞이 z = −20, 엉덩이가 z = 25다.</summary>
+        static float ToadBody(Vec3f p)
+        {
+            Vec3f q = V3.Of(Math.Abs(p.x), p.y, p.z);
+            float d = Sculpt.Egg(q, V3.Of(0f, 11.8f, 9f), 18.6f, 12.0f, 16.0f);
+            d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(0f, 12.8f, -3f), 16.2f, 12.4f, 13.0f), 5f);
+            if (p.z < 12f)
+            {
+                // 아래턱과 멱, 그 위에 넓적한 머리: 둘을 얕게만 붙여 입 자리에 골이 남는다
+                d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(0f, 13.8f, -8.2f), 14.4f, 7.4f, 11.2f), 2.0f);
+                d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(0f, 20.6f, -8.8f), 15.4f, 6.4f, 12.0f), 0.9f);
+                // 눈두덩과 귀 뒤의 독샘
+                d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(9.0f, 24.0f, -7.0f), 5.6f, 5.4f, 5.8f), 1.6f);
+                d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(12.2f, 20.6f, 3.0f), 4.0f, 3.6f, 6.4f), 1.0f);
+                // 앞다리: 어깨, 팔꿈치, 손목
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(13.2f, 12.6f, -5.5f), V3.Of(18.2f, 7.8f, -6.8f), 4.9f, 3.9f), 1.6f);
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(18.2f, 7.8f, -6.8f), V3.Of(14.0f, 1.6f, -13.6f), 3.8f, 2.3f), 1.2f);
+            }
+            if (p.z > -9f)
+            {
+                // 접은 뒷다리: 허벅지, 무릎, 정강이, 긴 발
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(14.5f, 9.4f, 16f), V3.Of(21.4f, 10.6f, 2.6f), 7.4f, 4.9f), 1.0f);
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(22.2f, 8.4f, 3.0f), V3.Of(21.6f, 3.0f, 16.5f), 3.6f, 2.8f), 0.8f);
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(21.6f, 2.2f, 16.5f), V3.Of(21.4f, 1.4f, 4.6f), 2.5f, 1.9f), 0.8f);
+            }
+            return Math.Max(d, 0.4f - p.y);
+        }
+
+        static readonly Paint ToadBack = Paint.Of(0.265f, 0.285f, 0.075f, 0f, 0.27f), ToadDark = Paint.Of(0.060f, 0.062f, 0.024f, 0f, 0.24f);
+        static readonly Paint ToadPale = Paint.Of(0.80f, 0.69f, 0.38f, 0f, 0.26f), ToadWart = Paint.Of(0.48f, 0.38f, 0.12f, 0f, 0.22f);
+
+        static Paint ToadSkin(Vec3f p, Vec3f n)
+        {
+            float x = Math.Abs(p.x), blot = Noise.Fbm(x * 0.17f + 3f, p.y * 0.15f, p.z * 0.17f + 9f, 2);
+            Paint c = Paint.Lerp(ToadBack, ToadDark, V3.Step(0.50f, 0.60f, blot));
+            c = c.Shade(0.8f + 0.45f * Noise.At(p.x * 0.8f, p.y * 0.8f + 20f, p.z * 0.8f));
+            // 등 한가운데의 밝은 줄, 다리의 가로 띠
+            c = Paint.Lerp(c, ToadPale.Shade(0.75f), 0.8f * V3.Step(1.5f, 0.5f, x) * V3.Step(0.3f, 0.7f, n.y) * V3.Step(-17f, -10f, p.z));
+            if (x > 17.5f && p.y < 17f) c = Paint.Lerp(c, ToadDark, 0.85f * V3.Step(0.2f, 0.6f, V3.Sin(p.z * 0.85f + 1f)));
+            // 멱과 배는 누렇게 옅고 잔점이 있다
+            float under = Math.Max(V3.Step(-0.02f, -0.45f, n.y), x < 13.6f && p.z < -7f ? V3.Step(18.0f, 15.6f, p.y) : 0f);
+            Paint pale = Paint.Lerp(ToadPale, ToadBack.Shade(0.8f), 0.7f * V3.Step(0.62f, 0.74f, Noise.At(p.x * 0.6f + 5f, p.y * 0.6f, p.z * 0.6f)));
+            c = Paint.Lerp(c, pale, under);
+            // 윗입술의 밝은 테
+            return p.z < -4f ? Paint.Lerp(c, ToadPale.Shade(0.72f), 0.75f * V3.Step(1.6f, 0.5f, Math.Abs(p.y - 18.9f)) * V3.Step(0.2f, -0.2f, n.z)) : c;
+        }
+
+        /// <summary>등과 옆구리에 사마귀를 뿌린다. 위에서 내린 선이 살갗에 닿는 자리에, 서로 겹치지 않게 큰 것부터 얹는다.</summary>
+        static void ToadWarts(MeshData m)
+        {
+            const int count = 50;
+            var rng = new XorShift32(4417u);
+            var at = new Vec3f[count];
+            var size = new float[count];
+            int made = 0;
+            for (int tries = 0; tries < 900 && made < count; tries++)
+            {
+                float r = V3.Mix(2.15f, 0.75f, (float)Math.Sqrt(made / (float)count)) * (0.9f + 0.25f * rng.NextFloat());
+                float x = (rng.NextFloat() * 2f - 1f) * 25f, z = V3.Mix(-9f, 24f, rng.NextFloat()), q = Math.Abs(x);
+                // 눈과 등줄은 비워 둔다
+                if (q < 2.2f || (z < 0f && q > 3f && q < 16f)) continue;
+                Vec3f p = Beast.Onto(ToadBody, V3.Of(x * 1.25f, 44f, z), V3.Of(-x * 0.25f, -36f, 0f));
+                if (p.y < 4f) continue;
+                bool free = true;
+                for (int i = 0; i < made && free; i++) free = V3.Dist(at[i], p) > (size[i] + r) * 1.12f;
+                if (!free) continue;
+                at[made] = p;
+                size[made++] = r;
+                m.Append(ToadWartDome(r), Xform.Move(p) * Xform.YTo(Beast.Slope(ToadBody, p)));
+            }
+        }
+
+        static MeshData ToadWartDome(float r)
+        {
+            Paint foot = Paint.Lerp(ToadBack, ToadDark, 0.6f).Cavity(0.6f);
+            return Shapes.Lathe(Shapes.Profile(r * 1.12f, -0.35f * r, r * 0.92f, r * 0.20f, r * 0.55f, r * 0.50f, 0f, r * 0.60f), r > 1.3f ? 8 : 6, foot, 180f, null,
+                (a, y) => Paint.Lerp(foot, ToadWart, V3.Step(0.05f, 0.55f, y / r)));
+        }
+
+        /// <summary>귀밑까지 찢어진 입: 턱과 머리 사이의 골을 따라 검은 선을 눕힌다. 가운데는 처지고 끝은 살짝 올라가 거만하다.</summary>
+        static void ToadMouth(MeshData m)
+        {
+            const int n = 26;
+            var path = new Vec3f[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float k = i / (float)n * 2f - 1f, a = k * 88f * V3.Deg, y = 17.3f - 0.5f * V3.Cos(k * V3.Pi) + 1.3f * V3.Step(0.72f, 1f, Math.Abs(k));
+                Vec3f d = V3.Of(V3.Sin(a), 0f, -V3.Cos(a));
+                path[i] = Beast.Onto(ToadBody, V3.Of(d.x * 34f, y, -6f + d.z * 34f), V3.Mul(d, -1f));
+                path[i] = V3.Mad(path[i], d, 0.05f);
+            }
+            m.Append(Shapes.Tube(path, k => 0.72f * (0.55f + 0.45f * V3.Step(0f, 0.08f, Math.Min(k, 1f - k))), 6, false, Paint.Of(0.040f, 0.020f, 0.014f, 0f, 0.35f).Cavity(0.4f), 1f, V3.Up, true, 180f));
+        }
+
+        static void ToadEye(MeshData m, int s)
+        {
+            const float r = 5.1f;
+            Vec3f eye = V3.Of(s * 9.4f, 25.2f, -9.4f), gaze = V3.Norm(V3.Of(s * 0.42f - 0.04f, 0.40f, -0.85f));
+            Paint gold = Paint.Of(1f, 0.66f, 0.10f, 0.25f, 0.07f).Glow(0.22f);
+            m.Append(Beast.Orb(r, gaze, 20, gold, Paint.Of(0.42f, 0.17f, 0.02f, 0.2f, 0.09f)), Xform.Move(eye));
+            Beast.Pupil(m, eye, r, gaze, 3.5f, 1.55f, 0.35f, Paint.Of(0.012f, 0.010f, 0.008f, 0f, 0.05f));
+            Paint lid = Paint.Of(0.30f, 0.29f, 0.085f, 0f, 0.24f);
+            m.Append(Beast.Lid(r, 0.80f, gaze, 21f, s * -7f, true, 18, lid).Repaint((p, n, c) => Paint.Lerp(c, ToadDark, 0.8f * V3.Step(0.54f, 0.62f, Noise.At(p.x * 0.42f + 7f, p.y * 0.42f + s, p.z * 0.42f)))), Xform.Move(eye));
+            m.Append(Beast.Lid(r, 0.55f, gaze, 30f, 0f, false, 18, ToadPale.Shade(0.62f)), Xform.Move(eye));
+            Beast.Glint(m, eye, r, V3.Add(gaze, V3.Of(-0.26f, 0.16f, 0f)), 0.62f);
+        }
+
+        /// <summary>발: 벌린 발가락과 둥근 끝. 발목이 원점이고 앞은 −z, spread는 벌어진 정도.</summary>
+        static MeshData ToadFoot(int toes, float reach, float spread)
+        {
+            var m = new MeshData();
+            Paint skin = ToadPale.Shade(0.72f), tip = Paint.Of(0.80f, 0.60f, 0.28f, 0f, 0.18f);
+            m.Append(Shapes.Ball(2.6f, 1.3f, 2.5f, 9, ToadBack.Shade(0.9f)), Xform.Move(0f, 1.3f, 0f));
+            for (int i = 0; i < toes; i++)
+            {
+                float k = i / (toes - 1f) * 2f - 1f, a = k * spread, len = reach * (1f - 0.22f * k * k);
+                Vec3f d = V3.Of(V3.Sin(a), 0f, -V3.Cos(a)), p = V3.Mad(V3.Of(k * 1.1f, 1.35f, -0.6f), d, 0.4f), q = V3.Mad(V3.Of(0f, 1.55f, 0f), d, len * 0.6f), e = V3.Mad(V3.Of(0f, 0.85f, 0f), d, len);
+                m.Append(Shapes.Tube(new[] { p, q, e }, t => 1.15f - 0.30f * t, 5, false, skin, 1f, null, false, 180f, (t, w) => Paint.Lerp(ToadBack, skin, V3.Step(0.2f, 0.8f, t))));
+                m.Append(Shapes.Ball(1.22f, 0.92f, 1.22f, 6, tip), Xform.Move(e.x, 0.92f, e.z));
+            }
+            return m;
+        }
+
+        // ───── 뱀 ─────
+
+        /// <summary>
+        /// 마름모무늬 독사. 두 칸을 S자로 채우고 앞에서 목을 세워 이쪽을 노려본다. 두 칸짜리로 읽히도록 몸을 굵게, 굽이를 크게 두었다.
+        /// 몸은 배가 납작한 단면을 길을 따라 이은 관이고, 무늬는 등뼈에서 잰 각과 길이로 칠한다.
+        /// </summary>
+        static MeshData Snake()
+        {
+            var m = new MeshData();
+            m.Append(SnakeCoils());
+            m.Append(SnakeHead(), Xform.Move(-1.0f, 29.4f, -37.6f) * Xform.RotY(10f) * Xform.RotX(4f) * Xform.Scale(1.17f));
+            return Beast.Seat(m);
+        }
+
+        /// <summary>k(0 꼬리 ~ 1 목)에서의 몸 굵기 (mm).</summary>
+        static float SnakeGirth(float k)
+        {
+            float r = V3.Mix(0.7f, 7.1f, (float)Math.Pow(V3.Clamp01(k / 0.48f), 0.75));
+            return V3.Mix(r, 4.3f, V3.Step(0.70f, 0.97f, k));
+        }
+
+        static MeshData SnakeCoils()
+        {
+            const int sides = 20, rows = 148;
+            const float flat = 0.74f;       // 배가 눌린 높이
+            // y는 바닥에 놓였을 때보다 얼마나 떠 있는가다
+            Vec3f[] path = SnakeEven(Shapes.Spline(new[]
+            {
+                V3.Of(8.5f, 0.6f, 47f), V3.Of(15.5f, 0f, 52.0f), V3.Of(21.0f, 0f, 45f), V3.Of(13.5f, 0f, 36.5f), V3.Of(-4f, 0f, 36f), V3.Of(-17.5f, 0f, 27f),
+                V3.Of(-14.5f, 0f, 12.5f), V3.Of(2f, 0f, 8.5f), V3.Of(17.0f, 0f, 1f), V3.Of(17.5f, 0f, -14f), V3.Of(3f, 0f, -20f), V3.Of(-12.5f, 0f, -24.5f),
+                V3.Of(-17.0f, 0.6f, -35.5f), V3.Of(-9.0f, 5.0f, -43.0f), V3.Of(-2.0f, 13.5f, -41.5f), V3.Of(-0.6f, 21.5f, -37.0f), V3.Of(-0.8f, 25.8f, -35.8f), V3.Of(-1.2f, 26.6f, -39.5f),
+            }, 10), rows);
+            var m = new MeshData();
+            float phase = 0f;
+            for (int i = 0; i <= rows; i++)
+            {
+                float k = i / (float)rows, r = SnakeGirth(k);
+                Vec3f t = V3.Norm(V3.Sub(path[Math.Min(rows, i + 1)], path[Math.Max(0, i - 1)]));
+                if (i > 0) phase += V3.Dist(path[i], path[i - 1]) / (4.2f + 1.45f * r);
+                // 선 목에서는 등이 뒤(+z)를 보아 배가 이쪽으로 드러난다
+                Vec3f up = V3.Lerp(V3.Up, V3.Of(0f, 0.75f, 0.75f), V3.Step(0.80f, 0.90f, k));
+                up = V3.Norm(V3.Mad(up, t, -V3.Dot(up, t)));
+                Vec3f side = V3.Cross(up, t), c = V3.Of(path[i].x, path[i].y + flat * r, path[i].z);
+                for (int s = 0; s <= sides; s++)
+                {
+                    float w = V3.Tau * (s % sides) / sides, a = w - 0.32f * V3.Sin(w);
+                    // 엇갈린 비늘: 이웃한 정점을 번갈아 돋우고 밝힌다
+                    bool scale = ((i + s % sides) & 1) == 0;
+                    float bump = r * (scale ? 1.018f : 0.972f), high = Math.Max(V3.Cos(a) * bump, -flat * r);
+                    m.Add(V3.Add(c, V3.Add(V3.Mul(up, high), V3.Mul(side, V3.Sin(a) * bump * 1.04f))), V3.Up, new Vec2f(k, w), SnakeSkin(phase, a > V3.Pi ? V3.Tau - a : a, scale, (i & 1) == 0));
+                }
+            }
+            for (int i = 0; i < rows; i++)
+                for (int s = 0; s < sides; s++)
+                {
+                    int p = i * (sides + 1) + s, q = p + sides + 1;
+                    // 대각선은 늘 어두운 정점끼리 잇는다: 밝은 정점이 하나씩 떨어져 비늘 한 장으로 보인다
+                    if (((i + s) & 1) != 0) m.Quad(p, q, q + 1, p + 1);
+                    else m.Quad(q, q + 1, p + 1, p);
+                }
+            return m.Smooth(180f);
+        }
+
+        /// <summary>길을 같은 간격으로 다시 나눈다. 비늘과 무늬가 굽이에서 뭉치지 않는다.</summary>
+        static Vec3f[] SnakeEven(Vec3f[] path, int rows)
+        {
+            float total = 0f, gone = 0f;
+            for (int i = 1; i < path.Length; i++) total += V3.Dist(path[i], path[i - 1]);
+            var even = new Vec3f[rows + 1];
+            int at = 1;
+            for (int i = 0; i <= rows; i++)
+            {
+                float want = total * i / rows, step = V3.Dist(path[at], path[at - 1]);
+                while (at < path.Length - 1 && gone + step < want) { gone += step; at++; step = V3.Dist(path[at], path[at - 1]); }
+                even[i] = V3.Lerp(path[at - 1], path[at], V3.Clamp01((want - gone) / Math.Max(1e-5f, step)));
+            }
+            return even;
+        }
+
+        static readonly Paint SnakeGreen = Paint.Of(0.30f, 0.38f, 0.050f, 0f, 0.30f), SnakeInk = Paint.Of(0.050f, 0.040f, 0.022f, 0f, 0.22f);
+        static readonly Paint SnakeCream = Paint.Of(0.86f, 0.76f, 0.40f, 0f, 0.28f);
+
+        /// <summary>a는 등에서 잰 각 (0 등, π 배), phase는 마름모 한 개가 1인 길이.</summary>
+        static Paint SnakeSkin(float phase, float a, bool scale, bool even)
+        {
+            float u = Math.Abs((phase - (float)Math.Floor(phase)) * 2f - 1f), d = u + a / 1.30f;
+            // 검은 마름모, 크림색 테, 그 사이 옆구리의 작은 점
+            Paint c = Paint.Lerp(SnakeInk, SnakeCream, V3.Step(0.74f, 0.86f, d));
+            c = Paint.Lerp(c, SnakeGreen, V3.Step(1.04f, 1.18f, d));
+            c = Paint.Lerp(c, Paint.Of(0.36f, 0.17f, 0.045f, 0f, 0.24f), V3.Step(0.42f, 0.26f, d));
+            c = Paint.Lerp(c, SnakeInk, V3.Step(0.44f, 0.30f, (1f - u) + Math.Abs(a - 1.72f) * 1.1f));
+            c = c.Shade(scale ? 1.22f : 0.62f);
+            Paint belly = even ? SnakeCream : SnakeCream.Shade(0.60f).Cavity(0.7f);
+            return Paint.Lerp(c, belly, V3.Step(2.02f, 2.22f, a));
+        }
+
+        /// <summary>머리의 거리 함수. 원점은 목에 끼우는 자리, 코끝이 z = −14다. 뺨이 벌어진 세모꼴이고 눈썹뼈가 눈을 누른다.</summary>
+        static float SnakeSkull(Vec3f p)
+        {
+            Vec3f q = V3.Of(Math.Abs(p.x), p.y, p.z);
+            float d = Sculpt.Egg(q, V3.Of(0f, 0.6f, -3.4f), 6.0f, 3.9f, 6.4f);
+            d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(4.3f, -0.2f, -1.6f), 3.6f, 3.3f, 5.0f), 1.8f);
+            d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0f, 0.6f, -6f), V3.Of(0f, 0.2f, -11.2f), 4.0f, 2.8f), 2.4f);
+            // 아래턱은 얕게만 붙여 입 자리에 골이 남는다
+            d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(0f, -2.6f, -5.6f), 5.2f, 2.1f, 7.8f), 0.6f);
+            d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(4.9f, 3.3f, -4.2f), V3.Of(2.8f, 2.9f, -9.2f), 1.5f, 0.9f), 0.9f);
+            return d;
+        }
+
+        static Paint SnakeFace(Vec3f p, Vec3f n)
+        {
+            float x = Math.Abs(p.x);
+            Paint c = SnakeGreen.Shade(0.85f + 0.4f * Noise.At(p.x * 1.3f + 4f, p.y, p.z * 1.3f));
+            // 정수리의 검은 화살촉과 크림색 테, 눈에서 뺨으로 흐르는 검은 줄
+            float arrow = Math.Abs(x - V3.Mix(0.2f, 3.9f, V3.Clamp01((p.z + 11.5f) / 11f)));
+            c = Paint.Lerp(c, SnakeInk, V3.Step(1.05f, 0.45f, arrow) * V3.Step(0.35f, 0.7f, n.y));
+            c = Paint.Lerp(c, SnakeInk, V3.Step(1.25f, 0.7f, Math.Abs(p.y - 0.9f - 0.10f * (p.z + 7f))) * V3.Step(0.3f, 0.6f, Math.Abs(n.x)) * V3.Step(-8.5f, -7f, p.z));
+            return Paint.Lerp(c, SnakeCream, V3.Step(-0.9f, -1.6f, p.y));
+        }
+
+        static MeshData SnakeHead()
+        {
+            var m = new MeshData();
+            m.Append(Sculpt.Mesh(SnakeSkull, V3.Of(-9.5f, -6f, -15.5f), V3.Of(9.5f, 6.5f, 5f), 1.12f, SnakeFace));
+            const int n = 20;
+            var path = new Vec3f[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                float k = i / (float)n * 2f - 1f, a = k * 112f * V3.Deg;
+                Vec3f d = V3.Of(V3.Sin(a), 0f, -V3.Cos(a));
+                float y = -1.35f + 0.9f * V3.Step(0.55f, 1f, Math.Abs(k));
+                path[i] = Beast.Onto(SnakeSkull, V3.Of(d.x * 22f, y, -5f + d.z * 22f), V3.Mul(d, -1f));
+            }
+            m.Append(Shapes.Tube(path, k => 0.34f, 5, false, SnakeInk.Cavity(0.4f), 1f, V3.Up, true, 180f));
+            for (int s = -1; s <= 1; s += 2)
+            {
+                const float r = 2.25f;
+                Vec3f eye = V3.Of(s * 3.75f, 1.35f, -7.6f), gaze = V3.Norm(V3.Of(s * 0.62f, 0.26f, -0.74f));
+                m.Append(Beast.Orb(r, gaze, 18, Paint.Of(1f, 0.58f, 0.06f, 0.1f, 0.06f).Glow(0.5f), Paint.Of(0.45f, 0.13f, 0.01f, 0f, 0.09f)), Xform.Move(eye));
+                Beast.Pupil(m, eye, r, gaze, 0.50f, 1.85f, 0.75f, Paint.Of(0.01f, 0.008f, 0.006f, 0f, 0.05f));
+                m.Append(Beast.Lid(r, 0.45f, gaze, 27f, s * -18f, true, 16, Paint.Lerp(SnakeGreen, SnakeInk, 0.55f)), Xform.Move(eye));
+                Beast.Glint(m, eye, r, V3.Add(gaze, V3.Of(-0.22f, 0.22f, 0f)), 0.32f);
+                m.Append(Shapes.Ball(0.38f, 0.38f, 0.38f, 6, SnakeInk.Cavity(0.3f)), Xform.Move(Beast.Onto(SnakeSkull, V3.Of(s * 1.3f, 1.2f, -25f), V3.Of(0f, 0f, 1f))));
+            }
+            SnakeTongue(m);
+            return m;
+        }
+
+        /// <summary>날름거리는 혀: 뿌리는 하나, 끝은 두 갈래로 벌어져 위아래로 휜다.</summary>
+        static void SnakeTongue(MeshData m)
+        {
+            Paint red = Paint.Of(0.62f, 0.030f, 0.045f, 0f, 0.18f).Glow(0.25f);
+            Vec3f fork = V3.Of(0f, -2.5f, -17.2f);
+            m.Append(Shapes.Tube(Shapes.Spline(new[] { V3.Of(0f, -1.5f, -11.5f), V3.Of(0f, -1.5f, -14.6f), fork }, 3), k => 0.72f, 6, false, red, 1f, V3.Up, true, 180f));
+            for (int s = -1; s <= 1; s += 2)
+                m.Append(Shapes.Tube(Shapes.Spline(new[] { V3.Of(0f, -2.4f, -16.8f), V3.Of(s * 1.3f, -2.9f, -18.2f), V3.Of(s * 3.0f, -1.9f, -19.4f) }, 3), k => V3.Mix(0.62f, 0.18f, k), 5, false, red, 1f, V3.Up, true, 180f));
+        }
     }
 }
