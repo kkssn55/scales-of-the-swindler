@@ -208,6 +208,7 @@ namespace RiggedScale.Core
 
         // 상태별 시간 (초)
         public float dealIntroSec = 2.5f;
+        public float dealIntroNextSec;          // 막의 첫 거래가 아닌 소개. 0이면 dealIntroSec과 같다
         public float dealIntroSkipAfterSec = 0.5f;
         public float inspectionSec = 0.8f;
         public float collapseShowSec = 1.5f;

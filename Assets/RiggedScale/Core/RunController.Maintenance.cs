@@ -239,6 +239,7 @@ namespace RiggedScale.Core
             Pay(s.priceG);
             bag.Add(s.def);
             s.sold = true;
+            Did(MaintAction.Buy);
             return true;
         }
 
@@ -273,6 +274,7 @@ namespace RiggedScale.Core
                 info.inspectorMask = inspectorMask;
             }
             Intel = info;
+            Did(MaintAction.Intel);
             return true;
         }
 
@@ -295,6 +297,7 @@ namespace RiggedScale.Core
             if (!CanCompress(out reason)) return false;
             bag.cashG -= Bag.CompressedGoldDef.cashValueG;
             bag.Add(Bag.CompressedGoldDef);
+            Did(MaintAction.Compress);
             return true;
         }
 
@@ -321,8 +324,9 @@ namespace RiggedScale.Core
         /// <summary>소품을 버린다. 되돌릴 수 없다.</summary>
         public bool TryDiscard(int uid)
         {
-            if (!CanDiscard) return false;
-            return bag.Remove(uid);
+            if (!CanDiscard || !bag.Remove(uid)) return false;
+            Did(MaintAction.Discard);
+            return true;
         }
 
         // ───────────── 가방 수색 ─────────────

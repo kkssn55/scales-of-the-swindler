@@ -725,13 +725,9 @@ namespace RiggedScale
                 if (goldShown) HideGold();
                 return;
             }
-            if (!goldShown) PlanGold(unchecked((uint)seed + (uint)rc.DealNumber * 977u), rc.Round.requiredBars * rc.Round.payoutPerBarG, GemsFor(r));
+            if (!goldShown) PlanGold(unchecked((uint)seed + (uint)rc.DealNumber * 977u), r.payoutDueG, Rewards.Gems(r.grade));
             goldShown = true;
         }
-
-        /// <summary>아슬아슬하지 않게 맞출수록 루비가 많이 섞인다.</summary>
-        static int GemsFor(DealResult r) { return GemsFor(Mathf.Max(Mathf.Abs(r.windowMinDeg), Mathf.Abs(r.windowMaxDeg))); }
-        static int GemsFor(float worstDeg) { return worstDeg <= 0.5f ? 14 : worstDeg <= 1.2f ? 8 : worstDeg <= 2f ? 4 : 1; }
 
         void PlanGold(uint seedNow, int payoutG, int gems)
         {

@@ -13,6 +13,9 @@ namespace RiggedScale.Core
         public bool cycle2Cleared;      // 2회차에서 감찰관 수색 2회를 통과하고 R20 전액 상환: 3회차(진엔딩)가 열린다
         public bool trueEndingSeen;
         public int clears;              // 클리어한 런 수
+        public int combos;              // 수법 장부에 적힌 수법 (Combo의 비트)
+        public int bestStreak;          // 가장 길었던 기세
+        public int bestPoints;          // 한 판의 가장 높은 점수
 
         /// <summary>고를 수 있는 가장 높은 회차 (1~3).</summary>
         public int HighestCycle { get { return cycle2Cleared ? 3 : (cycle1Cleared ? 2 : 1); } }
@@ -22,6 +25,7 @@ namespace RiggedScale.Core
         public bool Record(RunController rc)
         {
             bool changed = false;
+            if (rc.Summary.points > bestPoints) { bestPoints = rc.Summary.points; changed = true; }
             if (rc.EndingReached && !trueEndingSeen) { trueEndingSeen = true; changed = true; }
             if (!rc.RunCleared) return changed;
             clears++;
@@ -30,9 +34,20 @@ namespace RiggedScale.Core
             return true;
         }
 
+        /// <summary>거래마다: 새로 찾은 수법과 가장 긴 기세를 적는다. 바뀐 것이 있으면 true.</summary>
+        public bool Note(RunController rc)
+        {
+            int all = combos | (int)rc.KnownCombos, best = Math.Max(bestStreak, rc.Streak);
+            if (all == combos && best == bestStreak) return false;
+            combos = all;
+            bestStreak = best;
+            return true;
+        }
+
         public string ToText()
         {
-            return (cycle1Cleared ? "1" : "0") + "," + (cycle2Cleared ? "1" : "0") + "," + (trueEndingSeen ? "1" : "0") + "," + clears;
+            return (cycle1Cleared ? "1" : "0") + "," + (cycle2Cleared ? "1" : "0") + "," + (trueEndingSeen ? "1" : "0") + "," + clears
+                + "," + combos + "," + bestStreak + "," + bestPoints;
         }
 
         public static MetaProgress FromText(string text)
@@ -45,6 +60,9 @@ namespace RiggedScale.Core
             if (p.Length > 2) m.trueEndingSeen = p[2] == "1";
             int n;
             if (p.Length > 3 && int.TryParse(p[3], out n) && n >= 0) m.clears = n;
+            if (p.Length > 4 && int.TryParse(p[4], out n) && n >= 0) m.combos = n & ((1 << Combos.Count) - 1);
+            if (p.Length > 5 && int.TryParse(p[5], out n) && n >= 0) m.bestStreak = n;
+            if (p.Length > 6 && int.TryParse(p[6], out n) && n >= 0) m.bestPoints = n;
             return m;
         }
     }

@@ -175,17 +175,9 @@ namespace RiggedScale
             ShowScale(true);
             HideGold();
             bool won = replayClip.outcome == DealOutcome.Success && replayClip.payoutG > 0;
-            PlanGold(unchecked((uint)seed + (uint)replayClip.dealNumber * 977u), won ? replayClip.payoutG : 0, GemsFor(replayClip));
+            PlanGold(unchecked((uint)seed + (uint)replayClip.dealNumber * 977u), won ? replayClip.payoutG : 0, Rewards.Gems(replayClip.grade));
             SyncReplay();
             return true;
-        }
-
-        /// <summary>그 거래의 도장 구간에서 가장 멀리 간 각도로 센 루비 수 (실제 판정과 같은 기준).</summary>
-        static int GemsFor(ReplayClip c)
-        {
-            float worst = 0f;
-            for (int s = c.stampStartStep; s < c.steps; s++) worst = Mathf.Max(worst, Mathf.Abs(c.ThetaAt(s)));
-            return GemsFor(worst);
         }
 
         /// <summary>실제 거래의 것을 전부 숨긴다: 소품, 보스 추, 카운터의 도구, 표시. 리플레이는 그 자리에 자기 것을 그린다.</summary>

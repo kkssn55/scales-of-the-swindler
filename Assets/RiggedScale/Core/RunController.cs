@@ -51,6 +51,17 @@ namespace RiggedScale.Core
         public int suspicionAfter;
         public bool busted;
 
+        // 보상 (Rewards). 도장이 찍힌 순간에 정해지는 것과, 커밋에서 정해지는 것(재주의 '의심 없음', 기세, 전리품 운)
+        public DealGrade grade;
+        public DealFeat feats;
+        public float worstDeg;              // 도장 구간에서 가장 멀리 기운 각도
+        public float missDeg;               // 수평 실패: 허용 띠를 넘은 정도
+        public bool nearMiss;               // 아깝게 놓쳤다
+        public float swindledKg;            // 넘긴 금괴의 겉무게에서 진짜 무게를 뺀 것
+        public int payoutDueG;              // 성사: 커밋에서 받을 돈 (payoutG는 커밋 뒤에 채운다)
+        public int streak, lootScore;       // 이 거래까지의 기세, 전리품 운 (0~8)
+        public Combo combos, newCombos;
+
         public void Reset()
         {
             outcome = DealOutcome.None;
@@ -63,6 +74,12 @@ namespace RiggedScale.Core
             inspectBonus = livingMoves = probeDetected = exposedContraband = acidCorroded = 0;
             contrabandVoid = thrown = burned = suspicionReset = false;
             brokenNames.Clear();
+            grade = DealGrade.None;
+            feats = DealFeat.None;
+            worstDeg = missDeg = swindledKg = 0f;
+            nearMiss = false;
+            payoutDueG = streak = lootScore = 0;
+            combos = newCombos = Combo.None;
         }
     }
 
@@ -259,6 +276,7 @@ namespace RiggedScale.Core
             toolUses = 0;
             ResetMaintenanceState();
             ResetCycleState();
+            ResetRewards();
             Settlement = null;
             RunOverReason = null;
             BeginAct();
@@ -276,7 +294,10 @@ namespace RiggedScale.Core
             Knocked = false;
             StepIndex = 0;
             recorder.Clear();
-            RewindLeft = rules.rewindsPerRound;
+            RewindLeft = RewindsThisDeal = rules.rewindsPerRound + bonusRewinds;
+            bonusRewinds = 0;
+            placementBase = 0f;
+            lootOffer.Clear();
 
             // 라운드 시드로 폭주 결과를 미리 굴린다. 되감아도 다시 굴리지 않는다.
             rng = new XorShift32(unchecked(runSeed ^ ((uint)DealNumber * 0x9E3779B9u)));
@@ -418,6 +439,9 @@ namespace RiggedScale.Core
             memory.counterActive = true;
             EnterDealIntro();
         }
+
+        /// <summary>이 거래의 소개 시간. 막의 첫 거래는 보스가 등장하고, 나머지는 짧게 줄일 수 있다 (rules.dealIntroNextSec).</summary>
+        public float DealIntroSec { get { return RoundIndex > 0 && rules.dealIntroNextSec > 0f ? rules.dealIntroNextSec : rules.dealIntroSec; } }
 
         /// <summary>0.5초 전 입력은 무시한다.</summary>
         public bool SkipIntro()
@@ -572,6 +596,7 @@ namespace RiggedScale.Core
 
         void BeginCountdown()
         {
+            placementBase += stateTimer;
             CloseReplayPlacement();
             int n = layout.placed.Count;
             if (snapshot.placed == null || snapshot.placed.Length != n) snapshot.placed = new PlacedItem[n];
@@ -624,7 +649,7 @@ namespace RiggedScale.Core
             {
                 case DealState.DealIntro:
                     stateTimer += dt;
-                    if (stateTimer >= rules.dealIntroSec) EnterPlacement();
+                    if (stateTimer >= DealIntroSec) EnterPlacement();
                     break;
 
                 case DealState.Placement:
@@ -846,6 +871,7 @@ namespace RiggedScale.Core
                 if (a > maxAbs) maxAbs = a;
             }
             r.maxAbsDeg = maxAbs;
+            JudgeRewards(r);
             Result = r;
             SinceVerdict = 0f;
             if (r.countdownRan) CaptureReplay(r);
@@ -983,7 +1009,7 @@ namespace RiggedScale.Core
                 }
             }
             if (r.thrown) added += ThrowSuspicionAdd;              // 도굴꾼: 투척 1회에 +10, 맹인 감정사는 +20
-            if (boss.rewindAdd > 0 && RewindLeft < rules.rewindsPerRound)
+            if (boss.rewindAdd > 0 && RewindLeft < RewindsThisDeal)
             {
                 r.rewindPenalty = true;
                 added += boss.rewindAdd;
@@ -1041,6 +1067,7 @@ namespace RiggedScale.Core
             r.suspicionAfter = Suspicion;
             r.busted = Suspicion >= 100;
             r.committed = true;
+            CommitRewards(r);
             FinishReplay(r);
             layout.Clear();
             ResetJobPlan();         // 직군의 예약은 거래와 함께 끝난다
@@ -1163,6 +1190,7 @@ namespace RiggedScale.Core
             ItemDef def = FindDef(itemId);
             Pay(PriceOf(def));                  // 결제 직후 현금 자루 칸 수는 cashG에서 다시 계산된다
             bag.Add(def);
+            Did(MaintAction.Buy);
             return true;
         }
 
@@ -1184,6 +1212,7 @@ namespace RiggedScale.Core
             ItemInstance it = bag.Find(uid);
             Pay(it.RepairCostG);
             it.Repair();
+            Did(MaintAction.Repair);
             return true;
         }
 
@@ -1196,6 +1225,7 @@ namespace RiggedScale.Core
             if (shell.Slots > 0 && shell.CoreCount >= shell.Slots) { reason = "이미 속이 찬 틀"; return false; }
             if (!shell.TryInsertCore(core)) { reason = "합성할 수 없는 조합"; return false; }
             bag.Remove(coreUid);
+            Did(MaintAction.Combine);
             reason = null;
             return true;
         }
@@ -1242,6 +1272,7 @@ namespace RiggedScale.Core
             // 압축 금괴를 파면 파낸 금 400G가 현금으로 돌아오고, 남은 금괴의 값은 600G가 된다
             if (target.data.kind == ItemKind.Compressed) bag.cashG += target.data.cashValueG - target.CashValueG;
             UseTool(drill);
+            Did(MaintAction.Hollow);
             return true;
         }
 
@@ -1280,6 +1311,7 @@ namespace RiggedScale.Core
                 else if (target.core2 != null && target.core2.trace > 0) target.core2.trace--;
             }
             UseTool(polish);
+            Did(worked ? MaintAction.Polish : MaintAction.PolishWasted);
             return true;
         }
 

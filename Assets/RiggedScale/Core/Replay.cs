@@ -46,6 +46,7 @@ namespace RiggedScale.Core
         public readonly bool[] pointDrawn = new bool[RewindBuffer.MaxItems];    // 플레이어 접시의 겉 소품인가 (보스 추, 나무판, 속 아이템은 아니다)
         public int pointCount;
         public DealOutcome outcome;
+        public DealGrade grade;                 // 성사의 등급. 금화에 섞이는 루비의 수를 정한다
         public bool stamped;                    // 도장이 찍혔는가 (3초를 끝까지 갔다)
         public float finalDeg;
         public bool clothStripped;

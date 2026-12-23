@@ -54,6 +54,7 @@ namespace RiggedScale.Core
             c.collapseDeg = boss.collapseDeg;
             c.swingLimitDeg = boss.swingAdd > 0 ? boss.swingLimitDeg : 0f;
             c.outcome = r.outcome;
+            c.grade = r.grade;
             c.stamped = r.stepsRun >= CountdownSteps;
             c.finalDeg = r.finalDeg;
             c.clothStripped = ClothStripped;

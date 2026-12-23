@@ -150,7 +150,7 @@ namespace RiggedScale.Core
             if (rc.State != DealState.DealIntro) return 1f;
             int n = rc.Round.weights.Length;
             if (n == 0) return 1f;
-            float per = rc.rules.dealIntroSec * WeightPlaceFraction / n;
+            float per = rc.DealIntroSec * WeightPlaceFraction / n;
             if (per <= 0f) return 1f;
             return Clamp01((rc.StateTime - index * per) / per);
         }

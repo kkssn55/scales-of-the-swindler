@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+
+namespace RiggedScale.Core
+{
+    /// <summary>정비에서 한 일. 화면이 소리와 번쩍임을 고른다.</summary>
+    public enum MaintAction { None, Buy, Intel, Repair, Compress, Combine, Hollow, Polish, PolishWasted, Discard, Loot }
+
+    /// <summary>
+    /// 보상: 등급, 재주, 기세(연속 성사), 전리품, 수법 장부, 한 판의 성적.
+    /// 판정과 지급, 의심은 바꾸지 않는다. 등급과 재주는 도장이 찍히는 순간에 정해지고(성사는 되감을 수 없다),
+    /// 기세와 전리품은 커밋에서 확정한다.
+    /// </summary>
+    public sealed partial class RunController
+    {
+        /// <summary>연달아 성사한 거래 수. 포기로는 끊기지 않고, 들키거나 무너지면 0이 된다.</summary>
+        public int Streak { get; private set; }
+        public readonly RunSummary Summary = new RunSummary();
+
+        /// <summary>장부에 적힌 수법. 런을 시작하기 전에 저장된 진행(MetaProgress)에서 채워 준다.</summary>
+        public Combo KnownCombos { get; set; }
+
+        /// <summary>이 거래의 배치에 쓴 시간. 되감아도 돌려받지 않는다.</summary>
+        public float PlacementSec { get { return State == DealState.Placement ? placementBase + stateTimer : placementBase; } }
+        /// <summary>빠른 손의 남은 정도: 배치를 시작할 때 1, 20초가 지나면 0.</summary>
+        public float SwiftLeft { get { return Math.Max(0f, 1f - PlacementSec / Rewards.SwiftSec); } }
+        float placementBase;
+
+        /// <summary>성사한 뒤 정비에서 고르는 전리품 (세 장 가운데 하나). 다음 거래가 시작되면 사라진다.</summary>
+        public readonly List<LootOption> lootOffer = new List<LootOption>(3);
+        public bool LootOpen { get { return ShopOpen && lootOffer.Count > 0; } }
+
+        /// <summary>이 거래에 처음 받은 되감기 횟수 (전리품으로 하나 늘 수 있다).</summary>
+        public int RewindsThisDeal { get; private set; }
+        int bonusRewinds;
+
+        /// <summary>정비에서 한 일의 수와 마지막 것.</summary>
+        public int MaintActions { get; private set; }
+        public MaintAction LastMaintAction { get; private set; }
+
+        void Did(MaintAction action)
+        {
+            MaintActions++;
+            LastMaintAction = action;
+        }
+
+        /// <summary>이 거래 뒤에 거래가 더 있는가. 마지막 보스의 마지막 거래 뒤에는 없다.</summary>
+        public bool HasNextDeal { get { return NextBoss != null; } }
+
+        /// <summary>다음 거래. 액트의 끝이면 다음 보스의 첫 거래다. HasNextDeal이 false면 빈 값이다.</summary>
+        public RoundDef NextRound
+        {
+            get
+            {
+                BossDef next = NextBoss;
+                if (next == null) return default(RoundDef);
+                return next.rounds[next == boss && !actAdvancePending ? RoundIndex + 1 : 0];
+            }
+        }
+
+        /// <summary>다음 거래의 보스. 없으면 null.</summary>
+        public BossDef NextBoss
+        {
+            get
+            {
+                if (!actAdvancePending && RoundIndex + 1 < boss.rounds.Length) return boss;
+                return ActIndex + 1 < acts.Length ? acts[ActIndex + 1] : null;
+            }
+        }
+
+        void ResetRewards()
+        {
+            Streak = 0;
+            bonusRewinds = 0;
+            MaintActions = 0;
+            LastMaintAction = MaintAction.None;
+            Summary.Reset();
+            lootOffer.Clear();
+        }
+
+        /// <summary>도장이 찍힌 순간에 보여 줄 것. 실패에는 아깝게 모자란 정도만 남는다.</summary>
+        void JudgeRewards(DealResult r)
+        {
+            r.worstDeg = recorder.Count > 0 ? Rewards.WorstDeg(r) : 0f;
+            r.grade = Rewards.Grade(r.outcome, r.worstDeg, ToleranceDeg, Mods.env);
+            if (r.outcome == DealOutcome.Unlevel)
+            {
+                r.missDeg = Math.Max(0f, r.worstDeg - ToleranceDeg);
+                r.nearMiss = r.missDeg <= Rewards.NearMissDeg;
+            }
+            if (r.outcome != DealOutcome.Success) return;
+            r.payoutDueG = Round.requiredBars * Round.payoutPerBarG;
+            r.combos = Combos.Find(layout, bag);
+            r.newCombos = r.combos & ~KnownCombos;
+            if (r.newCombos != Combo.None) r.feats |= DealFeat.NewCombo;
+
+            // 보스가 가져갈 금괴의 겉무게와 진짜 무게
+            float owed = 0f, given = 0f;
+            for (int i = 0; i < layout.placed.Count; i++)
+            {
+                ItemInstance it = bag.Find(layout.placed[i].uid);
+                if (it == null || !model.IsBarVisible(it.uid, ClothStripped)) continue;
+                owed += it.data.declaredMassKg;
+                given += it.BagMassKg;
+            }
+            r.swindledKg = Math.Max(0f, owed - given);
+            if (owed > 0f && r.swindledKg * 100f >= owed * Rewards.BigSwindlePercent) r.feats |= DealFeat.BigSwindle;
+            if (r.maxAbsDeg >= boss.collapseDeg * Rewards.NearCollapseRatio) r.feats |= DealFeat.NearCollapse;
+            if (r.worstDeg > ToleranceDeg * Rewards.HairlineRatio) r.feats |= DealFeat.Hairline;
+            if (RewindLeft < RewindsThisDeal) r.feats |= DealFeat.RewindSave;
+            if (placementBase <= Rewards.SwiftSec) r.feats |= DealFeat.Swift;
+            for (int s = Math.Max(0, StampStartStep - Rewards.LateReturnSteps); s < StampStartStep && s < recorder.Count; s++)
+                if (Math.Abs(recorder.ThetaAt(s)) > ToleranceDeg) { r.feats |= DealFeat.LateReturn; break; }
+        }
+
+        void CommitRewards(DealResult r)
+        {
+            lootOffer.Clear();
+            Summary.deals++;
+            if (r.outcome != DealOutcome.Success)
+            {
+                if (r.outcome != DealOutcome.Forfeit) Streak = 0;
+                r.streak = Streak;
+                return;
+            }
+            if (r.suspicionAdded == 0) r.feats |= DealFeat.Clean;
+            KnownCombos |= r.combos;
+            Streak++;
+            r.streak = Streak;
+            r.lootScore = Rewards.LootScore(r.grade, r.feats, Streak);
+
+            Summary.wins++;
+            Summary.grades[(int)r.grade]++;
+            Summary.points += Rewards.Points(r.grade, r.feats);
+            Summary.combosFound += Combos.CountOf(r.newCombos);
+            Summary.swindledKg += r.swindledKg;
+            Summary.totalPayoutG += r.payoutG;
+            Summary.bestPayoutG = Math.Max(Summary.bestPayoutG, r.payoutG);
+            Summary.bestStreak = Math.Max(Summary.bestStreak, Streak);
+            if (HasNextDeal && !r.busted) RollLoot(r);
+        }
+
+        // ───────────── 전리품 ─────────────
+
+        static readonly int[] LootCoinPercent = { 10, 15, 25 }, LootEase = { 4, 7, 12 }, LootItemCapG = { 60, 95, 140 };
+
+        /// <summary>
+        /// 전리품 세 장: 덤으로 받는 돈, 공짜 소품, 그리고 의심이나 손질이나 되감기 가운데 지금 쓸모 있는 것.
+        /// 가방이나 다른 난수와 따로 굴려서, 전리품을 고르든 말든 뒤의 진열과 폭주는 같다.
+        /// </summary>
+        void RollLoot(DealResult r)
+        {
+            var g = new XorShift32(unchecked(runSeed * 0x9E3779B1u ^ ((uint)DealNumber * 0x85EBCA6Bu) ^ 0x10075EEDu));
+            g.NextUInt();
+            int tier = RollTier(ref g, r.lootScore);
+            lootOffer.Add(new LootOption { kind = LootKind.Coins, tier = tier, amount = Math.Max(10, r.payoutG * LootCoinPercent[tier] / 100) });
+            tier = RollTier(ref g, r.lootScore);
+            AddItemLoot(ref g, tier, null);
+
+            tier = RollTier(ref g, r.lootScore);
+            float pick = g.NextFloat();
+            bool worn = false;
+            for (int i = 0; i < bag.items.Count && !worn; i++) worn = CanMend(bag.items[i]);
+            bool ease = Suspicion >= 5;
+            if (tier >= 1 && (pick < 0.34f || !ease && !worn)) lootOffer.Add(new LootOption { kind = LootKind.Rewind, tier = tier, amount = 1 });
+            else if (ease && (pick < 0.75f || !worn)) lootOffer.Add(new LootOption { kind = LootKind.Ease, tier = tier, amount = Math.Min(LootEase[tier], Suspicion) });
+            else if (worn) lootOffer.Add(new LootOption { kind = LootKind.Mend, tier = tier, amount = tier >= 2 ? 2 : 1 });
+            else AddItemLoot(ref g, tier, lootOffer[lootOffer.Count - 1].itemId);
+        }
+
+        static int RollTier(ref XorShift32 g, int score)
+        {
+            int jackpot, rare;
+            Rewards.LootOdds(score, out jackpot, out rare);
+            float roll = g.NextFloat() * 100f;
+            return roll < jackpot ? 2 : (roll < jackpot + rare ? 1 : 0);
+        }
+
+        /// <summary>등급에 맞는 값의 소품 한 장. 대박이면 넷에 하나는 그 막에 풀린 밀수품이다.</summary>
+        void AddItemLoot(ref XorShift32 g, int tier, string except)
+        {
+            bool smuggled = tier >= 2 && ActIndex >= 1 && g.NextUInt() % 4u == 0;
+            for (int pass = smuggled ? 0 : 1; pass < 2; pass++)
+            {
+                ItemDef best = null;
+                int seen = 0, cap = LootItemCapG[tier];
+                for (int i = 0; i < catalog.Length; i++)
+                {
+                    ItemDef d = catalog[i];
+                    if (!d.sold || d.id == except || d.contraband != (pass == 0)) continue;
+                    if (pass == 0 ? d.firstAct > ActIndex + 1 : d.priceG > cap || d.priceG * 3 < cap) continue;
+                    seen++;
+                    if (g.NextFloat() * seen < 1f) best = d;
+                }
+                if (best == null) continue;
+                lootOffer.Add(new LootOption { kind = LootKind.Item, itemId = best.id, tier = tier, amount = 1, contraband = best.contraband });
+                return;
+            }
+        }
+
+        static bool CanMend(ItemInstance it) { return !it.IsContraband && !it.data.noWear && it.CanRepair; }
+
+        public bool CanPickLoot(int index, out string reason)
+        {
+            reason = null;
+            if (!LootOpen || index < 0 || index >= lootOffer.Count) { reason = "고를 전리품이 없다"; return false; }
+            LootOption o = lootOffer[index];
+            if (o.kind != LootKind.Item) return true;
+            ItemDef d = FindDef(o.itemId);
+            if (d == null) { reason = "없는 소품이다"; return false; }
+            return CanPay(0, d, out reason);        // 값은 0이지만 가방의 칸과 무게는 본다
+        }
+
+        /// <summary>전리품 하나를 고른다. 나머지는 사라진다.</summary>
+        public bool TryPickLoot(int index, out string reason)
+        {
+            if (!CanPickLoot(index, out reason)) return false;
+            LootOption o = lootOffer[index];
+            switch (o.kind)
+            {
+                case LootKind.Coins: bag.cashG += o.amount; break;
+                case LootKind.Item: bag.Add(FindDef(o.itemId)); break;
+                case LootKind.Ease: Suspicion = Math.Max(0, Suspicion - o.amount); break;
+                case LootKind.Rewind: bonusRewinds += o.amount; break;
+                case LootKind.Mend:
+                    for (int i = 0; i < bag.items.Count; i++)
+                        for (int k = 0; k < o.amount && CanMend(bag.items[i]); k++) bag.items[i].durability++;
+                    break;
+            }
+            lootOffer.Clear();
+            Did(MaintAction.Loot);
+            return true;
+        }
+    }
+}

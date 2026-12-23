@@ -102,7 +102,7 @@ namespace RiggedScale.Core
             float t = rc.StateTime;
             switch (rc.State)
             {
-                case DealState.DealIntro: return 0.55f * V3.Step(0f, 0.35f, t) * (1f - V3.Step(rc.rules.dealIntroSec * 0.8f, rc.rules.dealIntroSec, t));
+                case DealState.DealIntro: return 0.55f * V3.Step(0f, 0.35f, t) * (1f - V3.Step(rc.DealIntroSec * 0.8f, rc.DealIntroSec, t));
                 case DealState.Countdown:
                     if (rc.Phase == CountdownPhase.Inspection) return 0.8f * V3.Step(0f, 0.3f, t);
                     if (rc.Phase == CountdownPhase.Running) return V3.Mix(0.45f, 1f, V3.Step(rc.StampStartStep - 90, rc.StampStartStep - 10, rc.StepIndex));
@@ -358,7 +358,7 @@ namespace RiggedScale.Core
             switch (rc.State)
             {
                 case DealState.DealIntro:
-                    return CameraPose.Mix(Wide, Place, V3.Step(0.10f, 1f, t / Math.Max(0.1f, rc.rules.dealIntroSec)));
+                    return CameraPose.Mix(Wide, Place, V3.Step(0.10f, 1f, t / Math.Max(0.1f, rc.DealIntroSec)));
                 case DealState.CollapseJudge:
                     DealResult r = rc.Result;
                     CameraPose from = CameraPose.Mix(Place, Tense, CountdownFx.Level(rc));
