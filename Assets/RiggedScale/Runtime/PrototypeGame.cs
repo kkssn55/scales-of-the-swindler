@@ -271,6 +271,7 @@ namespace RiggedScale
                 keysDown.Clear();
                 view.mouseDown = false;
                 volumeHeld = false;
+                if (drag != null) drag.Carry();     // 끌던 소품은 손에 붙여 둔다: 돌아와서 누르는 자리에 놓는다
             }
             if (rc == null || IgnoreFocus || Application.isBatchMode) return;
             pause.OnFocusChanged(hasFocus, rc.State);

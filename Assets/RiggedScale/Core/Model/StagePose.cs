@@ -96,22 +96,42 @@ namespace RiggedScale.Core
 
         // ───── 보스 ─────
 
-        /// <summary>보스의 몸이 앞으로 숙인 정도 (0~1): 살피고, 찍고, 가져갈 때 불빛 쪽으로 다가온다.</summary>
+        const float PutAwaySec = 2.05f;         // 되감을 수 있는 2초가 지나면 보스가 몸을 세우고 계약서를 거둔다
+
+        /// <summary>보스의 몸이 앞으로 숙인 정도 (0~1): 살피고, 찍고, 가져갈 때 불빛 쪽으로 다가온다. 구간이 바뀌어도 있던 자세에서 이어진다.</summary>
         public static float Lean(RunController rc)
         {
-            float t = rc.StateTime;
+            float t = rc.StateTime, verdict = DealClock.Verdict(rc);
+            if (verdict >= 0f) return VerdictLean(rc, verdict, rc.Result.outcome, rc.Result.countdownRan ? rc.Result.stepsRun : 0);
             switch (rc.State)
             {
                 case DealState.DealIntro: return 0.55f * V3.Step(0f, 0.35f, t) * (1f - V3.Step(rc.DealIntroSec * 0.8f, rc.DealIntroSec, t));
                 case DealState.Countdown:
-                    if (rc.Phase == CountdownPhase.Inspection) return 0.8f * V3.Step(0f, 0.3f, t);
-                    if (rc.Phase == CountdownPhase.Running) return V3.Mix(0.45f, 1f, V3.Step(rc.StampStartStep - 90, rc.StampStartStep - 10, rc.StepIndex));
-                    return 0.45f;
-                case DealState.CollapseJudge:
-                    if (rc.Result == null || !rc.Result.countdownRan) return 0.3f;
-                    return rc.Result.outcome == DealOutcome.Success ? 1f - V3.Step(0.9f, 1.4f, t) : 1f - 0.4f * V3.Step(0.3f, 0.9f, t);
+                    if (rc.Phase == CountdownPhase.Inspection) return InspectLean * V3.Step(0f, 0.3f, t);
+                    if (rc.Phase == CountdownPhase.Running) return RunLean(rc, rc.StepIndex);
+                    int steps = rc.recorder.Count;
+                    if (steps == 0) return 0f;
+                    float from = DealClock.RewindsVerdict(rc) ? VerdictLean(rc, rc.SinceVerdict, DealOutcome.Unlevel, steps) : RunLean(rc, steps);
+                    return from * (1f - V3.Step(0f, DealClock.RewindReturnSec(rc), t));
                 default: return 0f;
             }
+        }
+
+        const float InspectLean = 0.8f;
+
+        /// <summary>3초의 몸: 살피던 자세를 조금 풀었다가, 도장 구간이 다가오면 바짝 숙인다.</summary>
+        static float RunLean(RunController rc, int step)
+        {
+            float easy = V3.Mix(InspectLean, 0.45f, V3.Step(0f, 45f, step));
+            return V3.Mix(easy, 1f, V3.Step(rc.StampStartStep - 90, rc.StampStartStep - 10, step));
+        }
+
+        static float VerdictLean(RunController rc, float t, DealOutcome outcome, int steps)
+        {
+            float from = steps > 0 ? RunLean(rc, steps) : outcome == DealOutcome.Voided ? InspectLean : 0f;
+            if (outcome == DealOutcome.Success) return from * (1f - V3.Step(0.9f, 1.4f, t));
+            float grim = steps > 0 || outcome == DealOutcome.Voided ? V3.Mix(from, 0.6f, V3.Step(0.3f, 0.9f, t)) : 0.3f * V3.Step(0f, 0.4f, t);
+            return grim * (1f - V3.Step(PutAwaySec, PutAwaySec + 0.6f, t));
         }
 
         public static readonly Vec3f LeanBy = new Vec3f(0.03f, -0.035f, -0.24f);
@@ -160,22 +180,24 @@ namespace RiggedScale.Core
         static readonly Vec3f ContractWait = new Vec3f(-0.60f, StageGeometry.TableY, -0.06f);
         const float ContractWaitYawDeg = 28f, ContractSlideSec = 0.42f;
 
-        /// <summary>계약서가 도장 자리로 나온 정도 (0~1). 종이 울리면 미끄러져 나오고, 되감으면 물러난다.</summary>
+        /// <summary>
+        /// 계약서가 도장 자리로 나온 정도 (0~1). 종이 울리면 미끄러져 나오고, 되감으면 물러난다.
+        /// 성사한 계약서는 다음 거래까지 놓여 있고, 틀어진 것은 되감을 수 있는 동안이 지나면 보스가 거둔다.
+        /// </summary>
         public static float ContractOut(RunController rc)
         {
-            switch (rc.State)
+            float verdict = DealClock.Verdict(rc);
+            if (verdict >= 0f)
             {
-                case DealState.Countdown:
-                    if (rc.Phase == CountdownPhase.Inspection) return V3.Step(0.10f, 0.10f + ContractSlideSec, rc.StateTime);
-                    if (rc.Phase == CountdownPhase.RewindPlayback) return V3.Step(0f, 60f, rc.PlaybackStep);
-                    return 1f;
-                case DealState.CollapseJudge:
-                case DealState.TrueEnding:
-                    return rc.Result != null && rc.Result.countdownRan ? 1f : 0f;
-                case DealState.Maintenance:
-                    return rc.Result != null && rc.Result.outcome == DealOutcome.Success ? 1f : 0f;
-                default: return 0f;
+                DealResult r = rc.Result;
+                if (r.outcome == DealOutcome.Success) return 1f;
+                if (r.countdownRan) return 1f - V3.Step(PutAwaySec, PutAwaySec + ContractSlideSec, verdict);
+                return r.outcome == DealOutcome.Voided ? 1f - V3.Step(0.05f, 0.05f + ContractSlideSec, verdict) : 0f;
             }
+            if (rc.State != DealState.Countdown) return 0f;
+            if (rc.Phase == CountdownPhase.Inspection) return V3.Step(0.10f, 0.10f + ContractSlideSec, rc.StateTime);
+            if (rc.Phase == CountdownPhase.Running) return 1f;
+            return rc.recorder.Count == 0 ? 0f : 1f - V3.Step(0f, DealClock.RewindReturnSec(rc), rc.StateTime);
         }
 
         public static Xform Contract(float k)
@@ -216,70 +238,137 @@ namespace RiggedScale.Core
         /// <summary>쥔 손에서 본 청진판: 주먹이 관을 잡고 청진판은 그 아래에 있다.</summary>
         static readonly Vec3f ProbeGrip = new Vec3f(0f, -0.012f, 0.012f);
 
+        /// <summary>청진기를 다루는 손. reach는 왼손이 쉬는 자리에서 청진기까지 간 정도, held는 청진기가 접시 위로 들려 온 정도, press는 누르는 정도 (모두 0~1).</summary>
+        struct ProbeHand { public float reach, held, press; }
+
+        /// <summary>검사: 손이 청진기를 집어(0.12초) 접시 위로 가져온다. 두드릴 때는 그 청진기로 두드리고, 천을 잡으러 가는 검사에서는 집지 않는다.</summary>
+        static ProbeHand InspectProbe(RunController rc, float t)
+        {
+            return BossChoreography.Uncovers(rc) ? default(ProbeHand) : new ProbeHand { reach = V3.Step(0f, 0.12f, t), held = V3.Step(0.12f, 0.42f, t) };
+        }
+
+        /// <summary>3초: 들고 있다가 1.0~2.0초에 누른다. 천을 잡아챈 손은 돌아와서 집는다. 누르기 0.1초 전부터 내려오고 0.1초에 걸쳐 뗀다.</summary>
+        static ProbeHand RunProbe(RunController rc, float run, int step)
+        {
+            var p = new ProbeHand { reach = 1f, held = 1f };
+            if (rc.ClothStripped)
+            {
+                p.reach = V3.Step(BossFx.SnatchSec, BossFx.SnatchSec + 0.14f, run);
+                p.held = V3.Step(BossFx.SnatchSec + 0.14f, BossFx.SnatchSec + 0.48f, run);
+            }
+            if (rc.Mods.ProbeActive(step)) p.press = 1f;
+            for (int d = 1; d <= 10 && p.press == 0f; d++)
+                if (rc.Mods.ProbeActive(step + d) || rc.Mods.ProbeActive(step - d)) p.press = 1f - V3.Step(0f, 11f, d);
+            return p;
+        }
+
+        /// <summary>성사하지 못한 판정: 청진기를 도로 내려놓고 손을 거둔다.</summary>
+        static ProbeHand VerdictProbe(RunController rc, float t, int steps)
+        {
+            if (steps == 0) return default(ProbeHand);
+            ProbeHand p = RunProbe(rc, steps * ScaleGeometry.Dt, steps);
+            p.held *= 1f - V3.Step(0.05f, 0.38f, t);
+            p.reach *= 1f - V3.Step(0.38f, 0.52f, t);
+            p.press *= 1f - V3.Step(0f, 0.12f, t);
+            return p;
+        }
+
+        static ProbeHand ProbeNow(RunController rc)
+        {
+            float verdict = DealClock.Verdict(rc);
+            if (verdict >= 0f) return VerdictProbe(rc, verdict, rc.Result.countdownRan ? rc.Result.stepsRun : 0);
+            if (rc.State != DealState.Countdown) return default(ProbeHand);
+            if (rc.Phase == CountdownPhase.Inspection) return InspectProbe(rc, rc.StateTime);
+            if (rc.Phase == CountdownPhase.Running) return RunProbe(rc, rc.StateTime - rc.rules.inspectionSec, rc.StepIndex);
+            int steps = rc.recorder.Count;
+            if (steps == 0) return default(ProbeHand);
+            ProbeHand p = DealClock.RewindsVerdict(rc) ? VerdictProbe(rc, rc.SinceVerdict, steps) : RunProbe(rc, steps * ScaleGeometry.Dt, steps);
+            float t = rc.StateTime, back = DealClock.RewindReturnSec(rc);
+            p.held *= 1f - V3.Step(0f, 0.72f * back, t);
+            p.reach *= 1f - V3.Step(0.72f * back, back, t);
+            p.press *= 1f - V3.Step(0f, 0.1f, t);
+            return p;
+        }
+
+        static bool Won(RunController rc) { return DealClock.Verdict(rc) >= 0f && rc.Result.outcome == DealOutcome.Success; }
+        const float ProbeDownSec = 0.28f;       // 성사: 금괴를 놓고 청진기를 내려놓는 시간
+
         /// <summary>
         /// 청진판의 자리 (무대 좌표). 배치할 때는 보스의 왼손 옆 테이블에 놓여 있고, 종이 울리면 보스가 집어 접시에 댄다.
-        /// 판정이 누르는 1.0~2.0초(RoundMods.ProbeActive)에는 접시까지 내려와 있다. held는 손에 들린 정도.
+        /// 판정이 누르는 1.0~2.0초(RoundMods.ProbeActive)에는 접시까지 내려와 있다. 성사하면 쥔 채로 금괴를 끌어오고 나서 내려놓는다. held는 손에 들린 정도.
         /// </summary>
         public static Vec3f Probe(RunController rc, float thetaDeg, out float held)
         {
-            float t = rc.StateTime, press = 0f;
-            held = 0f;
-            if (rc.State == DealState.Countdown)
+            ProbeHand p = ProbeNow(rc);
+            float t = DealClock.Verdict(rc);
+            // 판정 뒤에는 넘어가는 접시를 따라가지 않는다: 손에 들려 있다
+            Vec3f over = Pan(1, t >= 0f ? rc.Result.finalDeg : thetaDeg).Point(V3.Lerp(PropPose.Probe(false), PropPose.Probe(true), p.press));
+            if (Won(rc))
             {
-                if (rc.Phase == CountdownPhase.Inspection) held = V3.Step(0.10f, 0.72f, t);
-                else
-                {
-                    int step = rc.Phase == CountdownPhase.Running ? rc.StepIndex : rc.PlaybackStep;
-                    held = rc.Phase == CountdownPhase.Running ? 1f : V3.Step(0f, 60f, step);
-                    if (rc.Mods.ProbeActive(step)) press = 1f;
-                    else
-                    {
-                        // 누르기 0.1초 전부터 내려오고 0.1초에 걸쳐 뗀다
-                        for (int d = 1; d <= 10 && press == 0f; d++)
-                            if (rc.Mods.ProbeActive(step + d) || rc.Mods.ProbeActive(step - d)) press = 1f - V3.Step(0f, 11f, d);
-                    }
-                }
+                HandPose l, r;
+                BossChoreography.Hands(rc, out l, out r);
+                Vec3f grab = V3.Sub(HandAt(BossChoreography.PlayerPanGrab), ProbeGrip), end = V3.Sub(HandAt(BossChoreography.TakeTarget), ProbeGrip);
+                held = 1f - V3.Step(BossChoreography.TakeEndSec, BossChoreography.TakeEndSec + ProbeDownSec, t);
+                if (t < BossChoreography.TakeStartSec) return V3.Lerp(over, grab, V3.Step(0.08f, BossChoreography.TakeStartSec, t));
+                return t < BossChoreography.TakeEndSec ? V3.Sub(HandAt(l.pos), ProbeGrip) : V3.Lerp(ProbeRest, end, held);
             }
-            else if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan) held = 1f - V3.Step(0.05f, 0.42f, t);
-            Vec3f over = Pan(1, thetaDeg).Point(V3.Lerp(PropPose.Probe(false), PropPose.Probe(true), press));
+            held = p.held;
             Vec3f at = V3.Lerp(ProbeRest, over, held);
             at.y += 0.12f * 4f * held * (1f - held);
+            if (rc.State == DealState.Countdown && rc.Phase == CountdownPhase.Inspection) at.y -= BossChoreography.KnockDrop(rc) * held;
             return at;
+        }
+
+        /// <summary>청진기를 쥐러 가거나 쥔 왼손의 자리.</summary>
+        static void HoldProbe(RunController rc, ref HandView v)
+        {
+            float held, reach;
+            if (Won(rc))
+            {
+                float t = DealClock.Verdict(rc), down = BossChoreography.TakeEndSec + ProbeDownSec;
+                reach = 1f - V3.Step(down, down + 0.16f, t);
+            }
+            else reach = ProbeNow(rc).reach;
+            if (reach <= 0f) return;
+            // 검사에서는 접시로 곧장 가지 않고 청진기부터 집는다
+            Vec3f from = DealClock.Verdict(rc) >= 0f ? v.at : HandAt(BossChoreography.LeftRest);
+            v.at = V3.Lerp(from, V3.Add(Probe(rc, rc.CurrentThetaDeg, out held), ProbeGrip), reach);
+            v.at.y = Math.Max(v.at.y, StageGeometry.TableY);
+            if (reach > 0.8f) v.shape = HandShape.Grip;
         }
 
         static HandView View(RunController rc, HandPose p, int side, Xform body, float back)
         {
             var v = new HandView { stamp = p.holdingStamp, snatching = p.snatching, at = p.holdingStamp ? StampAt(p.pos) : HandAt(p.pos) };
-            bool grip = p.holdingStamp || p.snatching;
-            if (side < 0 && rc.Mods.probeMassKg > 0f && !p.snatching && !p.tapping)
-            {
-                float held;
-                Vec3f probe = Probe(rc, rc.CurrentThetaDeg, out held);
-                if (held > 0f)
-                {
-                    v.at = V3.Lerp(HandAt(BossChoreography.LeftRest), V3.Add(probe, ProbeGrip), V3.Step(0f, 0.25f, held));
-                    grip = true;
-                }
-            }
-            if (side > 0)
-            {
-                // 거래 소개: 오른손이 지금 옮기는 추의 꼭지를 쥔다
-                for (int i = 0; rc.State == DealState.DealIntro && i < rc.Round.weights.Length; i++)
-                {
-                    float k = BossChoreography.WeightProgress(rc, i);
-                    if (k <= 0f || k >= 1f) continue;
-                    grip = true;
-                    v.at = HandOnWeight(BossChoreography.WeightPosition(rc, i), BossChoreography.WeightSize(rc.Round.weights[i].massKg));
-                }
-                if (BossChoreography.TakeProgress(rc) > 0f && BossChoreography.TakeProgress(rc) < 1f) grip = true;
-            }
+            v.shape = p.snapping ? HandShape.Snap : p.holdingStamp || p.snatching || p.taking ? HandShape.Grip : HandShape.Rest;
+            if (side < 0 && rc.Mods.probeMassKg > 0f && !p.snatching) HoldProbe(rc, ref v);
+            if (side > 0 && rc.State == DealState.DealIntro) CarryWeights(rc, ref v);
             v.at.z += back;
-            v.shape = p.snapping ? HandShape.Snap : grip ? HandShape.Grip : HandShape.Rest;
             Reach(ref v, side, body);
             return v;
         }
 
-        static void Reach(ref HandView v, int side, Xform body)
+        /// <summary>거래 소개: 오른손이 추의 꼭지를 쥐고 옮기고, 빈손으로 다음 추의 꼭지를 잡으러 온다.</summary>
+        static void CarryWeights(RunController rc, ref HandView v)
+        {
+            int from, to;
+            float k;
+            if (!BossChoreography.IntroReach(rc, out from, out to, out k))
+            {
+                v.at = OnWeight(rc, to, BossChoreography.WeightPosition(rc, to));
+                v.shape = HandShape.Grip;
+                return;
+            }
+            Vec3f rest = HandAt(BossChoreography.RightRest);
+            Vec3f a = from < 0 ? rest : OnWeight(rc, from, BossChoreography.WeightCell(rc.Round.weights[from]));
+            Vec3f b = to < 0 ? rest : OnWeight(rc, to, BossChoreography.WeightTray);
+            v.at = V3.Lerp(a, b, k);
+            v.at.y += 0.12f * V3.Dist(a, b) * 4f * k * (1f - k);
+        }
+
+        static Vec3f OnWeight(RunController rc, int index, Vec3f at) { return HandOnWeight(at, BossChoreography.WeightSize(rc.Round.weights[index].massKg)); }
+
+        internal static void Reach(ref HandView v, int side, Xform body)
         {
             Vec3f shoulder = Shoulder(body, side);
             v.hand = Hand(v.at, shoulder);
@@ -327,6 +416,68 @@ namespace RiggedScale.Core
         public static Xform LampSway(float deg) { return Xform.Move(LampPivot) * Xform.RotZ(deg) * Xform.Move(V3.Mul(LampPivot, -1f)); }
     }
 
+    /// <summary>
+    /// 플레이어가 끊은 순간의 이음매. 소개를 건너뛰거나 검사 도중에 되감으면 보스가 하던 일이 무엇이었는지 다음 상태가 모른다.
+    /// 그때만 보이던 자리에서 0.22초에 걸쳐 새 자리로 옮긴다. 이어지는 장면에서는 아무 일도 하지 않으므로 자리는 여전히 StagePose가 정한다.
+    /// 등이 꺼진 틈(소개의 첫 순간)에는 붙이지 않는다.
+    /// </summary>
+    public sealed class StageGlue
+    {
+        public const float Sec = 0.22f;
+        const float HandLeast = 0.04f, LeanLeast = 0.08f, SlideLeast = 0.08f;
+
+        Vec3f left, right, probe, leftOff, rightOff, probeOff;
+        float lean, contract, leanOff, contractOff, age, seenAt;
+        DealState state;
+        CountdownPhase phase;
+        bool seen, cut;
+
+        public void Reset() { seen = false; }
+
+        /// <summary>한 프레임의 시작. 이 뒤에 Lean, Hands, Contract, Probe를 한 번씩 부른다.</summary>
+        public void Begin(RunController rc, float dt)
+        {
+            cut = seen && (rc.State != state || rc.Phase != phase || rc.StateTime < seenAt);
+            if (!seen || rc.State == DealState.DealIntro && cut)
+            {
+                cut = false;
+                age = Sec;
+            }
+            else age += dt;
+            if (cut) age = 0f;
+            seen = true;
+            state = rc.State;
+            phase = rc.Phase;
+            seenAt = rc.StateTime;
+        }
+
+        float Left { get { return 1f - V3.Step(0f, Sec, age); } }
+
+        float Join(float now, ref float shown, ref float off, float least)
+        {
+            if (cut) off = Math.Abs(shown - now) > least ? shown - now : 0f;
+            return shown = age >= Sec ? now : now + off * Left;
+        }
+
+        Vec3f Join(Vec3f now, ref Vec3f shown, ref Vec3f off)
+        {
+            if (cut) off = V3.Dist(shown, now) > HandLeast ? V3.Sub(shown, now) : V3.Zero;
+            return shown = age >= Sec ? now : V3.Mad(now, off, Left);
+        }
+
+        public float Lean(float now) { return Join(now, ref lean, ref leanOff, LeanLeast); }
+        public float Contract(float now) { return Join(now, ref contract, ref contractOff, SlideLeast); }
+        public Vec3f Probe(Vec3f now) { return Join(now, ref probe, ref probeOff); }
+
+        public void Hands(Xform body, ref StagePose.HandView l, ref StagePose.HandView r)
+        {
+            l.at = Join(l.at, ref left, ref leftOff);
+            r.at = Join(r.at, ref right, ref rightOff);
+            StagePose.Reach(ref l, -1, body);
+            StagePose.Reach(ref r, 1, body);
+        }
+    }
+
     public struct CameraPose
     {
         public Vec3f pos, target;
@@ -353,8 +504,8 @@ namespace RiggedScale.Core
         public static readonly CameraPose Wide = new CameraPose(new Vec3f(0f, 0.17f, -1.52f), new Vec3f(0f, 0.01f, 0f));
         /// <summary>쏟아지는 금화: 플레이어의 접시 가까이. 화면 왼쪽은 결과 글씨의 자리다.</summary>
         public static readonly CameraPose Gold = new CameraPose(new Vec3f(0.17f, 0.03f, -0.70f), new Vec3f(0.215f, -0.235f, 0f));
-        /// <summary>3초가 끝나갈 때: 조금 낮게 다가선다. 좁아진 시야각에서도 눈금판의 장식이 화면 안에 든다.</summary>
-        public static readonly CameraPose Tense = new CameraPose(new Vec3f(0f, 0.345f, -1.30f), new Vec3f(0f, -0.088f, 0f));
+        /// <summary>3초가 끝나갈 때: 조금 낮게 다가선다. 좁아진 시야각에서도 위로는 눈금판의 장식이, 아래로는 도장이 찍히는 자리가 화면 안에 든다.</summary>
+        public static readonly CameraPose Tense = new CameraPose(new Vec3f(0f, 0.35f, -1.32f), new Vec3f(0f, -0.105f, 0f));
         /// <summary>정비: 저울이 화면 왼쪽으로 비켜 상점 자리를 낸다.</summary>
         public static readonly CameraPose Shop = new CameraPose(new Vec3f(0.44f, 0.30f, -1.30f), new Vec3f(0.36f, -0.12f, 0f));
 

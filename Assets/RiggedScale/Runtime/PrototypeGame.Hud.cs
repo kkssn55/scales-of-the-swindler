@@ -83,12 +83,40 @@ namespace RiggedScale
         {
             // 연출: 3초의 비네트, 되감기의 스캔라인과 플래시. 글과 단추보다 먼저 그려 그 아래에 깔린다
             DrawFxOverlay(Screen.width, Screen.height);
+            Compose();
+            painter.Draw(hud.g, hudScale, Screen.width, Screen.height);
+        }
+
+        void Compose()
+        {
             float was = view.clock;
             FillView();
             float dt = view.clock - was;
             if (replaying) hud.BuildReplay(view, replayClip, replayTime, replayExporting, dt);
             else hud.Build(view, dt);
-            painter.Draw(hud.g, hudScale, Screen.width, Screen.height);
+        }
+
+        /// <summary>
+        /// 글과 단추만 검은 바탕에 따로 그린 그림. 화면이 정말 그려지는지 테스트와 스크린샷이 픽셀로 확인하는 데 쓴다:
+        /// 셰이더와 글꼴을 다 읽고 사각형을 만들어도, 메시의 설정이 틀리면 오류 하나 없이 아무것도 나오지 않는다.
+        /// </summary>
+        public Color32[] HudPicture()
+        {
+            int w = Screen.width, h = Screen.height;
+            if (rc == null || painter == null) return new Color32[w * h];
+            Compose();
+            RenderTexture before = RenderTexture.active;
+            RenderTexture into = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
+            RenderTexture.active = into;
+            GL.Clear(true, true, Color.black);
+            painter.Draw(hud.g, hudScale, w, h);
+            var picture = new Texture2D(w, h, TextureFormat.RGB24, false);
+            picture.ReadPixels(new Rect(0f, 0f, w, h), 0, 0, false);
+            RenderTexture.active = before;
+            RenderTexture.ReleaseTemporary(into);
+            Color32[] pixels = picture.GetPixels32();
+            Destroy(picture);
+            return pixels;
         }
 
         void FillView()
@@ -126,7 +154,6 @@ namespace RiggedScale
         const float ClickMovePx = 8f, ClickSec = 0.35f;     // 이보다 덜 움직이고 빨리 떼면 끌기가 아니라 누르기다
         Vector2 pressAt;
         float pressTime;
-        bool carrying;              // 가방의 소품을 눌러서 집었다: 떼도 손에 붙어 있고, 다시 누르는 자리에 놓는다
         bool volumeHeld;
         float volumeX, volumeW;
 
@@ -141,7 +168,7 @@ namespace RiggedScale
                 return;
             }
             if (button != 0) return;
-            if (carrying)
+            if (drag.Carried)       // 눌러서 집은 소품: 떼도 손에 붙어 있고, 다시 누르는 자리에 놓는다
             {
                 Defer(() => EndDrag(at));
                 return;
@@ -181,7 +208,7 @@ namespace RiggedScale
             {
                 if (drag.Active)
                 {
-                    if (click) carrying = true;
+                    if (click) drag.Carry();
                     else EndDrag(at);
                 }
                 else if (hit.act != HudAct.None && !hit.press) Act(hit);
@@ -367,13 +394,11 @@ namespace RiggedScale
 
         void BeginDrag(int uid)
         {
-            carrying = false;
             if (uid != 0 && drag.Begin(uid)) snapper.Reset();
         }
 
         void EndDrag(Vector2 at)
         {
-            carrying = false;
             if (!drag.Active) return;
             float x = at.x / hudScale, y = at.y / hudScale;
             int cols, rows, col, row;
@@ -389,7 +414,6 @@ namespace RiggedScale
 
         void CancelDrag()
         {
-            carrying = false;
             drag.Cancel();
             EndGhost();
         }

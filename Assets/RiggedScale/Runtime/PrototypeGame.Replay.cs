@@ -16,6 +16,7 @@ namespace RiggedScale
         float replayTime;
         bool replaying, replayExporting;
         int replayStep;                 // 내보내기 전의 화질
+        int replayWarm;                 // 막 연 리플레이의 처음 프레임들
         readonly List<GameObject> replayItemViews = new List<GameObject>();
         readonly List<GameObject> replayWeightViews = new List<GameObject>();
         AudioClip replayAudio;
@@ -52,6 +53,7 @@ namespace RiggedScale
             replayAudio.SetData(mix, 0);
             heartSource.mute = false;
             heartSource.PlayOneShot(replayAudio);
+            replayWarm = 2;
             return true;
         }
 
@@ -99,12 +101,12 @@ namespace RiggedScale
         {
             if (frameStep < 1) frameStep = 1;
             if (!BeginReplay(true)) yield break;
-            Directory.CreateDirectory(dir);
             int written = 0;
             // 한 장씩 찍으므로 느려도 된다: 가장 좋은 화질로. 그래픽 카드 없이 CPU로 그리는 장치에서는 450장이 너무 오래 걸려 한 단계만 올린다
             replayStep = look.Step;
             look.AutoStep = false;
             look.SetStep(NoirLook.SoftwareRenderer ? NoirLook.LowestStep - 1 : 0);
+            if (!Wrote(() => Directory.CreateDirectory(dir))) yield break;
             for (int f = 0; f < ReplayCut.FrameCount; f += frameStep)
             {
                 replayTime = ReplayCut.FrameTime(f);
@@ -112,21 +114,43 @@ namespace RiggedScale
                 yield return new WaitForEndOfFrame();
                 if (!replaying) yield break;        // 도중에 닫았다
                 Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
-                File.WriteAllBytes(Path.Combine(dir, ReplayExport.FrameFile(written + 1)), tex.EncodeToJPG(90));
+                byte[] jpg = tex.EncodeToJPG(90);
                 Destroy(tex);
+                string file = Path.Combine(dir, ReplayExport.FrameFile(written + 1));
+                if (!Wrote(() => File.WriteAllBytes(file, jpg))) yield break;
                 written++;
             }
-            WriteReplaySound(replayClip, dir);
-            File.WriteAllText(Path.Combine(dir, ReplayExport.NoteFile),
+            if (!Wrote(() => WriteReplaySound(replayClip, dir))) yield break;
+            if (!Wrote(() => File.WriteAllText(Path.Combine(dir, ReplayExport.NoteFile),
                 "사기꾼의 저울 리플레이: 거래 " + replayClip.dealNumber + "\n"
                 + "frame_0001.jpg부터 " + written + "장 (30 fps" + (frameStep > 1 ? ", " + frameStep + "장마다 한 장" : "") + "), audio.wav (모노 44.1 kHz, 15초)\n\n"
                 + "영상으로 묶기 (ffmpeg):\n"
-                + ReplayExport.FfmpegLine(frameStep) + "\n");
+                + ReplayExport.FfmpegLine(frameStep) + "\n"))) yield break;
             LastReplayDir = dir;
             LastReplayFrames = written;
             StopReplay();
             view.Say("리플레이를 저장했다: " + dir, false, 6f);
             Debug.Log("[리플레이] 저장: " + dir + " (그림 " + written + "장과 audio.wav)");
+        }
+
+        /// <summary>
+        /// 내보내는 파일을 쓴다. 디스크가 찼거나 폴더를 못 쓰면 내보내기를 그만두고 false.
+        /// 예외를 그대로 두면 코루틴만 죽고, 내보내는 중에는 닫는 글쇠도 받지 않으므로 게임이 리플레이에 갇힌다.
+        /// </summary>
+        bool Wrote(Action write)
+        {
+            try
+            {
+                write();
+                return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning("[리플레이] 저장하지 못했다: " + e.Message);
+                StopReplay();
+                view.Say("리플레이를 저장하지 못했다. 디스크의 빈자리를 확인한다", true, 6f);
+                return false;
+            }
         }
 
         /// <summary>리플레이의 소리 15초를 audio.wav로 쓴다.</summary>
@@ -297,7 +321,14 @@ namespace RiggedScale
         /// <summary>Update에서: 재생 중이면 시간을 흘리고 장면을 옮긴다. 내보내는 중에는 내보내기 쪽이 시각을 정한다.</summary>
         void TickReplay()
         {
-            if (!replayExporting && !HoldTime) replayTime += Time.unscaledDeltaTime;
+            float dt = Time.unscaledDeltaTime;
+            if (replayWarm > 0)
+            {
+                // 소리 15초를 섞느라 멈칫한 시간이 다음 프레임에 실려 온다. 그대로 흘리면 그림이 그만큼 소리를 앞질러 끝까지 어긋난다
+                replayWarm--;
+                dt = Mathf.Min(dt, 0.02f);
+            }
+            if (!replayExporting && !HoldTime) replayTime += dt;
             if (replayTime >= ReplayCut.TotalSec)
             {
                 StopReplay();

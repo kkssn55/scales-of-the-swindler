@@ -67,14 +67,23 @@ Shader "RiggedScale/Hud"
                 float4 rim : TEXCOORD2;
             };
 
+            // 화면의 색은 sRGB로 적혀 있다. 리니어 프로젝트에서는 유니티가 정점 색을 바꿔 주지 않으므로 여기서 바꾼다 (그대로 두면 어두운 판이 회색으로 뜬다)
+            float4 Tone (float4 c)
+            {
+            #ifndef UNITY_COLORSPACE_GAMMA
+                c.rgb = GammaToLinearSpace(c.rgb);
+            #endif
+                return c;
+            }
+
             v2f vert (appdata v)
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
-                o.color = v.color;
+                o.color = Tone(v.color);
                 o.uv0 = v.uv0;
                 o.uv1 = v.uv1;
-                o.rim = v.rim;
+                o.rim = Tone(v.rim);
                 return o;
             }
 

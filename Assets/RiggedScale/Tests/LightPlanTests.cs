@@ -128,10 +128,10 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void Lamp_ChangesOnlyWhereItIsMeantTo()
         {
-            StageFilms.NoJumps("등", f => V3.Of(f.lamp, 0f, 0f), LampEps, (a, b) => !Meant(a, b) && !LeavesJudge(a, b));
+            StageFilms.NoJumps("등", f => V3.Of(f.lamp, 0f, 0f), LampEps, (a, b) => !Meant(a, b));
         }
 
-        [Test, Ignore("판정 화면을 떠나는 프레임에 등이 툭 바뀐다: 성사 1.30 → 1.00, 실패 0.62 → 1.00 (LightPlan.Lamp가 CollapseJudge 밖에서는 바로 1이다)")]
+        [Test]
         public void Lamp_EasesBack_WhenTheVerdictCloses()
         {
             StageFilms.NoJumps("등", f => V3.Of(f.lamp, 0f, 0f), LampEps, LeavesJudge);
@@ -140,10 +140,10 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void ShipSway_MovesWithoutJumps()
         {
-            StageFilms.NoJumps("배의 기울기(도)", f => V3.Of(f.sway, 0f, 0f), 0.3f, (a, b) => a.deal == b.deal && !LeavesJudge(a, b));
+            StageFilms.NoJumps("배의 기울기(도)", f => V3.Of(f.sway, 0f, 0f), 0.3f, (a, b) => a.deal == b.deal);
         }
 
-        [Test, Ignore("밀수선: 판정 화면을 떠나는 프레임에 배의 기울기가 3초가 시작할 때의 값으로 튀어, 카메라와 등이 함께 툭 돈다 (EnvView.ShownStep이 -1이 된다)")]
+        [Test]
         public void ShipSway_CarriesOn_AfterTheVerdict()
         {
             StageFilms.NoJumps("배의 기울기(도)", f => V3.Of(f.sway, 0f, 0f), 0.3f, (a, b) => a.deal == b.deal && LeavesJudge(a, b));

@@ -67,7 +67,7 @@ namespace RiggedScale.Core.Tests
             }
         }
 
-        [Test, Ignore("도장이 찍히는 순간 도장 자리가 화면 아래로 나가 있다: 배치에서는 −0.91인 높이가 긴장이 0.55를 넘으면 −1을 지나 끝에서는 −1.10이 된다")]
+        [Test]
         public void Tense_KeepsTheStampSpotInFrame()
         {
             for (float level = 0f; level <= 1.001f; level += 0.1f)

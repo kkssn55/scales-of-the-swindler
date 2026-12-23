@@ -307,7 +307,7 @@ namespace RiggedScale
             bool ending = rc.State == DealState.TrueEnding;
             SyncGoldPlan();
 
-            float theta = rc.CurrentThetaDeg;
+            float theta = DealClock.Rewinding(rc) ? CollapsePlan.RewindAngle(rc) : rc.CurrentThetaDeg;
             if (collapsing || goldShown) theta = CollapsePlan.BeamAngle(res.finalDeg, ImpactFx.FxTime(rc.SinceVerdict));
             if (goldShown) theta = gold.BeamDeg(theta, rc.SinceVerdict);        // 금화가 쌓이면서 플레이어의 접시가 내려간다
             if (ending) theta = EndingPlan.BeamAngle(rc.EndingTime);
@@ -320,6 +320,8 @@ namespace RiggedScale
             PoseScale(theta, PanSwingDeg());
             SyncPreviewBeam();
             SyncScaleDial(theta);
+            if (HoldTime) glue.Reset();
+            glue.Begin(rc, dt);
             SyncEnvironment(countdown || judge, theta);
             SyncBossWeights();
             SyncBoss(judge && res.outcome == DealOutcome.Success, ending);
@@ -587,7 +589,7 @@ namespace RiggedScale
             }
         }
 
-        /// <summary>성사: 보스의 오른손이 천 밖의 금괴를 제 앞으로 가져간다. 커밋되면 금괴는 저울에서 사라진다.</summary>
+        /// <summary>성사: 보스의 왼손이 천 밖의 금괴를 제 앞으로 가져간다. 커밋되면 금괴는 저울에서 사라진다.</summary>
         void SyncTakenBars()
         {
             float taking = BossChoreography.TakeProgress(rc);
@@ -600,7 +602,7 @@ namespace RiggedScale
                 GameObject view;
                 if (!itemViews.TryGetValue(layout.placed[i].uid, out view)) continue;
                 Vector3 to = root.TransformPoint(V(StagePose.TakenBar(taken)));
-                view.transform.position = Vector3.Lerp(view.transform.position, to, taking) + Vector3.up * (0.10f * 4f * taking * (1f - taking));
+                view.transform.position = Vector3.Lerp(view.transform.position, to, taking) + Vector3.up * BossChoreography.TakeArc(taking);
                 view.transform.rotation = Quaternion.Slerp(view.transform.rotation, root.rotation, taking);
                 taken++;
             }
@@ -799,21 +801,24 @@ namespace RiggedScale
             hand.GetComponent<MeshFilter>().sharedMesh = handMeshes[(int)view.shape];
         }
 
+        readonly StageGlue glue = new StageGlue();      // 소개를 건너뛰거나 검사 중에 되감은 순간의 이음매
+
         void SyncBoss(bool sealVisible, bool ending)
         {
             DressBoss(rc.boss.id);
-            Xform body = StagePose.Boss(StagePose.Lean(rc), V3.Sin(stageClock * 1.3f));
+            Xform body = StagePose.Boss(glue.Lean(StagePose.Lean(rc)), V3.Sin(stageClock * 1.3f));
             Pose(bossBody.transform, body);
             // 진엔딩 2.0초: 악마의 양손이 테이블 밖(보스 쪽, +z)으로 물러난다
             float back = ending ? EndingPlan.RetreatDistance * EndingPlan.HandRetreat(rc.EndingTime, rc.rules.endingRetreatSec) : 0f;
             StagePose.HandView left, right;
             StagePose.Hands(rc, body, back, out left, out right);
+            glue.Hands(body, ref left, ref right);
             PoseHand(handL, armL, left, false);
             PoseHand(handR, armR, right, true);
             ShowProp(stamp, PropModels.Stamp, right.stamp);
             if (right.stamp) stamp.transform.localPosition = V(right.at);
             ShowProp(seal, PropModels.SealMark, sealVisible);
-            Pose(contract.transform, StagePose.Contract(StagePose.ContractOut(rc)));
+            Pose(contract.transform, StagePose.Contract(glue.Contract(StagePose.ContractOut(rc))));
             SyncSnatchedCloth(left);
         }
 
@@ -868,7 +873,7 @@ namespace RiggedScale
             bool hasProbe = mods.probeMassKg > 0f;
             ShowProp(probe, PropModels.Stethoscope, hasProbe);
             float held;
-            if (hasProbe) probe.transform.localPosition = V(StagePose.Probe(rc, theta, out held));
+            if (hasProbe) probe.transform.localPosition = V(glue.Probe(StagePose.Probe(rc, theta, out held)));
 
             if (heatLamp.enabled != rc.HeatLampOn) heatLamp.enabled = rc.HeatLampOn;
             ShowProp(heatLampStand, PropModels.HeatLamp, rc.HeatLampOn);

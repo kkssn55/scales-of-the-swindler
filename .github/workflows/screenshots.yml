@@ -66,6 +66,10 @@ jobs:
             -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
           echo "플레이어 종료 코드 $code"
           grep -E "캡처|프리뷰|Renderer:|Exception|Error" captures/player.log | head -200 || true
+          # 셰이더의 연결 오류처럼 위에 걸리지 않는 것도 볼 수 있게 로그를 통째로 남긴다 (메모리 설정과 호출 기록은 뺀다)
+          echo "::group::player.log"
+          grep -vE "memorysetup|^UnityEngine\.|^RiggedScale\.|^\(Filename|^\s*$" captures/player.log | head -500 || true
+          echo "::endgroup::"
           ls -la captures
           if [ "$code" -ne 0 ]; then
             echo "::group::player.log 끝부분"

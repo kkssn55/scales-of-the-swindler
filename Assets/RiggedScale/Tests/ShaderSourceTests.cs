@@ -44,5 +44,17 @@ namespace RiggedScale.Core.Tests
             Assert.Greater(files, 8);
             Assert.IsEmpty(bad, string.Join(", ", bad));
         }
+
+        /// <summary>저장소에 프로젝트 설정이 없어 감마일지 리니어일지 정해져 있지 않다. 화면의 두 색(칠, 테두리)도 장면처럼 리니어에서 바꿔 준다.</summary>
+        [Test]
+        public void Hud_TurnsItsColorsForALinearProject()
+        {
+            string path = Path.Combine(Dir(), "RsHud.shader");
+            if (!File.Exists(path)) Assert.Ignore("셰이더 폴더가 없는 곳에서 돌고 있다: " + path);
+            string text = File.ReadAllText(path);
+            StringAssert.IsMatch("#ifndef UNITY_COLORSPACE_GAMMA\\s+c\\.rgb = GammaToLinearSpace\\(c\\.rgb\\);", text);
+            StringAssert.Contains("o.color = Tone(v.color);", text);
+            StringAssert.Contains("o.rim = Tone(v.rim);", text);
+        }
     }
 }

@@ -50,6 +50,8 @@ namespace RiggedScale.Core.Tests
         CameraPose camera;
         bool placed;
         float clock, rest;
+        /// <summary>있으면 PrototypeGame처럼 플레이어가 끊은 순간을 잇는다. 없으면 StagePose의 식 그대로 찍는다.</summary>
+        public StageGlue glue;
 
         public StageReel(int act, bool counter = false, uint seed = 20261220u)
         {
@@ -161,7 +163,7 @@ namespace RiggedScale.Core.Tests
             DealResult r = rc.Result;
             bool ran = r != null && r.countdownRan, won = ran && r.outcome == DealOutcome.Success;
             bool pours = won && (rc.State == DealState.CollapseJudge || rc.State == DealState.Maintenance || rc.State == DealState.ActSettlement);
-            float theta = rc.CurrentThetaDeg;
+            float theta = DealClock.Rewinding(rc) ? CollapsePlan.RewindAngle(rc) : rc.CurrentThetaDeg;
             if (pours || ran && rc.State == DealState.CollapseJudge) theta = CollapsePlan.BeamAngle(r.finalDeg, ImpactFx.FxTime(rc.SinceVerdict));
             if (pours)
             {
@@ -181,11 +183,19 @@ namespace RiggedScale.Core.Tests
             camera = placed ? CameraPose.Mix(camera, f.want, CameraPlan.Follow(rc.State, dt)) : f.want;
             placed = true;
             f.camera = camera;
+            if (glue != null)
+            {
+                glue.Begin(rc, dt);
+                f.lean = glue.Lean(f.lean);
+                f.contractOut = glue.Contract(f.contractOut);
+            }
             f.body = StagePose.Boss(f.lean, V3.Sin(clock * 1.3f));
             StagePose.Hands(rc, f.body, 0f, out f.left, out f.right);
+            if (glue != null) glue.Hands(f.body, ref f.left, ref f.right);
             f.contract = StagePose.Contract(f.contractOut);
             float held;
             f.probe = StagePose.Probe(rc, theta, out held);
+            if (glue != null) f.probe = glue.Probe(f.probe);
             f.weights = new Vec3f[rc.Round.weights.Length];
             for (int i = 0; i < f.weights.Length; i++)
             {
@@ -231,12 +241,14 @@ namespace RiggedScale.Core.Tests
         /// 앞뒤 프레임의 걸음보다 eps 넘게 큰 걸음을 모은다. 빠르게 움직이는 것은 앞뒤 걸음도 크므로 걸리지 않고, 순간 이동만 걸린다.
         /// 등이 꺼진 순간은 보이지 않으므로 뺀다. pick이 false인 자리는 세지 않는다.
         /// </summary>
-        public static List<string> Jumps(Func<StageFrame, Vec3f> of, float eps, Func<StageFrame, StageFrame, bool> pick)
+        public static List<string> Jumps(Func<StageFrame, Vec3f> of, float eps, Func<StageFrame, StageFrame, bool> pick) { return Jumps(All, names, of, eps, pick); }
+
+        public static List<string> Jumps(List<StageReel> reels, List<string> titles, Func<StageFrame, Vec3f> of, float eps, Func<StageFrame, StageFrame, bool> pick)
         {
             var worst = new Dictionary<string, KeyValuePair<float, string>>();
-            for (int r = 0; r < All.Count; r++)
+            for (int r = 0; r < reels.Count; r++)
             {
-                List<StageFrame> f = All[r].frames;
+                List<StageFrame> f = reels[r].frames;
                 for (int i = 1; i < f.Count; i++)
                 {
                     float d = Size(of, f, i);
@@ -245,7 +257,7 @@ namespace RiggedScale.Core.Tests
                     string key = Room(f[i - 1]) + " → " + Room(f[i]);
                     KeyValuePair<float, string> old;
                     if (worst.TryGetValue(key, out old) && old.Key >= d) continue;
-                    worst[key] = new KeyValuePair<float, string>(d, key + ": " + d.ToString("0.000") + " (" + Name(r) + ", " + f[i - 1].Where + " → " + f[i].Where + ")");
+                    worst[key] = new KeyValuePair<float, string>(d, key + ": " + d.ToString("0.000") + " (" + titles[r] + ", " + f[i - 1].Where + " → " + f[i].Where + ")");
                 }
             }
             var list = new List<string>();
@@ -419,10 +431,10 @@ namespace RiggedScale.Core.Tests
         [Test] public void LeftHand_GoesAroundTheStand() { ClearOfTheStand(false, false); }
         [Test] public void LeftArm_GoesAroundTheStand() { ClearOfTheStand(false, true); }
 
-        [Test, Ignore("성사 뒤 0.24~0.4초에 오른손이 도장 자리에서 플레이어의 접시로 건너가며 저울 기둥을 뚫고 지난다")]
+        [Test]
         public void RightHand_GoesAroundTheStand() { ClearOfTheStand(true, false); }
 
-        [Test, Ignore("성사 뒤 0.24~0.4초에 오른손이 도장 자리에서 플레이어의 접시로 건너가며 저울 기둥을 뚫고 지난다")]
+        [Test]
         public void RightArm_GoesAroundTheStand() { ClearOfTheStand(true, true); }
 
         // ───── 도장과 계약서 ─────
@@ -476,8 +488,7 @@ namespace RiggedScale.Core.Tests
     }
 
     /// <summary>
-    /// 이어짐: 화면에 있는 것은 두 프레임(1/60초) 사이에 순간 이동하지 않는다.
-    /// 알려진 결함은 따로 두고(Ignore), 나머지 자리에서 새로 튀는 것은 바로 잡는다. 고치면 이름이 Flaw로 끝나는 조건과 Ignore를 함께 지운다.
+    /// 이어짐: 화면에 있는 것은 두 프레임(1/60초) 사이에 순간 이동하지 않는다. StageGlue 없이 StagePose의 식만으로 이어져야 한다.
     /// </summary>
     public class StageContinuityTests
     {
@@ -494,26 +505,22 @@ namespace RiggedScale.Core.Tests
         static Vec3f Body(StageFrame f) { return f.body.Point(V3.Of(0f, 0.45f, 0f)); }
         static Vec3f Probe(StageFrame f) { return f.hasProbe ? f.probe : V3.Zero; }
 
-        static bool LeftFlaw(StageFrame a, StageFrame b) { return InspectionEnds(a, b) || a.hasProbe; }
-        static bool RightFlaw(StageFrame a, StageFrame b) { return b.state == DealState.DealIntro || Rewinds(a, b) || LeavesJudge(a, b) || EntersJudge(a, b); }
-        static bool BodyFlaw(StageFrame a, StageFrame b) { return InspectionEnds(a, b) || Rewinds(a, b) || LeavesJudge(a, b) || EntersJudge(a, b); }
-
         // ───── 튀지 않는 곳 ─────
 
-        [Test] public void LeftHand_MovesWithoutJumps() { StageFilms.NoJumps("왼손", Left, HandEps, (a, b) => !LeftFlaw(a, b)); }
-        [Test] public void RightHand_MovesWithoutJumps() { StageFilms.NoJumps("오른손", Right, HandEps, (a, b) => !RightFlaw(a, b)); }
-        [Test] public void BossBody_MovesWithoutJumps() { StageFilms.NoJumps("보스의 몸", Body, ThingEps, (a, b) => !BodyFlaw(a, b)); }
-        [Test] public void Contract_SlidesWithoutJumps() { StageFilms.NoJumps("계약서", Contract, ThingEps, (a, b) => !InspectionEnds(a, b) && !LeavesJudge(a, b)); }
+        [Test] public void LeftHand_MovesWithoutJumps() { StageFilms.NoJumps("왼손", Left, HandEps, Anywhere); }
+        [Test] public void RightHand_MovesWithoutJumps() { StageFilms.NoJumps("오른손", Right, HandEps, Anywhere); }
+        [Test] public void BossBody_MovesWithoutJumps() { StageFilms.NoJumps("보스의 몸", Body, ThingEps, Anywhere); }
+        [Test] public void Contract_SlidesWithoutJumps() { StageFilms.NoJumps("계약서", Contract, ThingEps, Anywhere); }
 
         [Test]
         public void Weights_FlyWithoutJumps()
         {
-            StageFilms.NoJumps("보스의 추", f => f.weights[0], ThingEps, (a, b) => a.deal == b.deal && !Rewinds(a, b));
-            StageFilms.NoJumps("보스의 마지막 추", f => f.weights[f.weights.Length - 1], ThingEps, (a, b) => a.deal == b.deal && !Rewinds(a, b));
+            StageFilms.NoJumps("보스의 추", f => f.weights[0], ThingEps, (a, b) => a.deal == b.deal);
+            StageFilms.NoJumps("보스의 마지막 추", f => f.weights[f.weights.Length - 1], ThingEps, (a, b) => a.deal == b.deal);
         }
 
         [Test]
-        public void Beam_TurnsWithoutJumps() { StageFilms.NoJumps("빔(도)", f => V3.Of(f.theta, 0f, 0f), 1f, (a, b) => !Rewinds(a, b)); }
+        public void Beam_TurnsWithoutJumps() { StageFilms.NoJumps("빔(도)", f => V3.Of(f.theta, 0f, 0f), 1f, Anywhere); }
 
         [Test]
         public void Camera_FollowsWithoutJumps()
@@ -522,33 +529,146 @@ namespace RiggedScale.Core.Tests
             StageFilms.NoJumps("카메라의 시선", f => f.camera.target, ThingEps, Anywhere);
         }
 
-        // ───── 알려진 결함 ─────
+        // ───── 한때 튀던 이음매 ─────
 
-        [Test, Ignore("거래 소개의 오른손이 추를 놓은 순간 0.33~0.46 m 떨어진 추 자리나 쉬는 자리로 순간 이동한다 (BossChoreography.Hands의 DealIntro)")]
+        [Test]
         public void IntroHand_CarriesOneWeightAfterAnother() { StageFilms.NoJumps("추를 옮기는 오른손", Right, HandEps, (a, b) => b.state == DealState.DealIntro); }
 
-        [Test, Ignore("검사가 끝나는 프레임에 왼손이 접시 위에서 쉬는 자리로 0.85 m 순간 이동한다. 거의 모든 거래에서 보인다")]
+        [Test]
         public void LeftHand_LeavesThePan_WhenTheInspectionEnds() { StageFilms.NoJumps("살피던 왼손", Left, HandEps, InspectionEnds); }
 
-        [Test, Ignore("청진기를 쥔 왼손이 두드림, 천 벗기기, 되감기 앞뒤에서 0.06~0.84 m 순간 이동한다 (StagePose.View와 Probe)")]
-        public void ProbeHand_ReachesAndReturns() { StageFilms.NoJumps("청진기를 쥔 왼손", Left, HandEps, (a, b) => a.hasProbe && !InspectionEnds(a, b)); }
+        [Test]
+        public void ProbeHand_ReachesAndReturns() { StageFilms.NoJumps("청진기를 쥔 왼손", Left, HandEps, (a, b) => a.hasProbe); }
 
-        [Test, Ignore("청진기가 파기, 붕괴, 되감기에서 0.06~0.66 m 순간 이동한다 (StagePose.Probe)")]
+        [Test]
         public void Probe_ReachesAndReturns() { StageFilms.NoJumps("청진기", Probe, ThingEps, Anywhere); }
 
-        [Test, Ignore("되감기를 시작하고 끝낼 때 오른손이 쉬는 자리와 도장 자리 사이를 0.55 m 순간 이동한다")]
+        [Test]
         public void RightHand_OnRewind() { StageFilms.NoJumps("되감을 때의 오른손", Right, HandEps, Rewinds); }
 
-        [Test, Ignore("도장이 내려온 뒤 무너지면 오른손이 0.12 m 튀어 오르고, 성사 화면이 닫히면 0.17 m 순간 이동한다")]
+        [Test]
         public void RightHand_WhenTheVerdictStartsOrCloses() { StageFilms.NoJumps("판정 화면 앞뒤의 오른손", Right, HandEps, (a, b) => LeavesJudge(a, b) || EntersJudge(a, b)); }
 
-        [Test, Ignore("StagePose.Lean이 상태가 바뀔 때마다 끊긴다: 보스의 머리가 0.09~0.19 m 튄다")]
-        public void BossBody_LeansSmoothlyAcrossStates() { StageFilms.NoJumps("보스의 몸", Body, ThingEps, BodyFlaw); }
+        [Test]
+        public void BossBody_LeansSmoothlyAcrossStates() { StageFilms.NoJumps("보스의 몸", Body, ThingEps, (a, b) => a.state != b.state || a.phase != b.phase); }
 
-        [Test, Ignore("실패, 파기, 적발 뒤에 펼쳐 둔 계약서가 0.47 m 순간 이동한다 (StagePose.ContractOut)")]
+        [Test]
         public void Contract_IsPutAwaySmoothly() { StageFilms.NoJumps("계약서", Contract, ThingEps, (a, b) => InspectionEnds(a, b) || LeavesJudge(a, b)); }
 
-        [Test, Ignore("판정 화면에서 되감으면 넘어가던 빔이 한 프레임에 마지막 각도로 돌아온다")]
+        [Test]
         public void Beam_OnRewind() { StageFilms.NoJumps("되감을 때의 빔(도)", f => V3.Of(f.theta, 0f, 0f), 1f, Rewinds); }
+
+        // ───── 플레이어가 끊은 순간 ─────
+
+        /// <summary>한 프레임에 이보다 멀리 가면 순간 이동이다. 가장 빠른 손(추를 옮기는 손)도 이보다 느리다.</summary>
+        const float Teleport = 0.17f;
+
+        /// <summary>상태가 바뀌는 프레임. 그 앞에서 손이 한창 움직이다 멈추는 것은 끊은 것이지 튄 것이 아니다.</summary>
+        static bool Cuts(StageFrame a, StageFrame b) { return a.state != b.state || a.phase != b.phase; }
+
+        static void Watch(string what, bool glued, Action<StageReel> play)
+        {
+            var reels = new List<StageReel>();
+            var titles = new List<string>();
+            for (int act = 0; act < StageReel.BossIds.Length; act++)
+                foreach (bool counter in new[] { false, true })
+                {
+                    var reel = new StageReel(act, counter);
+                    if (glued) reel.glue = new StageGlue();
+                    play(reel);
+                    reels.Add(reel);
+                    titles.Add(reel.rc.boss.id + (counter ? "(카운터)" : ""));
+                }
+            var bad = new List<string>();
+            bad.AddRange(StageFilms.Jumps(reels, titles, Left, HandEps, Cuts));
+            bad.AddRange(StageFilms.Jumps(reels, titles, Right, HandEps, Cuts));
+            bad.AddRange(StageFilms.Jumps(reels, titles, Body, ThingEps, Anywhere));
+            bad.AddRange(StageFilms.Jumps(reels, titles, Contract, ThingEps, Anywhere));
+            bad.AddRange(StageFilms.Jumps(reels, titles, Probe, HandEps, Anywhere));
+            for (int r = 0; r < reels.Count; r++)
+                for (int i = 1; i < reels[r].frames.Count; i++)
+                {
+                    StageFrame a = reels[r].frames[i - 1], b = reels[r].frames[i];
+                    if (a.Dark || b.Dark) continue;
+                    float far = Math.Max(V3.Dist(Left(a), Left(b)), V3.Dist(Right(a), Right(b)));
+                    if (far > Teleport) bad.Add(titles[r] + ", " + b.Where + ": 손이 한 프레임에 " + far.ToString("0.000") + " m");
+                }
+            Assert.AreEqual(0, bad.Count, what + ":\n" + string.Join("\n", bad.ToArray()));
+        }
+
+        static void Wait(StageReel reel, float sec) { for (float t = 0f; t < sec; t += StageReel.Dt) reel.Tick(); }
+
+        [TestCase(0.52f)]
+        [TestCase(0.6f)]
+        [TestCase(1.1f)]
+        public void SkippedIntro_LetsTheHandsGoHome(float at)
+        {
+            Watch("소개를 " + at + "초에 건너뛰었다", true, reel =>
+            {
+                Wait(reel, at);
+                Assert.IsTrue(reel.rc.SkipIntro());
+                Wait(reel, 0.5f);
+                Assert.AreEqual(BossChoreography.RightRest.x, Right(reel.frames[reel.frames.Count - 1]).x, 1e-4f);
+            });
+        }
+
+        [TestCase(0.2f)]
+        [TestCase(0.6f)]
+        [TestCase(0.95f)]
+        [TestCase(1.4f)]
+        public void RewindingEarly_LetsTheHandsGoHome(float at)
+        {
+            Watch("종을 울리고 " + at + "초에 되감았다", true, reel =>
+            {
+                string why;
+                reel.Run(() => reel.rc.State == DealState.Placement);
+                reel.PlaceBars(at < 0.5f ? 0 : reel.rc.boss.traceUncoverAt);
+                Assert.IsTrue(reel.rc.RingBell(out why), why);
+                Wait(reel, at);
+                reel.rc.RequestRewind();
+                Wait(reel, 0.8f);
+                Assert.AreEqual(DealState.Placement, reel.rc.State);
+                Assert.AreEqual(BossChoreography.LeftRest.x, Left(reel.frames[reel.frames.Count - 1]).x, 1e-4f);
+            });
+        }
+
+        [TestCase(0.1f)]
+        [TestCase(0.9f)]
+        public void RewindingAVoidedDeal_LetsTheHandsGoHome(float at)
+        {
+            Watch("파기되고 " + at + "초에 되감았다", true, reel =>
+            {
+                string why;
+                reel.Run(() => reel.rc.State == DealState.Placement);
+                reel.PlaceBars(reel.rc.boss.traceVoidAt);
+                Assert.IsTrue(reel.rc.RingBell(out why), why);
+                reel.Run(() => reel.rc.State == DealState.CollapseJudge);
+                Wait(reel, at);
+                reel.rc.RequestRewind();
+                Wait(reel, 0.6f);
+                Assert.AreEqual(DealState.Placement, reel.rc.State);
+            });
+        }
+
+        /// <summary>결과를 일찍 넘겨도 손은 하던 일을 마친다. 이음매가 필요 없다: 판정이 난 때부터 센 시각으로 움직인다.</summary>
+        [TestCase(0.05f)]
+        [TestCase(0.35f)]
+        [TestCase(0.75f)]
+        public void ConfirmingEarly_LetsTheHandsFinish(float at)
+        {
+            Watch("결과를 " + at + "초에 넘겼다", false, reel =>
+            {
+                string why;
+                reel.Run(() => reel.rc.State == DealState.Placement);
+                reel.PlaceBars();
+                Assert.IsTrue(reel.rc.RingBell(out why), why);
+                reel.Run(() => reel.rc.State == DealState.CollapseJudge);
+                Wait(reel, at);
+                Assert.IsTrue(reel.rc.ConfirmResult());
+                Assert.AreEqual(DealState.Maintenance, reel.rc.State);
+                Wait(reel, 1.6f);
+                Assert.AreEqual(BossChoreography.LeftRest.x, Left(reel.frames[reel.frames.Count - 1]).x, 1e-4f);
+            });
+        }
     }
 }

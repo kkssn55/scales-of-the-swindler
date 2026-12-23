@@ -86,24 +86,32 @@ namespace RiggedScale.Core
             return (float)Math.Exp(-5.5f * (beats - (float)Math.Floor(beats)));
         }
 
+        /// <summary>판정의 빛이 남아 있는 정도. 결과를 다 보고 나면 0.6초에 보통 불빛으로 돌아온다. 일찍 넘겨도 정비에서 이어서 가라앉는다.</summary>
+        static float Afterglow(float sinceVerdict) { return 1f - V3.Step(3.0f, 3.6f, sinceVerdict); }
+
+        /// <summary>판정 뒤 t초의 등: 성사하면 환해지고, 3초 끝에 틀어지면 죽었다가 반쯤 돌아오고, 3초 없이 끝나면 조금 가라앉는다.</summary>
+        static float Verdict(DealOutcome outcome, bool ran, float t)
+        {
+            if (outcome == DealOutcome.None) return 1f;
+            float v = outcome == DealOutcome.Success ? 1f + 0.30f * V3.Step(0.25f, 0.80f, t) : ran ? Fail(t) : V3.Mix(1f, 0.70f, V3.Step(0f, 0.4f, t));
+            return V3.Mix(1f, v, Afterglow(t));
+        }
+
         /// <summary>등의 세기 (1이 보통).</summary>
         public static float Lamp(RunController rc, float clock)
         {
-            float t = rc.StateTime, v = 1f + 0.018f * V3.Sin(clock * 7.3f) * V3.Sin(clock * 1.9f + 1f);
+            float t = rc.StateTime, v = 1f + 0.018f * V3.Sin(clock * 7.3f) * V3.Sin(clock * 1.9f + 1f), verdict = DealClock.Verdict(rc);
+            if (verdict >= 0f) v *= Verdict(rc.Result.outcome, rc.Result.countdownRan, verdict);
             switch (rc.State)
             {
                 case DealState.DealIntro:
                     v *= rc.RoundIndex == 0 ? Strike(t) : Blink(t);
                     break;
                 case DealState.Countdown:
-                    v *= 1f - 0.20f * CountdownFx.Level(rc) + 0.16f * Beat(rc) * CountdownFx.Level(rc);
-                    break;
-                case DealState.CollapseJudge:
-                    DealResult r = rc.Result;
-                    if (r == null || r.outcome == DealOutcome.None) break;
-                    if (r.outcome == DealOutcome.Success) v *= 1f + 0.30f * V3.Step(0.25f, 0.80f, t);
-                    else if (r.countdownRan) v *= Fail(t);
-                    else v *= V3.Mix(1f, 0.70f, V3.Step(0f, 0.4f, t));
+                    float tense = 1f - 0.20f * CountdownFx.Level(rc) + 0.16f * Beat(rc) * CountdownFx.Level(rc);
+                    // 판정 화면에서 되감으면 꺼져 가던 등에서 이어서 돌아온다
+                    if (rc.StateTime < 0.25f && DealClock.RewindsVerdict(rc)) tense = V3.Mix(Verdict(DealOutcome.Unlevel, true, rc.SinceVerdict), tense, V3.Step(0f, 0.25f, rc.StateTime));
+                    v *= tense;
                     break;
                 case DealState.RunOver:
                     // 껌뻑이다 꺼진다. 완전히 어둡지는 않다: 끝난 판의 저울이 보인다
@@ -182,14 +190,15 @@ namespace RiggedScale.Core
             rig.Fx.x = RewindFx.ChromaticNow(rc);
             rig.Fx.y = RewindFx.Saturation(rc);
             rig.Fx.w = Math.Min(1f, 0.60f * level + 0.25f * level * Beat(rc) + (rc.Suspicion >= BossFx.SnapSuspicion ? 0.22f : 0f));
-            if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan)
+            float t = DealClock.Verdict(rc);
+            if (t >= 0f && rc.Result.countdownRan)
             {
-                float t = rc.StateTime;
+                float after = Afterglow(t);
                 bool won = rc.Result.outcome == DealOutcome.Success;
                 rig.Fx.z = (won ? 0.42f : 0.22f) * (float)Math.Exp(-t / 0.045f);
                 rig.Flash = won ? new Vec4f(1f, 0.90f, 0.66f, 1f) : new Vec4f(1f, 0.30f, 0.20f, 1f);
-                if (won) { rig.Grade.x *= 1f + 0.06f * V3.Step(0.3f, 0.9f, t); rig.Beam.x *= 1f - 0.55f * V3.Step(0.3f, 0.9f, t); }
-                else rig.Fx.w = Math.Max(rig.Fx.w, 0.75f * (1f - V3.Step(0.5f, 1.6f, t)) + 0.15f);
+                if (won) { rig.Grade.x *= 1f + 0.06f * V3.Step(0.3f, 0.9f, t) * after; rig.Beam.x *= 1f - 0.55f * V3.Step(0.3f, 0.9f, t) * after; }
+                else rig.Fx.w = Math.Max(rig.Fx.w, (0.75f * (1f - V3.Step(0.5f, 1.6f, t)) + 0.15f) * after);
             }
         }
 

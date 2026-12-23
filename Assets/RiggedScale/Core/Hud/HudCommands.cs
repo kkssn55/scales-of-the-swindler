@@ -97,7 +97,8 @@ namespace RiggedScale.Core
                 case DealState.Maintenance:
                     if (rc.MaintPhase != MaintenancePhase.Open) return enter || rc.StateTime > VerdictGuardSec ? HudAct.Search : HudAct.None;
                     if (rc.StateTime < VerdictGuardSec) return HudAct.None;
-                    if (rc.LootOpen && !enter) { v.Say("전리품부터 고른다", false); return HudAct.None; }
+                    // 전리품은 넘어가면 사라진다. 어느 글쇠로도 모르고 버릴 수 없다
+                    if (rc.LootOpen) { v.Say("전리품부터 고른다. 1 · 2 · 3", false); return HudAct.None; }
                     return HudAct.NextDeal;
                 case DealState.ActSettlement:
                     if (rc.StateTime < SettlementGuardSec) return HudAct.None;

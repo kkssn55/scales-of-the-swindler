@@ -22,7 +22,7 @@ namespace RiggedScale
 
         string dir;
         PrototypeGame game;
-        int shots, missing;
+        int shots, missing, wordless, unseen;
         float started;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -186,6 +186,9 @@ namespace RiggedScale
             Debug.Log("[캡처] 화면: 셰이더 " + (game.HudSupported ? "사용" : "못 씀") + ", 마지막 장의 조각 " + game.HudQuads + "개, 글꼴에 없던 글자 " + missing + "개");
             if (!game.HudSupported) Fail("화면 셰이더를 쓰지 못한다");
             if (missing > 0) Fail("글꼴에 없는 글자가 있다");
+            Debug.Log("[캡처] 글이 거의 없는 그림 " + wordless + "장, 글이 가려진 그림 " + unseen + "장");
+            if (wordless > shots / 4) Fail("글과 단추가 그려지지 않는다");
+            if (unseen > 0) Fail("그린 글이 찍은 그림에 보이지 않는다");
             Debug.Log("[캡처] 끝. " + shots + "장을 " + dir + "에 저장했다");
             Application.Quit(0);
         }
@@ -681,15 +684,33 @@ namespace RiggedScale
             Texture2D tex = ScreenCapture.CaptureScreenshotAsTexture();
             File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
             File.WriteAllBytes(Path.Combine(dir, "jpg", name + ".jpg"), tex.EncodeToJPG(85));     // 로그로 옮길 때 쓰는 작은 판
+            string words = Words(tex);
             Destroy(tex);
             shots++;
             if (game.HudMissingGlyphs > 0) Debug.LogError("[캡처] " + name + ": 글꼴에 없는 글자 " + game.HudMissingGlyphs + "개");
             missing += game.HudMissingGlyphs;
-            Debug.Log("[캡처] " + name + " (" + Screen.width + "x" + Screen.height + ")");
+            Debug.Log("[캡처] " + name + " (" + Screen.width + "x" + Screen.height + ") " + words);
             game.LookStep = step;
             yield return null;
             yield return null;
             game.HoldTime = held;
+        }
+
+        /// <summary>찍은 그림에 글이 보이는가: 글과 단추만 따로 그려, 밝은 글자의 자리가 찍은 그림에서도 밝은지 센다.</summary>
+        string Words(Texture2D shot)
+        {
+            Color32[] only = game.HudPicture(), all = shot.GetPixels32();
+            if (only.Length != all.Length) return "크기가 달라 글을 세지 못했다";
+            int bright = 0, seen = 0;
+            for (int i = 0; i < only.Length; i++)
+            {
+                if (only[i].r + only[i].g + only[i].b < 480) continue;
+                bright++;
+                if (all[i].r + all[i].g + all[i].b > 330) seen++;
+            }
+            if (bright < 300) wordless++;
+            else if (seen < bright * 0.4f) unseen++;
+            return "글 " + bright + "픽셀 가운데 " + (bright == 0 ? 0 : seen * 100 / bright) + "%가 보인다";
         }
 
         static ItemInstance FirstInBag(RunController rc, string id)

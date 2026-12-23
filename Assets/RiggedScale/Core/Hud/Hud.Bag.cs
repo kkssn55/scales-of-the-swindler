@@ -134,10 +134,27 @@ namespace RiggedScale.Core
             if (it.data.massCountsOnScale) g.Text(F2(it.BagMassKg), sx + sw - 7f, py, 13f, Ivory.Fade(onPan ? 0.5f : 0.95f), Ivory.Fade(onPan ? 0.5f : 0.95f), HudAlign.Right, HudFont.Sans, 1.8f, Black.Fade(0.8f), 0f);
             // 흔적: 보스가 살필 때 걸리는 것
             for (int k = 0; k < Math.Min(5, it.TraceTotal); k++) g.Ring(sx + sw - 9f - k * 10f, sy + 10f, 3.6f, 3.6f, Red);
+            // 시한 장치: 겉이나 속의 것이 몇 초에 터지거나 켜지는가. 속의 그림과 흔적 점 사이에 적고, 좁으면 설명에 맡긴다
+            for (int k = 0; size >= 46f && k <= it.CoreCount; k++)
+            {
+                ItemInstance part = k == 0 ? it : it.CoreAt(k - 1);
+                if (part == null || !part.data.hasTimer) continue;
+                float right = sx + sw - 6f - 10f * Math.Min(5, it.TraceTotal);
+                float left = use == BagUse.Tidy ? sx + 20f : sx + 4f + (it.CoreCount > 0 ? size * (0.08f + 0.32f * it.CoreCount) : 0f);
+                string when = Tick(part.Timer) + (part.data.hasTimer2 ? "~" + Tick(part.Timer2) : "") + "초";
+                if (Fit(when, right - left, 14f) < 12.5f) when = Tick(part.Timer) + "초~";
+                float px = Fit(when, right - left, 14f);
+                Ink fuse = Ink.Hex(0xFFB45A).Fade(onPan ? 0.6f : 1f);
+                if (px >= 12.5f) g.Text(when, right, sy + 12f, px, fuse, fuse, HudAlign.Right, HudFont.Sans, 2f, Black.Fade(0.85f), 0f);
+                break;
+            }
             if (it.IsRampage && !onPan) g.Text("폭주", sx + sw * 0.5f, sy + size * 0.70f, 16f, Ink.Hex(0xFFC0AE), Red, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
             if (act == HudAct.Combine) g.Text(it.uid == a ? "여기 심기" : "심기", sx + sw * 0.5f, sy + size * 0.46f, 17f, Green, Green, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
             if (use == BagUse.Tidy) g.Text((slot + 1).ToString(), sx + 9f, sy + 13f, 13f, Muted);
         }
+
+        /// <summary>초를 짧게: 2.0은 "2", 0.5는 "0.5".</summary>
+        static string Tick(float sec) { return sec.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture); }
 
         void SackSlot(int sack, int slot, float x, float y, float size, float gap, int perRow, BagUse use)
         {

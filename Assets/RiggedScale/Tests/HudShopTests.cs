@@ -134,6 +134,21 @@ namespace RiggedScale.Tests
         }
 
         [Test]
+        public void Loot_IsNeverSkippedByAKey([Values(false, true)] bool enter)
+        {
+            RunController rc = At(1, 0);
+            rc.lootOffer.Clear();
+            for (int i = 0; i < 3; i++) rc.lootOffer.Add(Offers[i]);
+            HudView v;
+            See(rc, out v);
+            rc.Tick(1f);
+            Assert.AreEqual(HudAct.None, HudCommands.Primary(v, enter), "모르고 전리품을 버리지 않는다");
+            string why;
+            Assert.IsTrue(rc.TryPickLoot(0, out why), why);
+            Assert.AreEqual(HudAct.NextDeal, HudCommands.Primary(v, enter));
+        }
+
+        [Test]
         public void Shop_FitsInEveryAct([Range(0, 4)] int act, [Range(0, 2)] int deal)
         {
             RunController rc = At(act, deal);

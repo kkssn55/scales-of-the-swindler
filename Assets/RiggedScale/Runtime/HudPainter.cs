@@ -23,6 +23,7 @@ namespace RiggedScale
         };
         static readonly int[] FontIds = { Shader.PropertyToID("_FontSans"), Shader.PropertyToID("_FontBlack"), Shader.PropertyToID("_FontSerif") };
         static readonly int IconsId = Shader.PropertyToID("_Icons");
+        static readonly Bounds Everywhere = new Bounds(Vector3.zero, Vector3.one * 100000f);
 
         readonly HudMesh quads = new HudMesh();
         readonly Font[] fonts = new Font[3];
@@ -90,8 +91,8 @@ namespace RiggedScale
             material.SetTexture(IconsId, HudIcons.Sheet);
             GL.PushMatrix();
             GL.LoadPixelMatrix(0f, width, height, 0f);
-            material.SetPass(0);
-            Graphics.DrawMeshNow(mesh, Matrix4x4.identity);
+            if (material.SetPass(0)) Graphics.DrawMeshNow(mesh, Matrix4x4.identity);
+            else Debug.LogError("[화면] RsHud 셰이더를 걸지 못했다");
             GL.PopMatrix();
         }
 
@@ -125,7 +126,13 @@ namespace RiggedScale
                 mesh.subMeshCount = 1;
             }
             mesh.SetVertexBufferData(quads.vertices, 0, 0, quads.count, 0, Quiet);
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, quads.count / 4 * 6, MeshTopology.Triangles), Quiet);
+            // 범위를 다시 재지 말라고 했으므로(Quiet) 쓰는 정점 수와 크기도 직접 적는다. 비워 두면 정점이 0개인 메시로 여겨 아무것도 그리지 않는다
+            var part = new SubMeshDescriptor(0, quads.count / 4 * 6, MeshTopology.Triangles);
+            part.firstVertex = 0;
+            part.vertexCount = quads.count;
+            part.bounds = Everywhere;
+            mesh.SetSubMesh(0, part, Quiet);
+            mesh.bounds = Everywhere;
         }
 
         // ───── HudMesh가 묻는 것 ─────
