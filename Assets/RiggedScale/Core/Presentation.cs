@@ -777,21 +777,24 @@ namespace RiggedScale.Core
         /// <summary>던지기 전에 들고 있는 자리: 플레이어 접시 위쪽. 접시 바깥(오른쪽)에 두면 오른쪽 패널에 가려진다.</summary>
         public static readonly Vec3f Hand = new Vec3f(ScaleGeometry.PanCenterX - 0.02f, 0.14f, -0.12f);
 
-        /// <summary>다시 보기에서 날아오는 자리: 화면 아래 끝의 바깥, 보는 사람의 손. 다시 보기에는 예약해 둔 소품이 떠 있지 않다.</summary>
-        public static readonly Vec3f FromViewer = new Vec3f(0.12f, -0.10f, -0.85f);
-        public const float ReplayArcSec = 0.4f;     // 더 먼 데서 오므로 조금 더 오래 난다
+        /// <summary>
+        /// 다시 보기에서 날아오는 자리: 내 접시 쪽 화면 끝의 바깥. 다시 보기에는 예약해 둔 소품이 떠 있지 않다.
+        /// 보는 사람의 손(화면 아래)에서 던지면 등불이 닿지 않는 앞쪽을 지나 어두운 얼룩으로만 보였고, 자막과 보스의 손에 가렸다.
+        /// </summary>
+        public static readonly Vec3f FromOffstage = new Vec3f(0.80f, -0.12f, -0.26f);
+        public const float ReplayArcSec = 0.5f, ReplayArcHeight = 0.24f;      // 더 먼 데서 오므로 조금 더 오래, 등불 가까이로 난다
 
         /// <summary>지금 그릴 자리와 도는 각도.</summary>
         public static Vec3f Position(RunController rc, ItemDef def, out float turnDeg)
         {
-            return Fly(Hand, ArcSec, def, rc.ThrowCol, rc.ThrowRow, rc.ThrowT, Clock(rc), out turnDeg);
+            return Fly(Hand, ArcSec, ArcHeight, def, rc.ThrowCol, rc.ThrowRow, rc.ThrowT, Clock(rc), out turnDeg);
         }
 
         /// <summary>
         /// 접시 좌표에서의 위치. throwT초에 보스 접시의 칸에 닿도록 그 arcSec초 전에 from을 떠나, 한 바퀴 돌며 호를 그린다.
         /// 0초에 던진 것은 3초가 시작되기 전(sec이 음수일 때)에 날아서 시작과 함께 닿는다.
         /// </summary>
-        public static Vec3f Fly(Vec3f from, float arcSec, ItemDef def, int col, int row, float throwT, float sec, out float turnDeg)
+        public static Vec3f Fly(Vec3f from, float arcSec, float arcHeight, ItemDef def, int col, int row, float throwT, float sec, out float turnDeg)
         {
             Vec3f cell, size;
             float yaw;
@@ -802,7 +805,7 @@ namespace RiggedScale.Core
             if (k >= 1f) return cell;
             if (!(k > 0f)) return from;
             turnDeg = -360f * (1f - k);
-            return new Vec3f(from.x + (cell.x - from.x) * k, from.y + (cell.y - from.y) * k + ArcHeight * (float)Math.Sin(Math.PI * k), from.z + (cell.z - from.z) * k);
+            return new Vec3f(from.x + (cell.x - from.x) * k, from.y + (cell.y - from.y) * k + arcHeight * (float)Math.Sin(Math.PI * k), from.z + (cell.z - from.z) * k);
         }
     }
 

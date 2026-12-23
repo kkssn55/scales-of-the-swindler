@@ -617,7 +617,7 @@ namespace RiggedScale
             yield return Until(() => rc.Result != null && rc.Result.committed);
             if (rc.Result.outcome != DealOutcome.Success || !game.CanReplay) Fail("던져서 성사한 거래의 리플레이가 없다: " + rc.Result.outcome);
             string[] throwNames = { "57-replay-throw-flight", "58-replay-throw-landed", "59-replay-throw-stamp", "60-replay-throw-collapse", "61-replay-throw-money" };
-            float[] throwTimes = { 3.80f, 4.6f, 6.2f, 7.4f, 10.4f };
+            float[] throwTimes = { 3.75f, 4.6f, 6.2f, 7.4f, 10.4f };
             game.HoldTime = true;
             for (int i = 0; i < throwNames.Length; i++)
             {
@@ -759,11 +759,15 @@ namespace RiggedScale
                 Destroy(tex);
             }
             game.LookStep = step;
-            int changed = 0;
+            int changed = 0, lit = 0;        // lit: 소품이 있는 자리 가운데 어둠에 묻히지 않고 눈에 띄는 픽셀
             for (int i = 0; i < shot[0].Length; i++)
-                if (Differ(shot[0][i], shot[1][i]) > 60 && Differ(shot[0][i], shot[2][i]) < 30) changed++;
-            Debug.Log("[캡처] " + name + ": 던진 소품 " + (on ? "켜짐" : "꺼짐") + ", 화면의 (" + at.x.ToString("0") + ", " + at.y.ToString("0") + "), 달라진 픽셀 " + changed + "개");
-            if (must && changed < 200) Fail(name + ": 던진 소품이 그림에 보이지 않는다 (" + changed + "픽셀)");
+            {
+                if (Differ(shot[0][i], shot[1][i]) <= 60 || Differ(shot[0][i], shot[2][i]) >= 30) continue;
+                changed++;
+                if (Mathf.Max(shot[0][i].r, Mathf.Max(shot[0][i].g, shot[0][i].b)) >= 110) lit++;
+            }
+            Debug.Log("[캡처] " + name + ": 던진 소품 " + (on ? "켜짐" : "꺼짐") + ", 화면의 (" + at.x.ToString("0") + ", " + at.y.ToString("0") + "), 달라진 픽셀 " + changed + "개, 그 가운데 밝은 것 " + lit + "개");
+            if (must && lit < 200) Fail(name + ": 던진 소품이 그림에 보이지 않는다 (밝은 픽셀 " + lit + "개)");
         }
 
         static int Differ(Color32 a, Color32 b)

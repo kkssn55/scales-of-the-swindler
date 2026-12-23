@@ -150,13 +150,13 @@ namespace RiggedScale.Core
         }
 
         /// <summary>
-        /// 던진 소품이 컷의 t초에 있는 자리. 닿기 ThrowView.ReplayArcSec초 전에 화면 아래에서 날아 들어온다. 그 전과, 닿기 전에 저울이 무너진 거래의
+        /// 던진 소품이 컷의 t초에 있는 자리. 닿기 ThrowView.ReplayArcSec초 전에 화면 오른쪽에서 날아 들어온다. 그 전과, 닿기 전에 저울이 무너진 거래의
         /// 판정 뒤에는 false (보이지 않는다). 3초 구간은 기록한 스텝의 시각을 쓰므로 소품이 닿는 순간과 저울이 기우는 순간이 맞는다.
         /// </summary>
         public static bool Thrown(ReplayClip clip, ReplayItem item, float t, out Vec3f pos, out float turnDeg)
         {
             float sec = t < PlacementEnd ? t - PlacementEnd : StepAt(clip, t) * ScaleGeometry.Dt;
-            pos = ThrowView.Fly(ThrowView.FromViewer, ThrowView.ReplayArcSec, item.def, item.cell.x, item.cell.y, item.throwT, sec, out turnDeg);
+            pos = ThrowView.Fly(ThrowView.FromOffstage, ThrowView.ReplayArcSec, ThrowView.ReplayArcHeight, item.def, item.cell.x, item.cell.y, item.throwT, sec, out turnDeg);
             return sec > item.throwT - (t < CountdownEnd ? ThrowView.ReplayArcSec : 0f);
         }
 
