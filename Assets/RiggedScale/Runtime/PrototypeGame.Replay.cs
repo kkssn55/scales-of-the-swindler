@@ -337,7 +337,7 @@ namespace RiggedScale
                 GUI.DrawTexture(new Rect(0f, 0f, w, h), Texture2D.whiteTexture);
                 GUI.color = new Color(1f, 1f, 1f, a);
                 GUI.Label(new Rect(0f, h * 0.36f, w, 80f), "사기꾼의 저울", replayTitleStyle);
-                GUI.Label(new Rect(0f, h * 0.36f + 84f, w, 50f), "RIGGED SCALE", replayTextStyle);
+                GUI.Label(new Rect(0f, h * 0.36f + 84f, w, 50f), "Scales of the Swindler", replayTextStyle);
                 GUI.color = before;
             }
 
