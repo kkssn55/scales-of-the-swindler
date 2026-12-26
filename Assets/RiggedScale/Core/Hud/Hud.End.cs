@@ -323,10 +323,18 @@ namespace RiggedScale.Core
             g.Alpha(was);
 
             // 다시 하는 단추
-            float bw = cw * 0.58f, sw = cw - bw - 14f;
-            Button(x, by, bw, 70f, "다시 한 판", Look.Gold, HudAct.NewRun, key: "Space", size: 32f);
-            Button(x + bw + 14f, by, sw, 70f, "같은 판으로", Look.Plain, HudAct.SameSeed, size: 23f);
+            EndButtons(x, by, cw);
             NewRunChoice(cx, by + 84f);
+        }
+
+        void EndButtons(float x, float y, float cw)
+        {
+            bool paths = !v.demo && rc.FinalFate != Fate.None;
+            float bw = cw * (paths ? 0.40f : 0.58f);
+            float sw = paths ? (cw - bw - 24f) * 0.5f : cw - bw - 12f;
+            Button(x, y, bw, 70f, "다시 한 판", Look.Gold, HudAct.NewRun, key: "Space", size: paths ? 25f : 32f);
+            Button(x + bw + 12f, y, sw, 70f, "같은 판으로", Look.Plain, HudAct.SameSeed, size: 22f);
+            if (paths) Button(x + cw - sw, y, sw, 70f, "결말 지도", Look.Plain, HudAct.Route, size: 23f);
         }
 
         static int Counted(int to, float t, int index) { return (int)Math.Round(to * (double)V3.Step(0.35f + index * 0.08f, 0.95f + index * 0.08f, t)); }
@@ -489,8 +497,7 @@ namespace RiggedScale.Core
             g.Text(run, cx, 506f, 18f, Ivory, HudAlign.Center);
             g.Alpha(V3.Step(0.3f, 0.7f, t));
             float x = cx - EndColumnW * 0.5f, by = h - 18f - ChoiceH - 14f - 78f;
-            Button(x, by, 370f, 70f, "다시 한 판", Look.Gold, HudAct.NewRun, key: "Space", size: 32f);
-            Button(x + 384f, by, EndColumnW - 384f, 70f, "같은 판으로", Look.Plain, HudAct.SameSeed, size: 23f);
+            EndButtons(x, by, EndColumnW);
             NewRunChoice(cx, by + 84f);
             ReplayButtons();
             g.Alpha(was);

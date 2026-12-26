@@ -19,6 +19,15 @@ namespace RiggedScale.Core
             string why = null;
             switch (hit.act)
             {
+                case HudAct.Route:
+                    if (rc.FinalFate == Fate.None || v.demo) return true;
+                    v.route = v.routeSeen = true;
+                    v.focusFate = rc.FinalFate;
+                    return true;
+                case HudAct.InspectFate:
+                    if (v.route && hit.a >= 1 && hit.a <= 4) v.focusFate = (Fate)hit.a;
+                    return true;
+                case HudAct.CloseRoute: v.route = false; return true;
                 case HudAct.PlaceCell:
                     if (v.drag == null || !v.drag.Carried) return true;
                     if (!v.drag.CanDropAt(hit.a, hit.b, out _, out why) || !v.drag.DropAt(hit.a, hit.b, out why))
@@ -101,6 +110,7 @@ namespace RiggedScale.Core
         {
             RunController rc = v.rc;
             if (v.atDoor) return HudAct.Enter;
+            if (v.route) return HudAct.CloseRoute;
             switch (rc.State)
             {
                 case DealState.DealIntro: return HudAct.Skip;

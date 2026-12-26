@@ -1,0 +1,152 @@
+using System;
+
+namespace RiggedScale.Core
+{
+    public sealed partial class Hud
+    {
+        static string FateTitle(Fate fate)
+        {
+            switch (fate)
+            {
+                case Fate.Paid: return "완납 도장";
+                case Fate.Defaulted: return "압류 딱지";
+                case Fate.Caught: return "들통난 수법";
+                default: return "장부의 재";
+            }
+        }
+
+        static Ink FateColor(Fate fate)
+        {
+            switch (fate)
+            {
+                case Fate.Paid: return Gold;
+                case Fate.Defaulted: return Ink.Hex(0xFF9979);
+                case Fate.Caught: return Ice;
+                default: return Green;
+            }
+        }
+
+        // The title is withheld until the player has seen this ending.
+        // Every branch, including unseen ones, gives a concrete next move.
+        string FateClue(Fate fate, bool seen)
+        {
+            switch (fate)
+            {
+                case Fate.Paid: return seen ? "악마가 장부에서 내 이름에 두 줄을 그었다." : "다섯 번째 장부에 마지막 금화를 올려라.";
+                case Fate.Defaulted: return seen ? "아침이 왔다. 문에는 내 이름 대신 붉은 딱지가 붙었다." : "이자까지 치를 현금이 바닥나면 가게도 내 것이 아니다.";
+                case Fate.Caught: return seen ? "종이 울리기도 전에 수갑 소리가 났다." : "속임수가 들키면 저울보다 먼저 의심이 기운다.";
+                default: return seen ? "한 장도 남기지 않았다. 이제 그 누구도 빚진 자가 아니다." : "빚을 다 갚아도 저 장부에는 다른 이름이 남는다.";
+            }
+        }
+
+        string FateHint(Fate fate)
+        {
+            switch (fate)
+            {
+                case Fate.Paid:
+                    if (rc.FinalFate != Fate.Paid) return "5막 마지막 거래까지 버틴 뒤 빚과 외상을 전액 상환하세요.";
+                    if (rc.Cycle == 1) return "2회차가 열렸습니다. 직군을 고르고 감찰관의 수색에 대비하세요.";
+                    if (rc.Cycle == 2 && rc.InspectorPasses < rc.rules.inspectorActs.Length)
+                        return "감찰관 통과 " + rc.InspectorPasses + "회. 두 번 통과하고 전액 상환하면 3회차가 열립니다.";
+                    return "3회차의 마지막 거래에서는 종을 치기 전에 장부를 없앨 수 있습니다.";
+                case Fate.Defaulted:
+                    return "의무 상환을 " + rc.rules.overdueRunOverAt + "번 놓치거나 마지막 빚을 남기면 압류됩니다. 외상도 함께 계산하세요.";
+                case Fate.Caught: return "의심 100% 또는 체포로 끝납니다. 납은 빈 금괴에 심고 드러난 흔적은 천으로 가리세요.";
+                default:
+                    if (v.meta.HighestCycle < 2 && !v.openAll) return "첫 열쇠는 전액 상환. 2회차에서 감찰관을 두 번 통과하고 빚을 모두 갚으세요.";
+                    if (v.meta.HighestCycle < 3 && !v.openAll) return "2회차 감찰관 두 번 통과와 전액 상환으로 3회차를 여세요.";
+                    return "3회차 18번째 거래 뒤에 C4와 납탄 2개를 확보하고, 20번째 거래에서 기폭하세요.";
+            }
+        }
+
+        void PathNode(int index, float cx, float y, float bw, Fate fate, Fate focus, bool seen)
+        {
+            bool here = fate == rc.FinalFate, picked = fate == focus;
+            Ink hue = FateColor(fate);
+            Ink edge = picked ? hue : here ? hue.Fade(0.84f) : seen ? BrassDim : Ink.Hex(0x554D4D);
+            float x = cx - bw * 0.5f;
+            if (picked) g.Glow(cx, y + 57f, bw * 0.7f, 112f, hue.Fade(0.12f));
+            g.Box(x, y, bw, 124f, picked ? Ink.Hex(0x392729) : Ink.Hex(0x211A1C), Ink.Hex(0x120F13), 10f, picked ? 3f : 1.5f, edge);
+            string id = "0" + index;
+            g.Text(id, x + 20f, y + 29f, 21f, seen ? hue : Muted);
+            if (!seen)
+            {
+                g.Ring(cx + bw * 0.5f - 31f, y + 26f, 7f, 3f, Muted, 270f, 180f);
+                g.Box(cx + bw * 0.5f - 41f, y + 26f, 20f, 14f, Muted, 3f);
+            }
+            else g.Text(here ? "이번 결말" : "발견", x + bw - 19f, y + 29f, 19f, here ? hue : Muted, HudAlign.Right);
+            string title = seen ? FateTitle(fate) : "미발견";
+            g.Text(title, cx, y + 81f, Fit(title, bw - 28f, 37f, HudFont.Serif), seen ? Ivory : Muted, HudAlign.Center, HudFont.Serif);
+            g.Hit(new HudHit { act = HudAct.InspectFate, on = true, a = index, x = x, y = y, w = bw, h = 124f });
+        }
+
+        // Trace the actual deals, including losses and forfeits. Each act has
+        // its own length, so a shortened campaign cannot draw phantom deals.
+        void Paths()
+        {
+            float span = Math.Min(w - 96f, 1392f), x = (w - span) * 0.5f, cx = w * 0.5f;
+            float y = h * 0.5f - 423f;
+            Fate fate = rc.FinalFate, focus = v.focusFate;
+            if (focus < Fate.Paid || focus > Fate.Free) focus = fate;
+            int mask = v.meta.seenFates | (1 << ((int)fate - 1)), total = 0;
+            for (int k = 1; k <= 8; k *= 2) if ((mask & k) != 0) total++;
+            g.Box(0f, 0f, w, h, Ink.Hex(0x100B10, 0.88f), Ink.Hex(0x0E080B, 0.98f), 0f, 0f, Black);
+            g.Glow(cx, y + 18f, span * 0.64f, 245f, Brass.Fade(0.10f));
+            GoldText("거래의 끝", x, y + 61f, 58f, HudAlign.Left, HudFont.Serif, 0f);
+            g.Text("발견한 결말   " + total + " / 4", x + span, y + 59f, 28f, GoldTop, HudAlign.Right);
+            g.Text(rc.Cycle + "회차    /    " + rc.DealNumber + "번째 거래    /    의심 " + rc.Suspicion + "%", x, y + 122f, 22f, Ivory);
+            g.Text("금색은 성사   ·   × 는 실패와 포기", x + span, y + 122f, 20f, Muted, HudAlign.Right);
+            g.Box(x, y + 153f, span, 1.5f, BrassDim);
+
+            int acts = rc.acts.Length, num = 0;
+            float step = span / acts, cy = y + 253f, join = y + 323f;
+            float departure = x + (rc.ActIndex + 0.5f) * step;
+            Ink chosen = FateColor(fate), track = Ink.Hex(0x595256);
+            g.Box(x + step * 0.5f, cy - 2f, span - step, 4f, track);
+            if (rc.ActIndex > 0) g.Box(x + step * 0.5f, cy - 2f, step * rc.ActIndex, 4f, Gold);
+            for (int a = 0; a < acts; a++)
+            {
+                float ax = x + (a + 0.5f) * step;
+                string name = (a + 1) + "막  " + rc.acts[a].displayName;
+                g.Text(name, ax, y + 201f, Fit(name, step - 16f, 24f), a <= rc.ActIndex ? GoldTop : Muted, HudAlign.Center);
+                int count = rc.acts[a].rounds.Length;
+                for (int i = 0; i < count; i++)
+                {
+                    float tx = ax + (i - (count - 1) * 0.5f) * Math.Min(36f, (step - 44f) / count);
+                    DealOutcome result = rc.PastDeal(++num);
+                    bool blast = fate == Fate.Free && num == rc.DealNumber;
+                    bool won = result == DealOutcome.Success;
+                    bool played = result != DealOutcome.None;
+                    Ink dot = blast ? Green : won ? Gold : played ? Red : track;
+                    g.Box(tx - 13f, cy - 13f, 26f, 26f, Black, 13f);
+                    if (won || blast) g.Box(tx - 8f, cy - 8f, 16f, 16f, dot, 8f);
+                    else if (played) g.Text("×", tx, cy - 1f, 28f, dot, HudAlign.Center);
+                    else g.Ring(tx, cy, 8f, 3f, dot);
+                }
+            }
+
+            float branch = span / 4f, first = x + branch * 0.5f, last = first + branch * 3f;
+            float target = first + ((int)fate - 1) * branch;
+            g.Box(Math.Min(first, departure), join - 1.5f, Math.Max(last, departure) - Math.Min(first, departure), 3f, track);
+            g.Box(departure - 2f, cy + 18f, 4f, join - cy - 16f, chosen);
+            g.Box(Math.Min(departure, target) - 2f, join - 2f, Math.Abs(target - departure) + 4f, 4f, chosen);
+            for (int i = 1; i <= 4; i++)
+            {
+                float nx = first + (i - 1) * branch;
+                g.Box(nx - 2f, join, 4f, 39f, i == (int)fate ? chosen : track);
+                PathNode(i, nx, y + 361f, branch - 16f, (Fate)i, focus, (mask & (1 << (i - 1))) != 0);
+            }
+
+            bool known = (mask & (1 << ((int)focus - 1))) != 0;
+            string line = FateClue(focus, known), hint = FateHint(focus);
+            g.Text(known ? FateTitle(focus) : "숨은 결말  0" + (int)focus, cx, y + 536f, 23f, FateColor(focus), HudAlign.Center);
+            g.Text(line, cx, y + 599f, Fit(line, span - 80f, 36f, HudFont.Serif), Ivory, HudAlign.Center, HudFont.Serif);
+            g.Text(hint, cx, y + 664f, Fit(hint, span - 40f, 25f), GoldTop, HudAlign.Center);
+            g.Box(x, y + 710f, span, 1.5f, BrassDim);
+            g.Text("결말을 누르면 조건을 볼 수 있습니다", x, y + 780f, 22f, Muted);
+            Button(x + span - 584f, y + 740f, 242f, 80f, "정산으로", Look.Plain, HudAct.CloseRoute, size: 25f);
+            string next = v.nextCycle + "회차 시작";
+            Button(x + span - 326f, y + 740f, 326f, 80f, next, Look.Gold, HudAct.NewRun, size: 31f);
+        }
+    }
+}

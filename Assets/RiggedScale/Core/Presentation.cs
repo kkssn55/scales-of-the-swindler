@@ -554,7 +554,9 @@ namespace RiggedScale.Core
         public const float Margin = 16f;            // 무대와 화면 가장자리 사이에 남기는 틈 (화면 단위)
         public const float DesignHeight = 900f;     // 화면의 글과 단추는 이 높이를 기준으로 놓는다
         public const float MinWidth = 1180f;        // 가로가 이보다 좁으면 가로에 맞춰 줄인다 (글과 단추가 겹치지 않게)
-        public const float MinScale = 0.4f;
+        // Narrow WebGL embeds can have only 320x180 physical pixels before
+        // rotation. Keep all controls in frame even there.
+        public const float MinScale = 0.20f;
         public const float BaseFovDeg = 40f;
         public const float MaxFovDeg = 75f;
 

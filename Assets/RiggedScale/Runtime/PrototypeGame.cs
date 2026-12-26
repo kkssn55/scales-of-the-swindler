@@ -117,6 +117,7 @@ namespace RiggedScale
 
         MetaProgress meta = new MetaProgress();
         bool runRecorded;
+        float endingReadTime;
         bool endingBlastDone;
 
         public MetaProgress Meta { get { return meta; } }
@@ -171,7 +172,9 @@ namespace RiggedScale
             runRecorded = true;
             if (unlockAllCycles) return;            // 잠금을 무시하고 도는 판(디버그, 스크린샷, 테스트)은 기록하지 않는다
             meta.NoteFate(rc.FinalFate);
+            int before = meta.HighestCycle;
             meta.Record(rc);
+            if (meta.HighestCycle > before) view.nextCycle = meta.HighestCycle;
             if (fresh) SaveChanges(() =>
             {
                 PlayerPrefs.SetString(Profile(MetaKey), meta.ToText());
@@ -234,6 +237,9 @@ namespace RiggedScale
             endingBlastDone = false;
             ResetFxSounds();
             view.atDoor = boot && fresh && !unlockAllCycles;
+            view.route = view.routeSeen = false;
+            view.focusFate = Fate.None;
+            endingReadTime = 0f;
             rc.KnownCombos |= (Combo)meta.combos;
             view.nextCycle = cycle;
             view.nextJob = job;
@@ -293,6 +299,12 @@ namespace RiggedScale
             float dt = pause.IsPaused || HoldTime || view.atDoor ? 0f : FrameSec();
             if (dt > 0f) rc.Tick(dt);
             RecordRunIfOver();
+            if (fresh && !demo && !view.routeSeen && rc.FinalFate != Fate.None && !view.mouseDown)
+            {
+                endingReadTime += dt;
+                if (endingReadTime >= 5.5f)
+                    HudCommands.Run(view, new HudHit { act = HudAct.Route, on = true });
+            }
             stageClock += dt;
             SyncView(dt);
             SyncPointer();

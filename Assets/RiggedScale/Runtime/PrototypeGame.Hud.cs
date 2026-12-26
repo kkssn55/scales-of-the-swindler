@@ -258,6 +258,12 @@ namespace RiggedScale
                 else if (key == KeyCode.M) Defer(() => SetSound(SoundVolume, !SoundMuted));
                 return;
             }
+            if (view.route && !pause.IsPaused)
+            {
+                if (key == KeyCode.Escape || key == KeyCode.Space || key == KeyCode.Return || key == KeyCode.KeypadEnter)
+                    Defer(() => view.route = false);
+                return;
+            }
             if (key == KeyCode.Escape && drag.Active) { Defer(CancelDrag); return; }
             if (key == KeyCode.Escape || key == KeyCode.P) { Defer(TogglePause); return; }
             if (key == KeyCode.F1 && (Application.isEditor || Debug.isDebugBuild)) { view.debug = !view.debug; view.debugText = DebugText(); return; }
@@ -324,6 +330,9 @@ namespace RiggedScale
         {
             switch (act)
             {
+                case HudAct.InspectFate:
+                case HudAct.Route:
+                case HudAct.CloseRoute:
                 case HudAct.Select:
                 case HudAct.Tab:
                 case HudAct.Timer:
