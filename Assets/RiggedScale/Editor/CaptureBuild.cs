@@ -62,6 +62,20 @@ namespace RiggedScale.EditorTools
             if (!AssetDatabase.IsValidFolder("Assets/" + SceneFolder)) AssetDatabase.CreateFolder("Assets", SceneFolder);
             string resources = "Assets/" + SceneFolder + "/Resources";
             if (!AssetDatabase.IsValidFolder(resources)) AssetDatabase.CreateFolder("Assets/" + SceneFolder, "Resources");
+            // Unity WebGL decodes imported clips asynchronously. The first
+            // frame uses both ambience loops, so give the web player a small
+            // bank of immediately usable PCM samples. Never move the masters.
+            if (target == BuildTarget.WebGL)
+            {
+                string webBank = resources + "/WebCounter";
+                if (!AssetDatabase.IsValidFolder(webBank)) AssetDatabase.CreateFolder(resources, "WebCounter");
+                foreach (string wav in System.IO.Directory.GetFiles("Assets/RiggedScale/Resources/Counter", "*.wav"))
+                {
+                    string raw = webBank + "/" + System.IO.Path.GetFileNameWithoutExtension(wav) + ".bytes";
+                    System.IO.File.Copy(wav, raw, true);
+                    AssetDatabase.ImportAsset(raw, ImportAssetOptions.ForceSynchronousImport);
+                }
+            }
             string icons = resources + "/ScaleIcons.bytes";
             HudIcons.BakeAtlas(icons);
             AssetDatabase.ImportAsset(icons, ImportAssetOptions.ForceSynchronousImport);

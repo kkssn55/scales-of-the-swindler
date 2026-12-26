@@ -1,0 +1,380 @@
+// Exercise the release player by using its visible controls. The read-only
+// observer reports the same hit areas as the HUD. No save or state injection.
+import { chromium, webkit } from 'playwright';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import { setTimeout as waitMs } from 'node:timers/promises';
+
+const [engine, device, output, run = 'all'] = process.argv.slice(2);
+assert(['chromium', 'webkit'].includes(engine));
+assert(['desktop', 'mobile'].includes(device));
+const phone = device === 'mobile';
+const playwright = engine === 'webkit' ? webkit : chromium;
+const browser = await playwright.launch({
+  headless: true,
+  ...(engine === 'chromium'
+    ? {
+        ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
+        args: ['--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage'],
+      }
+    : {}),
+});
+const url = 'http://127.0.0.1:8080/?rs-observe=1';
+const viewport = phone ? { width: 844, height: 390 } : { width: 1024, height: 576 };
+const profile = phone
+  ? {
+      isMobile: true,
+      hasTouch: true,
+      deviceScaleFactor: 1.25,
+      userAgent:
+        engine === 'webkit'
+          ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1'
+          : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36',
+    }
+  : {};
+const runs = run === 'all' ? ['guide', 'caught', 'default', 'campaign'] : run.split(',');
+fs.mkdirSync(output, { recursive: true });
+const readPlan = (name) =>
+  fs
+    .readFileSync(fileURLToPath(new URL('./plans/' + name + '.txt', import.meta.url)), 'utf8')
+    .trim()
+    .split(/\r?\n/);
+
+function decode(line) {
+  const [head, buttons, pan, bag, , note] = line.split('|');
+  if (!buttons || pan === undefined || bag === undefined) return;
+  const names =
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next'.split(
+      ' ',
+    );
+  const state = { line, head, note };
+  head.split(',').forEach((v, i) => {
+    if (i < names.length) state[names[i]] = Number.isFinite(+v) ? +v : v;
+  });
+  const rows = (chunk) =>
+    chunk
+      .split(';')
+      .filter(Boolean)
+      .map((v) => v.split(','));
+  state.pan = rows(pan).map((row) => row.map(Number));
+  state.bag = bag;
+  const controls = rows(buttons).filter(([, , , , on]) => on === '1');
+  state.get = (act, a, b, id) =>
+    controls.find(
+      (row) =>
+        row[0] === act &&
+        (a == null || +row[1] === a) &&
+        (b == null || +row[2] === b) &&
+        (id == null || row[3] === id),
+    );
+  return state;
+}
+
+async function scenario(name) {
+  const dir = output + '/' + name;
+  fs.mkdirSync(dir, { recursive: true });
+  const context = await browser.newContext({ viewport, ...profile });
+  const page = await context.newPage();
+  let state,
+    signature = '',
+    canvas,
+    inputs = 0,
+    miss = 0,
+    failed = '',
+    warnings = 0;
+  const trace = (line) => fs.appendFileSync(dir + '/events.log', line + '\n');
+  const log = (line) => {
+    console.log(name, line);
+    trace(line);
+  };
+  const faults = [];
+  const problems = (msg) => {
+    if (faults.length < 15) faults.push(msg.slice(0, 300));
+  };
+  page.on('pageerror', (error) => problems('Uncaught ' + error));
+  page.on('dialog', async (d) => {
+    problems(d.message());
+    await d.dismiss();
+  });
+  page.on('crash', () => {
+    failed = 'Browser crash';
+  });
+  page.on('console', (m) => {
+    const msg = m.text(),
+      index = msg.indexOf('RS|');
+    if (index < 0) {
+      if (/exception|shader error|failed to load|not supported on this GPU/i.test(msg) || m.type() === 'error')
+        problems(msg);
+      if (msg.includes('sound which is not loaded')) warnings++;
+      return;
+    }
+    const row = decode(
+      msg
+        .slice(index + 3)
+        .split('\n')[0]
+        .trim(),
+    );
+    if (!row) return;
+    state = row;
+    miss = Math.max(miss, row.missing);
+    const token = [row.cycle, row.deal, row.screen, row.phase, row.outcome, row.ending, row.map].join('/');
+    if (token !== signature) {
+      signature = token;
+      trace(row.head);
+      if (row.screen === 'Placement' || row.ending !== 'None') console.log(name, token);
+    }
+  });
+  async function until(predicate, label, timeout = 60000) {
+    const start = Date.now();
+    while (!state || !predicate(state)) {
+      if (failed || Date.now() - start >= timeout)
+        throw Error((failed || 'timeout') + ' waiting for ' + label + ' at ' + state?.head);
+      await waitMs(35);
+    }
+    return state;
+  }
+  async function photo(label) {
+    if (!state) return;
+    const file = dir + '/' + state.cycle + '-' + String(state.deal).padStart(2, '0') + '-' + label + '.jpg';
+    if (fs.existsSync(file)) return;
+    await waitMs(120);
+    await page.screenshot({ path: file, type: 'jpeg', quality: 94, scale: 'css', timeout: 90000 });
+  }
+  async function press(act, done, a, b, id) {
+    const old = await until((s) => s.get(act, a, b, id), [act, a, b, id].join(' '), 90000);
+    const control = old.get(act, a, b, id);
+    if (!canvas) canvas = await page.locator('canvas').boundingBox();
+    const x = canvas.x + (canvas.width * Number(control[5])) / old.w,
+      y = canvas.y + (canvas.height * Number(control[6])) / old.h;
+    const entry = [old.cycle, old.deal, old.frame, act, a, b, id, Math.round(x), Math.round(y)].join(' ');
+    trace(entry);
+    for (let i = 0; i < 3; i++) {
+      inputs++;
+      if (phone) await page.touchscreen.tap(x, y);
+      else await page.mouse.click(x, y, { delay: 36 });
+      const acknowledged = (s) => s.frame > old.frame && done(s, old);
+      const started = Date.now(),
+        frame = state.frame;
+      await until(
+        (s) => acknowledged(s) || (s.frame > frame + 6 && Date.now() - started > 2700),
+        'player response to ' + act,
+        125000,
+      );
+      if (acknowledged(state)) return;
+      // Never repeat a purchase after a state change or across a scene.
+      if (
+        !state.get(act, a, b, id) ||
+        state.screen !== old.screen ||
+        state.deal !== old.deal ||
+        state.bag !== old.bag ||
+        state.cash !== old.cash
+      )
+        break;
+      trace('missed tap ' + act);
+    }
+    throw Error('Control did not respond ' + entry + ' ' + state.note);
+  }
+  const sameDeal = () => state.cycle === 1 && [1, 5, 9, 13, 17].includes(state.deal);
+  async function intro() {
+    if (state.screen === 'Cover') {
+      await photo('cover');
+      await press('Enter', (s) => s.screen !== 'Cover');
+    }
+    if (state.screen === 'DealIntro') {
+      if (sameDeal()) {
+        await until((s) => s.screen !== 'DealIntro' || s.time > 800, 'boss entrance');
+        if (state.screen === 'DealIntro') await photo('boss');
+      }
+      if (state.deal !== 1 && state.get('Skip')) await press('Skip', (s) => s.screen !== 'DealIntro');
+      await until((s) => s.screen !== 'DealIntro', 'table', 120000);
+    }
+    if (state.screen === 'Placement' && (sameDeal() || state.deal === 20)) await photo('table');
+  }
+  async function settle() {
+    if (state.screen === 'Countdown') await until((s) => s.screen !== 'Countdown', 'balance resolution', 600000);
+    if (state.screen === 'CollapseJudge') {
+      await until((s) => s.screen !== 'CollapseJudge' || s.get('Confirm'), 'verdict', 120000);
+      if ([1, 4, 17, 20].includes(state.deal)) await photo('verdict');
+      if (state.get('Confirm')) await press('Confirm', (s) => s.screen !== 'CollapseJudge');
+    }
+  }
+  async function select(uid) {
+    if (state.selected === uid) return;
+    if (state.selected) await press('Select', (s) => !s.selected, state.selected);
+    await press('Select', (s) => s.selected === uid, uid);
+  }
+  async function command(line) {
+    const [num, op, ...args] = line.trim().split(/ +/),
+      [a, b, c, t] = args.map(Number);
+    await intro();
+    assert.equal(state.deal, +num, line);
+    if (!['Drop', 'Bell', 'Forfeit', 'Detonate'].includes(op)) await settle();
+    switch (op) {
+      case 'Drop':
+        await press('Grab', (s) => s.dragged === a && s.carrying, a);
+        if (state.rotated !== t) await press('TurnItem', (s) => s.rotated === t);
+        if (state.deal === 1 && a <= 2 && a > 0) await photo('grid-' + a);
+        await press('PlaceCell', (s) => s.pan.some((r) => r[0] === a) && !s.dragged, b, c);
+        assert(
+          state.pan.some(([uid, x, y, , rot]) => uid === a && x === b && y === c && rot === t),
+          line,
+        );
+        break;
+      case 'Bell':
+        if ([1, 17, 20].includes(state.deal)) await photo('balanced');
+        await press(op, (s) => s.screen !== 'Placement');
+        if (state.deal === 1) await photo('inspection');
+        break;
+      case 'Forfeit':
+        await press('Block', (s) => s.get('Forfeit'), 7302, null, 'forfeit');
+        await press(op, (s) => s.screen !== 'Placement');
+        break;
+      case 'Detonate':
+        await photo('fuse');
+        await press(op, (s) => s.screen === 'TrueEnding');
+        break;
+      case 'Continue':
+        await until((s) => s.time > 1250, 'ledger');
+        await photo('settlement');
+        await press(op, (s) => s.screen !== 'ActSettlement');
+        break;
+      case 'Search':
+        if (state.phase === 'Tidy') await press(op, (s) => s.phase !== 'Tidy');
+        if (state.phase === 'SearchResult') {
+          await until((s) => s.get('Search'), 'inspector debrief', 130000);
+          await photo('search');
+          await press(op, (s) => s.phase === 'Open');
+        }
+        break;
+      case 'Loot':
+        await until((s) => s.get('Loot', a), 'loot');
+        if (state.deal === 1) await photo('reward');
+        await press(op, (s) => s.get('NextDeal'), a);
+        break;
+      case 'NextDeal':
+        if ([1, 17, 18].includes(state.deal)) await photo('shop');
+        await press(op, (s, before) => s.deal !== before.deal || s.screen !== 'Maintenance');
+        break;
+      case 'Buy':
+      case 'BuyFence':
+        if (state.cycle === 3 && state.deal === 18 && op === 'BuyFence') await photo('last-stock');
+        await press(
+          op,
+          (s, old) => s.cash !== old.cash || s.bag !== old.bag,
+          op === 'BuyFence' ? a : null,
+          null,
+          op === 'Buy' ? args[0] : null,
+        );
+        break;
+      case 'Combine':
+        await select(a);
+        await press(op, (s, old) => s.bag !== old.bag, a, b);
+        break;
+      case 'Discard':
+      case 'Repair':
+        await select(a);
+        if (op === 'Discard' && !state.get(op, a))
+          await press('Block', (s) => s.get('Discard', a), 7302, a, 'toss');
+        await press(op, (s, old) => s.cash !== old.cash || s.bag !== old.bag || !s.get(op, a), a);
+        break;
+      case 'Stash':
+      case 'Unseal':
+      case 'Compress':
+        if (op === 'Unseal') await photo('sealed');
+        await press(op, (s, old) => s.cash !== old.cash || s.bag !== old.bag || !s.get(op));
+        if (op === 'Unseal' && !state.get(op)) await photo('unsealed');
+        break;
+      default:
+        throw Error('Unknown input ' + line);
+    }
+  }
+  async function ending(expected) {
+    await settle();
+    await until((s) => s.ending !== 'None' && (s.get('Route') || s.map), 'end card', 160000);
+    assert.equal(state.ending, expected);
+    await until((s) => s.time > 2600, 'score');
+    await photo('end-' + expected);
+    if (!state.map) await press('Route', (s) => s.map);
+    await photo('map-' + expected);
+    for (const i of [4, 3, 2, 1]) {
+      if (state.focus !== i) await press('InspectFate', (s) => s.focus === i, i);
+      if (i === 4) await photo('secret-hint');
+    }
+    await press('CloseRoute', (s) => !s.map);
+    if (state.cycle === 2 && expected === 'Paid') assert.equal(state.inspectors, 2);
+    log('REACHED ' + state.head);
+  }
+
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
+    await until((s) => s.screen === 'Cover', 'opening', 300000);
+    if (name === 'guide') {
+      await press('Mute', (s) => s.muted);
+      await photo('muted');
+      await press('Mute', (s) => !s.muted);
+      await intro();
+      await press('Pause', (s) => s.screen === 'Pause');
+      await photo('pause');
+      await press('Resume', (s) => s.screen === 'Placement');
+      for (const step of ['1 2 0 0', '2 1 2 1', '3 0 0 0', '4 1 0 0', '5 0 0 0']) await command('1 Drop ' + step);
+      await command('1 Bell');
+      await command('1 Loot 0');
+      assert.equal(state.outcome, 'Success');
+      assert.equal(state.suspicion, 0);
+      await command('1 NextDeal');
+      await intro();
+      const saved = [state.cycle, state.deal, state.cash, state.suspicion, state.bag];
+      assert.equal(state.deal, 2);
+      state = null;
+      canvas = null;
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+      await until((s) => s.screen === 'Cover', 'reload', 300000);
+      assert.deepEqual([state.cycle, state.deal, state.cash, state.suspicion, state.bag], saved);
+      await photo('restored');
+      await intro();
+      await photo('after-restore');
+    } else if (name === 'campaign') {
+      for (let cycle = 1; cycle <= 3; cycle++) {
+        if (cycle > 1) {
+          assert.equal(state.highest, cycle);
+          if (state.next !== cycle) await press('Cycle', (s) => s.next === cycle, cycle);
+          await press('NewRun', (s) => s.cycle === cycle && s.deal === 1);
+        }
+        for (const line of readPlan('path' + cycle)) await command(line);
+        await ending(cycle === 3 ? 'Free' : 'Paid');
+      }
+    } else {
+      assert(['caught', 'default'].includes(name));
+      for (const line of readPlan(name)) await command(line);
+      await ending(name === 'caught' ? 'Caught' : 'Defaulted');
+    }
+    assert.equal(miss, 0, 'HUD missing glyphs');
+    assert.deepEqual(faults, [], 'player errors');
+    log('PASS ' + inputs + ' actions, ' + warnings + ' delayed audio warnings');
+  } catch (e) {
+    trace(state?.line || 'no player frame');
+    trace(faults.join('\n'));
+    await page
+      .screenshot({ path: dir + '/failed.jpg', type: 'jpeg', quality: 94, timeout: 30000 })
+      .catch(() => {});
+    throw e;
+  } finally {
+    await context.close();
+  }
+}
+
+let failures = 0;
+try {
+  for (const name of runs) {
+    try {
+      await scenario(name);
+    } catch (error) {
+      failures++;
+      console.error(name, error);
+    }
+  }
+} finally {
+  await browser.close();
+}
+process.exitCode = failures ? 1 : 0;

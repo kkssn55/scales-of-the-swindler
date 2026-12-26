@@ -21,7 +21,9 @@ namespace RiggedScale
         {
             view.picture = Mathf.Clamp(mode, 0, 2);
             look.AutoStep = view.picture == 0;
-            look.SetStep(view.picture == 1 ? 0 : NoirLook.SoftwareRenderer ? NoirLook.LowestStep : view.picture == 2 ? 2 : 0);
+            int auto = NoirLook.SoftwareRenderer ? NoirLook.LowestStep : 0;
+            if (view.picture == 0 && view.atDoor && NoirLook.SoftwareRenderer) auto = 2;
+            look.SetStep(view.picture == 1 ? 0 : view.picture == 2 ? (NoirLook.SoftwareRenderer ? NoirLook.LowestStep : 3) : auto);
             SyncDetails();
             if (!remember) return;
             SaveChanges(() => PlayerPrefs.SetInt(PictureKey, view.picture));
@@ -78,7 +80,7 @@ namespace RiggedScale
             Dress("Walnut", root, new Vector3(-1.32f, -0.87f, 1.46f), 1.86f, -8f);
             Dress("Street", root, new Vector3(-0.68f, -0.46f, 1.565f), 1.10f, -25f);
             Dress("Shelf", root, new Vector3(1.21f, -0.75f, 1.22f), 1.44f, 20f);
-            Dress("Keeper", root, new Vector3(0.622f, StageGeometry.TableY, 0.12f), 0.430f, 27f);
+            Dress("Keeper", root, new Vector3(0.653f, StageGeometry.TableY, 0.145f), 0.412f, 29f);
             // The hanging shop emblem replaces the old letter sign. Keep the
             // original sign and shade if an artist opens a stripped project.
             if (Dress("Ring", root, new Vector3(0.47f, 0.34f, 1.54f), 0.52f) != null)
@@ -101,9 +103,12 @@ namespace RiggedScale
             // No ticking clock or spent inspector time while reading the cover.
             NoirRig rig = look.rig;
             rig.Set(LightPlan.Mood(rc.boss.id), view.clock);
-            rig.Point(4, new Vec3f(0.49f, 0.18f, -0.25f), new Vec3f(0.68f, 0.36f, 0.19f), 1.1f);
+            BossModels.Light(rig, rc.boss.id, 0.79f);
+            // Keep the silhouette legible behind the rose-coloured window.
+            rig.Beam.x *= 0.56f;
+            rig.Point(0, new Vec3f(0.51f, 0.18f, -0.29f), new Vec3f(0.52f, 0.31f, 0.18f), 1.14f);
             rig.Point(5, new Vec3f(0.56f, 0.53f, 1.04f), new Vec3f(0.06f, 0.48f, 0.63f), 1.05f);
-            rig.Lens = new Vec4f(2.04f, 0.66f, 0.012f, 0.02f);
+            rig.Lens = new Vec4f(2.10f, 0.76f, 0.009f, 0.014f);
             LampGlow(1.2f);
         }
 
@@ -111,6 +116,7 @@ namespace RiggedScale
         {
             if (!view.atDoor) return;
             view.atDoor = false;
+            if (look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(NoirLook.LowestStep);
             warmFrames = 2;
             fxSeen = false;
             Foley("paper_slide", 0.62f);

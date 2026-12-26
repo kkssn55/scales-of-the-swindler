@@ -16,19 +16,27 @@ on:
           - StandaloneLinux64
           - StandaloneWindows64
           - WebGL
+      web_checks:
+        description: 'WebGL 플레이어 터치 및 마우스 검사. 직접 실행한 경우에만 사용합니다'
+        type: choice
+        default: 'off'
+        options:
+          - 'off'
+          - guide
+          - all
   push:
     branches: ['**screenshots**']
 
-# unity-tests와 같은 Unity Personal 좌석을 쓰므로 같은 그룹에서 한 번에 하나만 돈다.
-concurrency:
-  group: unity-personal-${{ github.repository }}
-  cancel-in-progress: false
+# Only Unity jobs need the shared seat. The browsers use a finished player.
 
 permissions:
   contents: read
 
 jobs:
   player:
+    concurrency:
+      group: unity-personal-${{ github.repository }}
+      cancel-in-progress: false
     if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["StandaloneLinux64","StandaloneWindows64","WebGL"]'), inputs.player)
     name: Unity player · ${{ inputs.player }}
     runs-on: ubuntu-latest
@@ -77,7 +85,54 @@ jobs:
             !**/*_BackUpThisFolder_ButDontShipItWithYourGame*/**
           if-no-files-found: error
           retention-days: 7
+  web-check:
+    if: github.event_name == 'workflow_dispatch' && inputs.player == 'WebGL' && (inputs.web_checks == 'all' || inputs.web_checks == 'guide')
+    name: Play · ${{ matrix.browser }} · ${{ matrix.device }}
+    needs: player
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+        device: [desktop, mobile]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/WebQA
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: RiggedScale-WebGL
+          path: build/WebGL
+      - name: Install browser
+        working-directory: tools/WebQA
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          ./node_modules/.bin/playwright install --with-deps ${{ matrix.browser }}
+      - name: Play through the Unity canvas
+        env:
+          LP_NUM_THREADS: '3'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          CHECKS: ${{ inputs.web_checks }}
+        run: |
+          set -eu
+          python3 -m http.server --bind 127.0.0.1 --directory build/WebGL 8080 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8080/ > /dev/null
+          xvfb-run -a node tools/WebQA/play.mjs ${{ matrix.browser }} ${{ matrix.device }} evidence "$CHECKS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: Player-${{ matrix.browser }}-${{ matrix.device }}
+          path: evidence
+          if-no-files-found: warn
+          retention-days: 7
   capture:
+    concurrency:
+      group: unity-personal-${{ github.repository }}
+      cancel-in-progress: false
     if: github.event_name == 'push' || !inputs.player || inputs.player == 'captures'
     name: 플레이어 빌드와 화면 캡처
     runs-on: ubuntu-latest

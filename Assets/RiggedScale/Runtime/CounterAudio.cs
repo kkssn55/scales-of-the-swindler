@@ -30,7 +30,41 @@ namespace RiggedScale
         public static AudioClip Clip(FxSound cue)
         {
             string name = Take(cue);
-            return name == null ? null : Resources.Load<AudioClip>("Counter/" + name);
+            return name == null ? null : Named(name);
+        }
+
+        static readonly System.Collections.Generic.Dictionary<string, AudioClip> bank =
+            new System.Collections.Generic.Dictionary<string, AudioClip>();
+
+        public static AudioClip Named(string name)
+        {
+            if (bank.TryGetValue(name, out AudioClip found) && found != null) return found;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            TextAsset web = Resources.Load<TextAsset>("WebCounter/" + name);
+            if (web != null) found = Pcm(name, web.bytes);
+#endif
+            if (found == null) found = Resources.Load<AudioClip>("Counter/" + name);
+            if (found != null) bank[name] = found;
+            return found;
+        }
+
+        // Only the fixed 44-byte, PCM16 WAV layout written by audio.py.
+        // Do not interpret downloaded paths or accept arbitrary RIFF chunks.
+        public static AudioClip Pcm(string name, byte[] raw)
+        {
+            if (raw == null || raw.Length < 48 || raw.Length > 1500000) return null;
+            int ch = BitConverter.ToUInt16(raw, 22), hz = BitConverter.ToInt32(raw, 24);
+            if (BitConverter.ToInt32(raw, 0) != 0x46464952 || BitConverter.ToInt32(raw, 8) != 0x45564157
+                || BitConverter.ToInt32(raw, 12) != 0x20746D66 || BitConverter.ToInt32(raw, 16) != 16
+                || BitConverter.ToUInt16(raw, 20) != 1 || BitConverter.ToUInt16(raw, 34) != 16
+                || BitConverter.ToInt32(raw, 36) != 0x61746164 || BitConverter.ToInt32(raw, 40) != raw.Length - 44
+                || (ch != 1 && ch != 2) || (hz != 24000 && hz != 48000) || (raw.Length - 44) % (ch * 2) != 0) return null;
+            float[] data = new float[(raw.Length - 44) / 2];
+            for (int i = 0; i < data.Length; i++) data[i] = BitConverter.ToInt16(raw, 44 + i * 2) / 32768f;
+            var clip = AudioClip.Create(name, data.Length / ch, ch, hz, false);
+            if (clip.SetData(data, 0)) return clip;
+            UnityEngine.Object.Destroy(clip);
+            return null;
         }
 
         // 오프라인 영상과 게임 속 리플레이도 같은 원본을 쓴다. Unity의 GetData는 원본 주파수를 유지한다.
@@ -69,7 +103,7 @@ namespace RiggedScale
         void BeginCounterAudio()
         {
             crowd = Source("Fx Alley");
-            crowd.clip = Resources.Load<AudioClip>("Counter/crowd_murmur_loop");
+            crowd.clip = CounterAudio.Named("crowd_murmur_loop");
             crowd.volume = 0f;
             crowd.pitch = 0.89f;
             crowd.loop = true;
@@ -79,7 +113,7 @@ namespace RiggedScale
         void Foley(string name, float gain)
         {
             if (worldSource == null) return;
-            AudioClip take = Resources.Load<AudioClip>("Counter/" + name);
+            AudioClip take = CounterAudio.Named(name);
             if (take != null) worldSource.PlayOneShot(take, gain);
         }
 

@@ -1,0 +1,13 @@
+1 Drop 1 0 0 0
+1 Drop 2 1 0 0
+1 Drop 3 2 0 0
+1 Drop 4 2 1 0
+1 Bell
+1 Buy fake_gold
+1 NextDeal
+2 Drop 1 0 0 0
+2 Drop 2 1 0 0
+2 Drop 7 2 0 0
+2 Drop 3 0 2 0
+2 Drop 4 1 2 0
+2 Bell

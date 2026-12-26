@@ -1,0 +1,343 @@
+1 Drop 1 0 0 0
+1 Drop 2 0 2 1
+1 Drop 3 1 0 0
+1 Drop -1 2 0 0
+1 Drop 5 1 0 0
+1 Bell
+1 Loot 2
+1 Buy fake_gold
+1 Combine 7 6
+1 Buy fake_gold
+1 Buy fake_gold
+1 NextDeal
+2 Drop 8 1 0 0
+2 Drop 7 2 0 0
+2 Drop 9 2 0 0
+2 Drop -1 2 2 0
+2 Bell
+2 Loot 0
+2 Buy fake_gold
+2 Buy fake_gold
+2 Buy fake_gold
+2 Buy fake_gold
+2 NextDeal
+3 Drop 10 2 0 0
+3 Drop 11 0 0 1
+3 Drop 12 2 0 0
+3 Drop 13 0 0 1
+3 Drop 3 1 1 0
+3 Drop 4 1 2 0
+3 Drop -1 2 2 0
+3 Drop 5 0 1 0
+3 Bell
+3 Loot 0
+3 Buy fake_gold
+3 Combine 14 3
+3 Buy fake_gold
+3 Buy ice
+3 Combine 15 16
+3 Buy fake_gold
+3 Buy fake_gold
+3 Buy fake_gold
+3 NextDeal
+4 Drop 17 0 0 0
+4 Drop 14 1 0 0
+4 Drop 18 2 0 0
+4 Drop 19 0 0 0
+4 Drop 15 2 0 0
+4 Drop -2 1 2 0
+4 Drop -1 2 2 0
+4 Bell
+4 Continue
+4 Loot 0
+4 BuyFence 3
+4 Buy fake_gold
+4 Buy fake_gold
+4 NextDeal
+5 Drop 20 0 0 0
+5 Drop 21 1 0 0
+5 Drop 22 1 2 1
+5 Drop -1 0 2 0
+5 Drop -2 2 0 0
+5 Bell
+5 Loot 0
+5 Buy fake_gold
+5 Buy fake_gold
+5 Buy fake_gold
+5 Buy fake_gold
+5 NextDeal
+6 Drop 23 1 0 0
+6 Drop 24 1 2 1
+6 Drop 25 1 0 0
+6 Drop 26 1 2 1
+6 Drop -1 2 0 0
+6 Drop -2 2 1 0
+6 Bell
+6 Loot 0
+6 Compress
+6 Buy fake_gold
+6 Combine 28 4
+6 Buy fake_gold
+6 Buy fake_gold
+6 Buy fake_gold
+6 Buy fake_gold
+6 NextDeal
+7 Drop 29 0 0 0
+7 Drop 30 1 0 0
+7 Drop 31 2 0 0
+7 Drop 28 0 0 0
+7 Drop 32 1 0 1
+7 Drop 27 1 2 0
+7 Bell
+7 Loot 0
+7 Stash
+7 Buy fake_gold
+7 Buy hot_iron
+7 Combine 33 34
+7 Buy fake_gold
+7 Buy hot_iron
+7 Combine 35 36
+7 Buy fake_gold
+7 Buy hot_iron
+7 Combine 37 38
+7 Buy fake_gold
+7 Buy ice
+7 Combine 39 40
+7 Buy fake_gold
+7 Buy fake_gold
+7 NextDeal
+8 Drop 41 1 0 0
+8 Drop 33 2 0 0
+8 Drop 39 1 2 1
+8 Drop 42 1 0 0
+8 Drop 35 2 0 0
+8 Drop 37 1 2 1
+8 Bell
+8 Continue
+8 Search
+8 Loot 0
+8 Buy fake_gold
+8 Buy fake_gold
+8 Buy fake_gold
+8 Buy fake_gold
+8 NextDeal
+9 Drop 43 0 0 0
+9 Drop 44 1 0 0
+9 Drop 45 0 0 0
+9 Drop 46 1 0 0
+9 Drop 27 1 2 0
+9 Bell
+9 Loot 0
+9 Buy fake_gold
+9 Buy hot_iron
+9 Combine 47 48
+9 Buy fake_gold
+9 Buy lead
+9 Combine 49 50
+9 Buy fake_gold
+9 Buy lead
+9 Combine 51 52
+9 Buy fake_gold
+9 Buy fake_gold
+9 NextDeal
+10 Drop 53 0 0 0
+10 Drop 47 1 0 0
+10 Drop 49 2 0 0
+10 Drop 54 0 0 0
+10 Drop 51 1 0 1
+10 Drop -1 2 2 0
+10 Bell
+10 Loot 0
+10 Stash
+10 Stash
+10 Buy fake_gold
+10 Buy ice
+10 Combine 55 56
+10 Buy fake_gold
+10 Buy ice
+10 Combine 57 58
+10 Buy fake_gold
+10 Buy fake_gold
+10 Buy fake_gold
+10 Buy fake_gold
+10 NextDeal
+11 Drop 55 0 0 0
+11 Drop 59 1 0 0
+11 Drop 60 2 0 0
+11 Drop 61 2 0 0
+11 Drop 62 0 0 1
+11 Drop 57 0 1 1
+11 Drop 27 2 2 0
+11 Bell
+11 Loot 0
+11 Stash
+11 Buy fake_gold
+11 Buy lead
+11 Combine 63 64
+11 Buy fake_gold
+11 Buy ice
+11 Combine 65 66
+11 Buy fake_gold
+11 Buy ice
+11 Combine 67 68
+11 Buy fake_gold
+11 Buy fake_gold
+11 Buy fake_gold
+11 NextDeal
+12 Drop 63 0 0 0
+12 Drop 69 1 0 0
+12 Drop 70 2 0 0
+12 Drop 65 0 0 0
+12 Drop 67 1 0 0
+12 Drop 71 2 0 0
+12 Drop 27 0 2 0
+12 Bell
+12 Continue
+12 Loot 0
+12 Buy fake_gold
+12 Buy fake_gold
+12 Buy fake_gold
+12 Buy fake_gold
+12 NextDeal
+13 Drop 72 1 0 0
+13 Drop 73 2 0 0
+13 Drop 74 1 0 0
+13 Drop 75 2 0 0
+13 Drop 27 1 2 0
+13 Bell
+13 Loot 0
+13 Stash
+13 Buy fake_gold
+13 Buy fake_gold
+13 Buy fake_gold
+13 Buy fake_gold
+13 Buy fake_gold
+13 NextDeal
+14 Drop 76 0 0 0
+14 Drop 77 1 0 0
+14 Drop 78 2 0 0
+14 Drop 79 0 0 0
+14 Drop 80 1 0 1
+14 Drop 27 2 2 0
+14 Bell
+14 Loot 0
+14 Stash
+14 Stash
+14 Buy fake_gold
+14 Buy ice
+14 Combine 81 82
+14 Buy fake_gold
+14 Buy ice
+14 Combine 83 84
+14 Buy fake_gold
+14 Buy fake_gold
+14 Buy fake_gold
+14 Buy fake_gold
+14 NextDeal
+15 Drop 85 0 0 0
+15 Drop 86 1 0 0
+15 Drop 87 2 0 0
+15 Drop 81 0 0 0
+15 Drop 83 1 0 0
+15 Drop 88 2 0 0
+15 Drop 27 2 2 0
+15 Bell
+15 Loot 0
+15 Stash
+15 Stash
+15 Stash
+15 Buy fake_gold
+15 Buy hot_iron
+15 Combine 89 90
+15 Buy fake_gold
+15 Buy hot_iron
+15 Combine 91 92
+15 Buy fake_gold
+15 Buy hot_iron
+15 Combine 93 94
+15 Buy fake_gold
+15 Buy lead
+15 Combine 95 96
+15 Buy fake_gold
+15 Buy ice
+15 Combine 97 98
+15 Buy fake_gold
+15 Buy ice
+15 Combine 99 100
+15 Buy fake_gold
+15 NextDeal
+16 Drop 101 0 0 0
+16 Drop 95 1 0 0
+16 Drop 97 2 0 0
+16 Drop 99 0 2 1
+16 Drop 89 0 0 0
+16 Drop 91 1 0 0
+16 Drop 93 2 0 0
+16 Drop -1 2 2 0
+16 Bell
+16 Continue
+16 Search
+16 Loot 0
+16 Unseal
+16 Unseal
+16 Buy fake_gold
+16 Buy lead
+16 Combine 102 103
+16 Buy fake_gold
+16 Buy ice
+16 Combine 104 105
+16 Buy fake_gold
+16 Buy ice
+16 Combine 106 107
+16 Buy fake_gold
+16 Buy ice
+16 Combine 108 109
+16 Buy fake_gold
+16 Buy ice
+16 Combine 110 111
+16 NextDeal
+17 Drop 102 2 0 0
+17 Drop 104 0 0 1
+17 Drop 106 1 2 1
+17 Drop 108 2 0 0
+17 Drop 110 1 2 1
+17 Drop -1 1 1 0
+17 Bell
+17 Loot 0
+17 Buy fake_gold
+17 Buy hot_iron
+17 Combine 112 113
+17 Buy fake_gold
+17 Buy ice
+17 Combine 114 115
+17 Buy fake_gold
+17 Buy ice
+17 Combine 116 117
+17 Buy fake_gold
+17 Buy ice
+17 Combine 118 119
+17 Buy fake_gold
+17 Buy ice
+17 Combine 120 121
+17 Buy fake_gold
+17 NextDeal
+18 Drop 122 0 0 0
+18 Drop 114 1 0 0
+18 Drop 116 2 0 0
+18 Drop 118 0 0 0
+18 Drop 120 1 0 0
+18 Drop 112 2 0 0
+18 Drop -2 1 2 0
+18 Drop -1 2 2 0
+18 Bell
+18 Loot 0
+18 BuyFence 6
+18 BuyFence 7
+18 BuyFence 8
+18 NextDeal
+19 Forfeit
+19 NextDeal
+20 Drop 123 0 2 0
+20 Drop 124 1 2 0
+20 Drop 125 2 2 0
+20 Detonate

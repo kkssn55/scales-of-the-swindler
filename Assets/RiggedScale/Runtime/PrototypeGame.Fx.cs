@@ -251,7 +251,7 @@ namespace RiggedScale
                 if (source != null) source.pitch = pitch;
             }
             if (source == null || fxClips == null) return;
-            AudioClip clip = take == null ? null : Resources.Load<AudioClip>("Counter/" + take);
+            AudioClip clip = take == null ? null : CounterAudio.Named(take);
             source.PlayOneShot(clip != null ? clip : fxClips[(int)kind], SoundMix.Gain(kind));
         }
 

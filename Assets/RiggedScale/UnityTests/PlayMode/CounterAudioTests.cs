@@ -26,6 +26,17 @@ namespace RiggedScale.Tests
             {
                 AudioClip clip = Resources.Load<AudioClip>("Counter/" + name);
                 Assert.IsNotNull(clip, name);
+                Assert.AreSame(clip, CounterAudio.Named(name));
+#if UNITY_EDITOR
+                var raw = System.IO.File.ReadAllBytes("Assets/RiggedScale/Resources/Counter/" + name + ".wav");
+                var webClip = CounterAudio.Pcm(name, raw);
+                Assert.IsNotNull(webClip, name);
+                Assert.That(webClip.length, Is.EqualTo(clip.length).Within(0.002f), name);
+                Assert.AreEqual(clip.channels, webClip.channels, name);
+                Object.Destroy(webClip);
+                raw[20] = 0;
+                Assert.IsNull(CounterAudio.Pcm(name, raw));
+#endif
                 Assert.GreaterOrEqual(clip.length, 0.2f, name);
                 Assert.LessOrEqual(clip.length, 3.01f, name);
                 var pcm = new float[clip.samples * clip.channels];

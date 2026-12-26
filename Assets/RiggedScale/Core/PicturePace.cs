@@ -15,12 +15,21 @@ namespace RiggedScale.Core
         public const int Failures = 2;
 
         float age, slow, fast, sinceRaise = HeldSec;
-        int failed;
+        int failed, stalled;
 
         /// <summary>한 프레임이 dt초 걸렸다. 다음에 그릴 단계를 돌려준다. lowest보다 아래로는 내리지 않는다.</summary>
         public int Next(int step, int lowest, float dt)
         {
             // 한 장이 오래 걸릴수록 준비 중인 것이다: 준비 시간은 프레임당 0.1초까지만 센다
+            // A hidden WebGL renderer may report only "WebKit WebGL". Four
+            // consecutive half-second frames are not a single loading hitch.
+            stalled = dt > Hitch ? stalled + 1 : 0;
+            if (stalled >= 4 && step < lowest)
+            {
+                stalled = 0;
+                Settle();
+                return step + 1;
+            }
             if (age < WarmUpSec) { age += Math.Min(dt, 0.1f); return step; }
             if (dt > Hitch) return step;
             slow = Math.Max(0f, slow + (dt > SlowFrame ? dt : -dt * 2f));

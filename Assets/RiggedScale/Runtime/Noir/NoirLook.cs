@@ -41,6 +41,9 @@ namespace RiggedScale
         public bool Supported { get; private set; }
         /// <summary>끄면 저절로 화질을 낮추지 않는다 (스크린샷).</summary>
         public bool AutoStep = true;
+        public int Still { get; set; }
+        int stillKey, stillStep;
+        bool keptFrame;
 
         public readonly NoirRig rig = new NoirRig();
 
@@ -288,7 +291,7 @@ namespace RiggedScale
 
         void Update()
         {
-            if (!Supported || !AutoStep || SoftwareRenderer || Application.isEditor && !Application.isFocused) return;
+            if (!Supported || !AutoStep || SoftwareRenderer || keptFrame || Application.isEditor && !Application.isFocused) return;
             int next = pace.Next(Step, LowestStep - 1, Time.unscaledDeltaTime);
             if (next == Step) return;
             Debug.Log("[화면] " + (next > Step ? "느려서 화질을 한 단계 내린다: " : "다시 빨라져 화질을 한 단계 올린다: ") + next);
@@ -304,7 +307,14 @@ namespace RiggedScale
         void LateUpdate()
         {
             if (!Supported) return;
+            var before = sceneTex;
             Fit();
+            int key = SoftwareRenderer || Step >= 3 ? Still : 0;
+            keptFrame = key != 0 && key == stillKey && Step == stillStep && before == sceneTex && sceneTex.IsCreated();
+            stillKey = key;
+            stillStep = Step;
+            if (scene.enabled == keptFrame) scene.enabled = !keptFrame;
+            if (keptFrame) return;
             rig.ShadowInfo.x = 1f / shadowTex.width;
             Send("_RsKeyPos", rig.KeyPos); Send("_RsKeyDir", rig.KeyDir); Send("_RsKeyColor", rig.KeyColor); Send("_RsShadowInfo", rig.ShadowInfo);
             for (int i = 0; i < NoirRig.Points; i++) { ptPos[i] = V(rig.PtPos[i]); ptCol[i] = V(rig.PtCol[i]); }
@@ -409,7 +419,11 @@ namespace RiggedScale
         void OnDestroy()
         {
             // 빌려 쓴 장면 카메라는 화면에 바로 그리게 돌려놓는다
-            if (scene != null) scene.targetTexture = null;
+            if (scene != null)
+            {
+                scene.targetTexture = null;
+                if (keptFrame) scene.enabled = true;
+            }
             Drop(ref sceneTex);
             Drop(ref shadowTex);
             foreach (Material m in skins) if (m != null) Destroy(m);

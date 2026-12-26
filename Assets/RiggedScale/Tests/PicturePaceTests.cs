@@ -20,6 +20,19 @@ namespace RiggedScale.Core.Tests
 
         /// <summary>Play를 누른 직후 셰이더를 준비하며 0.1~0.4초씩 끊긴다. 그것으로 화질이 떨어지면 안 된다.</summary>
         [Test]
+        public void RepeatedVerySlowFramesRecoverWithoutPunishingOneHitch()
+        {
+            var pace = new PicturePace();
+            int step = pace.Next(0, Lowest, 1.2f);
+            step = pace.Next(step, Lowest, 1f / 60f);
+            for (int i = 0; i < 3; i++) step = pace.Next(step, Lowest, 0.65f);
+            Assert.AreEqual(0, step);
+            for (int i = 0; i < 16; i++) step = pace.Next(step, Lowest, 0.65f);
+            Assert.AreEqual(Lowest, step);
+            Assert.AreEqual(0, Run(pace, step, 90f, 1f / 60f));
+        }
+
+        [Test]
         public void StartUpHitches_DoNotLowerThePicture()
         {
             var pace = new PicturePace();

@@ -349,6 +349,13 @@ namespace RiggedScale
                 if (view.atDoor) { DoorwayLighting(); return; }
                 LightPlan.Apply(rc, look.rig, stageClock);
                 look.rig.Lens = CameraPlan.Lens(rc, camPose);
+                if (rc.State == DealState.DealIntro || rc.State == DealState.Placement)
+                {
+                    look.rig.Beam.x *= 0.58f;
+                    look.rig.Lens.y = 0.33f;
+                    look.rig.Lens.z = 0.011f;
+                    look.rig.Lens.w = 0.027f;
+                }
             }
         }
 
