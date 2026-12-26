@@ -17,8 +17,9 @@ namespace RiggedScale
         const string Arg = "-rs-capture";
         /// <summary>스크린샷 모드로 켰는가.</summary>
         public static bool Requested { get { return Array.IndexOf(Environment.GetCommandLineArgs(), Arg) >= 0; } }
-        // The 450-frame replay and the stills share a software renderer on CI.
-        const float TimeoutSec = 2460f;
+        // On a CPU-only CI runner the full-detail gallery reached shot 60
+        // at 41 min, including the 450-frame replay. Allow for slower hosts.
+        const float TimeoutSec = 75f * 60f;
         const int DialShotStep = 16;        // 금괴만 올린 3초에서 약 5°인 순간 (24스텝에 10°를 넘어 무너진다)
 
         string dir;

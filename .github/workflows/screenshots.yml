@@ -136,7 +136,7 @@ jobs:
     if: github.event_name == 'push' || !inputs.player || inputs.player == 'captures'
     name: 플레이어 빌드와 화면 캡처
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -176,7 +176,8 @@ jobs:
           sudo chmod +x "$exe"
           mkdir -p captures
           code=0
-          timeout 2580 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
+          # Give the 75-minute in-player watchdog time to write diagnostics.
+          timeout 4620 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
             -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
             -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
           echo "플레이어 종료 코드 $code"
