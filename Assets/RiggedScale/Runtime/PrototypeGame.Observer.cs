@@ -9,7 +9,7 @@ namespace RiggedScale
     {
         // Opt-in black-box playtest trace. The harness can only observe controls
         // already on screen. It still has to click or tap them through the OS.
-        bool observe;
+        bool observe, observedRelativeTime;
         readonly StringBuilder observation = new StringBuilder(2400);
         float reportAt;
 
@@ -25,6 +25,11 @@ namespace RiggedScale
         void ObservePaint()
         {
             if (!observe || Time.realtimeSinceStartup < reportAt) return;
+            if (reportAt == 0f || observedRelativeTime != PlayerTime.Current.UsingRelativeTime)
+            {
+                observedRelativeTime = PlayerTime.Current.UsingRelativeTime;
+                Debug.Log("[시계] 화면 " + Time.unscaledTime + " · 경과 " + view.clock + " · 상대 시각 " + observedRelativeTime);
+            }
             reportAt = Time.realtimeSinceStartup + 0.12f;
             var s = observation;
             s.Length = 0;

@@ -61,6 +61,60 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void BrokenStartupClock_KeepsTheControlsMovingAtRealAndSoftwareSpeeds()
+        {
+            var clock = new GameplayClock();
+            const float epoch = 18446744000f;
+            clock.Read(1, 4, epoch, epoch);
+            Assert.AreEqual(0f, clock.Presentation(epoch));
+            Assert.AreEqual(0f, clock.Delta);
+            for (int f = 2; f <= 61; f++)
+            {
+                clock.Read(f, 4 + (f - 1) / 60.0, 0f, epoch);
+                clock.Read(f, 4 + (f - 1) / 60.0 + 0.1, 0f, epoch);
+                Assert.AreEqual(1f / 60f, clock.Delta, 0.000001f);
+            }
+            Assert.AreEqual(1f, clock.Presentation(epoch), 0.00001f);
+            clock.Read(62, 80, 0, epoch);
+            Assert.AreEqual(GameplayClock.LongestStep, clock.Delta);
+            Assert.AreEqual(75f, clock.ForQuality);
+            Assert.AreEqual(1f + GameplayClock.LongestStep, clock.Presentation(epoch), 0.00001f);
+        }
+
+        [TestCase(8388608f)]
+        [TestCase(float.NaN)]
+        [TestCase(float.PositiveInfinity)]
+        [TestCase(-1f)]
+        public void BrokenStartupClock_DoesNotJumpOnMissingFramesOrRebaseTwice(float invalid)
+        {
+            var clock = new GameplayClock();
+            clock.Read(0, 2, .03f, 2f);
+            clock.Read(1, 2.125, 0, invalid);
+            Assert.IsTrue(clock.UsingRelativeTime);
+            Assert.AreEqual(2.125f, clock.Presentation(invalid));
+            clock.Read(5, 20, 0, invalid);
+            Assert.AreEqual(0f, clock.Delta);
+            clock.Read(6, 19, 0, invalid);
+            Assert.AreEqual(0f, clock.Delta);
+            clock.Read(7, 19.25, .25f, 19.25f);
+            Assert.AreEqual(2.375f, clock.Presentation(19.25f));
+        }
+
+        [Test]
+        public void GoodStartupClock_KeepsTheNormalAndButtonTimebases()
+        {
+            var clock = new GameplayClock();
+            clock.Read(1, 75.4, 2f, 75.4f);
+            clock.Read(2, 84.4, 9f, 84.4f);
+            Assert.AreEqual(84.4f, clock.Presentation(84.4f));
+            Assert.AreEqual(.651f, clock.Presentation(.651f));
+            Assert.AreEqual(9f, clock.Delta);
+            clock.Read(3, 101, 0f, 84.4f);
+            clock.Read(4, 110, 0f, 84.4f);
+            Assert.AreEqual(84.4f + GameplayClock.LongestStep, clock.Presentation(84.4f));
+        }
+
+        [Test]
         public void RepeatedTinyDeltas_CorrectOnlyTheMissingTime()
         {
             var clock = new GameplayClock();

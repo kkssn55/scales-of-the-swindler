@@ -119,6 +119,34 @@ namespace RiggedScale.Tests
         }
 
         [Test]
+        public void BrokenStartupClock_LootCardsCanBePickedBeforeTimeout()
+        {
+            RunController rc = At(1, 0);
+            for (int i = 0; i < 3; i++) rc.lootOffer.Add(Offers[i]);
+            var hud = new Hud();
+            var v = new HudView { rc = rc, meta = new MetaProgress(), drag = new DragSession(rc), w = 1600, h = 900 };
+            var clock = new GameplayClock();
+            // The unscaled startup epoch swallowed even the 1/3 second recovery steps.
+            const float epoch = 18446744000f;
+            clock.Read(1, 6.5, epoch, epoch);
+            v.clock = clock.Presentation(epoch);
+            for (int frame = 2; frame <= 11; frame++)
+            {
+                clock.Read(frame, 6.5 + 1.5 * (frame - 1), 0, epoch);
+                rc.Tick(clock.Delta);
+                float was = v.clock;
+                v.clock = clock.Presentation(epoch);
+                hud.Build(v, v.clock - was);
+            }
+            Assert.IsTrue(rc.LootOpen);
+            for (int card = 0; card < 3; card++)
+                Assert.IsTrue(Find(hud, HudAct.Loot, null, card).on, "reward " + card);
+            Click(v, hud, HudAct.Loot, null, 1);
+            Assert.IsFalse(rc.LootOpen);
+            Assert.AreEqual(HudAct.Buy, Find(hud, HudAct.Buy).act);
+        }
+
+        [Test]
         public void Loot_PickOpensTheShop()
         {
             RunController rc = At(1, 0);

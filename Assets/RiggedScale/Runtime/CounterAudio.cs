@@ -137,7 +137,7 @@ namespace RiggedScale
         {
             bool shop = rc.State == DealState.Maintenance;
             // 장물아비와 수색이 진행되는 동안에만 문 밖 목소리가 가까워진다.
-            crowd.volume = Mathf.MoveTowards(crowd.volume, shop ? 0.075f : 0f, Time.unscaledDeltaTime * 0.16f);
+            crowd.volume = Mathf.MoveTowards(crowd.volume, shop ? 0.075f : 0f, PlayerTime.Current.Delta * 0.16f);
             crowd.mute = hush <= 0f || pause.IsPaused;
             if (entered && fxSeen && fxState == DealState.Maintenance && !shop)
                 Foley("drawer_close", 0.48f);

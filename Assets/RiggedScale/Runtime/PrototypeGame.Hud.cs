@@ -142,7 +142,7 @@ namespace RiggedScale
             view.clock = CaptureDirector.DisplayTime;
             // Time.time follows Unity's maximum frame step. The display clock is
             // unscaled and can jump several seconds between two button paints.
-            view.buttonClock = CaptureDirector.Film ? view.clock : Time.time + PlayerTime.Current.Correction;
+            view.buttonClock = CaptureDirector.Film ? view.clock : PlayerTime.Current.Presentation(Time.time);
             view.paused = pause.IsPaused;
             view.unfocused = pause.ByFocus && !pause.ByUser;
             view.demo = demo;
@@ -212,7 +212,7 @@ namespace RiggedScale
                 return;
             }
             pressAt = at;
-            pressTime = Time.unscaledTime;
+            pressTime = PlayerTime.Display;
             view.mouseDown = true;
             HudHit hit = hud.Press(at.x / hudScale, at.y / hudScale);
             if (hit.act == HudAct.None)
@@ -242,7 +242,7 @@ namespace RiggedScale
             view.mouseDown = false;
             bool touch = view.touch || Input.touchSupported;
             bool click = (at - pressAt).magnitude < (touch ? Mathf.Max(ClickMovePx, Screen.height * 0.018f) : ClickMovePx)
-                && (touch || Time.unscaledTime - pressTime < ClickSec);
+                && (touch || PlayerTime.Display - pressTime < ClickSec);
             HudHit hit = hud.Release(at.x / hudScale, at.y / hudScale);
             Defer(() =>
             {

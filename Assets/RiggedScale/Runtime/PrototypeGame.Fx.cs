@@ -146,7 +146,7 @@ namespace RiggedScale
         }
 
         /// <summary>내구도 1 경고의 붉은 정도 (0~1). 배치와 정비에서만 뛴다.</summary>
-        public float FxWearPulse { get { return rc != null && WearFx.Active(rc.State) ? WearFx.Pulse(Time.unscaledTime) : 0f; } }
+        public float FxWearPulse { get { return rc != null && WearFx.Active(rc.State) ? WearFx.Pulse(PlayerTime.Display) : 0f; } }
 
         void BuildFx()
         {
@@ -722,7 +722,7 @@ namespace RiggedScale
             if (outline.activeSelf != show) outline.SetActive(show);
             if (!show) return;
             outline.transform.localScale = new Vector3(WearFx.OutlineScale(size.x), WearFx.OutlineScale(size.y), WearFx.OutlineScale(size.z));
-            Vec3f rgb = WearFx.OutlineRgb(Time.unscaledTime);
+            Vec3f rgb = WearFx.OutlineRgb(PlayerTime.Display);
             wearOutlineMaterial.color = new Color(rgb.x, rgb.y, rgb.z);
         }
 
@@ -731,7 +731,7 @@ namespace RiggedScale
         {
             if (!WearFx.Active(rc.State) || Bag.IsCashUid(uid)) return color;
             if (!WearFx.Warns(rc.bag.Find(uid))) return color;
-            return Color.Lerp(color, new Color(1f, 0.08f, 0.05f), 0.8f * WearFx.Pulse(Time.unscaledTime));
+            return Color.Lerp(color, new Color(1f, 0.08f, 0.05f), 0.8f * WearFx.Pulse(PlayerTime.Display));
         }
 
         /// <summary>화면 전체에 덮는 것: 비네트, 되감기의 스캔라인과 화이트 플래시. HUD보다 먼저 그려서 패널 아래에 깔린다.</summary>

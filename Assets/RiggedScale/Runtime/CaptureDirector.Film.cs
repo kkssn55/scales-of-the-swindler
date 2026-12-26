@@ -16,7 +16,7 @@ namespace RiggedScale
         public const float FilmStep = 1f / OpeningFilm.Fps;
         static int filmFrame;
         static StreamWriter sheet;
-        public static float DisplayTime { get { return Film ? filmFrame * FilmStep : Time.unscaledTime + PlayerTime.Current.Correction; } }
+        public static float DisplayTime { get { return Film ? filmFrame * FilmStep : PlayerTime.Display; } }
 
         public static void FilmCue(AudioClip clip, float gain, float pitch)
         {
