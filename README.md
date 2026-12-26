@@ -10,7 +10,7 @@ Unity 6로 만드는 스팀 인디 게임. 저울 한쪽에 위조 금괴를 올
 ## 열어 보기
 
 1. Unity Hub에서 이 폴더를 프로젝트로 추가한다. Unity 6 (6000.0 이상)이면 된다. Hub가 에디터 버전을 물으면 설치된 Unity 6을 고른다.
-2. 아무 장면(빈 장면이어도 된다)에서 Play를 누른다. 장면에 `PrototypeGame`이 없으면 자동으로 만들어져 방, 테이블, 천칭, 보스, 화면의 글과 단추가 뜬다. 모델·텍스처·소리는 전부 코드가 Play 때 만든다. 저장소에 들어 있는 바이너리는 글꼴 세 개뿐이다.
+2. 아무 장면(빈 장면이어도 된다)에서 Play를 누른다. 장면에 `PrototypeGame`이 없으면 자동으로 만들어져 방, 테이블, 천칭, 보스, 화면의 글과 단추가 뜬다. 천칭·보스·소품과 일부 효과음은 코드로 만든다. 장부지기와 방 장식 6개, 색상·표면 맵 16장, 효과음 24개는 `Resources`에 들어 있다. 원본 GLB를 따로 설치할 필요가 없다.
 3. 에디터와 개발용 빌드에서는 `F1`로 디버그 판을 연다. `다음 보스`로 뒤쪽 보스로 바로 건너뛰고, `카운터 켜기`로 그 보스의 Lv.2 카운터를 켠 채 거래를 다시 시작할 수 있다.
 4. 정비 화면에서는 오른쪽 상점의 카드를 눌러 산다. 가방의 소품을 누르면 왼쪽에 그 소품의 판이 열려 수리, 속 파내기(드릴), 광택, 버리기와 시각 설정(화약, 전자석)을 할 수 있고, 짝이 되는 소품이 가방에서 빛나면 그것을 눌러 속에 심는다. 가방 위의 줄에는 자주 하는 일(금괴 채우기, 납 심기, 모두 수리, 빼돌리기 …)이 한 번에 하는 단추로 나온다.
 5. 배치에서는 아래 가방의 소품을 끌어다 오른쪽(플레이어) 접시의 칸에 놓는다. 눌러서 집은 뒤 칸을 눌러 놓아도 된다. 접시 위 소품도 같은 방법으로 옮기고, 우클릭하면 집은 것을 놓거나 접시의 것을 가방으로 되돌린다. 밑걸이 추는 접시의 아무 칸에나 놓으면 그 열의 접시 밑 고리에 걸린다. `R`은 끄는 동안 돌리기(금괴, 대형 틀, 뱀), 3초와 판정에서는 되감기. `F` 생물이 걷는 방향. `Space` 거래 종·확인, `Enter` 넘기기, `1` `2` `3` 전리품 고르기, `Esc`나 `P` 메뉴.
@@ -26,8 +26,9 @@ Unity 6로 만드는 스팀 인디 게임. 저울 한쪽에 위조 금괴를 올
 | `Assets/RiggedScale/Core/Model` | 3D 모델과 무대를 코드로 만드는 곳. 저울(`BalanceParts`), 소품 30종(`ItemModels.*`), 손(`HandModels`), 보스 다섯(`BossModels`), 방·창밖·커튼·네온(`RoomParts`), 카운터와 등(`PropModels.*`), 금화와 루비(`TreasureParts`, 쏟아지는 시간표는 `Cascade`), 텍스처(`NoirTextures`), 막마다의 빛과 렌즈(`Noir`, `LightPlan`), 카메라·손·금괴의 자세(`Stage`, `StagePose`) |
 | `Assets/RiggedScale/Core/Hud` | 화면의 글과 단추. 화면마다 파일 하나(`Hud.Deal`, `Hud.Bag`, `Hud.Shop` …)가 사각형과 글의 목록(`HudList`)을 만들고, `HudCommands`가 단추와 키가 하는 일을 정한다. 소품 그림(`ItemIcon`)은 3D 모델을 그려 만든다. Unity 없이 그리고 겹침을 검사할 수 있다 |
 | `Assets/RiggedScale/Runtime` | Unity 쪽. ScriptableObject 정의, PhysX 빔 시뮬레이터, 붕괴 연출용 파편 풀, `Core/Model`의 모델과 빛을 장면으로 옮기는 `PrototypeGame.Stage.cs`와 `Noir/NoirLook.cs`(그림자, 초점 흐림, 빛줄기, 번짐, 색), `Core/Hud`의 목록을 그리는 `HudPainter`·`HudIcons`와 입력 `PrototypeGame.Hud.cs`, 연출을 소리와 화면으로 옮기는 `PrototypeGame.Fx.cs`, 리플레이를 그리고 파일로 쓰는 `PrototypeGame.Replay.cs`, 스크린샷 모드 `CaptureDirector.cs` |
-| `Assets/RiggedScale/Resources` | `Noir`: 느와르 셰이더 11개 (금속·천·가죽, 보석, 창, 먼지, 연기, 그림자, 예측 빔, 붉은 외곽선, 렌즈와 필름, 화면의 글과 단추). `Fonts`: 글꼴 세 개 (Black Han Sans, IBM Plex Sans KR, Song Myung. 모두 OFL) |
-| `Assets/RiggedScale/Editor` | 기본 데이터 에셋을 만드는 메뉴, 20거래의 기준 해를 찾아 콘솔에 적는 메뉴 |
+| `Assets/RiggedScale/Resources` | `Noir`에 느와르 셰이더 11개가 있다(금속·천·가죽, 보석, 창, 먼지, 연기, 그림자, 예측 빔, 붉은 외곽선, 렌즈와 필름, 화면의 글과 단추). `Fonts`에 글꼴 세 개(Black Han Sans, IBM Plex Sans KR, Song Myung, 모두 OFL), `Showcase`에 장부지기와 방 장식, `Counter`에 효과음이 있다. |
+| `Assets/RiggedScale/Editor` | 기본 데이터 에셋을 만드는 메뉴, 20거래의 기준 해를 찾아 콘솔에 적는 메뉴, `ShowcaseImport`와 `CounterImport`의 플랫폼별 에셋 설정 |
+| `tools/StageAssets` | 원본 모델과 음원 변환, Windows·Linux·WebGL [빌드에 들어간 리소스 검수](docs/04-counter-production.md#빌드에-들어간-리소스-검수) |
 | `Assets/RiggedScale/Tests` | Core 테스트. dotnet과 Unity Test Runner(EditMode) 양쪽에서 돈다 |
 | `Assets/RiggedScale/UnityTests` | Unity가 있어야 도는 테스트. EditMode: PhysX 저울을 명세 1.8의 완료 기준과 대조하고, 전차·파도·청진기·나무판, 그리고 화약·게·두꺼비·염산·전자석이 든 배치가 해석 적분기와 같은 결과를 내는지 본다. PlayMode: 장면을 만들어 R1 한 거래를 끝까지 돌리고, 추 놓기, 드래그, 붕괴와 되감기, 일시정지, 2단계 보스의 환경과 카운터 도형, 새 소품(연기, 밑걸이 추, 대형 틀, 뱀)이 놓인 모습, 감찰관·진엔딩·직군·데모, 연출 5가지(비네트와 시야각, 히트스톱과 셰이크, 붉은 맥동, 되감기 효과, 손 리액션과 소리를 낸 횟수), 리플레이의 구간별 장면과 소리 파일을 장면에서 확인한다 |
 | `tests/RiggedScale.Core.Tests` | 위 테스트를 Unity 없이 돌리는 dotnet 프로젝트 |

@@ -326,7 +326,7 @@ namespace RiggedScale
         /// </summary>
         float FrameSec()
         {
-            float dt = CaptureDirector.Film ? CaptureDirector.FilmStep : Mathf.Min(PlayerTime.Current.Delta, FrameTiming.LongestStep);
+            float dt = CaptureDirector.Film ? CaptureDirector.FilmStep : Mathf.Min(PlayerTime.Current.Delta, GameplayClock.LongestStep);
             if (warmFrames <= 0) return dt;
             warmFrames--;
             return Mathf.Min(dt, 0.02f);

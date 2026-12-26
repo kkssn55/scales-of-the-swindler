@@ -43,6 +43,20 @@ dotnet test tests/RiggedScale.Core.Tests
 
 변환기는 Blender 4.3과 Python의 NumPy·SciPy를 사용한다. 모델 파일은 `Editor/ShowcaseImport.cs`가 Unity Mesh로 읽는다. 캐릭터와 배경 소품에는 거래 판정을 바꾸는 콜라이더가 없다.
 
+## 빌드에 들어간 리소스 검수
+
+`tools/StageAssets/verify_build.py`는 압축을 푼 이 프로젝트의 빌드에서 메시, 텍스처와 소리를 읽어 현재 체크아웃의 `Resources`와 비교한다. 게임과 Unity 에디터에는 이 도구의 의존성이 필요 없다. 다음 명령은 Python 3.12 가상 환경에서 실행한다. 검수할 플랫폼 하나만 지정해도 된다. CSV는 새 파일명을 사용한다.
+
+```sh
+python3 -m pip install "UnityPy==1.25.2" "numpy==2.3.5" "Pillow==13.0.0"
+python3 tools/StageAssets/verify_build.py --windows "/build/Windows" --linux "/build/Linux" --web "/build/WebGL" --csv "/build/art-check.csv"
+```
+
+- Windows와 Linux 경로는 `RiggedScale_Data`가 들어 있는 폴더다. 웹 경로에는 `Build/WebGL.data`가 있어야 한다. 이 프로젝트가 생성한 압축 전 웹 데이터와 PC 플레이어만 검수한다.
+- 원형 6개와 경량형 3개의 정점 위치, 법선, UV와 삼각형 방향을 확인한다. 원형의 삼각형 수는 309,854개다. 그래픽 장치에 맞게 정점 순서만 바뀌어도 같은 표면인지 확인한다.
+- 색상·표면 맵 16장의 크기, 밉맵 개수, 색 공간을 검사한다. CSV에는 맨 위 해상도의 RGB 평균 절대 차이와 PSNR도 적는다. 웹은 원본을 목표 크기로 줄여 비교한다. 두 수치는 압축 상태를 살피는 참고값이다. 조명, 사슬의 끊김과 인물의 윤곽은 실제 플레이 화면으로 확인한다.
+- 효과음 24개의 PC PCM 형식, 채널 수, 길이와 주파수를 검사한다. 웹은 `CounterAudio`가 우선 사용하는 `WebCounter` 바이트가 전처리한 WAV와 같은지 검사한다. 이 검사는 파일 구성에 한정된다. 소리가 날 때의 동작은 플레이 녹화와 브라우저 검사에서 확인한다.
+
 ## 실행과 재현
 
 - Unity 6000.0.23f1에서 프로젝트를 열고 Play로 진입한다. CI의 `screenshots` 수동 실행에서 플랫폼별 플레이어, 프레임 캡처, WebGL 실제 입력 검사를 선택한다. Unity의 EditMode와 PlayMode 검사는 `unity-tests`에 있다.
@@ -51,4 +65,5 @@ dotnet test tests/RiggedScale.Core.Tests
 - [브라우저 검사 방법](../tools/WebQA/README.md)의 계획 파일을 Core에서도 같은 순서로 실행한다. `WebPlayerPlanTests`는 실제 표시된 버튼을 검사하므로 규칙이 허용해도 HUD가 막은 경우를 찾는다. WebGL의 별도 작업은 실제 브라우저에서 클릭·터치·저장·렌더링을 검사한다.
 - `-rs-capture` 다음에 새 폴더 경로를 주면 여러 장면의 검수용 화면과 리플레이가 만들어진다. 여기에 `-rs-film`을 추가하면 실제 첫 거래의 표지와 배치, 실패, 되감기, 재배치, 정산을 24fps 기준 연속 JPG와 효과음 시각표로 기록한다. 후자는 실제 거래 규칙과 같은 HUD 입력 처리를 쓰며, 재생 속도가 느린 장치에서도 게임 시간 기준으로 기록한다. 판정 뒤에는 자동 정산을 기다린다. `OpeningFilmTests`는 기본 시각과 실제 플레이어의 단축된 연출 시간에서 모두 553G까지 진행되는지 검사한다. 원본 시각표가 있는 폴더에는 덮어쓰지 않는다.
 - 첫 거래와 별도로 `-rs-capture <새 폴더> -rs-film -rs-bosses`를 주면 2~5막의 보스 연출을 24fps 기준으로 녹화한다. 일반 플레이의 이어하기 파일을 사용하지 않는다. 갤러리 10~16번의 소품 배치와 보스 대응을 재현하는 시연용 촬영이다. 막을 건너뛰어 시작하므로 처음부터 연속 플레이한 영상과 구분한다.
+- 갤러리는 CPU에서 저장하지 않는 장면 전환 프레임만 1배로 그린다. 스틸 사진과 물건을 던진 궤적의 비교 화면은 최고 단계로 그린다. 450장 리플레이 내보내기, 24fps 촬영과 실제 게임의 절전 화면에는 이 예외를 적용하지 않는다. `player.log`의 ‘화질 0’은 최고 단계다. 실제 MSAA 샘플 수도 함께 기록한다.
 - GitHub Actions에서 `StandaloneLinux64`와 `boss_film`을 함께 고르면 같은 빌드로 위 보스 촬영을 실행한다. `Boss-reel`의 `timeline.tsv`에서 `frame` 행은 프레임 번호, 구분, 막, 장면, 판정 스텝, 봉인 태그, 배치 개수를 기록한다. 등장, 배치, 판정 동작만 JPG로 남겨 파일 번호에 공백이 있다. 효과음 신호는 `sound`, 기존 장면 이름과 녹화 완료 여부는 `shot` 행에 있다.

@@ -17,9 +17,9 @@ namespace RiggedScale
         const string Arg = "-rs-capture";
         /// <summary>스크린샷 모드로 켰는가.</summary>
         public static bool Requested { get { return Array.IndexOf(Environment.GetCommandLineArgs(), Arg) >= 0; } }
-        // On a CPU-only CI runner the full-detail gallery reached shot 60
-        // at 41 min, including the 450-frame replay. Allow for slower hosts.
-        const float TimeoutSec = 75f * 60f;
+        internal static bool StillsOnly { get; private set; }
+        // Keep all 450 replay frames even on a CPU that renders 4x MSAA in software.
+        const float TimeoutSec = 270f * 60f;
         const int DialShotStep = 16;        // 금괴만 올린 3초에서 약 5°인 순간 (24스텝에 10°를 넘어 무너진다)
 
         string dir;
@@ -55,6 +55,7 @@ namespace RiggedScale
             started = Time.realtimeSinceStartup;
             Directory.CreateDirectory(dir);
             if (Film) { yield return RecordFilm(); yield break; }
+            StillsOnly = true;
             Directory.CreateDirectory(Path.Combine(dir, "jpg"));
             Screen.SetResolution(1280, 720, false);
 
@@ -816,7 +817,9 @@ namespace RiggedScale
             shots++;
             if (game.HudMissingGlyphs > 0) Debug.LogError("[캡처] " + name + ": 글꼴에 없는 글자 " + game.HudMissingGlyphs + "개");
             missing += game.HudMissingGlyphs;
-            Debug.Log("[캡처] " + name + " (" + Screen.width + "x" + Screen.height + ") " + words);
+            if (game.LookStep != 0) Fail("저장할 장면의 화질이 최고가 아니다: " + name);
+            Debug.Log("[캡처] " + name + " (" + Screen.width + "x" + Screen.height + ") " + words
+                + ", 화질 " + game.LookStep + ", MSAA " + game.LookSamples);
             game.LookStep = step;
             yield return null;
             yield return null;

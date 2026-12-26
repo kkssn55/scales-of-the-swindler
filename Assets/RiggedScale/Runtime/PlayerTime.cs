@@ -5,8 +5,8 @@ namespace RiggedScale
 {
     internal static class PlayerTime
     {
-        static readonly FrameTiming timing = new FrameTiming();
-        public static FrameTiming Current
+        static readonly GameplayClock timing = new GameplayClock();
+        public static GameplayClock Current
         {
             get
             {

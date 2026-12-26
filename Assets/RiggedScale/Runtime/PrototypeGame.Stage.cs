@@ -371,6 +371,7 @@ namespace RiggedScale
 
         /// <summary>화질의 단계 (0이 가장 좋다). 스크린샷과 내보내기는 찍는 동안만 올린다.</summary>
         public int LookStep { get { return look.Step; } set { look.SetStep(value); } }
+        internal int LookSamples { get { return look.SceneSamples; } }
 
         void SyncCamera(float dt)
         {

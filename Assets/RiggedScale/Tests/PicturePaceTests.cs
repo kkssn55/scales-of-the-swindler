@@ -8,6 +8,18 @@ namespace RiggedScale.Core.Tests
         const int Lowest = 3;
 
         [Test]
+        public void OnlyUnsavedFramesInAnOfflineSoftwareGalleryUseSingleSampling()
+        {
+            Assert.AreEqual(1, PicturePace.SceneSamples(2, true, true, true));
+            Assert.AreEqual(2, PicturePace.SceneSamples(2, false, true, true));
+            Assert.AreEqual(2, PicturePace.SceneSamples(2, true, false, true));  // interactive power saver
+            Assert.AreEqual(2, PicturePace.SceneSamples(2, true, true, false));  // replay export
+            Assert.AreEqual(4, PicturePace.SceneSamples(4, true, true, false));  // still
+            Assert.AreEqual(4, PicturePace.SceneSamples(4, true, false, false)); // 24 fps film
+            Assert.IsFalse(PicturePace.ProbeFourSamples(1, 1, 588, 331));
+        }
+
+        [Test]
         public void OnlySmallTargetsMissingTwoSamplesProbeForFour()
         {
             Assert.IsTrue(PicturePace.ProbeFourSamples(2, 1, 485, 224));
@@ -26,14 +38,14 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void RepeatedZeroDeltas_UnstickTheIntroAndAutoModeWithoutSkippingTheVerdict()
         {
-            var clock = new FrameTiming();
+            var clock = new GameplayClock();
             var pace = new PicturePace();
             int step = 0;
             clock.Read(26, 1.0, .02f);
             for (int f = 27; f <= 32; f++)
             {
                 clock.Read(f, 1.0 + 36.0 * (f - 26), 0f);
-                Assert.LessOrEqual(clock.Delta, FrameTiming.LongestStep);
+                Assert.LessOrEqual(clock.Delta, GameplayClock.LongestStep);
                 if (f == 27) Assert.AreEqual(0f, clock.Delta, "한 번 끊긴 것은 제외한다");
                 float correction = clock.Correction;
                 clock.Read(f, 1.5 + 36.0 * (f - 26), 0f);
@@ -51,11 +63,11 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void RepeatedTinyDeltas_CorrectOnlyTheMissingTime()
         {
-            var clock = new FrameTiming();
+            var clock = new GameplayClock();
             clock.Read(1, 0, .02f);
             clock.Read(2, 12, .0001f);
             clock.Read(3, 24, .0001f);
-            Assert.AreEqual(FrameTiming.LongestStep, clock.Delta);
+            Assert.AreEqual(GameplayClock.LongestStep, clock.Delta);
             Assert.AreEqual(clock.Delta, clock.Correction + .0001f, .000001f);
             Assert.AreEqual(12f, clock.ForQuality);
         }
@@ -63,7 +75,7 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void GoodFramesAndOneResumeGap_DoNotChangeTheClock()
         {
-            var clock = new FrameTiming();
+            var clock = new GameplayClock();
             clock.Read(0, 0, 0f);
             clock.Read(1, .01, .01f);
             clock.Read(2, 81.2, 0f);

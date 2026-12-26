@@ -14,6 +14,13 @@ namespace RiggedScale.Core
         public const float HeldSec = 60f;
         public const int Failures = 2;
 
+        // The unattended stills player advances through many frames that
+        // never reach a saved image. On CPU only, avoid multisampling those.
+        public static int SceneSamples(int requested, bool software, bool gallery, bool betweenShots)
+        {
+            return software && gallery && betweenShots ? 1 : requested;
+        }
+
         // Some graphics drivers list 4x as their only multisample
         // format. A request for 2x returns 1x there. Bound the extra storage
         // to small scene targets (at most 24 MiB, RGBAHalf + 24/8 depth).

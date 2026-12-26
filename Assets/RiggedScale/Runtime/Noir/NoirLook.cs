@@ -260,6 +260,9 @@ namespace RiggedScale
         void Fit()
         {
             Quality q = Steps[Step];
+            // Step 0 writes every still and every film frame. ExportReplay
+            // uses step 3 or 0. Neither path ever uses the transition target.
+            q.msaa = PicturePace.SceneSamples(q.msaa, SoftwareRenderer, CaptureDirector.StillsOnly, Step == LowestStep);
             float scale = Mathf.Min(q.scale, MaxHeight / Mathf.Max(1f, Screen.height));
             int w = Mathf.Max(16, Mathf.RoundToInt(Screen.width * scale)), h = Mathf.Max(16, Mathf.RoundToInt(Screen.height * scale));
             if (sceneTex == null || sceneTex.width != w || sceneTex.height != h || requestedSamples != q.msaa || !sceneTex.IsCreated())

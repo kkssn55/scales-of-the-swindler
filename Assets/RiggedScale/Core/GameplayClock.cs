@@ -4,7 +4,7 @@ namespace RiggedScale.Core
     /// 아주 느린 소프트웨어 렌더러에서 화면 번호는 늘어도 Unity가 프레임 시간을
     /// 연속으로 1ms 미만으로 보고하는 경우에만 복구한다. 일회성 지연은 제외한다.
     /// </summary>
-    public sealed class FrameTiming
+    public sealed class GameplayClock
     {
         public const float LongestStep = 1f / 3f;
         int lastFrame = -1;

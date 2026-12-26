@@ -187,7 +187,7 @@ jobs:
     if: github.event_name == 'push' || !inputs.player || inputs.player == 'captures'
     name: 플레이어 빌드와 화면 캡처
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -215,6 +215,9 @@ jobs:
           versioning: None
           allowDirtyBuild: true
       - name: 가상 화면에서 스크린샷 찍기
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '3'
         shell: bash
         run: |
           sudo apt-get update -qq
@@ -227,9 +230,9 @@ jobs:
           sudo chmod +x "$exe"
           mkdir -p captures
           code=0
-          # Give the 75-minute in-player watchdog time to write diagnostics.
-          timeout 4620 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
-            -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
+          # Give the 270-minute in-player watchdog time to write diagnostics.
+          timeout 16320 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
+            -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore -job-worker-count 2 \
             -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
           echo "플레이어 종료 코드 $code"
           grep -E "캡처|프리뷰|Renderer:|Exception|Error" captures/player.log | head -200 || true

@@ -95,6 +95,9 @@ namespace RiggedScale
 
         void SaveFrame(Texture2D pixels, Rect bounds)
         {
+            if (filmFrame == 0 || filmFrame % OpeningFilm.Fps == 0)
+                Debug.Log("[필름 화질] " + filmFrame + "  " + Screen.width + "x" + Screen.height
+                    + "  단계 " + game.LookStep + "  MSAA " + game.LookSamples);
             pixels.ReadPixels(bounds, 0, 0, false);
             File.WriteAllBytes(Path.Combine(dir, filmFrame.ToString("D4") + ".jpg"), pixels.EncodeToJPG(97));
         }
