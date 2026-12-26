@@ -11,6 +11,10 @@ namespace RiggedScale.Core.Tests
         public void OnlySmallTargetsMissingTwoSamplesProbeForFour()
         {
             Assert.IsTrue(PicturePace.ProbeFourSamples(2, 1, 485, 224));
+            // D3D11 with a 1280x720 window in power saving mode (58%).
+            Assert.IsTrue(PicturePace.ProbeFourSamples(2, 1, 742, 418));
+            Assert.IsFalse(PicturePace.ProbeFourSamples(2, 4, 742, 418));
+            Assert.IsFalse(PicturePace.ProbeFourSamples(2, 1, 1114, 626));
             Assert.IsTrue(PicturePace.ProbeFourSamples(2, 1, 1024, 512));
             Assert.IsFalse(PicturePace.ProbeFourSamples(2, 1, 1024, 513));
             Assert.IsFalse(PicturePace.ProbeFourSamples(2, 2, 612, 283));

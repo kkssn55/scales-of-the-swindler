@@ -14,7 +14,7 @@ namespace RiggedScale.Core
         public const float HeldSec = 60f;
         public const int Failures = 2;
 
-        // Some WebGL implementations list 4x as their only multisample
+        // Some graphics drivers list 4x as their only multisample
         // format. A request for 2x returns 1x there. Bound the extra storage
         // to small scene targets (at most 24 MiB, RGBAHalf + 24/8 depth).
         public static bool ProbeFourSamples(int requested, int supported, int width, int height)

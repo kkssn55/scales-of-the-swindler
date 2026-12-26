@@ -266,22 +266,21 @@ namespace RiggedScale
             {
                 scene.targetTexture = null;
                 Drop(ref sceneTex);
-                // Some WebGL drivers expose HDR but not every MSAA sample
+                // Some drivers expose HDR but not every MSAA sample
                 // count. Negotiate once per resize instead of reallocating
                 // every frame if the driver only supports a lower count.
                 requestedSamples = q.msaa;
                 var desc = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGBHalf, 24)
                 { msaaSamples = requestedSamples, sRGB = false };
                 int supported = Mathf.Max(1, SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc));
-#if UNITY_WEBGL && !UNITY_EDITOR
-                // A 4x-only WebGL driver otherwise drops the chain links and
-                // the pointer to one sample just as the picture scales down.
+                // 4x-only HDR targets are also possible on desktop (e.g.
+                // D3D11 over OpenGL). Keep the pointer and chain links
+                // continuous when switching to a small power-saving target.
                 if (PicturePace.ProbeFourSamples(requestedSamples, supported, w, h))
                 {
                     desc.msaaSamples = 4;
                     supported = Mathf.Max(supported, SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc));
                 }
-#endif
                 sceneTex = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
                 {
                     name = "rs scene", antiAliasing = supported, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false,
