@@ -316,6 +316,31 @@ namespace RiggedScale.Tests
         }
 
         [Test]
+        public void Unseal_LeavesTheSelectedItemsControlsReadable()
+        {
+            RunController rc = At(4, 0);
+            rc.bag.items.Clear();
+            rc.bag.cashG = 500;
+            rc.memory.sealedTags = ItemTag.IceHeat;
+            ItemInstance ice = rc.bag.Add(rc.FindDef(PrototypeContent.Ice));
+            HudView v;
+            Hud hud = See(rc, out v);
+            Click(v, hud, HudAct.Select, null, ice.uid);
+            Click(v, hud, HudAct.Unseal);
+            Assert.AreEqual(ice.uid, v.selected);
+            Assert.IsFalse(rc.IsSealedNext(ice));
+            // 알림이 제 크기로 돌아온 뒤에도 버리기 안내가 가려지지 않아야 한다.
+            Clean(rc, (view, _) => { view.selected = ice.uid; view.maintAt = view.clock - 0.3f; });
+            v.maintAt = v.clock;
+            hud.Build(v, 0.02f);
+            HudDraw word = hud.g.draws.Find(d => d.text == "뜯었다");
+            Assert.IsNotNull(word.text);
+            HudHit toss = Find(hud, HudAct.Block, "toss");
+            Assert.AreEqual(ice.uid, toss.b, "해제 뒤에는 다시 두 번 눌러야 버린다");
+            Assert.Less(word.py + (word.y + word.h * 0.10f - word.py) * word.zoom, toss.y);
+        }
+
+        [Test]
         public void Tools_WorkOnTheSelectedItem()
         {
             RunController rc = At(1, 0);

@@ -183,6 +183,25 @@ namespace RiggedScale
 
             yield return Stage2(game, rc);
 
+            // 66~67. 악마의 정비에서 빈 틀을 고른 채 봉인을 하나 뜯는다. 납은 처음부터, 얼음은 뜯은 뒤에 심기 안내가 보인다.
+            game.NewRun();
+            rc = game.Run;
+            rc.memory.dealsInRun[BossMemory.BitIndex(ItemTag.IceHeat)] = 3;
+            rc.memory.dealsInRun[BossMemory.BitIndex(ItemTag.Magnetic)] = 2;
+            rc.bag.Add(rc.FindDef(PrototypeContent.Magnet));
+            rc.DebugJumpToAct(4);
+            yield return Until(() => rc.State == DealState.Placement);
+            if (!rc.Forfeit() || !rc.ConfirmResult()) Fail("악마의 정비에 들어가지 못했다");
+            SkipSearch(rc);
+            game.SelectInBag(FirstInBag(rc, PrototypeContent.FakeGold).uid);
+            yield return Settle();
+            yield return Shot("66-devil-sealed-pair");
+            if (!rc.TryUnseal(out why)) Fail("봉인을 뜯지 못했다: " + why);
+            if (rc.NextSealedTags != ItemTag.Magnetic) Fail("자성 봉인만 남아야 한다");
+            float unsealedAt = rc.StateTime;
+            yield return Until(() => rc.StateTime >= unsealedAt + 0.3f);
+            yield return Shot("67-devil-unsealed-pair");
+
             Debug.Log("[캡처] 화면: 셰이더 " + (game.HudSupported ? "사용" : "못 씀") + ", 마지막 장의 조각 " + game.HudQuads + "개, 글꼴에 없던 글자 " + missing + "개");
             if (!game.HudSupported) Fail("화면 셰이더를 쓰지 못한다");
             if (missing > 0) Fail("글꼴에 없는 글자가 있다");

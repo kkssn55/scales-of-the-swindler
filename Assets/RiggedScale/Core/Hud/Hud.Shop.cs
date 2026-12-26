@@ -92,6 +92,12 @@ namespace RiggedScale.Core
             bool taken = rc.LastMaintAction == MaintAction.Loot;
             float half = HudFonts.Width(taken ? HudFont.Black : HudFont.Sans, word.Replace("*", ""), taken ? 76f : 30f) * 0.5f * RewardShow.PopPeak + 16f;
             float cx = Math.Min(w * 0.5f, WaresX - half), cy = QuickY - 34f, was = g.Alpha(1f - V3.Step(0.65f, 0.9f, t));
+            // 소품을 고른 채 봉인을 뜯으면 아래쪽은 손보기 안내가 차지한다. 보스와 돈 사이에 띄운다.
+            if (rc.LastMaintAction == MaintAction.Unseal && v.selected != 0)
+            {
+                cx = w * 0.5f;
+                cy = Edge + PlateH * 0.5f;
+            }
             if (taken)
             {
                 float k = V3.Step(0f, 0.55f, open);
