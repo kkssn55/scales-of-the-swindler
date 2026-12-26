@@ -382,6 +382,65 @@ namespace RiggedScale.Core.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void LastSearchRecountsGoldAndCanSeizeAHiddenEndingPart(bool tidy)
+        {
+            // 기본 시드의 R19 수색은 오른쪽 열이다. 연습용으로 수색을 끈 S2.Rules 대신 실제 규칙을 쓴다.
+            RunController rc = Run(3, 20261220u, PrototypeContent.Rules().Quicken());
+            rc.bag.items.Clear();
+            rc.bag.cashG = 1320 + (tidy ? 300 : 0); // 금괴 8개 + 장물 3개, 정리할 때만 첩보를 산다
+            rc.DebugJumpToAct(4);
+            S2.ForfeitDeal(rc);
+            for (int i = 0; i < 6; i++) Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
+            Assert.IsTrue(rc.NextDeal());
+            S2.ForfeitDeal(rc);
+            Assert.IsTrue(rc.SearchNoticed);
+            if (tidy) Assert.IsTrue(rc.TryBuyIntel(out _));
+            int[] filled = new int[3];
+            int parts = 0;
+            for (int i = 0; i < rc.fenceSlots.Count; i++)
+            {
+                string id = rc.fenceSlots[i].def.id;
+                if (id != Stage2Items.C4 && id != Stage2Items.LeadShot) continue;
+                Assert.IsTrue(rc.TryBuyFence(i, out _));
+                int uid = rc.bag.items[parts].uid;
+                filled[parts++] = uid;
+                Assert.IsTrue(rc.TryCombine(uid, rc.bag.items[6].uid, out _));
+            }
+            Assert.AreEqual(3, parts);
+            Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
+            Assert.IsTrue(rc.NextDeal());
+            S2.ForfeitDeal(rc);
+            Assert.AreEqual(MaintenancePhase.Tidy, rc.MaintPhase);
+            Assert.AreEqual(1, rc.MissingNextBars);
+            if (tidy)
+            {
+                Assert.AreEqual(5, rc.TidyLine);
+                Assert.AreEqual(2, rc.SearchScoreOfLine(rc.TidyLine));
+                Assert.IsTrue(rc.TryMoveInBag(rc.bag.items[3].uid, 2));
+                Assert.AreEqual(0, rc.SearchScoreOfLine(rc.TidyLine));
+            }
+            Assert.IsFalse(rc.NextDeal()); // 수색을 마친 뒤의 수량을 다시 판단한다
+            Assert.AreEqual(5, rc.LastSearch.line);
+            Assert.AreEqual(tidy, rc.LastSearch.passed);
+            Assert.AreEqual(tidy ? 1 : 2, rc.MissingNextBars);
+            Assert.IsTrue(rc.ConfirmSearch());
+            Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
+            if (!tidy)
+            {
+                Assert.IsNull(rc.bag.Find(filled[2]));
+                Assert.IsFalse(rc.NextDeal());
+                Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
+            }
+            Assert.AreEqual(tidy ? 0 : 40, rc.TabG);
+            Assert.IsTrue(rc.NextDeal());
+            S2.ToPlacement(rc);
+            for (int i = 0; i < (tidy ? 3 : 2); i++)
+                Assert.IsTrue(rc.TryPlace(filled[i], i, 0, false, 1, out _));
+            Assert.AreEqual(tidy, rc.Detonate(out _), "빈 금괴를 사도 압수된 장물은 돌아오지 않는다");
+        }
+
         [Test]
         public void Detonate_NeedsCycle3_C4_AndTwoLeadShots()
         {

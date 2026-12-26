@@ -829,24 +829,42 @@ namespace RiggedScale.Tests
             rc = game.Run;
             Assert.AreEqual(3, rc.Cycle);
             rc.bag.items.Clear();
-            rc.bag.cashG = 1320;
+            // 기본 시드의 R19 수색은 오른쪽 열을 연다. 금괴와 장물 1320G 외에 첩보 300G를 낸다.
+            rc.bag.cashG = 1320 + 300;
+            int[] endingBars = new int[3];
             rc.DebugJumpToAct(4);
             for (int deal = 0; deal < 3; deal++)
             {
                 yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
                 Assert.IsTrue(rc.Forfeit());
                 Assert.IsTrue(rc.ConfirmResult());
-                if (rc.MaintPhase != MaintenancePhase.Open) { rc.ConfirmSearch(); rc.ConfirmSearch(); }
+                if (deal == 2)
+                {
+                    Assert.AreEqual(MaintenancePhase.Tidy, rc.MaintPhase);
+                    Assert.AreEqual(5, rc.TidyLine);
+                    Assert.AreEqual(2, rc.SearchScoreOfLine(rc.TidyLine));
+                    // 네 번째 칸의 빈 틀을 세 번째 칸에 끼워 넣어 납탄을 수색 줄에서 뺀다.
+                    Assert.IsTrue(rc.TryMoveInBag(rc.bag.items[3].uid, 2));
+                    Assert.AreEqual(0, rc.SearchScoreOfLine(rc.TidyLine));
+                    Assert.IsTrue(rc.ConfirmSearch());
+                    Assert.IsTrue(rc.LastSearch.passed);
+                    Assert.IsTrue(rc.ConfirmSearch());
+                }
                 // R18 장물상에서 실제로 사서 금괴에 심는다. R20에서 여덟 칸을 모두 쓴다.
                 if (deal == 1)
                 {
+                    Assert.IsTrue(rc.SearchNoticed);
+                    Assert.IsTrue(rc.TryBuyIntel(out string intelWhy), intelWhy);
+                    Assert.AreEqual(5, rc.SearchNoticeLine);
                     int parts = 0;
                     for (int i = 0; i < rc.fenceSlots.Count; i++)
                     {
                         var slot = rc.fenceSlots[i];
                         if (slot.def.id != Stage2Items.C4 && slot.def.id != Stage2Items.LeadShot) continue;
                         Assert.IsTrue(rc.TryBuyFence(i, out string why), why);
-                        Assert.IsTrue(rc.TryCombine(rc.bag.items[parts++].uid, rc.bag.items[6].uid, out why), why);
+                        int shell = rc.bag.items[parts].uid;
+                        endingBars[parts++] = shell;
+                        Assert.IsTrue(rc.TryCombine(shell, rc.bag.items[6].uid, out why), why);
                     }
                     Assert.AreEqual(3, parts);
                 }
@@ -861,7 +879,7 @@ namespace RiggedScale.Tests
             Assert.AreEqual(0, rc.bag.cashG);
             Assert.AreEqual(0, rc.TabG);
             for (int i = 0; i < 3; i++)
-                Assert.IsTrue(rc.TryPlace(rc.bag.items[i].uid, i, 0, false, 1, out reason), reason);
+                Assert.IsTrue(rc.TryPlace(endingBars[i], i, 0, false, 1, out reason), reason);
             yield return null;
             yield return null;
             Assert.IsTrue(rc.Detonate(out reason), reason);
