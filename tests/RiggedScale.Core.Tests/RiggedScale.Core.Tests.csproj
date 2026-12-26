@@ -20,6 +20,7 @@
     <Compile Include="../../Assets/RiggedScale/Core/**/*.cs" LinkBase="Core" />
     <Compile Include="../../Assets/RiggedScale/Tests/**/*.cs" LinkBase="Tests" />
     <Compile Include="DotnetOnly/**/*.cs" />
+    <None Include="../../tools/WebQA/plans/*.txt" Link="plans/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- 난이도의 회귀 검사가 쓰는 봇 -->
     <Compile Include="../../tools/BalanceSim/Bot/*.cs" LinkBase="Bot" />
   </ItemGroup>

@@ -1,0 +1,156 @@
+using System;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using RiggedScale.Core;
+
+namespace RiggedScale.Tests
+{
+    // Replay the browser plans against the actual HUD. A legal controller
+    // operation can still be impossible for the player if a button is hidden.
+    // The WebGL job separately exercises input, rendering, storage and audio.
+    public class WebPlayerPlanTests
+    {
+        [TestCase("caught", 1, Fate.Caught, 2)]
+        [TestCase("default", 1, Fate.Defaulted, 12)]
+        [TestCase("path1", 1, Fate.Paid, 20)]
+        [TestCase("path2", 2, Fate.Paid, 20)]
+        [TestCase("path3", 3, Fate.Free, 20)]
+        public void VisibleButtonsReachTheEnding(string plan, int cycle, Fate expected, int deals)
+        {
+            foreach (int width in new[] { 1600, 1948 })
+                Follow(plan, width, cycle, expected, deals);
+        }
+
+        static void Follow(string plan, int width, int cycle, Fate expected, int deals)
+        {
+            uint seed = 20261220u;
+            for (int i = 1; i < cycle; ++i) seed = unchecked(seed * 1664525u + 1013904223u);
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), seed, null);
+            rc.SetCycle(cycle);
+            rc.StartRun();
+            var v = new HudView { rc = rc, meta = new MetaProgress(), drag = new DragSession(rc),
+                canReplay = true, landed = 1f, w = width, h = 900f };
+            var hud = new Hud();
+            string action = plan;
+
+            void Frame(float dt = .04f)
+            {
+                v.clock += dt;
+                rc.Tick(dt);
+                hud.Build(v, dt);
+            }
+
+            void Until(Func<bool> ready)
+            {
+                for (int i = 0; !ready() && i < 400; ++i) Frame();
+                Assert.IsTrue(ready(), action + " stalled in " + rc.State);
+            }
+
+            HudHit Find(HudAct act, int? a = null, int? b = null, string id = null)
+            {
+                return hud.g.hits.FirstOrDefault(h => h.on && h.act == act && (a == null || a == h.a)
+                    && (b == null || b == h.b) && (id == null || h.id == id));
+            }
+
+            void Click(HudAct act, int? a = null, int? b = null, string id = null)
+            {
+                for (int i = 0; i < 65 && !Find(act, a, b, id).on; ++i) Frame();
+                var hit = Find(act, a, b, id);
+                if (!hit.on) Assert.Fail($"{plan} {width} {action} missing {act} in {rc.State}/{rc.MaintPhase} {v.note}");
+                float x = hit.x + hit.w * .5f, y = hit.y + hit.h * .5f;
+                Assert.IsTrue(x >= 0 && y >= 0 && x < v.w && y < v.h, action);
+                var press = hud.Press(x, y);
+                var release = hud.Release(x, y);
+                Assert.IsTrue(press.Same(hit), action);
+                if (act == HudAct.Grab)
+                {
+                    Assert.IsTrue(v.drag.Begin(hit.a), action);
+                    v.drag.Carry();
+                }
+                else if (act != HudAct.Block)
+                {
+                    Assert.IsTrue(hit.press || release.Same(hit), action);
+                    Assert.IsTrue(HudCommands.Run(v, hit), action);
+                }
+                Frame(.08f);
+            }
+
+            void Settle()
+            {
+                if (rc.State == DealState.DealIntro) Until(() => rc.State != DealState.DealIntro);
+                if (rc.State == DealState.Placement) Until(() => rc.StateTime >= .35f);
+                if (rc.State == DealState.Countdown) Until(() => rc.State != DealState.Countdown);
+                if (rc.State == DealState.CollapseJudge)
+                {
+                    Until(() => rc.State != DealState.CollapseJudge || Find(HudAct.Confirm).on);
+                    if (rc.State == DealState.CollapseJudge) Click(HudAct.Confirm);
+                }
+                if (rc.State == DealState.ActSettlement) Until(() => rc.StateTime > 1.35f);
+            }
+
+            string folder = Path.Combine(TestContext.CurrentContext.TestDirectory, "plans");
+            foreach (var line in File.ReadLines(Path.Combine(folder, plan + ".txt")))
+            {
+                action = line;
+                string[] fields = line.Split(' ');
+                int Arg(int i) => int.Parse(fields[i + 1]);
+                Settle();
+                Assert.AreEqual(int.Parse(fields[0]), rc.DealNumber, action);
+                switch (fields[1])
+                {
+                    case "Drop":
+                        Click(HudAct.Grab, Arg(1));
+                        if (v.drag.Rotated != (Arg(4) == 1)) Click(HudAct.TurnItem);
+                        Click(HudAct.PlaceCell, Arg(2), Arg(3));
+                        Assert.IsTrue(!v.drag.Active && rc.layout.IsPlaced(Arg(1)), action);
+                        break;
+                    case "Forfeit":
+                        Click(HudAct.Block, 7302, id: "forfeit");
+                        Click(HudAct.Forfeit);
+                        break;
+                    case "Buy":
+                        Click(HudAct.Buy, id: fields[2]);
+                        break;
+                    case "Search":
+                        if (rc.MaintPhase == MaintenancePhase.Tidy) Click(HudAct.Search);
+                        if (rc.MaintPhase == MaintenancePhase.SearchResult) Click(HudAct.Search);
+                        break;
+                    case "Stash":
+                        if (Find(HudAct.Block, 7302, 0, "unstow").on)
+                            Click(HudAct.Block, 7302, 0, "unstow");
+                        Click(HudAct.Stash);
+                        break;
+                    case "Combine":
+                    case "Repair":
+                    case "Discard":
+                        if (v.selected != Arg(1))
+                        {
+                            if (v.selected != 0) Click(HudAct.Select, v.selected);
+                            Click(HudAct.Select, Arg(1));
+                        }
+                        if (fields[1] == "Discard" && !Find(HudAct.Discard, Arg(1)).on)
+                            Click(HudAct.Block, 7302, Arg(1), "toss");
+                        Click(Enum.Parse<HudAct>(fields[1]), Arg(1), fields.Length > 3 ? Arg(2) : null);
+                        break;
+                    default:
+                        Click(Enum.Parse<HudAct>(fields[1]), fields.Length > 2 ? Arg(1) : null);
+                        break;
+                }
+            }
+            Settle();
+            if (rc.State == DealState.TrueEnding) Until(() => rc.EndingReached);
+            Assert.AreEqual(expected, rc.FinalFate);
+            Assert.AreEqual(deals, rc.DealNumber);
+            v.meta.Note(rc);
+            Click(HudAct.Route);
+            for (int i = 1; i <= 4; ++i)
+            {
+                Click(HudAct.InspectFate, i);
+                Assert.AreEqual((Fate)i, v.focusFate);
+            }
+            Click(HudAct.CloseRoute);
+            Assert.IsFalse(v.route);
+        }
+    }
+}
