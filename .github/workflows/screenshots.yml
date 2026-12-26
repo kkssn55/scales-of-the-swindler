@@ -54,6 +54,8 @@ jobs:
           PLATFORM: ${{ inputs.player }}
         run: |
           set -eu
+          # GameCI runs as root. Only hand the chosen build directory back to the runner.
+          sudo chown -R "$(id -u):$(id -g)" "build/$PLATFORM"
           cd "build/$PLATFORM"
           case "$PLATFORM" in
             WebGL) test -s index.html && test -d Build ;;
