@@ -6,7 +6,7 @@ namespace RiggedScale
 {
     // 숏츠용 핵심 연출 5가지 (2단계 명세 4.1)를 화면과 소리로 옮긴다.
     // 언제 얼마나인지는 Core의 CountdownFx, ImpactFx, WearFx, RewindFx, BossFx가 정하고, 여기는 그 값을 읽어 그리기만 한다.
-    // 판정과 규칙에는 손대지 않는다. 소리는 에셋 없이 FxSynth가 만든 파형이다.
+    // 판정과 규칙에는 손대지 않는다. 녹음된 소리가 없는 경우 FxSynth가 파형을 만든다.
     public sealed partial class PrototypeGame
     {
         AudioSource heartSource;        // 심박과 되감기 소리: 필터를 걸지 않는다
@@ -92,6 +92,9 @@ namespace RiggedScale
             DropPendingCoins();
             fxPlaced.Clear();
             fxSeen = false;
+            nextFoley = 0f;
+            audioEnding = EndingPhase.None;
+            if (worldSource != null) worldSource.Stop();
             SaveSoundIfChanged();       // 일시정지 메뉴에서 소리를 바꾸고 바로 새 판을 누르면 메뉴가 닫히는 길을 거치지 않는다
         }
 
@@ -146,6 +149,8 @@ namespace RiggedScale
             fxClips = new AudioClip[FxSynth.SoundCount];
             for (int i = 0; i < fxClips.Length; i++)
             {
+                fxClips[i] = CounterAudio.Clip((FxSound)i);
+                if (fxClips[i] != null) continue;
                 float[] samples = FxSynth.Make((FxSound)i);
                 fxClips[i] = AudioClip.Create("fx-" + (FxSound)i, samples.Length, 1, FxSynth.SampleRate, false);
                 fxClips[i].SetData(samples, 0);
@@ -161,6 +166,7 @@ namespace RiggedScale
             riserSource.volume = SoundMix.Gain(FxSound.Riser);
             rainSource = Background("Fx Rain", FxSound.Rain);
             roomSource = Background("Fx Room", FxSound.Room);
+            BeginCounterAudio();
 
             // 비네트: 느와르 셰이더를 못 쓰는 장치에서만 그린다 (쓰면 RsPost가 렌즈에 입힌다). 가운데는 투명하고 모서리로 갈수록 검다
             const int n = 64;
@@ -219,7 +225,7 @@ namespace RiggedScale
             if (scanlineTex != null) Destroy(scanlineTex);
             if (fxClips != null)
                 for (int i = 0; i < fxClips.Length; i++)
-                    if (fxClips[i] != null) Destroy(fxClips[i]);
+                    if (fxClips[i] != null && fxClips[i].name.StartsWith("fx-", System.StringComparison.Ordinal)) Destroy(fxClips[i]);
             if (replayAudio != null) Destroy(replayAudio);
             if (wearOutlineMaterial != null) Destroy(wearOutlineMaterial);
             if (previewMaterial != null) Destroy(previewMaterial);
@@ -233,7 +239,7 @@ namespace RiggedScale
         /// 소리 하나를 낸다. 크기는 SoundMix의 표를 따르고, 같은 소리가 정해진 간격보다 촘촘하면 내지 않는다
         /// (한 프레임에 소품 둘을 놓거나 놓기와 옮기기가 겹쳐도 한 번).
         /// </summary>
-        void PlayFx(FxSound kind, bool heart = false, float pitch = 1f)
+        void PlayFx(FxSound kind, bool heart = false, float pitch = 1f, string take = null)
         {
             if (!fxGate.TryPlay(kind, Time.unscaledTime)) return;
             fxPlayed[(int)kind]++;
@@ -244,7 +250,9 @@ namespace RiggedScale
                 tunedNext = (tunedNext + 1) % tuned.Length;
                 if (source != null) source.pitch = pitch;
             }
-            if (source != null && fxClips != null) source.PlayOneShot(fxClips[(int)kind], SoundMix.Gain(kind));
+            if (source == null || fxClips == null) return;
+            AudioClip clip = take == null ? null : Resources.Load<AudioClip>("Counter/" + take);
+            source.PlayOneShot(clip != null ? clip : fxClips[(int)kind], SoundMix.Gain(kind));
         }
 
         static int PlacedKey(PlacedItem p)
@@ -260,11 +268,17 @@ namespace RiggedScale
         {
             PanLayout layout = rc.layout;
             bool placed = false;
+            string take = null;
             for (int i = 0; i < layout.placed.Count; i++)
             {
                 PlacedItem p = layout.placed[i];
                 int key = PlacedKey(p), had;
-                if (!fxPlaced.TryGetValue(p.uid, out had) || had != key) placed = true;
+                if (!fxPlaced.TryGetValue(p.uid, out had) || had != key)
+                {
+                    placed = true;
+                    ItemDef def = layout.DefOf(p.uid);
+                    if (def != null) take = ItemSound(def.id);
+                }
                 fxPlaced[p.uid] = key;
             }
             bool removed = false;
@@ -277,7 +291,7 @@ namespace RiggedScale
                 removed = fxGone.Count > 0;
             }
             if (silent) return;
-            if (placed) PlayFx(FxSound.Place);
+            if (placed) PlayFx(FxSound.Place, take: take);
             else if (removed) PlayFx(FxSound.Remove);
         }
 
@@ -376,8 +390,8 @@ namespace RiggedScale
                 case MaintAction.Stash: PlayFx(FxSound.Buy); PlayFx(FxSound.Pick); break;
                 case MaintAction.Unseal: PlayFx(FxSound.Knock); PlayFx(FxSound.Gem); break;
                 case MaintAction.Combine: PlayFx(FxSound.LockOn, false, SoundMix.LockPitch(LockOn.Locked)); break;
-                case MaintAction.Hollow: PlayFx(FxSound.Knock); break;
-                case MaintAction.Polish: PlayFx(FxSound.Gem); break;
+                case MaintAction.Hollow: PlayFx(FxSound.Knock, take: "drill_whir"); break;
+                case MaintAction.Polish: PlayFx(FxSound.Gem, take: "polish_rub"); break;
                 case MaintAction.PolishWasted:
                 case MaintAction.Discard: PlayFx(FxSound.Remove); break;
                 case MaintAction.Loot: PlayFx(FxSound.Pick); break;
@@ -538,6 +552,7 @@ namespace RiggedScale
             rainSource.volume = SoundMix.Gain(FxSound.Rain) * hush;
             roomSource.volume = SoundMix.Gain(FxSound.Room) * hush;
 
+            RoomSounds(entered, hush);
             fxSeen = true;
             fxState = state;
             fxPhase = phase;

@@ -347,12 +347,13 @@ namespace RiggedScale.Core
         /// scale: 겹친 소리가 0.95를 넘어서 전체를 줄였으면 그 배율, 아니면 1. 크기 표는 늘 겹치는 도장과 붕괴음이 0.95 아래에 들게 잡혀 있어서
         /// 보통은 1이다. 1보다 작으면 내보낸 소리 전체가 표보다 그만큼 작다.
         /// </summary>
-        public static float[] Mix(ReplayClip clip, out float scale)
+        public static float[] Mix(ReplayClip clip, out float scale, System.Func<FxSound, float[]> sample = null)
         {
+            if (sample == null) sample = FxSynth.Make;
             var mix = new float[(int)(ReplayCut.TotalSec * FxSynth.SampleRate)];
 
             // 배치 구간: 소품이 나타나는 순간마다 올리는 소리. 같은 순간에 여럿이면 한 번만 (실제 플레이의 문과 같은 간격)
-            float[] place = FxSynth.Make(FxSound.Place);
+            float[] place = sample(FxSound.Place);
             float lastPlace = float.NegativeInfinity;
             for (float t = 0f; t < ReplayCut.PlacementEnd; t += 1f / ReplayCut.Fps)
             {
@@ -372,11 +373,11 @@ namespace RiggedScale.Core
 
             // 3초가 시작하는 순간: 보스가 천을 잡아챈 거래면 천을 걷는 소리 (실제 플레이에서는 3초에 들어서는 프레임에 난다)
             if (clip.clothStripped && clip.steps > 0)
-                Add(mix, FxSynth.LowPass(FxSynth.Make(FxSound.ClothSwish), CountdownFx.LowPassHz), ReplayCut.TimeOfStep(clip, 0), SoundMix.Gain(FxSound.ClothSwish));
+                Add(mix, FxSynth.LowPass(sample(FxSound.ClothSwish), CountdownFx.LowPassHz), ReplayCut.TimeOfStep(clip, 0), SoundMix.Gain(FxSound.ClothSwish));
 
             // 3초 구간: 심박, 그리고 빔이 허용 띠의 경계를 넘을 때의 삐걱 (실제 플레이에서는 심박 말고는 1 kHz 로우패스를 거친다)
-            float[] beat = FxSynth.Make(FxSound.Heartbeat);
-            float[] creak = FxSynth.LowPass(FxSynth.Make(FxSound.BeamCreak), CountdownFx.LowPassHz);
+            float[] beat = sample(FxSound.Heartbeat);
+            float[] creak = FxSynth.LowPass(sample(FxSound.BeamCreak), CountdownFx.LowPassHz);
             int lastCreak = -1;
             for (int s = 0; s < clip.steps; s++)
             {
@@ -396,30 +397,30 @@ namespace RiggedScale.Core
                 Silence(mix, ReplayCut.TimeOfStep(clip, clip.stampStartStep), ReplayCut.TimeOfStep(clip, quietEnd));
             }
 
-            if (clip.stamped) Add(mix, FxSynth.Make(FxSound.StampImpact), ReplayCut.CountdownEnd, SoundMix.Gain(FxSound.StampImpact));
-            Add(mix, FxSynth.Make(FxSound.MetalCollapse), ReplayCut.CountdownEnd + ImpactFx.HitStopSec, SoundMix.Gain(FxSound.MetalCollapse));
+            if (clip.stamped) Add(mix, sample(FxSound.StampImpact), ReplayCut.CountdownEnd, SoundMix.Gain(FxSound.StampImpact));
+            Add(mix, sample(FxSound.MetalCollapse), ReplayCut.CountdownEnd + ImpactFx.HitStopSec, SoundMix.Gain(FxSound.MetalCollapse));
             // 3초의 긴장: 도장 구간이 시작되는 순간 끊기도록 끝을 맞춘다. 실제 플레이에서는 붕괴로 일찍 끝나면 거기서 멎는다
             float window = ReplayCut.TimeOfStep(clip, clip.stampStartStep), stop = Math.Min(window, ReplayCut.TimeOfStep(clip, clip.steps));
-            if (clip.steps > 0) AddUntil(mix, FxSynth.Make(FxSound.Riser), window - FxSynth.RiserSec, stop, SoundMix.Gain(FxSound.Riser));
+            if (clip.steps > 0) AddUntil(mix, sample(FxSound.Riser), window - FxSynth.RiserSec, stop, SoundMix.Gain(FxSound.Riser));
             // 도장 구간을 띠 안에서 버티는 똑 소리
             for (int s = clip.stampStartStep; s < clip.steps; s++)
                 if (StampTicks.IsTickStep(s, clip.countdownSteps, clip.stampStartStep) && Math.Abs(clip.thetaDeg[s]) <= clip.toleranceDeg)
-                    Add(mix, FxSynth.Pitched(FxSynth.Make(FxSound.Tick), SoundMix.TickPitch(StampTicks.Index(s, clip.stampStartStep))), ReplayCut.TimeOfStep(clip, s), SoundMix.Gain(FxSound.Tick));
+                    Add(mix, FxSynth.Pitched(sample(FxSound.Tick), SoundMix.TickPitch(StampTicks.Index(s, clip.stampStartStep))), ReplayCut.TimeOfStep(clip, s), SoundMix.Gain(FxSound.Tick));
 
             if (clip.outcome == DealOutcome.Success)
             {
-                Add(mix, FxSynth.Make(FxSound.Win), ReplayCut.CountdownEnd + RewardShow.ChordAt, SoundMix.Gain(FxSound.Win));
-                if (clip.grade == DealGrade.Perfect) Add(mix, FxSynth.Make(FxSound.Perfect), ReplayCut.CountdownEnd + RewardShow.PerfectAt, SoundMix.Gain(FxSound.Perfect));
+                Add(mix, sample(FxSound.Win), ReplayCut.CountdownEnd + RewardShow.ChordAt, SoundMix.Gain(FxSound.Win));
+                if (clip.grade == DealGrade.Perfect) Add(mix, sample(FxSound.Perfect), ReplayCut.CountdownEnd + RewardShow.PerfectAt, SoundMix.Gain(FxSound.Perfect));
             }
-            else Add(mix, FxSynth.Make(FxSound.Fail), ReplayCut.CountdownEnd + RewardShow.FailToneAt, SoundMix.Gain(FxSound.Fail));
+            else Add(mix, sample(FxSound.Fail), ReplayCut.CountdownEnd + RewardShow.FailToneAt, SoundMix.Gain(FxSound.Fail));
             if (clip.cashAfterG > clip.cashBeforeG)
             {
-                float[] coin = FxSynth.Make(FxSound.Coin);
+                float[] coin = sample(FxSound.Coin);
                 for (int k = 0; k < SoundMix.CoinCount; k++)
                     Add(mix, FxSynth.Pitched(coin, SoundMix.CoinPitch(k)), ReplayCut.CollapseEnd + k * SoundMix.CoinGapSec, SoundMix.Gain(FxSound.Coin));
-                Add(mix, FxSynth.Make(FxSound.Pour), ReplayCut.CollapseEnd + RewardShow.PourAt - ReplayCut.PourTime(ReplayCut.CollapseEnd), SoundMix.Gain(FxSound.Pour));
+                Add(mix, sample(FxSound.Pour), ReplayCut.CollapseEnd + RewardShow.PourAt - ReplayCut.PourTime(ReplayCut.CollapseEnd), SoundMix.Gain(FxSound.Pour));
             }
-            Add(mix, FxSynth.Make(FxSound.CounterSeal), ReplayCut.MoneyEnd, SoundMix.Gain(FxSound.CounterSeal));
+            Add(mix, sample(FxSound.CounterSeal), ReplayCut.MoneyEnd, SoundMix.Gain(FxSound.CounterSeal));
 
             // 겹친 곳이 넘치지 않게 가장 큰 값을 0.95로 맞춘다 (원래 0.95 아래면 그대로)
             float peak = FxSynth.Peak(mix);

@@ -66,7 +66,11 @@ namespace RiggedScale
         {
             if (rc == null || painter == null) return;
             Event e = Event.current;
-            pointer = PointerOverride.HasValue ? new Vector2(PointerOverride.Value.x, Screen.height - PointerOverride.Value.y) : e.mousePosition;
+            Vector2 at = PointerOverride.HasValue ? new Vector2(PointerOverride.Value.x, Screen.height - PointerOverride.Value.y) : e.mousePosition;
+            // WebKit reports float.MaxValue when a touch leaves the canvas. Never raycast it.
+            // A touch release can still use the last contact, a hover must be cleared.
+            if (Mathf.Abs(at.x) < 1e6f && Mathf.Abs(at.y) < 1e6f) pointer = at;
+            else if (!view.mouseDown) pointer = new Vector2(-1f, -1f);
             if (e.type == EventType.Repaint) { DrawScreen(); return; }
             // 창 밖에서 뗀 것도 받는다
             if (e.rawType == EventType.MouseUp) { if (e.button == 0) PointerUp(pointer); return; }
@@ -352,6 +356,7 @@ namespace RiggedScale
         bool TryGetPanCell(Vector2 at, int cols, int rows, out int col, out int row)
         {
             col = row = 0;
+            if (!(at.x >= 0f && at.y >= 0f && at.x < Screen.width && at.y < Screen.height)) return false;
             // 장면은 화면보다 작은 그림에 그릴 수도 있다: 마우스의 픽셀을 그 그림의 픽셀로 바꾼다
             Ray ray = cam.ScreenPointToRay(new Vector3(at.x, Screen.height - at.y, 0f) * look.ScreenToScene);
             // Placement에서는 빔이 0°라 접시 면이 수평이다
@@ -394,7 +399,13 @@ namespace RiggedScale
 
         void BeginDrag(int uid)
         {
-            if (uid != 0 && drag.Begin(uid)) snapper.Reset();
+            if (uid == 0 || !drag.Begin(uid)) return;
+            snapper.Reset();
+            if (Time.unscaledTime >= nextFoley && !rc.layout.IsPlaced(uid))
+            {
+                Foley("bag_search", 0.36f);
+                nextFoley = Time.unscaledTime + 0.72f;
+            }
         }
 
         void EndDrag(Vector2 at)

@@ -58,7 +58,7 @@ namespace RiggedScale
         {
             if (!BeginReplay(false)) return false;
             // 소리 한 줄을 화면과 같이 튼다
-            float[] mix = ReplayAudio.Mix(replayClip);
+            float[] mix = CounterAudio.Replay(replayClip);
             if (replayAudio != null) Destroy(replayAudio);
             replayAudio = AudioClip.Create("replay-mix", mix.Length, 1, FxSynth.SampleRate, false);
             replayAudio.SetData(mix, 0);
@@ -168,7 +168,7 @@ namespace RiggedScale
         public static void WriteReplaySound(ReplayClip clip, string dir)
         {
             Directory.CreateDirectory(dir);
-            File.WriteAllBytes(Path.Combine(dir, ReplayExport.SoundFile), ReplayAudio.ToWav(ReplayAudio.Mix(clip), FxSynth.SampleRate));
+            File.WriteAllBytes(Path.Combine(dir, ReplayExport.SoundFile), ReplayAudio.ToWav(CounterAudio.Replay(clip), FxSynth.SampleRate));
         }
 
         bool BeginReplay(bool exporting)
