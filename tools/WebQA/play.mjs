@@ -142,14 +142,19 @@ async function scenario(name) {
     await page.screenshot({ path: file, type: 'jpeg', quality: 94, scale: 'css', timeout: 90000 });
   }
   async function press(act, done, a, b, id) {
-    const old = await until((s) => s.get(act, a, b, id), [act, a, b, id].join(' '), 90000);
-    const control = old.get(act, a, b, id);
-    if (!canvas) canvas = await page.locator('canvas').boundingBox();
-    const x = canvas.x + (canvas.width * Number(control[5])) / old.w,
-      y = canvas.y + (canvas.height * Number(control[6])) / old.h;
-    const entry = [old.cycle, old.deal, old.frame, act, a, b, id, Math.round(x), Math.round(y)].join(' ');
-    trace(entry);
+    const visible = (s) => {
+      const item = s.get(act, a, b, id);
+      return item && +item[5] >= 0 && +item[5] < s.w && +item[6] >= 0 && +item[6] < s.h;
+    };
+    let entry = '';
     for (let i = 0; i < 3; i++) {
+      const old = await until(visible, [act, a, b, id].join(' '), 90000);
+      const control = old.get(act, a, b, id);
+      if (!canvas || i > 0) canvas = await page.locator('canvas').boundingBox();
+      const x = canvas.x + (canvas.width * Number(control[5])) / old.w,
+        y = canvas.y + (canvas.height * Number(control[6])) / old.h;
+      entry = [old.cycle, old.deal, old.frame, act, a, b, id, Math.round(x), Math.round(y)].join(' ');
+      trace(entry);
       inputs++;
       if (phone) await page.touchscreen.tap(x, y);
       else await page.mouse.click(x, y, { delay: 36 });
@@ -189,6 +194,10 @@ async function scenario(name) {
       if (state.deal !== 1 && state.get('Skip')) await press('Skip', (s) => s.screen !== 'DealIntro');
       await until((s) => s.screen !== 'DealIntro', 'table', 120000);
     }
+    // The shelf slides up for 280 ms of game time. A hit area is present
+    // during the reveal but its centre can still be below the canvas.
+    if (state.screen === 'Placement')
+      await until((s) => s.screen !== 'Placement' || s.time >= 350, 'shelf in view', 120000);
     if (state.screen === 'Placement' && (sameDeal() || state.deal === 20)) await photo('table');
   }
   async function settle() {
@@ -282,6 +291,10 @@ async function scenario(name) {
       case 'Unseal':
       case 'Compress':
         if (op === 'Unseal') await photo('sealed');
+        if (op === 'Stash' && state.get('Block', 7302, 0, 'unstow')) {
+          await photo('convert-gold');
+          await press('Block', (s, old) => s.get('Stash') && s.cash === old.cash, 7302, 0, 'unstow');
+        }
         await press(op, (s, old) => s.cash !== old.cash || s.bag !== old.bag || !s.get(op));
         if (op === 'Unseal' && !state.get(op)) await photo('unsealed');
         break;

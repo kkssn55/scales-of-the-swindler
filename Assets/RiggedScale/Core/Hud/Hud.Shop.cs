@@ -399,11 +399,14 @@ namespace RiggedScale.Core
                     bool can = rc.CanCompress(out why);
                     AddQuick("금 압축 " + Money(Bag.CompressedGoldDef.cashValueG), HudAct.Compress, null, can, why);
                 }
-                // 돈이 두 칸을 넘게 차지하면 한 자루씩 빼돌릴 수 있다: 뒷막의 금괴가 들어갈 자리다
-                if (rc.StockActNumber >= rc.rules.stashFromAct && Bag.CashSlots(rc.bag.cashG, rc.rules) >= 2)
+                // Pay can unwrap gold. A cash-only check hides a legal action and
+                // makes some full bags impossible to clear in the last two acts.
+                if (rc.StockActNumber >= rc.rules.stashFromAct && rc.FundsG >= rc.rules.stashUnitG)
                 {
                     bool can = rc.CanStash(out why);
-                    AddQuick("빼돌리기 " + Money(rc.rules.stashUnitG), HudAct.Stash, null, can, why);
+                    bool unwrap = rc.bag.cashG < rc.rules.stashUnitG;
+                    string label = unwrap ? "금괴 풀어 " + Money(rc.rules.stashUnitG) + " 빼돌리기" : "빼돌리기 " + Money(rc.rules.stashUnitG);
+                    AddQuick(label, HudAct.Stash, unwrap ? "unstow" : null, can, why);
                 }
                 if (rc.SealToBreak != ItemTag.None)
                 {
@@ -435,6 +438,13 @@ namespace RiggedScale.Core
                 float bw = (HudFonts.Width(HudFont.Sans, quickText[i], size) + pad) * squeeze;
                 bool needed = quickOn[i] && (quickAct[i] == HudAct.FillAll || quickId[i] == PrototypeContent.FakeGold);
                 if (needed) g.Glow(x + bw * 0.5f, y + QuickH * 0.5f, bw * 0.62f, 34f, Gold.Fade(0.16f + 0.10f * V3.Sin(v.clock * 4f)));
+                if (quickAct[i] == HudAct.Stash && quickId[i] == "unstow" && quickOn[i])
+                {
+                    // Unwrapping changes the available weights. Show the cost before committing.
+                    TwoStep(x, y, bw, QuickH, quickText[i], Money(rc.rules.stashUnitG) + " 빼돌릴까?", HudAct.Stash, 0, "unstow", size);
+                    x += bw + gap;
+                    continue;
+                }
                 bool over = Button(x, y, bw, QuickH, quickText[i], needed ? Look.Gold : Look.Plain, quickAct[i], quickOn[i], quickWhy[i], id: quickId[i], size: size);
                 if (!quickOn[i] && UnderMouse(x, y, bw, QuickH) || over && QuickHelp(quickAct[i], quickId[i]) != null) QuickNote(quickOn[i] ? QuickHelp(quickAct[i], quickId[i]) : quickWhy[i], x + bw * 0.5f, y - 18f, quickOn[i]);
                 x += bw + gap;

@@ -496,6 +496,53 @@ namespace RiggedScale.Tests
 
         /// <summary>가방 위 단추 일곱 개가 한꺼번에 나오는 가장 붐비는 정비. 4:3 창에서도 리플레이 단추를 덮지 않는다.</summary>
         [Test]
+        public void Stash_WithGoldAnd352Cash_RequiresConfirmationAndProducesCorrectChange()
+        {
+            var rc = At(3, 2);
+            rc.bag.items.Clear();
+            rc.bag.cashG = 352;
+            rc.bag.Add(Bag.CompressedGoldDef);
+            rc.bag.Add(Bag.CompressedGoldDef);
+            Assert.IsTrue(rc.CanStash(out string why), why);
+            Clean(rc);
+            var hud = See(rc, out HudView v);
+            void Arm()
+            {
+                var hit = Find(hud, HudAct.Block, "unstow");
+                Assert.IsTrue(hit.on);
+                float x = hit.x + hit.w * .5f, y = hit.y + hit.h * .5f;
+                hud.Press(x, y);
+                hud.Release(x, y);
+                hud.Build(v, .02f);
+                Assert.AreEqual(352, rc.bag.cashG);
+                Assert.AreEqual(2000, rc.bag.CompressedValueG);
+                Assert.IsTrue(Find(hud, HudAct.Stash).on);
+            }
+            Arm();
+            v.clock += 4f;
+            hud.Build(v, .02f);
+            Assert.IsFalse(Find(hud, HudAct.Stash).on);
+            Arm();
+            Click(v, hud, HudAct.Stash);
+            Assert.AreEqual(500, rc.StashG);
+            Assert.AreEqual(852, rc.bag.cashG);
+            Assert.AreEqual(1000, rc.bag.CompressedValueG);
+        }
+
+        [Test]
+        public void Stash_LastCashSackNeedsNoGoldOrSecondTap()
+        {
+            var rc = At(3, 2);
+            rc.bag.items.Clear();
+            rc.bag.cashG = rc.rules.stashUnitG;
+            var hud = See(rc, out HudView v);
+            Click(v, hud, HudAct.Stash);
+            Assert.AreEqual(0, rc.bag.cashG);
+            Assert.AreEqual(rc.rules.stashUnitG, rc.StashG);
+            Assert.IsFalse(Find(hud, HudAct.Stash).on);
+        }
+
+        [Test]
         public void QuickRow_FitsWithAllSevenButtons()
         {
             RunController rc = At(4, 1);
