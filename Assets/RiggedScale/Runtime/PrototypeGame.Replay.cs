@@ -338,7 +338,7 @@ namespace RiggedScale
         /// <summary>Update에서: 재생 중이면 시간을 흘리고 장면을 옮긴다. 내보내는 중에는 내보내기 쪽이 시각을 정한다.</summary>
         void TickReplay()
         {
-            float dt = Time.unscaledDeltaTime;
+            float dt = PlayerTime.Current.Delta;
             if (replayWarm > 0)
             {
                 // 소리 15초를 섞느라 멈칫한 시간이 다음 프레임에 실려 온다. 그대로 흘리면 그림이 그만큼 소리를 앞질러 끝까지 어긋난다

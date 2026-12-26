@@ -42,7 +42,9 @@ namespace RiggedScale
                 .Append(',').Append((int)view.focusFate).Append(',').Append(view.route ? 1 : 0).Append(',').Append(view.nextCycle)
                 .Append(',').Append(view.reduceMotion ? 1 : 0).Append(',').Append(view.captions ? 1 : 0)
                 .Append(',').Append(Mathf.RoundToInt(look.ScreenToScene * 1000f)).Append(',').Append(look.SceneSamples)
-                .Append(',').Append(view.meta.seenFates);
+                .Append(',').Append(view.meta.seenFates)
+                .Append(',').Append(Mathf.RoundToInt(Time.unscaledDeltaTime * 1000f))
+                .Append(',').Append(Mathf.RoundToInt(PlayerTime.Current.Correction * 1000f));
             s.Append('|');
             foreach (var hit in hud.g.hits)
             {

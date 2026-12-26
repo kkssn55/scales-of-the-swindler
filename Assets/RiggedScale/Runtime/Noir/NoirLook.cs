@@ -314,8 +314,9 @@ namespace RiggedScale
 
         void Update()
         {
+            float dt = PlayerTime.Current.ForQuality;
             if (!Supported || !AutoStep || SoftwareRenderer || keptFrame || Application.isEditor && !Application.isFocused) return;
-            int next = pace.Next(Step, LowestStep - 1, Time.unscaledDeltaTime);
+            int next = pace.Next(Step, LowestStep - 1, dt);
             if (next == Step) return;
             Debug.Log("[화면] " + (next > Step ? "느려서 화질을 한 단계 내린다: " : "다시 빨라져 화질을 한 단계 올린다: ") + next);
             SetStep(next);

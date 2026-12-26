@@ -318,7 +318,6 @@ namespace RiggedScale
             if (dt > 0f) debris.Step(dt * FxTimeScale);
         }
 
-        const float LongestFrameSec = 1f / 3f;      // Unity의 Maximum Allowed Timestep과 같다
         int warmFrames = 2;
 
         /// <summary>
@@ -327,7 +326,7 @@ namespace RiggedScale
         /// </summary>
         float FrameSec()
         {
-            float dt = CaptureDirector.Film ? CaptureDirector.FilmStep : Mathf.Min(Time.unscaledDeltaTime, LongestFrameSec);
+            float dt = CaptureDirector.Film ? CaptureDirector.FilmStep : Mathf.Min(PlayerTime.Current.Delta, FrameTiming.LongestStep);
             if (warmFrames <= 0) return dt;
             warmFrames--;
             return Mathf.Min(dt, 0.02f);

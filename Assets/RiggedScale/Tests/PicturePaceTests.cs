@@ -23,6 +23,62 @@ namespace RiggedScale.Core.Tests
             Assert.IsFalse(PicturePace.ProbeFourSamples(2, 1, 0, 0));
         }
 
+        [Test]
+        public void RepeatedZeroDeltas_UnstickTheIntroAndAutoModeWithoutSkippingTheVerdict()
+        {
+            var clock = new FrameTiming();
+            var pace = new PicturePace();
+            int step = 0;
+            clock.Read(26, 1.0, .02f);
+            for (int f = 27; f <= 32; f++)
+            {
+                clock.Read(f, 1.0 + 36.0 * (f - 26), 0f);
+                Assert.LessOrEqual(clock.Delta, FrameTiming.LongestStep);
+                if (f == 27) Assert.AreEqual(0f, clock.Delta, "한 번 끊긴 것은 제외한다");
+                float correction = clock.Correction;
+                clock.Read(f, 1.5 + 36.0 * (f - 26), 0f);
+                Assert.AreEqual(correction, clock.Correction, "같은 프레임의 다른 카메라");
+                step = pace.Next(step, Lowest, clock.ForQuality);
+            }
+            Assert.AreEqual(1, step);
+            Assert.AreEqual(5f / 3f, clock.Correction, .0001f);
+            clock.Read(33, 218.0, .02f);
+            Assert.AreEqual(.02f, clock.Delta);
+            Assert.AreEqual(.02f, clock.ForQuality);
+            Assert.AreEqual(5f / 3f, clock.Correction, .0001f);
+        }
+
+        [Test]
+        public void RepeatedTinyDeltas_CorrectOnlyTheMissingTime()
+        {
+            var clock = new FrameTiming();
+            clock.Read(1, 0, .02f);
+            clock.Read(2, 12, .0001f);
+            clock.Read(3, 24, .0001f);
+            Assert.AreEqual(FrameTiming.LongestStep, clock.Delta);
+            Assert.AreEqual(clock.Delta, clock.Correction + .0001f, .000001f);
+            Assert.AreEqual(12f, clock.ForQuality);
+        }
+
+        [Test]
+        public void GoodFramesAndOneResumeGap_DoNotChangeTheClock()
+        {
+            var clock = new FrameTiming();
+            clock.Read(0, 0, 0f);
+            clock.Read(1, .01, .01f);
+            clock.Read(2, 81.2, 0f);
+            clock.Read(3, 81.22, .02f);
+            clock.Read(4, 81.23, 0f);
+            clock.Read(5, 81.24, 0f);
+            clock.Read(6, 95, 0f);
+            clock.Read(10, 110, 0f);
+            Assert.AreEqual(0f, clock.Delta);
+            Assert.AreEqual(0f, clock.Correction);
+            clock.Read(11, 120, .8f);
+            Assert.AreEqual(.8f, clock.Delta);
+            Assert.AreEqual(.8f, clock.ForQuality);
+        }
+
         static int Run(PicturePace pace, int step, float sec, float dt)
         {
             for (float t = 0f; t < sec; t += dt)
