@@ -25,6 +25,35 @@ namespace RiggedScale.EditorTools
             Build(BuildTarget.StandaloneLinux64, path);
         }
 
+        // Use the same boot scene and scripts for interactive builds and captures.
+        // The dispatch workflow selects the installed module before opening Unity.
+        public static void BuildPlayer()
+        {
+            BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
+            string path;
+            switch (target)
+            {
+                case BuildTarget.StandaloneLinux64:
+                    path = "build/StandaloneLinux64/RiggedScale.x86_64";
+                    break;
+                case BuildTarget.StandaloneWindows64:
+                    path = "build/StandaloneWindows64/RiggedScale.exe";
+                    break;
+                case BuildTarget.WebGL:
+                    // No server-specific compression headers are required to test a static build.
+                    PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Disabled;
+                    path = "build/WebGL";
+                    break;
+                default:
+                    throw new System.NotSupportedException("Unsupported player: " + target);
+            }
+            PlayerSettings.defaultIsNativeResolution = false;
+            PlayerSettings.defaultScreenWidth = 1280;
+            PlayerSettings.defaultScreenHeight = 720;
+            PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
+            Build(target, path);
+        }
+
         static void Build(BuildTarget target, string path)
         {
             if (!AssetDatabase.IsValidFolder("Assets/" + SceneFolder)) AssetDatabase.CreateFolder("Assets", SceneFolder);
@@ -42,7 +71,7 @@ namespace RiggedScale.EditorTools
                 scenes = new[] { scenePath },
                 locationPathName = path,
                 target = target,
-                targetGroup = BuildTargetGroup.Standalone,
+                targetGroup = BuildPipeline.GetBuildTargetGroup(target),
                 options = BuildOptions.None,
             };
             BuildReport report = BuildPipeline.BuildPlayer(options);

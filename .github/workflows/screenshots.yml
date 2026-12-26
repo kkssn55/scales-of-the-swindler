@@ -6,6 +6,16 @@ name: screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      player:
+        description: '캡처만 찍거나 수동 검수용 Unity 플레이어를 빌드합니다'
+        type: choice
+        default: captures
+        options:
+          - captures
+          - StandaloneLinux64
+          - StandaloneWindows64
+          - WebGL
   push:
     branches: ['**screenshots**']
 
@@ -18,7 +28,53 @@ permissions:
   contents: read
 
 jobs:
+  player:
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["StandaloneLinux64","StandaloneWindows64","WebGL"]'), inputs.player)
+    name: Unity player · ${{ inputs.player }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: game-ci/unity-builder@0f5bb589bc44895b88a5ce023182e4271420cf54 # v6.0.1
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: auto
+          cliVersion: v0.1.82
+          targetPlatform: ${{ inputs.player }}
+          buildName: RiggedScale
+          buildMethod: RiggedScale.EditorTools.CaptureBuild.BuildPlayer
+          versioning: None
+          allowDirtyBuild: true
+      - name: Verify player and pack Linux executable permissions
+        env:
+          PLATFORM: ${{ inputs.player }}
+        run: |
+          set -eu
+          cd "build/$PLATFORM"
+          case "$PLATFORM" in
+            WebGL) test -s index.html && test -d Build ;;
+            StandaloneWindows64) test -s RiggedScale.exe ;;
+            StandaloneLinux64)
+              chmod +x RiggedScale.x86_64
+              tar --exclude='*_BurstDebugInformation_DoNotShip*' -czf ../RiggedScale.tar.gz .
+              mkdir -p archive && mv ../RiggedScale.tar.gz archive/
+              ;;
+          esac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: RiggedScale-${{ inputs.player }}
+          path: |
+            build/${{ inputs.player }}/${{ inputs.player == 'StandaloneLinux64' && 'archive/' || '' }}
+            !**/*_BurstDebugInformation_DoNotShip*/**
+            !**/*_BackUpThisFolder_ButDontShipItWithYourGame*/**
+          if-no-files-found: error
+          retention-days: 7
   capture:
+    if: github.event_name == 'push' || !inputs.player || inputs.player == 'captures'
     name: 플레이어 빌드와 화면 캡처
     runs-on: ubuntu-latest
     timeout-minutes: 60
