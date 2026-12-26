@@ -62,8 +62,10 @@ jobs:
             StandaloneWindows64) test -s RiggedScale.exe ;;
             StandaloneLinux64)
               chmod +x RiggedScale.x86_64
-              tar --exclude='*_BurstDebugInformation_DoNotShip*' -czf ../RiggedScale.tar.gz .
-              mkdir -p archive && mv ../RiggedScale.tar.gz archive/
+              mkdir -p archive
+              tar --exclude=./archive --exclude='*_BurstDebugInformation_DoNotShip*' -czf archive/RiggedScale.tar.gz .
+              tar -tzf archive/RiggedScale.tar.gz > "$RUNNER_TEMP/files.txt"
+              grep -Fxq ./RiggedScale.x86_64 "$RUNNER_TEMP/files.txt"
               ;;
           esac
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

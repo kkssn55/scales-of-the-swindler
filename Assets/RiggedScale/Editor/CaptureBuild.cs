@@ -47,6 +47,8 @@ namespace RiggedScale.EditorTools
                 default:
                     throw new System.NotSupportedException("Unsupported player: " + target);
             }
+            PlayerSettings.companyName = "RiggedScale";
+            PlayerSettings.productName = "Scales of the Swindler";
             PlayerSettings.defaultIsNativeResolution = false;
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;
