@@ -746,7 +746,10 @@ namespace RiggedScale.Core
                 int cut = 0;
                 for (int i = 0; i < n; i++) { smuggled |= rc.fenceSlots[i].contraband; if (rc.fenceSlots[i].discounted) cut++; }
                 float tw = g.Text("장물아비", x + 4f, y + 11f, 23f, Gold, HudAlign.Left, HudFont.Serif);
-                g.Text(cut + "칸은 오늘만 반값" + (smuggled ? ". 밀수품은 못 고친다" : ""), x + 26f + tw, y + 12f, 15f, Ink.Hex(0xFFD9A8));
+                bool lastOrder = rc.TrueEndingOn && rc.IsLastAct && rc.RoundIndex == rc.rules.c4FenceRoundIndex;
+                string sale = lastOrder ? "마지막 거래에 C4와 납탄 2개를 올려라"
+                    : cut + "칸은 오늘만 반값" + (smuggled ? ". 밀수품은 못 고친다" : "");
+                g.Text(sale, x + 26f + tw, y + 12f, Fit(sale, room - tw - 28f, lastOrder ? 19f : 15f), lastOrder ? GoldTop : Ink.Hex(0xFFD9A8));
                 y += 28f;
                 int rows = (room + gap) / n - gap >= 78f ? 1 : 2, per = (n + rows - 1) / rows;
                 float cw = Math.Min(132f, (room + gap) / per - gap), ch = rows == 1 ? 112f : 70f;

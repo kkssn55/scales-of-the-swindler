@@ -334,6 +334,47 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void LastFenceCanCompleteTheEndingKitWithoutFreeItemsOrNewRolls()
+        {
+            for (uint seed = 1; seed <= 80; seed++)
+            {
+                RunController rc = Run(3, seed);
+                rc.bag.items.Clear();
+                rc.bag.cashG = 1000;
+                rc.DebugJumpToAct(4);
+                S2.ForfeitDeal(rc);
+                Assert.IsTrue(rc.NextDeal());
+                S2.ForfeitDeal(rc);
+                int cut = 0, parts = 0;
+                for (int i = 0; i < rc.fenceSlots.Count; i++)
+                {
+                    var slot = rc.fenceSlots[i];
+                    if (slot.discounted) cut++;
+                    if (slot.def.id != Stage2Items.C4 && slot.def.id != Stage2Items.LeadShot) continue;
+                    parts++;
+                    Assert.IsTrue(slot.contraband);
+                    Assert.IsFalse(slot.discounted);
+                    Assert.AreEqual(slot.def.priceG, slot.priceG);
+                    Assert.IsTrue(rc.TryBuyFence(i, out string why), why);
+                    Assert.IsFalse(rc.TryBuyFence(i, out _));
+                }
+                Assert.AreEqual(3, parts, seed.ToString());
+                Assert.AreEqual(3, cut);
+                Assert.AreEqual(0, rc.bag.cashG);
+                Assert.AreEqual(0, rc.TabG);
+                Assert.AreEqual(3, rc.bag.items.Count);
+                Assert.IsTrue(rc.NextDeal());
+                S2.ForfeitDeal(rc);
+                Assert.IsTrue(rc.NextDeal());
+                S2.ToPlacement(rc);
+                for (int i = 0; i < 3; i++) Assert.IsTrue(rc.TryPlace(rc.bag.items[i].uid, i, 2, false, 1, out _));
+                Assert.IsTrue(rc.Detonate(out _));
+                S2.TickUntil(rc, () => rc.EndingReached);
+                Assert.AreEqual(Fate.Free, rc.FinalFate);
+            }
+        }
+
+        [Test]
         public void Detonate_NeedsCycle3_C4_AndTwoLeadShots()
         {
             string reason;

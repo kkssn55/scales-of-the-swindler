@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e090b">
+<link rel="icon" href="data:,">
+<title>사기꾼의 저울 · Scales of the Swindler</title>
+<style>
+:root {color-scheme:dark; font:16px/1.6 system-ui,sans-serif; color:#ffe8b5; background:#0d090c}
+* {box-sizing:border-box}
+body {margin:0; height:100vh; height:100dvh; display:grid; place-items:center; overflow:hidden;
+ padding:max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) max(0px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left))}
+#stage {position:relative; display:grid; place-items:center; width:100%; height:100%; overflow:hidden}
+canvas {display:block; touch-action:none; outline:0; background:#0b080b; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
+#cover {position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
+ background:radial-gradient(ellipse at 50% 32%,#452521 0%,#241317 38%,#0c090c 82%); padding:5vmin; isolation:isolate}
+#cover:after {content:""; position:absolute; inset:3vmin; pointer-events:none; border:1px solid #c2914c45}
+svg {width:clamp(58px,15vmin,130px); color:#ffd985}
+h1,h2,p{margin:0}
+h1 {font:700 clamp(27px,7vmin,68px)/1.3 Georgia,"Batang","AppleMyungjo",serif; text-shadow:0 .1em .6em #100; letter-spacing:-.06em}
+small{color:#d9aa69;font-weight:600;letter-spacing:.21em;font-size:clamp(9px,1.8vmin,14px);margin:.6em 0 2.5em}
+p {max-width:34em; word-break:keep-all; color:#f1dec6; font-size:clamp(14px,2.7vmin,20px)}
+#track {height:4px; width:min(64vw,380px); margin:1em 0; border-radius:5px; overflow:hidden; background:#644735}
+#gold {height:100%; background:#ffd684; transform-origin:left; transform:scaleX(.02); transition:transform .25s}
+#progress {font-size:14px;color:#eab573;font-variant-numeric:tabular-nums}
+button {font:inherit; color:#291609; font-weight:750; background:#ffd480; min-height:46px; padding:.55em 1.5em; border:1px solid #ffdf9c; border-radius:6px; cursor:pointer}
+button:focus-visible {outline:2px solid white;outline-offset:4px}
+[hidden],#portrait {display:none!important}
+#help {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+@media (orientation:portrait) {
+ body {display:flex; flex-direction:column; justify-content:center; background:linear-gradient(#190e12,#0e0a0c 56%,#261111);overflow:auto}
+ #stage {height:auto; flex-shrink:0}
+ #cover {padding:2vmin}
+ #cover:after {inset:1vmin}
+ #cover svg {width:48px}
+ #cover small {margin:0 0 .5em}
+ #track {margin:.5em}
+ #portrait {display:block!important; width:min(88%,460px); text-align:left; padding-top:24px}
+ #portrait h2 {font-size:21px; margin-bottom:10px}
+ #portrait p {font-size:16px; color:#f4dfc8}
+ #portrait strong {color:#ffd282}
+ #portrait button {margin-top:16px}
+}
+@media (prefers-reduced-motion:reduce) {#gold {transition:none}}
+</style>
+</head>
+<body>
+<main id="stage">
+<canvas id="unity-canvas" width="1280" height="720" tabindex="0" aria-label="사기꾼의 저울 게임" aria-describedby="help"></canvas>
+<div id="cover">
+<svg viewBox="0 0 120 84" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linejoin="round" aria-hidden="true">
+ <path d="M60 9V69M39 73h42M47 69l13-17 13 17M9 22Q30 14 54 20M66 20Q89 14 111 22"/>
+ <circle cx="60" cy="19" r="5" fill="#d79639"/><path d="M60 1l4 5-4 5-4-5z" fill="#ffd479"/>
+ <path d="M6 48l14-28 14 28M86 48l14-28 14 28M4 48h32q-16 20-32 0ZM84 48h32q-16 20-32 0Z"/>
+</svg>
+<h1>사기꾼의 저울</h1>
+<small>SCALES OF THE SWINDLER</small>
+<p id="line">가짜 금괴로 저울을 속여라. 딱 3초만.</p>
+<div id="track" role="progressbar" aria-label="게임 불러오기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="gold"></div></div>
+<span id="progress" role="status">거래 준비 중</span>
+<button id="retry" hidden>다시 불러오기</button>
+</div>
+<div id="help">가방에서 소품을 누르고 오른쪽 접시의 칸을 고르세요. R은 회전, 스페이스는 종, P는 메뉴입니다. 가로 화면을 권장합니다.</div>
+</main>
+<aside id="portrait">
+<h2>가로로 돌리면 저울이 커집니다</h2>
+<p><strong>배치</strong>　가방 속 소품을 터치하고 확대된 격자에서 놓을 칸을 고르세요.</p>
+<p><strong>거래</strong>　금괴는 보이고 납은 가려져야 합니다. 무게가 맞으면 종을 누르세요.</p>
+<p><strong>위기</strong>　저울이 흔들릴 때는 되감기를 쓰세요.</p>
+<button id="wide" hidden>가로 화면으로 열기</button>
+<p id="rotate" role="status"></p>
+</aside>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id), canvas=byId('unity-canvas'),stage=byId('stage');
+let failed=false, booted=false;
+function fit(){
+ const width=stage.clientWidth, height=document.body.clientHeight;
+ const h=width<height?width/1.60:Math.min(stage.clientHeight,width/1.34);
+ const w=Math.min(width,h*2.18);
+ canvas.style.width=Math.round(w)+'px';canvas.style.height=Math.round(h)+'px';
+}
+fit();addEventListener('resize',fit);window.visualViewport?.addEventListener('resize',fit);
+const goWide=byId('wide');
+if(document.documentElement.requestFullscreen && screen.orientation?.lock)goWide.hidden=false;
+goWide.onclick=async()=>{try{await document.documentElement.requestFullscreen();await screen.orientation.lock('landscape')}catch{byId('rotate').textContent='기기에서 자동 회전을 켜고 화면을 가로로 돌려 주세요.'}};
+const hint=byId('line'),statusText=byId('progress');
+function fail(message) {
+ if(failed)return;
+ failed=true;byId('cover').hidden=false;byId('retry').hidden=false;byId('track').hidden=true;
+ hint.textContent=message;statusText.textContent='';byId('retry').focus();
+}
+byId('retry').onclick=()=>location.reload();
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fail('그래픽 연결이 끊겼습니다. 다시 열면 마지막으로 저장한 거래부터 이어집니다.')});
+function start(){
+ const mobile=matchMedia('(pointer:coarse)').matches || /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+ const density=mobile?Math.max(1.25,Math.min(2,devicePixelRatio)):Math.min(1.5,devicePixelRatio);
+ const cfg={dataUrl:'Build/WebGL.data',frameworkUrl:'Build/WebGL.framework.js',codeUrl:'Build/WebGL.wasm',streamingAssetsUrl:'StreamingAssets',
+ companyName:'RiggedScale',productName:'Scales of the Swindler',productVersion:'1.0',autoSyncPersistentDataPath:true,
+ devicePixelRatio:density,showBanner:(msg,kind)=>{if(kind==='error'){console.error(msg);fail('실행에 실패했습니다. 새로 고침 후에도 계속되면 다른 브라우저에서 열어 주세요.')}else console.warn(msg)}};
+ createUnityInstance(canvas,cfg,p=>{
+    const n=Math.min(99,Math.round(p*100));
+    byId('track').setAttribute('aria-valuenow',n);
+    byId('gold').style.transform='scaleX('+Math.max(.02,p)+')';
+    statusText.textContent=(n>88?'무대에 불을 켜는 중':'거래 준비 중')+'  '+n+'%';
+ }).then(()=>{booted=true;fit();if(!failed){byId('cover').hidden=true;canvas.focus({preventScroll:true})}})
+ .catch(e=>{console.error(String(e));fail('게임 파일을 열 수 없습니다. 연결 상태와 WebGL 2 지원을 확인해 주세요.')});
+}
+if(location.protocol==='file:')fail('웹 빌드는 HTTP 서버에서 실행해 주세요. PC용 빌드는 압축을 풀고 바로 실행할 수 있습니다.');
+else if(!window.WebGL2RenderingContext)fail('WebGL 2를 지원하는 최신 브라우저로 열어 주세요.');
+else{
+ const load=document.createElement('script');load.src='Build/WebGL.loader.js';load.onload=start;
+ load.onerror=()=>fail('게임 파일을 받지 못했습니다. 인터넷 연결을 확인해 주세요.');
+ document.head.appendChild(load);
+ setTimeout(()=>{if(!failed&&!booted){byId('retry').hidden=false;hint.textContent='불러오기가 길어지고 있습니다. 계속 기다리거나 다시 시도하세요.'}},60000);
+}
+</script>
+</body>
+</html>

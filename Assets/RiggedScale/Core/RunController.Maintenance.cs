@@ -173,7 +173,17 @@ namespace RiggedScale.Core
             if (TrueEndingOn && IsLastAct && !actAdvancePending && RoundIndex == rules.c4FenceRoundIndex)
             {
                 ItemDef c4 = FindDef(Stage2Items.C4);
-                if (c4 != null) fenceSlots.Add(new FenceSlot { def = c4, priceG = c4.priceG, contraband = true });
+                if (c4 == null) return;
+                fenceSlots.Add(new FenceSlot { def = c4, priceG = c4.priceG, contraband = true });
+                // Buying the last two pieces must be a decision, even when the
+                // previous four random draws contained no shot. Keep every draw,
+                // discount, price, bag constraint and contraband check intact.
+                ItemDef shot = FindDef(Stage2Items.LeadShot);
+                if (shot == null) return;
+                int left = Math.Min(rules.endingLeadShots, 2);
+                foreach (FenceSlot slot in fenceSlots) if (slot.def.id == shot.id) left--;
+                for (int i = 0; i < left; i++)
+                    fenceSlots.Add(new FenceSlot { def = shot, priceG = shot.priceG, contraband = true });
             }
         }
 
