@@ -117,6 +117,27 @@ namespace RiggedScale.Core.Tests
 
         // ───────────── 드래그 ─────────────
 
+        [TestCase(0f, 25.488f, 1, true)]  // Wine: down and up straddled one stalled frame.
+        [TestCase(2f, 0.52f, 1, true)]
+        [TestCase(8f, 25.488f, 1, false)]
+        [TestCase(90f, 0.03f, 1, false)]
+        [TestCase(0f, 0.35f, 2, false)]
+        [TestCase(3f, 0.34f, 19, true)]
+        [TestCase(0f, 1.4f, 84, false)]
+        public void Drag_Tap_RequiresStillPointerAndNoObservedHold(float distance, float seconds, int frames, bool expected)
+        {
+            Assert.AreEqual(expected, DragSession.IsTap(false, distance, 720, seconds, frames));
+        }
+
+        [Test]
+        public void Drag_Tap_KeepsTouchSlopAndLongPress()
+        {
+            Assert.IsTrue(DragSession.IsTap(true, 12f, 720, 2f, 120));
+            Assert.IsFalse(DragSession.IsTap(true, 13f, 720, 0.02f, 1));
+            Assert.IsTrue(DragSession.IsTap(true, 7f, 320, 2f, 120));
+            Assert.IsFalse(DragSession.IsTap(true, 8f, 320, 0.02f, 1));
+        }
+
         [Test]
         public void Drag_FromBag_DropsOnPan()
         {

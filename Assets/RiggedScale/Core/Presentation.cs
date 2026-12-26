@@ -24,6 +24,14 @@ namespace RiggedScale.Core
         /// <summary>단추를 떼도 손에 붙어 있게 한다.</summary>
         public void Carry() { carried = Active; }
 
+        public static bool IsTap(bool touch, float distancePx, int screenHeight, float elapsedSeconds, int elapsedFrames)
+        {
+            float limit = touch ? Math.Max(8f, screenHeight * 0.018f) : 8f;
+            // 인접 프레임에서 눌렀다 떼면 사이에 누른 채로 관측된 프레임이 없다.
+            // 한 프레임의 렌더링 지연을 길게 누른 시간으로 오인하지 않는다.
+            return distancePx < limit && (touch || elapsedSeconds < 0.35f || elapsedFrames == 1);
+        }
+
         public DragSession(RunController rc) { this.rc = rc; }
 
         public ItemDef Def { get { return Active ? rc.layout.DefOf(Uid) : null; } }

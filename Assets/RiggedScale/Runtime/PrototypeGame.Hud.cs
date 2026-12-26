@@ -164,9 +164,9 @@ namespace RiggedScale
 
         // ───────────── 마우스 ─────────────
 
-        const float ClickMovePx = 8f, ClickSec = 0.35f;     // 이보다 덜 움직이고 빨리 떼면 끌기가 아니라 누르기다
         Vector2 pressAt;
         float pressTime;
+        int pressFrame;
         bool volumeHeld;
         float volumeX, volumeW;
 
@@ -213,8 +213,10 @@ namespace RiggedScale
             }
             pressAt = at;
             pressTime = PlayerTime.Display;
+            pressFrame = Time.frameCount;
             view.mouseDown = true;
             HudHit hit = hud.Press(at.x / hudScale, at.y / hudScale);
+            if (observe && hit.act == HudAct.Grab && hit.on) Debug.Log("[입력] 집기 " + pressFrame);
             if (hit.act == HudAct.None)
             {
                 if (rc.State == DealState.Placement && !pause.IsPaused) Defer(() => BeginDrag(PanItemAt(at)));
@@ -241,8 +243,10 @@ namespace RiggedScale
             if (!view.mouseDown) return;
             view.mouseDown = false;
             bool touch = view.touch || Input.touchSupported;
-            bool click = (at - pressAt).magnitude < (touch ? Mathf.Max(ClickMovePx, Screen.height * 0.018f) : ClickMovePx)
-                && (touch || PlayerTime.Display - pressTime < ClickSec);
+            bool click = DragSession.IsTap(touch, (at - pressAt).magnitude, Screen.height,
+                PlayerTime.Display - pressTime, Time.frameCount - pressFrame);
+            if (observe && drag.Active)
+                Debug.Log("[입력] 놓기 " + pressFrame + " " + Time.frameCount + " " + (PlayerTime.Display - pressTime) + " " + click);
             HudHit hit = hud.Release(at.x / hudScale, at.y / hudScale);
             Defer(() =>
             {
