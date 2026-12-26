@@ -52,19 +52,31 @@ namespace RiggedScale.Tests
         {
             RunController rc = New(act);
             Until(rc, DealState.Placement);
-            foreach (ItemInstance it in rc.bag.items)
-            {
-                string why;
-                for (int c = 0; c < 9 && !rc.layout.IsPlaced(it.uid); c++) rc.TryPlace(it.uid, c / 3, c % 3, false, 1, out why);
-            }
+            // 시작 가방의 금괴만으로는 2~5막의 종을 못 친다. 각 막의 첫 거래를 끝까지 돌릴 수 있는 배치를 쓴다.
+            DealSolution solution = SolutionSearch.FindBest(rc.catalog, rc.boss, act + 1, rc.RoundIndex, rc.rules, rc.Mods.sealedTags);
+            Assert.IsNotNull(solution);
+            rc.bag.items.Clear();
             string reason;
-            if (!rc.RingBell(out reason)) Assert.Ignore("이 막의 첫 거래에는 금괴가 모자란다: " + reason);
+            foreach (SolutionPiece p in solution.pieces)
+            {
+                ItemInstance it = rc.bag.Add(rc.FindDef(p.itemId));
+                if (p.coreId != null)
+                {
+                    ItemInstance core = rc.bag.Add(rc.FindDef(p.coreId));
+                    Assert.IsTrue(it.TryInsertCore(core));
+                    rc.bag.Remove(core.uid);
+                }
+                Assert.IsTrue(rc.TryPlace(it.uid, p.col, p.row, p.rotated, 1, out reason), reason);
+            }
+            Assert.IsTrue(rc.RingBell(out reason), reason);
             Clean(rc);
             for (int i = 0; i < 400 && rc.State == DealState.Countdown; i++)
             {
                 rc.Tick(0.02f);
                 if (i % 20 == 0) Clean(rc);
             }
+            Assert.AreEqual(DealState.CollapseJudge, rc.State);
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
         }
     }
 }

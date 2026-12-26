@@ -292,6 +292,30 @@ namespace RiggedScale.Tests
         }
 
         [Test]
+        public void SealedPair_ShowsSealAndStillCombines([Values(false, true)] bool pickCore)
+        {
+            RunController rc = At(4, 0);
+            rc.bag.items.Clear();
+            rc.bag.cashG = 500;
+            rc.memory.sealedTags = pickCore ? ItemTag.Hollow : ItemTag.IceHeat;
+            ItemInstance shell = rc.bag.Add(rc.FindDef(pickCore ? Stage2Items.HollowWeight : PrototypeContent.FakeGold));
+            ItemInstance core = rc.bag.Add(rc.FindDef(PrototypeContent.Ice));
+            HudView v;
+            Hud hud = See(rc, out v);
+            Click(v, hud, HudAct.Select, null, pickCore ? core.uid : shell.uid);
+            Clean(rc, (view, _) => view.selected = v.selected);
+            Assert.IsTrue(hud.g.draws.Exists(d => d.kind == HudKind.Text && d.text == "봉인"));
+
+            // 봉인은 접시에 올리기만 막는다. 어느 쪽을 먼저 골라도 속은 심을 수 있다.
+            Click(v, hud, HudAct.Combine, null, shell.uid);
+            Assert.AreSame(core, shell.core);
+            Assert.IsTrue(rc.IsSealedNext(shell));
+            Click(v, hud, HudAct.Unseal);
+            Assert.IsFalse(rc.IsSealedNext(shell));
+            Assert.IsFalse(hud.g.draws.Exists(d => d.kind == HudKind.Text && d.text == "봉인"));
+        }
+
+        [Test]
         public void Tools_WorkOnTheSelectedItem()
         {
             RunController rc = At(1, 0);

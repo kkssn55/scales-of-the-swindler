@@ -164,7 +164,8 @@ namespace RiggedScale.Core
                 break;
             }
             if (rampage) g.Text("폭주", sx + sw * 0.5f, sy + rage, 16f, Ink.Hex(0xFFC0AE), Red, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
-            if (act == HudAct.Combine) g.Text(it.uid == a ? "여기 심기" : "심기", sx + sw * 0.5f, sy + size * 0.46f, 17f, Green, Green, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
+            // 봉인된 칸은 가운데에 봉인만 적는다. 심을 수 있는 짝은 초록 테와 빛으로 계속 알린다.
+            if (act == HudAct.Combine && !isSealed) g.Text(it.uid == a ? "여기 심기" : "심기", sx + sw * 0.5f, sy + size * 0.46f, 17f, Green, Green, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
             if (use == BagUse.Tidy) g.Text((slot + 1).ToString(), sx + 9f, sy + 13f, 13f, Muted);
         }
 
