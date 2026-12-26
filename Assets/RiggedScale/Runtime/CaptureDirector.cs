@@ -277,6 +277,7 @@ namespace RiggedScale
             Put(rc, GiveBar(rc, null), 1, 0, false);
             yield return Settle();
             yield return Shot("16-devil-sealed-tags");
+            if (bossFilm) yield break;
 
             // 17~18. 작은 창과 4:3 창: 패널이 접시를 가리지 않는지
             Screen.SetResolution(800, 450, false);
@@ -773,6 +774,13 @@ namespace RiggedScale
             RunController rc = game.Run;
             DealState state = rc.State;
             bool held = game.HoldTime;
+            if (bossFilm)
+            {
+                // Keep the placement visible in game time, even on a slow CPU.
+                float hold = rc.ActIndex == 4 ? 2.25f : sec;
+                while (rc.State == state && rc.StateTime < hold) yield return null;
+                yield break;
+            }
             float start = Time.realtimeSinceStartup;
             // 시계가 서 있는 화면(판의 끝)은 스스로 시간을 재므로 실제 시간을 센다
             while (!held && rc.State == state && (rc.StateTime > 0f ? rc.StateTime : Time.realtimeSinceStartup - start) < sec && Time.realtimeSinceStartup - start < 15f) yield return null;
@@ -793,6 +801,7 @@ namespace RiggedScale
         /// </summary>
         IEnumerator Shot(string name)
         {
+            if (bossFilm) { Mark(name); yield break; }
             bool held = game.HoldTime;
             int step = game.LookStep;
             game.HoldTime = true;

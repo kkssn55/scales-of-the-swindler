@@ -41,6 +41,8 @@ namespace RiggedScale
                 yield return null;
             }
             game.IgnoreFocus = true;
+            bossFilm = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-bosses") >= 0;
+            if (bossFilm) game.NewRun();  // no cover, separate from the opening recording
             game.FilmLighting();
             Time.captureFramerate = OpeningFilm.Fps;
             while (game.HudIconsWaiting > 0) yield return null;
@@ -55,6 +57,11 @@ namespace RiggedScale
             var pixels = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
             var bounds = new Rect(0, 0, Screen.width, Screen.height);
             var next = new WaitForEndOfFrame();
+            if (bossFilm)
+            {
+                yield return RecordBosses(rc, pixels, bounds, next);
+                yield break;
+            }
             // Conditions are observed AFTER drawing. Each press takes
             // effect through the ordinary pending input queue next frame.
             var film = new OpeningFilm();
@@ -64,8 +71,7 @@ namespace RiggedScale
             {
                 yield return next;
                 if (game.HudMissingGlyphs > 0) { Fail("자막 글자가 없습니다."); yield break; }
-                pixels.ReadPixels(bounds, 0, 0, false);
-                File.WriteAllBytes(Path.Combine(dir, filmFrame.ToString("D4") + ".jpg"), pixels.EncodeToJPG(97));
+                SaveFrame(pixels, bounds);
                 filmFrame++;
                 if (film.Advance(filmFrame, rc, tap))
                 {
@@ -85,6 +91,50 @@ namespace RiggedScale
                 }
             }
             Fail("녹화 프레임 상한을 넘겼습니다.");
+        }
+
+        void SaveFrame(Texture2D pixels, Rect bounds)
+        {
+            pixels.ReadPixels(bounds, 0, 0, false);
+            File.WriteAllBytes(Path.Combine(dir, filmFrame.ToString("D4") + ".jpg"), pixels.EncodeToJPG(97));
+        }
+
+        // Optional staged close-ups. Reuse the actual gallery setups (shots
+        // 10–16), including their counters. Never read or write a player save.
+        bool bossFilm, bossScenesDone;
+
+        IEnumerator PlayBossScenes(RunController rc)
+        {
+            yield return Stage2(game, rc);
+            bossScenesDone = true;
+        }
+
+        IEnumerator RecordBosses(RunController rc, Texture2D pixels, Rect bounds, WaitForEndOfFrame next)
+        {
+            Mark("bosses");
+            StartCoroutine(PlayBossScenes(rc));
+            while (!bossScenesDone && filmFrame < 900)
+            {
+                yield return next;
+                if (game.HudMissingGlyphs > 0) { Fail("보스 장면의 자막 글자가 없습니다."); yield break; }
+                // Preserve absolute frame numbers for syncing the effect cues.
+                // Leave the gaps between these clips out of the image sequence.
+                if (rc.ActIndex >= 1 && (rc.State == DealState.DealIntro || rc.State == DealState.Placement
+                    || (rc.State == DealState.Countdown && rc.Phase == CountdownPhase.Running)))
+                {
+                    SaveFrame(pixels, bounds);
+                    sheet.WriteLine(filmFrame + "\tframe\t" + (rc.ActIndex + 1) + "\t" + rc.State + "\t"
+                        + rc.StepIndex + "\t" + (int)rc.Mods.sealedTags + "\t" + rc.layout.placed.Count);
+                }
+                filmFrame++;
+            }
+            bool complete = bossScenesDone && rc.ActIndex == 4 && BossMemory.CountTags(rc.Mods.sealedTags) == 2;
+            Mark(complete ? "complete" : "incomplete");
+            sheet.Dispose();
+            sheet = null;
+            Destroy(pixels);
+            if (complete) Application.Quit(0);
+            else Fail("보스 촬영에서 5막의 두 봉인을 확인하지 못했습니다.");
         }
     }
 

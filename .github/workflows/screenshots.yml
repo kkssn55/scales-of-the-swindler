@@ -16,6 +16,10 @@ on:
           - StandaloneLinux64
           - StandaloneWindows64
           - WebGL
+      boss_film:
+        description: 'Linux 빌드에서 2~5막 연출 샘플을 24fps로 기록합니다'
+        type: boolean
+        default: false
       web_checks:
         description: 'WebGL 플레이어 터치 및 마우스 검사. 직접 실행한 경우에만 사용합니다'
         type: choice
@@ -84,6 +88,51 @@ jobs:
             !**/*_BurstDebugInformation_DoNotShip*/**
             !**/*_BackUpThisFolder_ButDontShipItWithYourGame*/**
           if-no-files-found: error
+          retention-days: 7
+  boss-film:
+    if: github.event_name == 'workflow_dispatch' && inputs.player == 'StandaloneLinux64' && inputs.boss_film
+    name: Film · Unity boss scenes
+    needs: player
+    runs-on: ubuntu-latest
+    timeout-minutes: 290
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: RiggedScale-StandaloneLinux64
+          path: linux
+      - name: Film shots 10 through 16 on the release player
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '3'
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa fonts-nanum
+          mkdir -p reel
+          tar -xzf linux/RiggedScale.tar.gz -C linux
+          timeout 16200 xvfb-run -a -s "-screen 0 1920x1080x24" linux/RiggedScale.x86_64 \
+            -screen-width 1600 -screen-height 900 -screen-fullscreen 0 -force-glcore \
+            -rs-capture "$PWD/reel" -rs-film -rs-bosses -logFile "$PWD/reel/player.log"
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("reel")
+          rows = [s.split("\t") for s in (root/"timeline.tsv").read_text().splitlines()]
+          assert rows[-1][1:] == ["shot", "complete"]
+          for act in range(2, 6):
+              phases = ["DealIntro", "Placement" if act == 5 else "Countdown"]
+              for phase in phases:
+                  frames = [int(r[0]) for r in rows if r[1:4] == ["frame", str(act), phase]]
+                  print(act, phase, len(frames))
+                  assert len(frames) >= 30 and frames == list(range(frames[0], frames[-1]+1))
+                  assert all((root/f"{frame:04d}.jpg").stat().st_size > 30000 for frame in frames)
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: Boss-reel
+          path: reel
+          if-no-files-found: warn
+          compression-level: 0
           retention-days: 7
   web-check:
     if: github.event_name == 'workflow_dispatch' && inputs.player == 'WebGL' && (inputs.web_checks == 'all' || inputs.web_checks == 'guide')
