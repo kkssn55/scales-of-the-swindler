@@ -36,7 +36,7 @@ namespace RiggedScale
             for (int i = 0; i < detailedCount; i++)
                 closeProps[i].sharedMesh = compactProps ? distant[i] : originals[i];
         }
-        readonly MaterialPropertyBlock propTint = new MaterialPropertyBlock();
+        MaterialPropertyBlock propTint;
 
         Renderer Dress(string name, Transform parent, Vector3 position, float height, float yaw = 0f)
         {
@@ -77,6 +77,8 @@ namespace RiggedScale
 
         void DressCounter()
         {
+            // Native Unity objects must be constructed on the main thread after deserialization.
+            propTint = new MaterialPropertyBlock();
             Dress("Walnut", root, new Vector3(-1.32f, -0.87f, 1.46f), 1.86f, -8f);
             Dress("Street", root, new Vector3(-0.68f, -0.46f, 1.565f), 1.10f, -25f);
             Dress("Shelf", root, new Vector3(1.21f, -0.75f, 1.22f), 1.44f, 20f);
