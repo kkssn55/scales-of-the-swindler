@@ -28,7 +28,9 @@ namespace RiggedScale
         static readonly Quality[] Steps =
         {
             new Quality(1.00f, 4, 2048, true), new Quality(0.80f, 4, 2048, true), new Quality(0.66f, 2, 1024, true),
-            new Quality(0.50f, 1, 1024, false), new Quality(0.34f, 1, 512, false),
+            // Keep the chain links, pointer and pan rim continuous on a slow
+            // renderer. HUD text is always rasterised at the full panel size.
+            new Quality(0.58f, 2, 1024, false), new Quality(0.46f, 2, 768, false),
         };
         public const int LowestStep = 4;
         const float MaxHeight = 1440f;          // 4K 화면에서도 장면은 이 높이까지만 그린다
@@ -49,6 +51,7 @@ namespace RiggedScale
 
         Camera scene, output, keyCam;
         RenderTexture sceneTex, shadowTex;
+        int requestedSamples;
         Shader shadowShader;
         Material post, standard;
         readonly Material[] skins = new Material[7];
@@ -244,6 +247,7 @@ namespace RiggedScale
         // ───── 화면 크기 ─────
 
         /// <summary>화면의 픽셀이 장면 그림에서 몇 배인가 (마우스 좌표를 옮길 때).</summary>
+        public int SceneSamples { get { return sceneTex != null ? sceneTex.antiAliasing : 1; } }
         public float ScreenToScene { get { return sceneTex != null && Screen.width > 0 ? sceneTex.width / (float)Screen.width : 1f; } }
 
         /// <summary>화질을 정한다. 스크린샷은 0, 소프트웨어로 그리는 테스트는 가장 낮은 단계.</summary>
@@ -258,18 +262,25 @@ namespace RiggedScale
             Quality q = Steps[Step];
             float scale = Mathf.Min(q.scale, MaxHeight / Mathf.Max(1f, Screen.height));
             int w = Mathf.Max(16, Mathf.RoundToInt(Screen.width * scale)), h = Mathf.Max(16, Mathf.RoundToInt(Screen.height * scale));
-            if (sceneTex == null || sceneTex.width != w || sceneTex.height != h || sceneTex.antiAliasing != q.msaa)
+            if (sceneTex == null || sceneTex.width != w || sceneTex.height != h || requestedSamples != q.msaa || !sceneTex.IsCreated())
             {
                 scene.targetTexture = null;
                 Drop(ref sceneTex);
+                // Some WebGL drivers expose HDR but not every MSAA sample
+                // count. Negotiate once per resize instead of reallocating
+                // every frame if the driver only supports a lower count.
+                requestedSamples = q.msaa;
+                var desc = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGBHalf, 24)
+                { msaaSamples = requestedSamples, sRGB = false };
+                int supported = Mathf.Max(1, SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc));
                 sceneTex = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
                 {
-                    name = "rs scene", antiAliasing = q.msaa, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false,
+                    name = "rs scene", antiAliasing = supported, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false,
                 };
                 sceneTex.Create();
                 scene.targetTexture = sceneTex;
             }
-            if (shadowTex == null || shadowTex.width != q.shadow)
+            if (shadowTex == null || shadowTex.width != q.shadow || !shadowTex.IsCreated())
             {
                 Drop(ref shadowTex);
                 shadowTex = new RenderTexture(q.shadow, q.shadow, 24, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear)

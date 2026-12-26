@@ -7,12 +7,14 @@ namespace RiggedScale.Core
         // The optional first deal example is exactly the five legal moves from
         // the R1 reference solution. Advice never changes the pan or the timer.
         int exampleUid, exampleCol, exampleRow;
-        bool turnExample;
+        bool turnExample, exampleReady;
+        int exampleStep;
         string exampleText;
 
         void FirstTip()
         {
-            exampleUid = 0;
+            exampleUid = exampleStep = 0;
+            exampleReady = false;
             exampleText = null;
             if (rc.DealNumber != 1 || rc.Job != JobKind.None || rc.Round.requiredBars != 2) return;
             bool exposed = false;
@@ -23,14 +25,15 @@ namespace RiggedScale.Core
             }
             if (!exposed && rc.CanRingBell(out _) && v.lockLevel >= LockOn.Locked)
             {
-                exampleText = "평형이 맞았다. 이제 종을 울려라.";
+                exampleReady = true;
+                exampleText = "평형이 맞았다. 종을 울리자.";
                 return;
             }
-            if (!AtStart(PrototypeContent.FakeGold, 2, 0, false, "금괴를 집어 C1에 세워 놓자.")) return;
-            if (!AtStart(PrototypeContent.FakeGold, 1, 2, true, "금괴를 돌려 B3에 눕히자.")) return;
-            if (!AtStart(PrototypeContent.Lead, 0, 0, false, "A1에 납을 넣어 무게를 더하자.")) return;
+            if (!AtStart(PrototypeContent.FakeGold, 2, 0, false, "금괴를 C1에 세우자.")) return;
+            if (!AtStart(PrototypeContent.FakeGold, 1, 2, true, "금괴를 돌려 B3에 놓자.")) return;
+            if (!AtStart(PrototypeContent.Lead, 0, 0, false, "납 하나를 A1에 놓자.")) return;
             if (!AtStart(PrototypeContent.Lead, 1, 0, false, "납 하나를 B1에 더 놓자.")) return;
-            AtStart(PrototypeContent.Cloth, 0, 0, false, "A1에 천을 덮어 납 둘을 숨기자.");
+            AtStart(PrototypeContent.Cloth, 0, 0, false, "A1에 천을 놓아 납을 가리자.");
         }
 
         bool AtStart(string id, int col, int row, bool turn, string tip)
@@ -45,6 +48,8 @@ namespace RiggedScale.Core
                 if (item.data.id != id || rc.layout.IsPlaced(item.uid) || rc.IsSealed(item.uid)) continue;
                 if (!rc.CanMove(item.uid, col, row, turn, out _, out _)) break;
                 exampleUid = item.uid;
+                exampleStep = id == PrototypeContent.FakeGold ? (turn ? 2 : 1)
+                    : id == PrototypeContent.Lead ? (col == 0 ? 3 : 4) : 5;
                 exampleCol = col;
                 exampleRow = row;
                 turnExample = turn;
@@ -61,15 +66,20 @@ namespace RiggedScale.Core
         {
             if (exampleText == null || v.drag != null && v.drag.Active) return;
             float x = Edge, width = PlateW;
-            bool ready = exampleUid == 0 && v.lockLevel >= LockOn.Locked && rc.VisibleBars >= rc.Round.requiredBars;
-            Panel(x, y, width, 111f);
-            g.Box(x + 2f, y + 12f, 4f, 87f, ready ? Green : Gold, 2f);
-            g.Text(ready ? "3초를 버티면 " + Money(rc.Round.payoutPerBarG * rc.VisibleBars)
-                : "첫 수  ·  " + (rc.layout.placed.Count == 0 ? "금괴 2개를 보여라" : "납은 천 아래로"),
-                x + 17f, y + 24f, 20f, ready ? Green : Gold);
-            g.Text(exampleText, x + 17f, y + 56f, Fit(exampleText, width - 30f, 24f), Ivory);
-            string how = ready ? "도장 전에 흔들리면 되감기" : "가방에서 누르고 칸을 고르세요";
-            g.Text(how, x + 17f, y + 87f, 18f, Muted);
+            // The tip describes the next legal move. A balanced but exposed
+            // stack still risks suspicion and must not get the green prompt.
+            string header = exampleReady ? "3초를 버티면 " + Money(rc.Round.payoutPerBarG * rc.VisibleBars)
+                : exampleStep == 0 ? "저울의 요령"
+                : exampleStep + "/5  ·  " + (exampleStep == 1 ? "가짜 금괴는 " + Kg(rc.FindDef(PrototypeContent.FakeGold).massKg)
+                    : exampleStep == 2 ? "금괴 두 개를 보여라"
+                    : exampleStep == 3 ? "모자란 무게는 납으로"
+                    : exampleStep == 4 ? "납 하나는 " + Kg(rc.FindDef(PrototypeContent.Lead).massKg) : "납이 보이면 의심받는다");
+            Panel(x, y, width, 124f);
+            g.Box(x + 2f, y + 12f, 4f, 100f, exampleReady ? Green : Gold, 2f);
+            g.Text(header, x + 17f, y + 26f, Fit(header, width - 32f, 24f), exampleReady ? Green : Gold);
+            g.Text(exampleText, x + 17f, y + 63f, Fit(exampleText, width - 32f, 29f), Ivory);
+            string how = exampleReady ? "흔들리면 되감기" : exampleStep > 0 ? "가방에서 선택 후 칸 선택" : "접시 위 물건도 옮길 수 있다";
+            g.Text(how, x + 17f, y + 100f, Fit(how, width - 32f, 23f), Muted);
         }
 
         // A tap picks an object up. The enlarged grid is an alternative input
@@ -90,11 +100,11 @@ namespace RiggedScale.Core
             bool rotate = clue && d.Rotated != turnExample;
             string text = rotate ? "먼저 돌리기를 눌러 가로로." : clue ? exampleText
                 : cols + "×" + rows + "칸  ·  왼쪽 아래 모서리를 선택";
-            g.Text(text, x + 18f, y + 85f, Fit(text, bw - 36f, 22f), Ivory);
+            g.Text(text, x + 18f, y + 85f, Fit(text, bw - 36f, 26f), Ivory);
             for (int col = 0; col < 3; col++)
             {
                 float bx = x + 18f + col * (cw + 8f);
-                g.Text(col == 0 ? "안쪽" : col == 1 ? "가운데" : "바깥쪽", bx + cw * .5f, y + 121f, 19f, Muted, HudAlign.Center);
+                g.Text(col == 0 ? "안쪽" : col == 1 ? "가운데" : "바깥쪽", bx + cw * .5f, y + 121f, 21f, Muted, HudAlign.Center);
                 for (int row = 2; row >= 0; row--)
                 {
                     float by = y + 141f + (2 - row) * 96f;
@@ -105,7 +115,7 @@ namespace RiggedScale.Core
                     string label = ((char)('A' + col)).ToString() + (row + 1);
                     if (can && cell.z == 1) label += "  2층";
                     Button(bx, by, cw, 88f, label, here ? Look.Gold : Look.Plain, HudAct.PlaceCell,
-                        can, why, col, row, size: 25f);
+                        can, why, col, row, size: 29f);
                 }
             }
             bool action = item.CanRotate || item.HasDirection;

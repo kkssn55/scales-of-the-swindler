@@ -45,7 +45,7 @@ function decode(line) {
   const [head, buttons, pan, bag, , note] = line.split('|');
   if (!buttons || pan === undefined || bag === undefined) return;
   const names =
-    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions'.split(
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples'.split(
       ' ',
     );
   const state = { line, head, note };
@@ -306,7 +306,9 @@ async function scenario(name) {
     await settle();
     await until((s) => s.ending !== 'None' && (s.get('Route') || s.map), 'end card', 160000);
     assert.equal(state.ending, expected);
+    if (expected === 'Free') assert.equal(state.card, 'Card', 'the ledger must burn before the result');
     await until((s) => s.map || s.time >= (expected === 'Free' ? 6300 : 2600), 'score', 150000);
+    if (state.map) await press('CloseRoute', (s) => !s.map);
     await photo('end-' + expected);
     if (!state.map) await press('Route', (s) => s.map);
     await photo('map-' + expected);
@@ -325,14 +327,20 @@ async function scenario(name) {
     if (name === 'guide') {
       await photo('cover-auto');
       await press('Picture', (s) => s.quality === 1 && s.step === 0);
-      await until((s) => s.quality === 1 && s.step === 0, 'pinned high quality');
+      await until((s) => s.quality === 1 && s.step === 0 && s.resolution >= 998, 'pinned high quality');
+      assert.equal(state.hdr, 1, 'HDR scene unsupported');
+      log('HIGH ' + state.head);
       await photo('cover-high');
       await press('Picture', (s) => s.quality === 2);
+      await until((s) => s.resolution < 900, 'power saving');
+      log('LOW ' + state.head);
+      await photo('cover-low');
       await press('Picture', (s) => s.quality === 0);
       await press('Mute', (s) => s.muted);
       await photo('muted');
       await press('Mute', (s) => !s.muted);
       await intro();
+      log('TABLE ' + state.head);
       await press('Pause', (s) => s.screen === 'Pause');
       await press('Motion', (s) => s.reduced);
       await press('Captions', (s) => s.captions);
