@@ -347,6 +347,30 @@ namespace RiggedScale.Tests
         }
 
         [Test]
+        public void RestockWhileEditingAPropLeavesItsControlsVisible([Range(0, 5)] int size)
+        {
+            RunController rc = At(0, 0);
+            int uid = rc.bag.items[0].uid;
+            HudLint.Look(rc, HudLint.Sizes[size], (v, _) => v.selected = uid, 12f, out Hud hud, out HudView view);
+            Assert.AreEqual(HudAct.None, HudCommands.Primary(view));
+            HudCommands.Restock(view, PrototypeContent.FakeGold);
+            Assert.AreEqual(0, rc.MissingNextBars);
+            for (float t = 0f; t < .7f; t += .04f)
+            {
+                view.maintAt = view.clock - t;
+                hud.Build(view, .04f);
+                Assert.IsEmpty(view.note);
+                var word = hud.g.draws.Find(d => d.kind == HudKind.Text && d.text.Contains("샀다"));
+                Assert.IsNotNull(word.text);
+                var menu = Find(hud, HudAct.Pause);
+                float right = word.px + (word.x + word.w - word.px) * word.zoom;
+                Assert.Less(right, menu.x);
+                Assert.Less(word.y, 110f);
+                Assert.AreEqual(uid, view.selected);
+            }
+        }
+
+        [Test]
         public void Tools_WorkOnTheSelectedItem()
         {
             RunController rc = At(1, 0);

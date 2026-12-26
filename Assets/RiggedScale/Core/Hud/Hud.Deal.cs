@@ -69,6 +69,8 @@ namespace RiggedScale.Core
             Panel(x, y, pw, PlateH);
             float shown = Slide(KeyCash, cash, 9f);
             bool rising = shown < cash - 0.5f;
+            // 상점에서는 살 수 있는 금액과 가방의 잔액이 결제 첫 프레임부터 일치해야 한다.
+            if (rc.ShopOpen && !rc.LootOpen) shown = eased[KeyCash] = cash;
             Coin(x + 34f, y + 33f, 17f);
             g.Text(Money((int)Math.Round(shown)), x + pw - 18f, y + 33f, 38f, GoldTop, GoldBottom, HudAlign.Right, HudFont.Black, 0f, Black, 2f);
             if (rising) g.Glow(x + pw - 90f, y + 33f, 110f, 34f, Gold.Fade(0.28f));

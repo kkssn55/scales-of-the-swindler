@@ -48,6 +48,8 @@ namespace RiggedScale.Core
         public string note = "";                        // 화면에 잠깐 띄우는 말: 거절당한 까닭(붉은색)이나 알림
         public bool noteBad;
         public float noteAt = -10f, noteSec = 1.8f;
+        int warnedAtAction = -1;
+        internal bool ShowingNote { get { return !string.IsNullOrEmpty(note) && clock >= noteAt && clock - noteAt <= noteSec + 0.4f; } }
 
         public void Say(string text, bool bad, float sec = 1.8f)
         {
@@ -55,6 +57,16 @@ namespace RiggedScale.Core
             noteBad = bad;
             noteAt = clock;
             noteSec = sec;
+            warnedAtAction = bad && rc != null && rc.ShopOpen ? rc.MaintActions : -1;
+        }
+
+        // 부분 구매가 새로 낸 거절은 남기고, 구매·조합·봉인 해제 전에 했던 안내만 거둔다.
+        internal void RefreshShopWarning()
+        {
+            if (warnedAtAction < 0 || (rc.ShopOpen && rc.MaintActions == warnedAtAction)) return;
+            note = "";
+            noteBad = false;
+            warnedAtAction = -1;
         }
 
         public void Refused(bool ok, string why) { if (!ok) Say(why, true); }
@@ -117,6 +129,7 @@ namespace RiggedScale.Core
             g.Clear();
             builds++;
             if (rc == null) return;
+            v.RefreshShopWarning();
             if (v.atDoor) { Cover(); TouchEcho(); return; }
             if (v.route && rc.FinalFate != Fate.None)
             {
@@ -363,17 +376,21 @@ namespace RiggedScale.Core
             if (fill > 1f) g.Box(x + 1.5f, y + 1.5f, Math.Max(fill, bh - 3f), bh - 3f, from, to, bh * 0.5f, 0f, default(Ink));
         }
 
-        /// <summary>거절의 말(붉은색)이나 알림: 잠깐(noteSec) 화면 아래쪽에 뜬다.</summary>
+        /// <summary>정비 중에는 상점과 가방을 가리지 않게 보스와 메뉴 사이에 놓는다.</summary>
         void Note()
         {
             float t = v.clock - v.noteAt;
-            if (string.IsNullOrEmpty(v.note) || t < 0f || t > v.noteSec + 0.4f) return;
+            if (!v.ShowingNote) return;
             float was = g.Alpha(1f - V3.Step(v.noteSec, v.noteSec + 0.4f, t));
             float shake = t < 0.3f ? V3.Sin(t * 70f) * 6f * (1f - t / 0.3f) : 0f;
-            float size = Fit(v.note, w - 100f, 22f), tw = HudFonts.Width(HudFont.Sans, v.note, size) + 44f, y = h - 232f;
-            if (!v.noteBad) shake = 0f;
-            g.Box(w * 0.5f - tw * 0.5f + shake, y - 21f, tw, 42f, Ink.Hex(v.noteBad ? 0x3A0F0E : 0x2A1C10, 0.92f), Ink.Hex(v.noteBad ? 0x210808 : 0x140C08, 0.95f), 21f, 1.5f, (v.noteBad ? Red : Gold).Fade(0.8f));
-            g.Text(v.note, w * 0.5f + shake, y, size, v.noteBad ? Ink.Hex(0xFFD9CF) : GoldTop, HudAlign.Center);
+            // 긴 오류 문구는 기존의 넓은 줄을 쓴다. Fit은 원래 크기의 70%까지만 글자를 줄인다.
+            bool shop = rc.ShopOpen && !rc.LootOpen && HudFonts.Width(HudFont.Sans, v.note, 22f * .7f) <= ShopGap - 64f;
+            float size = Fit(v.note, shop ? ShopGap - 64f : w - 100f, 22f);
+            float tw = HudFonts.Width(HudFont.Sans, v.note, size) + 44f;
+            if (!v.noteBad || v.reduceMotion) shake = 0f;
+            float cx = (shop ? ShopCenter : w * 0.5f) + shake, y = shop ? Edge + PlateH * .5f : h - 232f;
+            g.Box(cx - tw * 0.5f, y - 21f, tw, 42f, Ink.Hex(v.noteBad ? 0x3A0F0E : 0x2A1C10, 0.92f), Ink.Hex(v.noteBad ? 0x210808 : 0x140C08, 0.95f), 21f, 1.5f, (v.noteBad ? Red : Gold).Fade(0.8f));
+            g.Text(v.note, cx, y, size, v.noteBad ? Ink.Hex(0xFFD9CF) : GoldTop, HudAlign.Center);
             g.Alpha(was);
         }
     }

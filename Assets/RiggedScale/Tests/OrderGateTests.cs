@@ -40,6 +40,69 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealState.Maintenance, rc.State);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FirstPaintAfterGoldPurchaseReplacesTheWarningAndMatchesTheBag(bool quick)
+        {
+            foreach (var size in RiggedScale.Tests.HudLint.Sizes)
+            {
+                var rc = Shop();
+                rc.bag.items.Clear();
+                rc.bag.cashG = 553;
+                var hud = new Hud();
+                var v = new HudView { rc = rc, drag = new DragSession(rc), clock = 7f, reduceMotion = quick };
+                float scale = HudLayout.Scale(size[0], size[1]);
+                v.w = size[0] / scale;
+                v.h = size[1] / scale;
+                hud.Build(v, .1f);
+                Assert.AreEqual(HudAct.None, HudCommands.Primary(v, true));
+                string warning = v.note;
+                StringAssert.Contains("3개 부족", warning);
+                hud.Build(v, .01f);
+                Assert.AreEqual(warning, hud.g.hits.Find(h => h.act == HudAct.NextDeal).why, "비활성 버튼도 단축키와 같은 안내를 준다");
+                var before = hud.g.draws.Find(d => d.text == warning);
+                Assert.IsNotNull(before.text);
+                if (quick) HudCommands.Restock(v, S2.FakeGold);
+                else Assert.IsTrue(HudCommands.Run(v, new HudHit { act = HudAct.Buy, id = S2.FakeGold, on = true }));
+                v.maintAt = v.clock;
+                hud.Build(v, .01f);
+                Assert.IsEmpty(v.note, "금괴 수가 바뀐 프레임에는 이전 부족 경고를 지운다");
+                Assert.IsFalse(hud.g.draws.Exists(d => d.text == warning));
+                Assert.IsTrue(hud.g.draws.Exists(d => d.kind == HudKind.Text && d.text.Contains("샀다")));
+                Assert.AreEqual(quick ? 433 : 513, rc.bag.cashG);
+                Assert.IsTrue(hud.g.draws.Exists(d => d.text == rc.bag.cashG + "G" && d.y < 100f), "잔액은 가방과 즉시 일치한다");
+                Assert.AreEqual(quick, hud.g.hits.Exists(h => h.act == HudAct.NextDeal && h.on));
+                Assert.Less(before.y, 110f, "경고는 진열장을 가리지 않는다");
+                Assert.Greater(before.x, 388f);
+                Assert.Less(before.x + before.w, v.w - 474f);
+            }
+        }
+
+        [Test]
+        public void PartialRefillKeepsTheNewRefusalAndClearsItOnDeparture()
+        {
+            var rc = Shop();
+            rc.bag.items.Clear();
+            rc.rules.tabPercent = 0;
+            rc.bag.cashG = 40;
+            var hud = new Hud();
+            var v = new HudView { rc = rc, drag = new DragSession(rc), clock = 3f };
+            HudCommands.Primary(v);
+            HudCommands.Restock(v, S2.FakeGold);
+            v.maintAt = v.clock;
+            hud.Build(v, .01f);
+            Assert.AreEqual(2, rc.MissingNextBars);
+            Assert.IsTrue(v.noteBad);
+            StringAssert.Contains("현금 부족", v.note);
+            Assert.IsTrue(hud.g.draws.Exists(d => d.text == v.note));
+            Assert.IsFalse(hud.g.draws.Exists(d => d.kind == HudKind.Text && d.text.Contains("샀다")));
+            rc.rules.tabPercent = 80;
+            HudCommands.Restock(v, S2.FakeGold);
+            Assert.IsTrue(rc.NextDeal());
+            hud.Build(v, .01f);
+            Assert.IsEmpty(v.note);
+        }
+
         [Test]
         public void TimeoutTakesCoinsOnceAndWaitsForExplicitDepartureAfterRestock()
         {

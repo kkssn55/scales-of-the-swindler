@@ -60,7 +60,9 @@ function decode(line) {
   state.pan = rows(pan).map((row) => row.map(Number));
   state.bag = bag;
   state.cells = rows(cells ?? '').map((row) => row.map(Number));
-  const controls = rows(buttons).filter(([, , , , on]) => on === '1');
+  const all = rows(buttons);
+  state.blockedNext = all.find(([act, , , , on]) => act === 'NextDeal' && on === '0');
+  const controls = all.filter(([, , , , on]) => on === '1');
   state.get = (act, a, b, id) =>
     controls.find(
       (row) =>
@@ -522,7 +524,29 @@ async function scenario(name) {
         await photo('stock-wait');
         log('WAITED ' + state.head);
       }
+      // Tap the disabled control itself, then refill while its message is still on screen.
+      // The first usable frame must not claim that three shells are still missing.
+      const disabled = state.blockedNext;
+      assert(disabled && !state.get('NextDeal'));
+      const x = canvas.x + canvas.width * Number(disabled[5]) / state.w;
+      const y = canvas.y + canvas.height * Number(disabled[6]) / state.h;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const last = state.frame;
+        trace([state.cycle, state.deal, last, 'BlockedNext', Math.round(x), Math.round(y)].join(' '));
+        inputs++;
+        if (phone) await page.touchscreen.tap(x, y);
+        else await page.mouse.click(x, y, { delay: 36 });
+        await until((s) => s.frame > last && (s.note?.includes('3개 부족') || s.frame > last + 6), 'shortage prompt', 120000);
+        assert(state.blockedNext && !state.get('NextDeal'));
+        if (state.note?.includes('3개 부족')) break;
+        trace('missed tap BlockedNext');
+      }
+      assert(state.note?.includes('3개 부족'));
+      assert.equal(state.deal, 1);
+      assert.equal(state.lack, 3);
+      await photo('stock-alert');
       await press('Restock', (s) => s.lack === 0 && s.get('NextDeal'), null, null, 'fake_gold');
+      assert(!state.note?.includes('부족'), 'out-of-date shortage after a successful purchase');
       assert.equal(state.cash, 433);
       await photo('stock-ready');
       assert.equal(state.screen, 'Maintenance');

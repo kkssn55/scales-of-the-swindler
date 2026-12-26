@@ -9,7 +9,9 @@ namespace RiggedScale.Core
     public sealed partial class Hud
     {
         const int KeyShopOpen = 100, KeyLootOpen = 101, KeyLootCard = 110, KeyShopCard = 30000, KeyFenceCard = 30100;
-        const float QuickH = 42f;
+        const float QuickH = 42f, ShopMenuInset = 458f;
+        float ShopGap { get { return w - Edge * 2f - PlateW - ShopMenuInset; } }
+        float ShopCenter { get { return Edge + PlateW + ShopGap * .5f; } }
 
         static readonly Ink Smuggled = Ink.Hex(0xB277F0), Warn = Ink.Hex(0xFFB3A0);
 
@@ -31,7 +33,7 @@ namespace RiggedScale.Core
             wareTip = null;
             BossPlate(Edge, Edge);
             MoneyPlate(w - Edge, Edge, rc.bag.cashG);
-            if (!loot) Button(w - Edge - 458f, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
+            if (!loot) Button(w - Edge - ShopMenuInset, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
             if (loot) g.Box(0f, 0f, w, h, Black.Fade(0.50f * come), Black.Fade(0.72f * come), 0f, 0f, default(Ink));
             else
             {
@@ -75,7 +77,7 @@ namespace RiggedScale.Core
         void Fresh(float open)
         {
             float t = v.clock - v.maintAt;
-            if (t < 0f || t > 0.9f) return;
+            if (t < 0f || t > 0.9f || v.ShowingNote) return;
             string word = null;
             switch (rc.LastMaintAction)
             {
@@ -93,11 +95,13 @@ namespace RiggedScale.Core
             bool taken = rc.LastMaintAction == MaintAction.Loot;
             float half = HudFonts.Width(taken ? HudFont.Black : HudFont.Sans, word.Replace("*", ""), taken ? 76f : 30f) * 0.5f * RewardShow.PopPeak + 16f;
             float cx = Math.Min(w * 0.5f, WaresX - half), cy = QuickY - 34f, was = g.Alpha(1f - V3.Step(0.65f, 0.9f, t));
-            // 소품을 고른 채 봉인을 뜯으면 아래쪽은 손보기 안내가 차지한다. 보스와 돈 사이에 띄운다.
-            if (rc.LastMaintAction == MaintAction.Unseal && v.selected != 0)
+            // 선택한 소품의 손보기 안내가 남아 있으면 구매·해제 결과도 위쪽의 빈 자리를 쓴다.
+            float size = 30f;
+            if (!taken && v.selected != 0)
             {
-                cx = w * 0.5f;
+                cx = ShopCenter;
                 cy = Edge + PlateH * 0.5f;
+                size *= Math.Min(1f, ShopGap / (2f * half));
             }
             if (taken)
             {
@@ -110,8 +114,8 @@ namespace RiggedScale.Core
             }
             else
             {
-                g.Bend(RewardShow.Pop(t + 0.02f), 0f, cx, cy);
-                Caption(word, cx, cy - 12f * V3.Step(0.2f, 0.9f, t), 30f);
+                if (!v.reduceMotion) g.Bend(RewardShow.Pop(t + 0.02f), 0f, cx, cy);
+                Caption(word, cx, cy - (v.reduceMotion ? 0f : 12f * V3.Step(0.2f, 0.9f, t)), size);
             }
             g.Straight();
             g.Alpha(was);
@@ -309,7 +313,7 @@ namespace RiggedScale.Core
                 float beat = 0.5f + 0.5f * V3.Sin(v.clock * 3.5f);
                 if (ready) g.Glow(x + bw * 0.5f, y + 44f, bw * 0.68f, 80f, Gold.Fade(0.14f + 0.12f * beat));
                 if (lack > 0)
-                    Button(x, y, bw, 88f, "금괴 " + lack + "개 부족", Look.Plain, HudAct.NextDeal, false, HudCommands.StockHelp(rc), size: 27f);
+                    Button(x, y, bw, 88f, "금괴 " + lack + "개 부족", Look.Plain, HudAct.NextDeal, false, HudCommands.StockHint(rc), size: 27f);
                 else Button(x, y, bw, 88f, "다음 거래", ready ? Look.Gold : Look.Plain, HudAct.NextDeal, key: "Space", size: 30f);
             }
             float cx = x + 20f, cy = y + 112f;

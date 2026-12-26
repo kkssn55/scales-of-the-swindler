@@ -211,7 +211,7 @@ namespace RiggedScale.Core
             return "가방 자리 비우기";
         }
 
-        static string StockHint(RunController rc) { return "금괴 " + rc.MissingNextBars + "개 부족 · " + StockHelp(rc); }
+        internal static string StockHint(RunController rc) { return "금괴 " + rc.MissingNextBars + "개 부족 · " + StockHelp(rc); }
 
         static int CountLoose(RunController rc, string id)
         {
