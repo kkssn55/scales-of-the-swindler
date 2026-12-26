@@ -219,7 +219,9 @@ namespace RiggedScale.Core
             if (wait < 0.35f) return;
             float was = g.Alpha(V3.Step(0.35f, 0.6f, wait));
             Button(w - Edge - 250f, h - 84f, 250f, 62f, won ? "챙겨 가자" : "다음으로", won ? Look.Gold : Look.Plain, HudAct.Confirm, key: "Space", size: 25f);
-            if (v.canReplay)
+            if (v.canReplay && !v.fileExport)
+                Button(Edge, h - 84f, 294f, 62f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 25f);
+            else if (v.canReplay)
             {
                 Button(Edge, h - 60f, 176f, 42f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 16f);
                 Button(Edge + 184f, h - 60f, 110f, 42f, v.exporting ? "저장 중" : "내보내기", Look.Quiet, HudAct.Export, !v.exporting, size: 16f);

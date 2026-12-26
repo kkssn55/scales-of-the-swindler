@@ -27,8 +27,9 @@ namespace RiggedScale.Core.Tests
             }
         }
 
-        [Test]
-        public void GridUsesTheSamePhysicalRulingAsThePan()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void GridUsesTheSamePhysicalRulingAsThePan(bool spendRewind)
         {
             var rc = S2.FullCampaign(20261220u);
             S2.ToPlacement(rc);
@@ -53,16 +54,34 @@ namespace RiggedScale.Core.Tests
                 Assert.IsTrue(HudCommands.Run(view, new HudHit { act = HudAct.PlaceCell, on = true, a = col[i], b = row[i] }));
                 Assert.IsFalse(d.Active);
                 Assert.AreEqual(i + 1, rc.layout.placed.Count);
+                if (spendRewind && i == 1)
+                {
+                    // Match the recorded opening: two bars alone collapse, then rewind once.
+                    Assert.IsTrue(rc.RingBell(out _));
+                    S2.TickUntil(rc, () => rc.State == DealState.CollapseJudge);
+                    Assert.AreEqual(DealOutcome.Collapse, rc.Result.outcome);
+                    Assert.IsTrue(rc.CanRewind);
+                    rc.RequestRewind();
+                    S2.TickUntil(rc, () => rc.State == DealState.Placement);
+                    rc.Tick(.6f);
+                    Assert.AreEqual(0, rc.RewindLeft);
+                    Assert.AreEqual(2, rc.layout.placed.Count);
+                }
                 // Even a centred beam is unsafe while the lead is visible.
                 // Only a covered stack should receive the ready-to-ring cue.
                 if (i >= 3)
-                {
-                    var bad = RiggedScale.Tests.HudLint.Look(rc, windows[1], (v, h) => v.lockLevel = LockOn.Locked,
-                        1f, out Hud tips, out _);
-                    Assert.IsEmpty(bad, string.Join("\n", bad));
-                    Assert.AreEqual(i == 4, tips.g.draws.Any(x => x.text != null && x.text.Contains("3초를 버티면")));
-                    if (i == 3) Assert.IsTrue(tips.g.draws.Any(x => x.text != null && x.text.Contains("납이 보이면")));
-                }
+                    foreach (int[] size in windows)
+                    {
+                        var bad = RiggedScale.Tests.HudLint.Look(rc, size, (v, h) => v.lockLevel = LockOn.Locked,
+                            1f, out Hud tips, out _);
+                        Assert.IsEmpty(bad, string.Join("\n", bad));
+                        var labels = tips.g.draws.Select(x => x.text).ToArray();
+                        Assert.AreEqual(i == 4, labels.Contains("평형이 맞았다. 종을 울리자."));
+                        Assert.AreEqual(i == 4, labels.Any(x => x != null && x.Contains("3초를 버티면")));
+                        Assert.AreEqual(i == 4 && !spendRewind, labels.Contains("흔들리면 되감기"));
+                        Assert.AreEqual(i == 4 && spendRewind, labels.Contains("이번엔 되감을 수 없다."));
+                        if (i == 3) Assert.IsTrue(labels.Any(x => x != null && x.Contains("납이 보이면")));
+                    }
             }
             Assert.AreEqual(2, rc.VisibleBars);
             Assert.IsTrue(rc.RingBell(out _));

@@ -45,7 +45,7 @@ function decode(line) {
   const [head, buttons, pan, bag, , note] = line.split('|');
   if (!buttons || pan === undefined || bag === undefined) return;
   const names =
-    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen'.split(
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen rawMs correctionMs touch'.split(
       ' ',
     );
   const state = { line, head, note };
@@ -150,7 +150,7 @@ async function scenario(name) {
     // The observer runs before the browser compositor has displayed this
     // paint. On slow WebKit the screenshot can otherwise show the last layout
     // (e.g. the cloth is still in hand). Do not delay a timed verdict.
-    if (state.map || ['Placement', 'Cover', 'Pause', 'Maintenance'].includes(state.screen)) {
+    if (state.map || ['Placement', 'Cover', 'Pause', 'Maintenance', 'Replay'].includes(state.screen)) {
       const before = state.frame;
       await until((s) => s.frame >= before + 2, 'paint ' + label, 120000);
     }
@@ -388,12 +388,33 @@ async function scenario(name) {
       await press('Motion', (s) => s.reduced);
       await press('Captions', (s) => s.captions);
       await photo('pause');
+      assert.equal(state.touch, phone ? 1 : 0, 'controls should match the input device');
       await press('Resume', (s) => s.screen === 'Placement');
-      for (const step of ['1 2 0 0', '2 1 2 1', '3 0 0 0', '4 1 0 0', '5 0 0 0']) await command('1 Drop ' + step);
+      for (const step of ['1 2 0 0', '2 1 2 1']) await command('1 Drop ' + step);
+      // Ring early as in the opening film. Catch the two-second rewind
+      // window before attempting to take a screenshot on a slow device.
+      await press('Bell', (s) => s.screen !== 'Placement');
+      await until((s) => s.screen === 'CollapseJudge' && s.get('Rewind'), 'first collapse', 300000);
+      assert.equal(state.outcome, 'Collapse');
+      await press('Rewind', (s) => s.phase === 'RewindPlayback' || s.screen === 'Placement');
+      await until((s) => s.screen === 'Placement' && s.time >= 350, 'return to the pan', 120000);
+      assert.equal(state.rewind, 0);
+      assert.equal(state.pan.length, 2);
+      await photo('rewound');
+      for (const step of ['3 0 0 0', '4 1 0 0', '5 0 0 0']) await command('1 Drop ' + step);
       await command('1 Bell');
       await command('1 Loot 0');
       assert.equal(state.outcome, 'Success');
       assert.equal(state.suspicion, 0);
+      assert.equal(state.cash, 553);
+      await photo('shop');
+      assert(!state.get('Export'), 'no inaccessible file export in the browser');
+      const shop = [state.bag, state.cash, state.suspicion, state.deal];
+      await press('Replay', (s) => s.screen === 'Replay' && s.get('CloseReplay'));
+      await photo('replay');
+      await press('CloseReplay', (s) => s.screen === 'Maintenance' && s.get('NextDeal'));
+      assert.deepEqual([state.bag, state.cash, state.suspicion, state.deal], shop, 'replay changed the shop');
+      log('CLOSED replay ' + state.head);
       await command('1 NextDeal');
       await intro();
       const saved = [state.cycle, state.deal, state.cash, state.suspicion, state.bag];

@@ -16,6 +16,10 @@ on:
           - StandaloneLinux64
           - StandaloneWindows64
           - WebGL
+      opening_film:
+        description: 'Linux 첫 거래를 1920×1080, 24fps로 기록합니다. 대용량 원본은 이틀 보관합니다'
+        type: boolean
+        default: false
       boss_film:
         description: 'Linux 빌드에서 2~5막 연출 샘플을 24fps로 기록합니다'
         type: boolean
@@ -89,6 +93,52 @@ jobs:
             !**/*_BackUpThisFolder_ButDontShipItWithYourGame*/**
           if-no-files-found: error
           retention-days: 7
+  opening-film:
+    if: github.event_name == 'workflow_dispatch' && inputs.player == 'StandaloneLinux64' && inputs.opening_film
+    name: Film · First trade in 1080p
+    needs: player
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: RiggedScale-StandaloneLinux64
+          path: linux
+      - name: Record the first trade with the normal HUD and full scene detail
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '3'
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa fonts-nanum
+          mkdir -p opening
+          tar -xzf linux/RiggedScale.tar.gz -C linux
+          timeout 19800 xvfb-run -a -s "-screen 0 2048x1152x24" linux/RiggedScale.x86_64 \
+            -screen-width 1920 -screen-height 1080 -screen-fullscreen 0 -force-glcore \
+            -rs-capture "$PWD/opening" -rs-film -logFile "$PWD/opening/player.log"
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("opening")
+          rows = [s.split("\t") for s in (root/"timeline.tsv").read_text().splitlines()]
+          assert rows[-1][1:] == ["shot", "complete"]
+          frames = int(rows[-1][0])
+          assert 24 * 30 <= frames <= 24 * 60
+          assert any(r[1:2] == ["sound"] for r in rows)
+          assert all((root/f"{n:04d}.jpg").stat().st_size > 30000 for n in range(frames))
+          quality = [s for s in (root/"player.log").read_text().splitlines() if "[필름 화질]" in s]
+          assert len(quality) == (frames+23)//24
+          assert all("1920x1080  단계 0  MSAA 4" in s for s in quality)
+          print(frames, "frames at 24 fps", quality[-1])
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: First-trade-1080p
+          path: opening
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 2
   boss-film:
     if: github.event_name == 'workflow_dispatch' && inputs.player == 'StandaloneLinux64' && inputs.boss_film
     name: Film · Unity boss scenes

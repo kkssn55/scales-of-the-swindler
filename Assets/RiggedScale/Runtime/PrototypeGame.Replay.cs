@@ -54,7 +54,7 @@ namespace RiggedScale
             }
         }
 
-        /// <summary>리플레이를 화면에서 본다 (15초, Esc로 닫는다).</summary>
+        /// <summary>리플레이를 화면에서 본다 (15초, 닫기 단추 또는 Esc로 닫는다).</summary>
         public bool StartReplay()
         {
             if (!BeginReplay(false)) return false;

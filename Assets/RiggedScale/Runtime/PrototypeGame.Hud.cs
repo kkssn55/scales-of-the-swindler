@@ -34,6 +34,8 @@ namespace RiggedScale
             useGUILayout = false;       // GUILayout을 쓰지 않으므로 Layout 이벤트를 받지 않는다
             painter = new HudPainter();
             view.project = Project;
+            view.touch = Application.isMobilePlatform || SystemInfo.deviceType == DeviceType.Handheld;
+            view.fileExport = Application.platform != RuntimePlatform.WebGLPlayer;
         }
 
         /// <summary>저울 좌표가 화면의 어디인가 (화면 단위). 흔들리는 카메라까지 따라간다.</summary>
@@ -132,6 +134,7 @@ namespace RiggedScale
             view.rc = rc;
             view.meta = meta;
             view.drag = drag;
+            if (!view.touch && Input.touchCount > 0) view.touch = true;
             view.w = Screen.width / hudScale;
             view.h = Screen.height / hudScale;
             view.mouseX = pointer.x / hudScale;
@@ -169,7 +172,13 @@ namespace RiggedScale
 
         void PointerDown(Vector2 at, int button)
         {
-            if (replaying) return;
+            if (replaying)
+            {
+                // Never pass a replay tap to the underlying shop or verdict.
+                if (!replayExporting && button == 0 && hud.g.At(at.x / hudScale, at.y / hudScale).act == HudAct.CloseReplay)
+                    Defer(StopReplay);
+                return;
+            }
             if (button == 1)
             {
                 // 들고 있으면 취소하고, 접시 위 소품이면 가방으로 돌려보낸다
@@ -231,7 +240,7 @@ namespace RiggedScale
             volumeHeld = false;
             if (!view.mouseDown) return;
             view.mouseDown = false;
-            bool touch = Application.isMobilePlatform || Input.touchSupported;
+            bool touch = view.touch || Input.touchSupported;
             bool click = (at - pressAt).magnitude < (touch ? Mathf.Max(ClickMovePx, Screen.height * 0.018f) : ClickMovePx)
                 && (touch || Time.unscaledTime - pressTime < ClickSec);
             HudHit hit = hud.Release(at.x / hudScale, at.y / hudScale);
@@ -331,7 +340,7 @@ namespace RiggedScale
                 case HudAct.Resume: TogglePause(); PlayFx(FxSound.Remove); break;
                 case HudAct.Mute: SetSound(SoundVolume, !SoundMuted); break;
                 case HudAct.Replay: StartReplay(); break;
-                case HudAct.Export: StartCoroutine(ExportReplay(DefaultReplayDir())); break;
+                case HudAct.Export: if (view.fileExport) StartCoroutine(ExportReplay(DefaultReplayDir())); break;
                 case HudAct.Debug: RunDebug(hit.a); break;
             }
         }

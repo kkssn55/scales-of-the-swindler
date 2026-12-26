@@ -215,6 +215,7 @@ namespace RiggedScale.Core
                 Lines(line, cx, y + 251f, lw > room ? Math.Min(room, lw * 0.64f) : room, 15f, Ivory, HudAlign.Center, 1.4f);
             }
             if (!can) g.Text(why, cx, y + ch - 24f, Fit(why, cw - 24f, 17f), Red, HudAlign.Center);
+            else if (v.touch) g.Text("선택", cx, y + ch - 24f, 20f, Gold, HudAlign.Center);
             else KeyCap((i + 1).ToString(), cx - 15f, y + ch - 35f, 30f, over ? GoldTop : Muted);
             g.Alpha(was);
             g.Straight();
@@ -499,7 +500,9 @@ namespace RiggedScale.Core
         /// <summary>가방 줄의 양 옆: 왼쪽은 다시 보기, 오른쪽은 수법 장부.</summary>
         void Extras(float x, float y, float aw, float rx, float rw)
         {
-            if (v.canReplay)
+            if (v.canReplay && !v.fileExport)
+                Button(x, y, aw, QuickH, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 20f);
+            else if (v.canReplay)
             {
                 float first = aw * 0.60f;
                 Button(x, y + 4f, first, 34f, "다시 보기", Look.Quiet, HudAct.Replay, size: 15f);

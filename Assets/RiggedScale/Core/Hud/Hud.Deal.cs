@@ -388,7 +388,7 @@ namespace RiggedScale.Core
             string name = bad ? v.dragNote : def.displayName;
             float cw = HudFonts.Width(HudFont.Sans, name, 17f) + 24f;
             string turn = def.CanRotate ? "돌리기" : (def.HasDirection ? (v.drag.WalkDir > 0 ? "바깥으로" : "안쪽으로") : null);
-            float extra = turn == null || bad ? 0f : HudFonts.Width(HudFont.Sans, turn, 14f) + 42f;
+            float extra = v.touch || turn == null || bad ? 0f : HudFonts.Width(HudFont.Sans, turn, 14f) + 42f;
             x = Math.Min(x, w - cw - extra - 12f);
             y = Math.Min(y, h - 30f);
             g.Box(x, y - 16f, cw + extra, 32f, Ink.Hex(bad ? 0x3A0F0E : 0x1B1213, 0.94f), Ink.Hex(bad ? 0x210808 : 0x0F090A, 0.96f), 8f, 1.3f, bad ? Red.Fade(0.8f) : Brass);

@@ -44,7 +44,8 @@ namespace RiggedScale
                 .Append(',').Append(Mathf.RoundToInt(look.ScreenToScene * 1000f)).Append(',').Append(look.SceneSamples)
                 .Append(',').Append(view.meta.seenFates)
                 .Append(',').Append(Mathf.RoundToInt(Time.unscaledDeltaTime * 1000f))
-                .Append(',').Append(Mathf.RoundToInt(PlayerTime.Current.Correction * 1000f));
+                .Append(',').Append(Mathf.RoundToInt(PlayerTime.Current.Correction * 1000f))
+                .Append(',').Append(view.touch ? 1 : 0);
             s.Append('|');
             foreach (var hit in hud.g.hits)
             {

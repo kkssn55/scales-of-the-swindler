@@ -534,6 +534,39 @@ namespace RiggedScale.Tests
             return bad;
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void FirstDealControlsMatchInputAndFileAccess(bool touch)
+        {
+            RunController rc = Placing();
+            Action<HudView, Hud> devices = (v, h) => { v.touch = touch; v.fileExport = false; v.canReplay = true; };
+            foreach (int[] size in HudLint.Sizes)
+            {
+                var bad = HudLint.Look(rc, size, (v, h) => { devices(v, h); v.paused = true; },
+                    1f, out Hud menu, out _);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                Assert.AreEqual(touch, Says(menu, "물건을 누르고 칸 선택"));
+                Assert.AreEqual(!touch, Says(menu, "우클릭"));
+                Assert.AreEqual(!touch, Says(menu, "Esc"));
+            }
+            PutFirst(rc);
+            Ring(rc);
+            Until(rc, () => rc.State == DealState.CollapseJudge);
+            rc.Tick(2f);
+            rc.ConfirmResult();
+            Until(rc, () => rc.State == DealState.Maintenance);
+            Assert.IsTrue(rc.TryPickLoot(0, out string why), why);
+            rc.Tick(1f);
+            Clean(rc, devices);
+            Hud shop = Show(rc, out HudView view, devices);
+            Assert.IsTrue(Find(shop, HudAct.Replay, out HudHit replay) && replay.on);
+            Assert.IsFalse(Find(shop, HudAct.Export, out _));
+            Assert.AreEqual(!touch, Says(shop, "Space"));
+            view.fileExport = true;
+            shop.Build(view, .02f);
+            Assert.IsTrue(Find(shop, HudAct.Export, out HudHit export) && export.on);
+        }
+
         [Test]
         public void Replay_FitsAllTheWay([Values("success", "near", "collapse")] string kind)
         {
@@ -544,9 +577,12 @@ namespace RiggedScale.Tests
                 {
                     Hud hud;
                     all.AddRange(LookReplay(clip, size, t, false, out hud));
-                    Assert.IsTrue(Says(hud, "Esc로 닫기"));
+                    Assert.IsTrue(Says(hud, "Esc") && Says(hud, "닫기"));
+                    Assert.IsTrue(Find(hud, HudAct.CloseReplay, out HudHit close) && close.on);
+                    Assert.AreEqual(HudAct.CloseReplay, hud.g.At(close.x + close.w / 2, close.y + close.h / 2).act);
                     all.AddRange(LookReplay(clip, size, t, true, out hud));
-                    Assert.IsFalse(Says(hud, "Esc로 닫기"));
+                    Assert.IsFalse(Find(hud, HudAct.CloseReplay, out _));
+                    Assert.IsFalse(Says(hud, "닫기"));
                 }
             Assert.IsEmpty(all, string.Join("\n", all));
         }

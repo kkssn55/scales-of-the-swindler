@@ -78,7 +78,8 @@ namespace RiggedScale.Core
             g.Box(x + 2f, y + 12f, 4f, 100f, exampleReady ? Green : Gold, 2f);
             g.Text(header, x + 17f, y + 26f, Fit(header, width - 32f, 24f), exampleReady ? Green : Gold);
             g.Text(exampleText, x + 17f, y + 63f, Fit(exampleText, width - 32f, 29f), Ivory);
-            string how = exampleReady ? "흔들리면 되감기" : exampleStep > 0 ? "가방에서 선택 후 칸 선택" : "접시 위 물건도 옮길 수 있다";
+            string how = exampleReady ? (rc.RewindLeft > 0 ? "흔들리면 되감기" : "이번엔 되감을 수 없다.")
+                : exampleStep > 0 ? "가방에서 선택 후 칸 선택" : "접시 위 물건도 옮길 수 있다";
             g.Text(how, x + 17f, y + 100f, Fit(how, width - 32f, 23f), Muted);
         }
 

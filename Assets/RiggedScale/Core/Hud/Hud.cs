@@ -13,7 +13,7 @@ namespace RiggedScale.Core
 
         public float w = 1600f, h = 900f;               // 화면의 크기 (화면 단위)
         public float mouseX = -1f, mouseY = -1f;
-        public bool mouseDown;
+        public bool mouseDown, touch;
         public float pressX, pressY, pressClock = -1f;
         public float clock;                             // 멈추지 않는 시계 (초)
         public float? buttonClock;                      // 긴 프레임을 보정한 확인용 시계. 없으면 clock을 쓴다
@@ -55,6 +55,7 @@ namespace RiggedScale.Core
         public float volume = 1f;
         public bool muted;
         public bool canReplay, exporting;
+        public bool fileExport = true;  // 브라우저 저장소는 사용자에게 보이는 폴더가 아니다
 
         public int selected;                            // 정비에서 고른 소품 (없으면 0)
         public int tab, page;                           // 정비에서 펼친 진열과 쪽
@@ -309,7 +310,7 @@ namespace RiggedScale.Core
             if (on && look != Look.Quiet) g.Shadow(x, y + 4f, bw, bh, Black.Fade(0.5f), r, 9f);
             g.Box(x, y, bw, bh, top, bottom, r, over ? 2f : 1.5f, line);
             float room = bw - 16f;
-            if (key != null)
+            if (key != null && !v.touch)
             {
                 float kw = Math.Max(24f, HudFonts.Width(HudFont.Sans, key, 13f) + 12f), kx = x + bw - kw - 8f;
                 KeyCap(key, kx, y + bh * 0.5f - 11f, kw, on ? (look == Look.Gold ? Ink.Hex(0x2A1405) : Ivory) : Faint);

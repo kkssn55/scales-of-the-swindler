@@ -38,8 +38,7 @@ namespace RiggedScale.Core
                 case ReplayPart.Done: ReplayLogo(t, part == ReplayPart.Done ? 3f : pt); break;
             }
             if (exporting) return;
-            const string close = "Esc로 닫기";
-            g.Text(close, w - 24f, 30f, 17f, Ivory, Ivory, HudAlign.Right, HudFont.Sans, 2.5f, Black.Fade(0.85f), 0f);
+            Button(w - Edge - 184f, Edge, 184f, 66f, "닫기", Look.Plain, HudAct.CloseReplay, key: "Esc", size: 25f);
             float k = V3.Clamp01(t / ReplayCut.TotalSec);
             g.Box(0f, h - 5f, w, 5f, Black.Fade(0.6f));
             if (k > 0.002f) g.Box(0f, h - 5f, w * k, 5f, Gold, GoldBottom, 0f, 0f, default(Ink));

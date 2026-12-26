@@ -275,6 +275,11 @@ namespace RiggedScale.Core
         void ReplayButtons()
         {
             if (!v.canReplay) return;
+            if (!v.fileExport)
+            {
+                Button(Edge, h - 88f, 176f, 72f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 21f);
+                return;
+            }
             Button(Edge, h - 108f, 176f, 42f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 16f);
             Button(Edge, h - 58f, 176f, 42f, v.exporting ? "저장 중" : "내보내기", Look.Quiet, HudAct.Export, !v.exporting, size: 16f);
         }
