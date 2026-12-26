@@ -339,6 +339,7 @@ namespace RiggedScale
             if (!hasFocus)
             {
                 // 창 밖에서 뗀 글쇠와 단추는 알려 오지 않는다
+                hud.CancelConfirmations();
                 keysDown.Clear();
                 view.mouseDown = false;
                 volumeHeld = false;

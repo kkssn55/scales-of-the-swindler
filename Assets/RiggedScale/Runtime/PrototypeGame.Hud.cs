@@ -137,6 +137,9 @@ namespace RiggedScale
             view.mouseX = pointer.x / hudScale;
             view.mouseY = pointer.y / hudScale;
             view.clock = CaptureDirector.DisplayTime;
+            // Time.time follows Unity's maximum frame step. The display clock is
+            // unscaled and can jump several seconds between two button paints.
+            view.buttonClock = CaptureDirector.Film ? view.clock : Time.time;
             view.paused = pause.IsPaused;
             view.unfocused = pause.ByFocus && !pause.ByUser;
             view.demo = demo;

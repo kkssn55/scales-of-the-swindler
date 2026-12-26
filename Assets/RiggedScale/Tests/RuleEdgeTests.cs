@@ -508,6 +508,53 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void Forfeit_WaitsForTheSecondTapEvenWhenFramesAreSlow()
+        {
+            var rc = New();
+            rc.Tick(.5f);
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out Hud hud, out HudView v);
+            Middle(hud, "forfeit", out float x, out float y);
+            v.buttonClock = 2f;
+            Assert.AreNotEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act);
+            // Four slow paints in the software WebGL player. The display clock
+            // has advanced six seconds, but only 1.33 seconds of play elapsed.
+            for (int i = 0; i < 4; i++)
+            {
+                v.clock += 1.5f;
+                v.buttonClock += 1f / 3f;
+                hud.Build(v, 1.5f);
+            }
+            Assert.AreEqual(DealState.Placement, rc.State);
+            Assert.AreEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act);
+            v.buttonClock += 1.7f;
+            v.clock += 1.7f;
+            hud.Build(v, .02f);
+            Assert.AreNotEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act, "확인 시간이 지나면 처음부터");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Confirmations_ClearOnPauseOrLossOfFocus(bool pause)
+        {
+            var rc = New();
+            rc.Tick(.5f);
+            HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out Hud hud, out HudView v);
+            Middle(hud, "forfeit", out float x, out float y);
+            Assert.AreNotEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act);
+            Assert.IsTrue(hud.g.hits.Exists(h => h.act == HudAct.Forfeit && h.on));
+            if (pause)
+            {
+                v.paused = true;
+                hud.Build(v, .02f);
+                v.paused = false;
+            }
+            else hud.CancelConfirmations();
+            hud.Build(v, .02f);
+            Assert.AreNotEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act);
+            Assert.AreEqual(HudAct.Forfeit, QuickTap(hud, v, x, y).act);
+        }
+
+        [Test]
         public void Forfeit_IsNotArmedInTheNextDeal()
         {
             RunController rc = New();

@@ -147,6 +147,13 @@ async function scenario(name) {
         await until((s) => s.time >= from + 1100 || s.screen !== 'Maintenance', 'clear shop view', 120000);
       assert.equal(state.screen, 'Maintenance', 'the shop must still be on screen');
     }
+    // The observer runs before the browser compositor has displayed this
+    // paint. On slow WebKit the screenshot can otherwise show the last layout
+    // (e.g. the cloth is still in hand). Do not delay a timed verdict.
+    if (state.map || ['Placement', 'Cover', 'Pause', 'Maintenance'].includes(state.screen)) {
+      const before = state.frame;
+      await until((s) => s.frame >= before + 2, 'paint ' + label, 120000);
+    }
     await waitMs(120);
     await page.screenshot({ path: file, type: 'jpeg', quality: 94, scale: 'css', timeout: 90000 });
   }
@@ -249,6 +256,14 @@ async function scenario(name) {
         if (state.deal === 1) await photo('inspection');
         break;
       case 'Forfeit':
+        if (name === 'default' && state.deal === 1) {
+          await press('Block', (s) => s.get('Forfeit'), 7302, null, 'forfeit');
+          await press('Pause', (s) => s.screen === 'Pause');
+          await press('Resume', (s) => s.screen === 'Placement');
+          assert(!state.get('Forfeit'), 'resuming must not leave a destructive action armed');
+          assert.equal(state.suspicion, 0);
+          log('CANCELLED forfeit on pause');
+        }
         await press('Block', (s) => s.get('Forfeit'), 7302, null, 'forfeit');
         await press(op, (s) => s.screen !== 'Placement');
         break;
@@ -307,7 +322,18 @@ async function scenario(name) {
         if (op === 'Stash' && state.get('Block', 7302, 0, 'unstow')) {
           await photo('convert-gold');
           await press('Block', (s, old) => s.get('Stash') && s.cash === old.cash, 7302, 0, 'unstow');
-          if (state.cycle === 1 && state.deal === 15) await photo('confirm-gold');
+          if (state.cycle === 1 && state.deal === 15) {
+            const { cash, bag } = state;
+            await photo('confirm-gold');
+            assert.equal(state.cash, cash);
+            assert.equal(state.bag, bag);
+            // A screenshot can take longer than the 3 s prompt. Only re-arm
+            // an expired prompt. Never repeat a transfer.
+            if (!state.get('Stash') && state.get('Block', 7302, 0, 'unstow')) {
+              log('EXPIRED gold prompt while taking a screenshot');
+              await press('Block', (s) => s.get('Stash') && s.cash === cash, 7302, 0, 'unstow');
+            }
+          }
         }
         await press(op, (s, old) => s.cash !== old.cash || s.bag !== old.bag || !s.get(op));
         if (op === 'Unseal' && !state.get(op)) await photo('unsealed');

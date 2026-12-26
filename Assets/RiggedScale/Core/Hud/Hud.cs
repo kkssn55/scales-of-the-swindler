@@ -16,6 +16,7 @@ namespace RiggedScale.Core
         public bool mouseDown;
         public float pressX, pressY, pressClock = -1f;
         public float clock;                             // 멈추지 않는 시계 (초)
+        public float? buttonClock;                      // 긴 프레임을 보정한 확인용 시계. 없으면 clock을 쓴다
         /// <summary>저울 좌표가 화면의 어디인가. 없으면 장면에 붙는 글을 그리지 않는다.</summary>
         public Func<Vec3f, Vec2f> project;
 

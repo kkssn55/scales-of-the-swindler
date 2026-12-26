@@ -90,7 +90,9 @@ jobs:
     name: Play · ${{ matrix.browser }} · ${{ matrix.device }}
     needs: player
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    # The four routes include three winning runs in one save. On software
+    # WebGL, 4x HDR multisampling can take over a second per frame.
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
