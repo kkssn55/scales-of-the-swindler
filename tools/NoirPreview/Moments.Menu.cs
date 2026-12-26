@@ -9,6 +9,13 @@ static class MenuMoments
     internal static void Add()
     {
         Menu("menu", 0x0AD3, null);
+        Menu("coins", 0, (v, hud) => { v.touch = true; v.coinBook = true; v.coinFocus = 0; v.meta.bossCoins = 1; });
+        Menu("coins_full", 0, (v, hud) => { v.coinBook = true; v.coinFocus = 4; v.meta.bossCoins = BossCoin.FullMask; });
+        GameView.Moments["golden_hand"] = () =>
+        {
+            GameView.Touch = (v, hud) => { v.atDoor = true; v.meta.bossCoins = BossCoin.FullMask; };
+            return Placed();
+        };
         Menu("menu_empty", 0, null);
         Menu("menu_full", 0x3FFF, (v, hud) => { v.muted = true; v.volume = 0.4f; });
         GameView.Moments["menu_armed"] = () =>

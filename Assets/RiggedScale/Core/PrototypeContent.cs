@@ -3,6 +3,7 @@ namespace RiggedScale.Core
     /// <summary>1단계 프로토타입 콘텐츠: 소품 6종 (명세 1.3), 고리대금업자 액트1 네 거래 (명세 1.5).</summary>
     public static class PrototypeContent
     {
+        public const string MoneylenderId = "moneylender";
         public const string FakeGold = "fake_gold";
         public const string Ice = "ice";
         public const string Magnet = "magnet";
@@ -80,7 +81,7 @@ namespace RiggedScale.Core
             const int A = 0, B = 1, C = 2;
             return new BossDef
             {
-                id = "moneylender", displayName = "고리대금업자",
+                id = MoneylenderId, displayName = "고리대금업자",
                 counter = CounterDef.HeatLamp(),
                 rounds = new[]
                 {

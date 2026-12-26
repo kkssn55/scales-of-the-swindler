@@ -210,7 +210,9 @@ namespace RiggedScale.Core
                 r.nearMiss = r.missDeg <= Rewards.NearMissDeg;
             }
             if (r.outcome != DealOutcome.Success) return;
-            r.payoutDueG = Round.requiredBars * Round.payoutPerBarG;
+            r.sleightG = PocketG;
+            r.newBossCoin = r.sleightG == DoubleG && (BossCoin.Mask(boss.id) & ~BossCoins) != 0;
+            r.payoutDueG = Round.requiredBars * Round.payoutPerBarG + r.sleightG;
             r.combos = Combos.Find(layout, bag);
             r.newCombos = r.combos & ~KnownCombos;
             if (r.newCombos != Combo.None) r.feats |= DealFeat.NewCombo;
@@ -246,6 +248,7 @@ namespace RiggedScale.Core
             }
             if (r.suspicionAdded == 0) r.feats |= DealFeat.Clean;
             KnownCombos |= r.combos;
+            if (r.newBossCoin) BossCoins |= BossCoin.Mask(boss.id);
             Streak++;
             r.streak = Streak;
             r.lootScore = Rewards.LootScore(r.grade, r.feats, Streak);
@@ -277,7 +280,7 @@ namespace RiggedScale.Core
             var g = new XorShift32(unchecked(runSeed * 0x9E3779B1u ^ ((uint)DealNumber * 0x85EBCA6Bu) ^ 0x10075EEDu));
             g.NextUInt();
             int tier = RollTier(ref g, r.lootScore);
-            lootOffer.Add(new LootOption { kind = LootKind.Coins, tier = tier, amount = Math.Max(10, r.payoutG * LootCoinPercent[tier] / 100) });
+            lootOffer.Add(new LootOption { kind = LootKind.Coins, tier = tier, amount = Math.Max(10, (r.payoutG - r.sleightG) * LootCoinPercent[tier] / 100) });
             tier = RollTier(ref g, r.lootScore);
             AddItemLoot(ref g, tier, null);
 

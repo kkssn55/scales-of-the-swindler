@@ -17,7 +17,7 @@ namespace RiggedScale.Core.Tests
                 atDoor = true, canReplay = true, landed = 1f, w = 1600f, h = 900f };
             var hud = new Hud();
             var film = new OpeningFilm();
-            int bells = 0, rewinds = 0, warm = 2;
+            int bells = 0, rewinds = 0, taps = 0, warm = 2;
             bool Touch(HudAct act, int a, int b)
             {
                 foreach (var hit in hud.g.hits)
@@ -42,10 +42,11 @@ namespace RiggedScale.Core.Tests
                     if (act == HudAct.Restock)
                     {
                         Assert.AreEqual(3, rc.MissingNextBars);
-                        Assert.AreEqual(553, rc.bag.cashG);
+                        Assert.AreEqual(583, rc.bag.cashG);
                         Assert.IsFalse(hud.g.hits.Exists(h => h.act == HudAct.NextDeal && h.on));
                     }
                     if (act == HudAct.Bell) bells++;
+                    if (act == HudAct.Sleight) { taps++; Assert.IsTrue(rc.InGold && hit.press); }
                     if (act == HudAct.Rewind) rewinds++;
                     Assert.AreNotEqual(HudAct.Confirm, act);
                     return HudCommands.Run(v, hit);
@@ -68,7 +69,9 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(2, bells);
             Assert.AreEqual(1, rewinds);
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
-            Assert.AreEqual(433, rc.bag.cashG);
+            Assert.AreEqual(2, taps);
+            Assert.AreEqual(30, rc.Result.sleightG);
+            Assert.AreEqual(463, rc.bag.cashG);
             Assert.AreEqual(0, rc.MissingNextBars);
             Assert.IsTrue(hud.g.hits.Exists(h => h.act == HudAct.NextDeal && h.on));
             Assert.AreEqual(0, rc.Suspicion);

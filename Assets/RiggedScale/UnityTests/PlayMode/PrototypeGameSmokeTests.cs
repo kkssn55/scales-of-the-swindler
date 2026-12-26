@@ -143,6 +143,38 @@ namespace RiggedScale.Tests
             Place(rc, PrototypeContent.Lead, 1, 0, false);
         }
 
+        [UnityTest]
+        public IEnumerator SleightPaysOnceOnARealPhysicsTrade()
+        {
+            var game = FindOrCreate();
+            yield return null;
+            yield return null;
+            var rc = game.Run;
+            game.UsePhysX = true;
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치");
+            PlaceR1(rc);
+            string why;
+            Assert.IsTrue(rc.RingBell(out why), why);
+            yield return WaitFor(() => rc.InGold, 20f, "첫 번째 금빛 칸");
+            int coins = game.FxPlayed(FxSound.Coin), gems = game.FxPlayed(FxSound.Gem);
+            Assert.IsTrue(rc.TrySleight());
+            Assert.IsFalse(rc.TrySleight(), "첫 터치와 같은 프레임");
+            yield return WaitFor(() => rc.InGold, 20f, "두 번째 금빛 칸");
+            Assert.AreEqual(coins + 1, game.FxPlayed(FxSound.Coin));
+            Assert.IsTrue(rc.TrySleight());
+            yield return null;
+            Assert.AreEqual(gems + 1, game.FxPlayed(FxSound.Gem));
+            Assert.AreEqual(300, rc.bag.cashG);
+            yield return WaitFor(() => rc.State == DealState.CollapseJudge && rc.Result.committed, 30f, "확정");
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            Assert.AreEqual(30, rc.Result.sleightG);
+            Assert.AreEqual(550, rc.bag.cashG);
+            Assert.IsTrue(rc.ConfirmResult());
+            Assert.AreEqual(3, rc.MissingNextBars);
+            Assert.IsFalse(rc.NextDeal());
+            Assert.AreEqual(550, rc.bag.cashG);
+        }
+
         static IEnumerator WaitSeconds(float seconds)
         {
             float start = Time.realtimeSinceStartup;

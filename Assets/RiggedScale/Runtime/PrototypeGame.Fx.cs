@@ -27,6 +27,7 @@ namespace RiggedScale
         // 소리를 낼 시점을 놓치지 않으려고 직전 프레임의 상태를 들고 있는다
         DealState fxState;
         CountdownPhase fxPhase;
+        Sleight fxHand;
         int fxRound = -1;
         float fxTime = -1f;
         int fxStep;
@@ -436,6 +437,19 @@ namespace RiggedScale
             puffs.Play(PuffKind.Glitter, panR.TransformPoint(new Vector3(ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop + 0.018f, 0f)), Vector3.one * 0.12f, 0f, gem ? 1.5f : 1f);
         }
 
+        // 금빛은 왼쪽 접시에만 남겨 저울 바늘과 오른쪽 배치를 가리지 않는다.
+        void SyncSleight()
+        {
+            if (fxHand == rc.Hand) return;
+            fxHand = rc.Hand;
+            if (rc.PocketG == 0) { PlayFx(FxSound.Remove); return; }
+            bool twice = fxHand == Sleight.Double;
+            PlayFx(twice ? FxSound.Gem : FxSound.Coin);
+            if (view.reduceMotion) return;
+            Vector3 at = panL.TransformPoint(new Vector3(-ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop + 0.045f, 0f));
+            puffs.Play(PuffKind.Glitter, at, Vector3.one * 0.08f, 0f, twice ? 1.6f : 1f);
+        }
+
         void SyncFxSounds()
         {
             DealState state = rc.State;
@@ -509,6 +523,8 @@ namespace RiggedScale
                         }
                         // 1. 심박과 기울기 변화의 삐걱: 지난 프레임 뒤로 진행한 스텝마다
                         SyncStepSounds(rc.StepIndex);
+                        if (entered) fxHand = Sleight.Waiting;
+                        SyncSleight();
                         // 도장 구간이 시작하는 스텝부터 0.1초는 모든 소리가 멎는다
                         silent = rc.StepIndex > 0 && CountdownFx.IsSilentStep(rc.StepIndex - 1, rc.StampStartStep);
                     }

@@ -16,6 +16,7 @@ namespace RiggedScale.Core
         public int combos;              // 수법 장부에 적힌 수법 (Combo의 비트)
         public int bestStreak;          // 가장 길었던 기세
         public int seenFates;
+        public int bossCoins;           // BossCoin 순서대로 한 비트씩. 현금이나 금괴로 취급하지 않는다.
         public int bestPoints;          // 한 판의 가장 높은 점수
 
         /// <summary>고를 수 있는 가장 높은 회차 (1~3).</summary>
@@ -39,7 +40,9 @@ namespace RiggedScale.Core
         public bool Note(RunController rc)
         {
             int all = combos | (int)rc.KnownCombos, best = Math.Max(bestStreak, rc.Streak);
-            if (all == combos && best == bestStreak) return false;
+            int coins = bossCoins | (rc.BossCoins & BossCoin.FullMask);
+            if (all == combos && best == bestStreak && coins == bossCoins) return false;
+            bossCoins = coins;
             combos = all;
             bestStreak = best;
             return true;
@@ -48,7 +51,7 @@ namespace RiggedScale.Core
         public string ToText()
         {
             return (cycle1Cleared ? "1" : "0") + "," + (cycle2Cleared ? "1" : "0") + "," + (trueEndingSeen ? "1" : "0") + "," + clears
-                + "," + combos + "," + bestStreak + "," + bestPoints + "," + seenFates;
+                + "," + combos + "," + bestStreak + "," + bestPoints + "," + seenFates + "," + bossCoins;
         }
 
         public static MetaProgress FromText(string text)
@@ -65,6 +68,7 @@ namespace RiggedScale.Core
             if (p.Length > 5 && int.TryParse(p[5], out n) && n >= 0) m.bestStreak = n;
             if (p.Length > 6 && int.TryParse(p[6], out n) && n >= 0) m.bestPoints = n;
             if (p.Length > 7 && int.TryParse(p[7], out n) && n >= 0) m.seenFates = n & 15;
+            if (p.Length > 8 && int.TryParse(p[8], out n) && n >= 0) m.bossCoins = n & BossCoin.FullMask;
             // The previous seven-field save already proved these two outcomes.
             if (m.cycle1Cleared) m.seenFates |= 1;
             if (m.trueEndingSeen) m.seenFates |= 8;

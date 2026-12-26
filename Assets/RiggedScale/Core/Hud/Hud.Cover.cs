@@ -25,9 +25,18 @@ namespace RiggedScale.Core
             GoldText("저울", x - 6f, y - 61f, heading * 1.43f, HudAlign.Left, HudFont.Serif, 0f);
             float sealX = x + heading * 2.97f, sealY = y - 49f;
             g.Bend(1f, -9f, sealX, sealY);
-            g.Box(sealX - 29f, sealY - 29f, 58f, 58f, Ink.Hex(0xAE2418), 6f);
-            g.Box(sealX - 25f, sealY - 25f, 50f, 50f, RedDeep, RedDeep, 4f, 1.5f, Ivory);
-            g.Text("빚", sealX, sealY, 34f, Ivory, HudAlign.Center, HudFont.Serif);
+            if (CoinsOwned == BossCoin.FullMask)
+            {
+                g.Box(sealX - 28f, sealY - 31f, 112f, 62f, GoldTop, GoldBottom, 6f, 2f, GoldTop);
+                g.Box(sealX - 24f, sealY - 27f, 104f, 54f, PanelBottom, PanelTop, 4f, 1f, Brass);
+                g.Text("황금손", sealX + 28f, sealY, 31f, GoldTop, HudAlign.Center, HudFont.Serif);
+            }
+            else
+            {
+                g.Box(sealX - 29f, sealY - 29f, 58f, 58f, Ink.Hex(0xAE2418), 6f);
+                g.Box(sealX - 25f, sealY - 25f, 50f, 50f, RedDeep, RedDeep, 4f, 1.5f, Ivory);
+                g.Text("빚", sealX, sealY, 34f, Ivory, HudAlign.Center, HudFont.Serif);
+            }
             g.Straight();
             g.Text(resume ? (rc.ActIndex + 1) + "막  ·  " + rc.boss.displayName : "빚 " + Money(rc.DebtG) + ". 손에 든 건 가짜 금괴.",
                 x, y + 76f, 28f, GoldTop);

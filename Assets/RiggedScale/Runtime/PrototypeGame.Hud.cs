@@ -276,6 +276,14 @@ namespace RiggedScale
                 else if (key == KeyCode.M) Defer(() => SetSound(SoundVolume, !SoundMuted));
                 return;
             }
+            if (view.coinBook)
+            {
+                if (key == KeyCode.Escape || key == KeyCode.Space || key == KeyCode.Return || key == KeyCode.KeypadEnter || key == KeyCode.P)
+                    Defer(() => view.coinBook = false);
+                else if (key == KeyCode.LeftArrow || key == KeyCode.RightArrow)
+                    Defer(() => view.coinFocus = (view.coinFocus + (key == KeyCode.LeftArrow ? -1 : 1) + BossCoin.Count) % BossCoin.Count);
+                return;
+            }
             if (view.route && !pause.IsPaused)
             {
                 if (key == KeyCode.Escape || key == KeyCode.Space || key == KeyCode.Return || key == KeyCode.KeypadEnter)
@@ -293,6 +301,9 @@ namespace RiggedScale
                     else Defer(() => rc.RequestRewind());
                     break;
                 case KeyCode.Z: Defer(view.TogglePanView); break;
+                case KeyCode.E:
+                    if (rc.CanSleight) Defer(() => Act(new HudHit { act = HudAct.Sleight, on = true }));
+                    break;
                 case KeyCode.Backspace: Defer(() => rc.RequestRewind()); break;
                 case KeyCode.F: if (drag.Active) drag.FlipWalkDir(); break;
                 case KeyCode.Space: Defer(() => Primary(false)); break;
@@ -318,6 +329,7 @@ namespace RiggedScale
         /// <summary>단추 하나를 실행한다.</summary>
         void Act(HudHit hit)
         {
+            if (hit.act == HudAct.Sleight && (replaying || pause.IsPaused)) return;
             if (HudCommands.Run(view, hit))
             {
                 if (Clicks(hit.act)) PlayFx(FxSound.Remove);
@@ -355,6 +367,9 @@ namespace RiggedScale
             switch (act)
             {
                 case HudAct.PanView:
+                case HudAct.CoinBook:
+                case HudAct.PickCoin:
+                case HudAct.CloseCoins:
                 case HudAct.InspectFate:
                 case HudAct.Route:
                 case HudAct.CloseRoute:

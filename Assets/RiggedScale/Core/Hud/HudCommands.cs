@@ -17,8 +17,20 @@ namespace RiggedScale.Core
         {
             RunController rc = v.rc;
             string why = null;
+            if (v.coinBook && hit.act != HudAct.CloseCoins && hit.act != HudAct.PickCoin) return true;
             switch (hit.act)
             {
+                case HudAct.CoinBook:
+                    if (!v.demo && !v.unfocused && (v.paused || (v.route && rc.FinalFate != Fate.None)))
+                    {
+                        v.coinFocus = System.Math.Max(0, BossCoin.Index(rc.boss.id));
+                        v.coinBook = true;
+                    }
+                    return true;
+                case HudAct.PickCoin:
+                    if (v.coinBook && hit.a >= 0 && hit.a < BossCoin.Count) v.coinFocus = hit.a;
+                    return true;
+                case HudAct.CloseCoins: v.coinBook = false; return true;
                 case HudAct.Route:
                     if (rc.FinalFate == Fate.None || v.demo) return true;
                     v.route = v.routeSeen = true;
@@ -48,6 +60,9 @@ namespace RiggedScale.Core
                 case HudAct.Forfeit: rc.Forfeit(); return true;
                 case HudAct.Detonate: v.Refused(rc.Detonate(out why), why); return true;
                 case HudAct.Rewind: rc.RequestRewind(); return true;
+                case HudAct.Sleight:
+                    if (hit.on && !v.paused && !v.unfocused && !v.atDoor) rc.TrySleight();
+                    return true;
                 case HudAct.Confirm: rc.ConfirmResult(); return true;
 
                 // 직군
@@ -114,6 +129,7 @@ namespace RiggedScale.Core
         {
             RunController rc = v.rc;
             if (v.atDoor) return HudAct.Enter;
+            if (v.coinBook) return HudAct.CloseCoins;
             if (v.route) return HudAct.CloseRoute;
             switch (rc.State)
             {

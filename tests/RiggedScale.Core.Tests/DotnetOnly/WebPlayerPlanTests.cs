@@ -14,6 +14,7 @@ namespace RiggedScale.Tests
         [TestCase("caught", 1, Fate.Caught, 2)]
         [TestCase("default", 1, Fate.Defaulted, 12)]
         [TestCase("path1", 1, Fate.Paid, 20)]
+        [TestCase("collector", 1, Fate.Paid, 20)]
         [TestCase("path2", 2, Fate.Paid, 20)]
         [TestCase("path3", 3, Fate.Free, 20)]
         public void VisibleButtonsReachTheEnding(string plan, int cycle, Fate expected, int deals)
@@ -101,8 +102,21 @@ namespace RiggedScale.Tests
                 action = line;
                 string[] fields = line.Split(' ');
                 int Arg(int i) => int.Parse(fields[i + 1]);
+                if (fields[1] == "Sleight")
+                {
+                    Assert.AreEqual(int.Parse(fields[0]), rc.DealNumber, action);
+                    Until(() => rc.State != DealState.Countdown || rc.InGold);
+                    Assert.IsTrue(rc.InGold, action);
+                    Click(HudAct.Sleight);
+                    Assert.IsTrue(rc.Hand == Sleight.One || rc.Hand == Sleight.Double, action);
+                    continue;
+                }
                 Settle();
                 Assert.AreEqual(int.Parse(fields[0]), rc.DealNumber, action);
+                // A fast placement can change the cash loot tier. Exercise
+                // both sides of the 20 s cutoff with the same input script.
+                if (plan == "collector" && width == 1948 && fields[1] == "Bell")
+                    Frame(Rewards.SwiftSec + 1f);
                 switch (fields[1])
                 {
                     case "Drop":
@@ -123,6 +137,7 @@ namespace RiggedScale.Tests
                         if (rc.MaintPhase == MaintenancePhase.SearchResult) Click(HudAct.Search);
                         break;
                     case "Stash":
+                        if (fields.Length > 2 && rc.bag.cashG <= Arg(1)) break;
                         if (Find(HudAct.Block, 7302, 0, "unstow").on)
                             Click(HudAct.Block, 7302, 0, "unstow");
                         Click(HudAct.Stash);
@@ -149,7 +164,23 @@ namespace RiggedScale.Tests
             Assert.AreEqual(expected, rc.FinalFate);
             Assert.AreEqual(deals, rc.DealNumber);
             v.meta.Note(rc);
+            Assert.AreEqual(plan == "collector" ? BossCoin.FullMask : 0, v.meta.bossCoins);
             Click(HudAct.Route);
+            if (plan == "collector")
+            {
+                Click(HudAct.CoinBook);
+                Assert.IsTrue(v.coinBook);
+                for (int i = 0; i < BossCoin.Count; i++)
+                {
+                    Click(HudAct.PickCoin, i);
+                    Assert.AreEqual(i, v.coinFocus);
+                    Assert.IsTrue(hud.g.draws.Any(d => d.text == BossCoin.At(i).name));
+                }
+                Click(HudAct.CloseCoins);
+                Assert.IsFalse(v.coinBook);
+                Assert.IsTrue(v.route);
+                Assert.AreEqual(BossCoin.FullMask, MetaProgress.FromText(v.meta.ToText()).bossCoins);
+            }
             for (int i = 1; i <= 4; ++i)
             {
                 Click(HudAct.InspectFate, i);

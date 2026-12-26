@@ -45,7 +45,7 @@ function decode(line) {
   const [head, buttons, pan, bag, cells, note] = line.split('|');
   if (!buttons || pan === undefined || bag === undefined) return;
   const names =
-    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen rawMs correctionMs touch zoom zoomMix lack waiting'.split(
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen rawMs correctionMs touch zoom zoomMix lack waiting beat hand inGold bonus coins coinFocus'.split(
       ' ',
     );
   const state = { line, head, note };
@@ -284,7 +284,7 @@ async function scenario(name) {
       [a, b, c, t] = args.map(Number);
     await intro();
     assert.equal(state.deal, +num, line);
-    if (!['Drop', 'Bell', 'Forfeit', 'Detonate'].includes(op)) await settle();
+    if (!['Drop', 'Bell', 'Forfeit', 'Detonate', 'Sleight'].includes(op)) await settle();
     switch (op) {
       case 'Drop':
         await press('Grab', (s) => s.dragged === a && s.carrying, a);
@@ -300,6 +300,10 @@ async function scenario(name) {
           state.pan.some(([uid, x, y, , rot]) => uid === a && x === b && y === c && rot === t),
           line,
         );
+        break;
+      case 'Sleight':
+        await sleight(state.hand === 'Waiting' ? 'One' : 'Double');
+        if (state.hand === 'Double') await photo('double');
         break;
       case 'Bell':
         if ([1, 17, 20].includes(state.deal)) await photo('balanced');
@@ -370,6 +374,9 @@ async function scenario(name) {
       case 'Stash':
       case 'Unseal':
       case 'Compress':
+        // A fast deal 16 can raise the cash offer by 100G. Leave room for
+        // the order while keeping a full sack available to weigh on deal 18.
+        if (op === 'Stash' && a != null && state.cash <= a) break;
         if (op === 'Unseal') await photo('sealed');
         if (op === 'Stash' && state.get('Block', 7302, 0, 'unstow')) {
           await photo('convert-gold');
@@ -394,6 +401,37 @@ async function scenario(name) {
         throw Error('Unknown input ' + line);
     }
   }
+  // Use the press surface exposed by the actual player. The bonus is only
+  // credited on a successful settlement. The observer cannot change a beat.
+  async function sleight(want) {
+    const old = await until(
+      (s) => s.screen !== 'Countdown' || (s.inGold && s.get('Sleight')),
+      'gold window for ' + want,
+      240000,
+    );
+    assert(old.inGold && old.get('Sleight'), 'missed the gold window ' + old.head);
+    if (engine === 'chromium' && !phone) {
+      trace([old.cycle, old.deal, old.frame, 'Sleight', 'E', old.beat].join(' '));
+      inputs++;
+      await page.keyboard.press('e', { delay: 45 });
+      await until((s) => s.hand !== old.hand || s.screen !== 'Countdown', 'E on the gold window', 120000);
+    } else {
+      await press('Sleight', (s) => s.hand !== old.hand);
+    }
+    assert.equal(state.hand, want, 'pressed on step ' + old.beat + ' observed ' + state.head);
+    log('POCKET ' + state.head);
+  }
+  async function coinBook(label) {
+    const before = [state.screen, state.deal, state.cash, state.coins, state.seen, state.map, state.focus];
+    await press('CoinBook', (s) => s.coinFocus >= 0);
+    assert(!state.get('NewRun') && !state.get('Resume') && !state.get('InspectFate'));
+    if (state.coinFocus !== 0) await press('PickCoin', (s) => s.coinFocus === 0, 0);
+    await photo(label);
+    await press('PickCoin', (s) => s.coinFocus === 4, 4);
+    if (label === 'coin-book') await photo('devil-coin');
+    await press('CloseCoins', (s) => s.coinFocus === -1);
+    assert.deepEqual([state.screen, state.deal, state.cash, state.coins, state.seen, state.map, state.focus], before);
+  }
   async function ending(expected) {
     await settle();
     await until((s) => s.ending !== 'None' && (s.get('Route') || s.map), 'end card', 160000);
@@ -404,6 +442,7 @@ async function scenario(name) {
     await photo('end-' + expected);
     if (!state.map) await press('Route', (s) => s.map);
     await photo('map-' + expected);
+    if (name === 'campaign' && expected === 'Paid' && state.cycle === 1) await coinBook('end-book');
     for (const i of [4, 3, 2, 1]) {
       if (state.focus !== i) await press('InspectFate', (s) => s.focus === i, i);
       if (i === 4) await photo('secret-hint');
@@ -493,10 +532,17 @@ async function scenario(name) {
         await press('PanView', (s) => s.zoomMix === 1000);
       }
       await command('1 Bell');
+      const stopAtOne = !phone && engine === 'chromium';
+      const bonus = stopAtOne ? 10 : 30;
+      await sleight('One');
+      if (!stopAtOne) await sleight('Double');
+      await photo('sleight');
       await command('1 Loot 0');
+      assert.equal(state.bonus, bonus);
+      assert.equal(state.coins, stopAtOne ? 0 : 1);
       assert.equal(state.outcome, 'Success');
       assert.equal(state.suspicion, 0);
-      assert.equal(state.cash, 553);
+      assert.equal(state.cash, 553 + bonus);
       await photo('stock-blocked');
       assert.equal(state.lack, 3);
       assert(!state.get('NextDeal'), 'short order should disable the control');
@@ -520,7 +566,7 @@ async function scenario(name) {
         await until((s) => s.waiting === 1 && s.lack === 3, 'missing gold after the shop deadline', 600000);
         assert.equal(state.screen, 'Maintenance');
         assert.equal(state.deal, 1);
-        assert.equal(state.cash, 553);
+        assert.equal(state.cash, 553 + bonus);
         await photo('stock-wait');
         log('WAITED ' + state.head);
       }
@@ -547,7 +593,7 @@ async function scenario(name) {
       await photo('stock-alert');
       await press('Restock', (s) => s.lack === 0 && s.get('NextDeal'), null, null, 'fake_gold');
       assert(!state.note?.includes('부족'), 'out-of-date shortage after a successful purchase');
-      assert.equal(state.cash, 433);
+      assert.equal(state.cash, 433 + bonus);
       await photo('stock-ready');
       assert.equal(state.screen, 'Maintenance');
       assert.equal(state.deal, 1);
@@ -566,6 +612,11 @@ async function scenario(name) {
       await photo('restored');
       await intro();
       await photo('after-restore');
+      assert.equal(state.coins, stopAtOne ? 0 : 1, 'the boss coin must survive a reload');
+      await press('Pause', (s) => s.screen === 'Pause');
+      await coinBook('coin-book');
+      await press('Resume', (s) => s.screen === 'Placement');
+      log('COLLECTION ' + state.head);
     } else if (name === 'campaign') {
       // Keep a single save throughout. "Same deal" retries the original seed
       // via the result screen, so the three winning paths need no overrides.
@@ -581,14 +632,18 @@ async function scenario(name) {
           if (state.next !== cycle) await press('Cycle', (s) => s.next === cycle, cycle);
           await press('NewRun', (s) => s.cycle === cycle && s.deal === 1);
         }
-        for (const line of readPlan('path' + cycle)) await command(line);
+        // The extra money changes the weight of the cash sacks. Use the
+        // corresponding legal shopping and placement plan on the first run.
+        for (const line of readPlan(cycle === 1 ? 'collector' : 'path' + cycle)) await command(line);
         await ending(cycle === 3 ? 'Free' : 'Paid');
+        assert.equal(state.coins, 31, 'five different boss coins persist between runs');
         assert.equal(state.seen, cycle === 3 ? 15 : 7);
       }
       state = null;
       canvas = null;
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
       await until((s) => s.screen === 'Cover', 'ledger reload', 300000);
+      assert.equal(state.coins, 31, 'all five boss coins must survive a reload');
       assert.equal(state.seen, 15, 'all four endings must survive a reload');
       assert.equal(state.highest, 3, 'unlocked cycles must survive a reload');
       assert.equal(state.deal, 1, 'a finished run must not resume inside the last deal');

@@ -88,6 +88,18 @@ namespace RiggedScale.Tests
                     var lint = HudLint.Check(hud.g, v.w, v.h);
                     Assert.IsEmpty(lint, string.Join(" / ", lint));
                 }
+                var coins = hud.g.hits.Find(h => h.act == HudAct.CoinBook && h.on);
+                Assert.IsTrue(coins.on);
+                HudCommands.Run(v, coins);
+                hud.Build(v, .016f);
+                Assert.IsTrue(v.coinBook && v.route);
+                Assert.IsFalse(hud.g.hits.Exists(h => h.act == HudAct.NewRun || h.act == HudAct.InspectFate));
+                Assert.AreEqual(HudAct.CloseCoins, HudCommands.Primary(v));
+                HudCommands.Run(v, new HudHit { act = HudAct.CloseCoins });
+                Assert.IsFalse(v.coinBook);
+                Assert.IsTrue(v.route);
+                Assert.AreEqual(Fate.Free, v.focusFate);
+                Assert.AreEqual(seen, v.meta.seenFates);
                 HudCommands.Run(v, new HudHit { act = HudAct.CloseRoute });
                 Assert.IsFalse(v.route);
                 Assert.IsTrue(v.routeSeen);

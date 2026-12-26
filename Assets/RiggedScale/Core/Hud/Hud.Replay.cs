@@ -208,6 +208,9 @@ namespace RiggedScale.Core
                 g.Alpha(a);
             }
 
+            if (clip.sleightG > 0)
+                Shout("거래값에 슬쩍 " + Money(clip.sleightG) + " 포함", cx, y + 130f, 23f, GoldTop);
+
             // 남은 빚: 줄어드는 만큼 막대가 짧아진다
             float dy = h * 0.33f + 178f, bw = 520f, full = Math.Max(1, clip.debtG);
             Shout("남은 빚", cx - bw * 0.5f, dy, 26f, Muted, HudAlign.Left);

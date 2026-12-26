@@ -61,6 +61,8 @@ namespace RiggedScale.Core
         public int tabPaidG;                // 거래값에서 떼어 갚은 외상
         public bool slipped;                // 저울에서 들켜서 더 얕보이게 됐다
         public int payoutDueG;              // 성사: 커밋에서 받을 돈 (payoutG는 커밋 뒤에 채운다)
+        public bool newBossCoin;
+        public int sleightG;                // 슬쩍 보너스. 거래 성사 시에만 총액에 포함
         public int streak, lootScore;       // 이 거래까지의 기세, 전리품 운 (0~8)
         public Combo combos, newCombos;
 
@@ -80,7 +82,8 @@ namespace RiggedScale.Core
             feats = DealFeat.None;
             worstDeg = missDeg = swindledKg = 0f;
             nearMiss = false;
-            payoutDueG = streak = lootScore = 0;
+            newBossCoin = false;
+            payoutDueG = sleightG = streak = lootScore = 0;
             combos = newCombos = Combo.None;
         }
     }
@@ -294,6 +297,7 @@ namespace RiggedScale.Core
 
         void EnterDealIntro()
         {
+            ClearHand();
             layout.Clear();
             Result = null;
             hasSnapshot = false;
@@ -604,6 +608,7 @@ namespace RiggedScale.Core
 
         void BeginCountdown()
         {
+            ClearHand();
             placementBase += stateTimer;
             CloseReplayPlacement();
             int n = layout.placed.Count;
@@ -717,6 +722,7 @@ namespace RiggedScale.Core
                     }
                     if (traceSumAtBell >= boss.traceUncoverAt) ClothStripped = true;
                     else if (traceSumAtBell >= boss.traceKnockAt) Knocked = true;
+                    QuietHand = boss.noExposure || model.CountExposed(ClothStripped) == 0;
                     activeSolver = primarySolver;
                     activeSolver.Begin(model, RustyAxis ? rules.rustyAxisInertiaMul : 1f);
                     accumulator = 0f;
@@ -792,6 +798,7 @@ namespace RiggedScale.Core
         {
             // 기록을 5배속으로 거꾸로 재생한다 (최대 0.6초). 재생은 뷰에만 적용된다.
             playbackDuration = Math.Min(0.6f, recorder.Count * ScaleGeometry.Dt / 5f);
+            ClearHand();
             Phase = CountdownPhase.RewindPlayback;
             Result = null;
             SetState(DealState.Countdown);
@@ -922,7 +929,6 @@ namespace RiggedScale.Core
         void Commit()
         {
             DealResult r = Result;
-            RoundDef round = Round;
             BeginReplayCommit();
             PlacedItem[] onScale = layout.Snapshot();
 
@@ -930,7 +936,7 @@ namespace RiggedScale.Core
             var handed = new List<int>();
             if (r.outcome == DealOutcome.Success)
             {
-                r.payoutG = round.requiredBars * round.payoutPerBarG;
+                r.payoutG = r.payoutDueG;
                 r.tabPaidG = Math.Min(TabG, r.payoutG);
                 TabG -= r.tabPaidG;
                 bag.cashG += r.payoutG - r.tabPaidG;

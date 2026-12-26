@@ -249,10 +249,11 @@ namespace RiggedScale
             ResetFxSounds();
             view.atDoor = boot && (fresh || CaptureDirector.Film) && !unlockAllCycles;
             if (view.atDoor && look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(2);
-            view.route = view.routeSeen = false;
+            view.route = view.routeSeen = view.coinBook = false;
             view.focusFate = Fate.None;
             endingReadTime = 0f;
             rc.KnownCombos |= (Combo)meta.combos;
+            rc.BossCoins = meta.bossCoins;
             view.nextCycle = cycle;
             view.nextJob = job;
             view.throwUid = 0;

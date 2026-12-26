@@ -112,6 +112,7 @@ namespace RiggedScale.Core
             if (!r.countdownRan) return;
             ReplayClip c = replay;
             c.payoutG = r.payoutG;
+            c.sleightG = r.sleightG;
             c.cashBeforeG = replayCashBefore;
             c.cashAfterG = bag.cashG;
             c.debtG = DebtG;

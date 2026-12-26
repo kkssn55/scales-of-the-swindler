@@ -35,7 +35,8 @@ namespace RiggedScale.Core
         public Func<Vec3f, Vec2f> project;
 
         public bool paused, unfocused, atDoor;
-        public bool route, routeSeen, reduceMotion, captions;
+        public bool route, routeSeen, reduceMotion, captions, coinBook;
+        public int coinFocus;
         public string heard = "";
         public float heardAt = -10f;
         public Fate focusFate;
@@ -131,6 +132,13 @@ namespace RiggedScale.Core
             if (rc == null) return;
             v.RefreshShopWarning();
             if (v.atDoor) { Cover(); TouchEcho(); return; }
+            if (!v.paused && (!v.route || rc.FinalFate == Fate.None)) v.coinBook = false;
+            if (v.coinBook && !v.unfocused)
+            {
+                CoinBook();
+                TouchEcho();
+                return;
+            }
             if (v.route && rc.FinalFate != Fate.None)
             {
                 Paths();

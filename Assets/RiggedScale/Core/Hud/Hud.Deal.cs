@@ -505,6 +505,7 @@ namespace RiggedScale.Core
                 }
             }
             Events(Edge + 6f, h - 74f);
+            SleightBar();
             RewindButton(w - Edge - 250f, h - 118f, 250f, !inside);
         }
 
@@ -513,6 +514,8 @@ namespace RiggedScale.Core
         {
             float t = rc.StateTime;
             Caption("보스가 *살핀다*", w * 0.5f, h - 96f, 34f);
+            if (rc.RoundIndex == 0)
+                Caption("금빛 칸에서 " + (v.touch ? "*터치*" : "*E* 또는 *클릭*") + "  ·  성사하면 *+10G*", w * 0.5f, h - 48f, 23f);
             if (BossChoreography.Knocks(rc) && t > BossFx.KnockStartSec)
             {
                 g.Bend(RewardShow.Pop(t - BossFx.KnockStartSec), 0f, w * 0.5f, h - 168f);

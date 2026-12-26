@@ -93,6 +93,7 @@ namespace RiggedScale.Core
             g.Box(0f, 0f, w, h, Ink.Hex(0x100B10, 0.88f), Ink.Hex(0x0E080B, 0.98f), 0f, 0f, Black);
             g.Glow(cx, y + 18f, span * 0.64f, 245f, Brass.Fade(0.10f));
             GoldText("거래의 끝", x, y + 61f, 58f, HudAlign.Left, HudFont.Serif, 0f);
+            CoinBookButton(cx - 138f, y + 20f);
             g.Text("발견한 결말   " + total + " / 4", x + span, y + 59f, 28f, GoldTop, HudAlign.Right);
             g.Text(rc.Cycle + "회차    /    " + rc.DealNumber + "번째 거래    /    의심 " + rc.Suspicion + "%", x, y + 122f, 22f, Ivory);
             g.Text("금색은 성사   ·   × 는 실패와 포기", x + span, y + 122f, 20f, Muted, HudAlign.Right);

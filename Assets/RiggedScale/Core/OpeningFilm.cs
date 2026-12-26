@@ -53,26 +53,31 @@ namespace RiggedScale.Core
                 case 13: if (age >= 25) acted = tap(HudAct.PlaceCell, 0, 0); break;
                 case 14: if (age >= 48) acted = tap(HudAct.Bell, 0, 0); break;
                 case 15:
+                case 16:
+                    // The same two highlighted beats as a player's taps. No direct cash or state changes.
+                    if (rc.InGold && rc.StepIndex >= (Stage == 15 ? 96 : 215)) acted = tap(HudAct.Sleight, 0, 0);
+                    break;
+                case 17:
                     // The release timing already leaves the verdict after
                     // 2.9 s. Observe the settlement, never race the Confirm button.
                     if (rc.State == DealState.Maintenance)
                     {
                         if (rc.Result == null || rc.Result.outcome != DealOutcome.Success
-                            || rc.Suspicion != 0 || rc.bag.cashG != 520)
+                            || rc.Suspicion != 0 || rc.Result.sleightG != 30 || rc.bag.cashG != 550)
                             Error = "거래 결과가 예상과 다릅니다.";
                         else acted = true;
                     }
                     break;
-                case 16: if (age >= 55 && rc.State == DealState.Maintenance) acted = tap(HudAct.Loot, 0, 0); break;
-                case 17:
-                    if (age >= 48 && rc.bag.cashG == 553 && rc.MaintPhase == MaintenancePhase.Open)
+                case 18: if (age >= 55 && rc.State == DealState.Maintenance) acted = tap(HudAct.Loot, 0, 0); break;
+                case 19:
+                    if (age >= 48 && rc.bag.cashG == 583 && rc.MaintPhase == MaintenancePhase.Open)
                     {
                         if (rc.MissingNextBars != 3) Error = "다음 주문의 부족 수량이 다릅니다.";
                         else acted = tap(HudAct.Restock, 0, 0);
                     }
                     break;
-                case 18:
-                    if (age >= 48 && rc.bag.cashG == 433 && rc.MissingNextBars == 0 && rc.ShopOpen)
+                case 20:
+                    if (age >= 48 && rc.bag.cashG == 463 && rc.MissingNextBars == 0 && rc.ShopOpen)
                         Complete = true;
                     break;
             }

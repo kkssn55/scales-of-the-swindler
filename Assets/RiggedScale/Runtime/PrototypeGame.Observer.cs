@@ -47,7 +47,10 @@ namespace RiggedScale
                 .Append(',').Append(Mathf.RoundToInt(PlayerTime.Current.Correction * 1000f))
                 .Append(',').Append(view.touch ? 1 : 0)
                 .Append(',').Append(view.panZoom ? 1 : 0).Append(',').Append(Mathf.RoundToInt(editBlend * 1000f))
-                .Append(',').Append(rc.MissingNextBars).Append(',').Append(rc.WaitingForStock ? 1 : 0);
+                .Append(',').Append(rc.MissingNextBars).Append(',').Append(rc.WaitingForStock ? 1 : 0)
+                .Append(',').Append(rc.StepIndex).Append(',').Append(rc.Hand).Append(',').Append(rc.InGold ? 1 : 0)
+                .Append(',').Append(rc.Result == null ? 0 : rc.Result.sleightG)
+                .Append(',').Append(view.meta.bossCoins).Append(',').Append(view.coinBook ? view.coinFocus : -1);
             s.Append('|');
             foreach (var hit in hud.g.hits)
             {

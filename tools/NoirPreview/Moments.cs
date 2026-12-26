@@ -5,9 +5,31 @@ using RiggedScale.Core;
 /// <summary>볼 순간들. 이름은 명령줄에서 game_이름으로 쓴다.</summary>
 static class Moments
 {
+    static RunController Pocket(int taps)
+    {
+        var rc = GameView.Fresh();
+        GameView.PlaceFirst(rc);
+        if (!rc.RingBell(out string why)) throw new InvalidOperationException(why);
+        GameView.RunUntil(rc, () => rc.StepIndex >= 95);
+        if (taps == 0) return rc;
+        rc.TrySleight();
+        GameView.RunUntil(rc, () => rc.StepIndex >= 220);
+        if (taps == 1)
+        {
+            GameView.Touch = (v, hud) => v.touch = true;
+            return rc;
+        }
+        rc.TrySleight();
+        GameView.RunUntil(rc, () => rc.State == DealState.CollapseJudge && rc.StateTime >= 2.2f);
+        return rc;
+    }
+
     [ModuleInitializer]
     internal static void Add()
     {
+        GameView.Moments["sleight"] = () => Pocket(0);
+        GameView.Moments["sleight_again"] = () => Pocket(1);
+        GameView.Moments["sleight_receipt"] = () => Pocket(2);
         GameView.Moments["rear"] = () =>
         {
             var rc = GameView.Fresh();

@@ -76,7 +76,7 @@ namespace RiggedScale
                 if (film.Advance(filmFrame, rc, tap))
                 {
                     Mark(film.Stage + "\t" + rc.State + "\t" + rc.layout.placed.Count + "\t" + rc.bag.cashG);
-                    game.FilmPointer(film.Stage == 16);
+                    game.FilmPointer(film.Stage == 18);
                 }
                 else if (film.Age(filmFrame) == 6) game.FilmPointer(true);
                 if (film.Error != null || film.Complete)

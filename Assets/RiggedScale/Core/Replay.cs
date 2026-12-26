@@ -52,7 +52,7 @@ namespace RiggedScale.Core
         public bool stamped;                    // 도장이 찍혔는가 (3초를 끝까지 갔다)
         public float finalDeg;
         public bool clothStripped;
-        public int payoutG;
+        public int payoutG, sleightG;
         public int cashBeforeG, cashAfterG;
         public int debtG;
         public int suspicionBefore, suspicionAfter;

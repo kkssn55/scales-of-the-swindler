@@ -84,6 +84,7 @@ namespace RiggedScale.Core
                 g.Bend(RewardShow.Pop(t - moneyAt) * beat, 0f, x + 120f, y + 92f);
                 GoldText("+" + Money(got), x, y + 92f, 74f, HudAlign.Left);
                 g.Straight();
+                if (r.sleightG > 0 && t > 0.8f) SleightReceipt(r, x + HudFonts.Width(HudFont.Black, "+" + Money(r.payoutDueG), 74f) + 22f, y + 92f);
             }
 
             // 얼마나 아슬아슬했나
