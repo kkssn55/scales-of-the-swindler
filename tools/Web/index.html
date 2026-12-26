@@ -26,6 +26,10 @@ h1,h2,p{margin:0}
 h1 {font:700 clamp(24px,min(5.15vw,8.7vh),84px)/1.24 Georgia,"Batang","AppleMyungjo",serif; color:#fff1d8; text-shadow:0 .1em .6em #100; letter-spacing:-.065em}
 small{color:#efbf7e;font-weight:600;letter-spacing:.21em;font-size:clamp(9px,min(1.38vw,2.2vh),18px);margin:.5em 0 3.7vmin}
 #cover p {max-width:min(35vw,30em)}
+#move {display:block; margin-top:.5em; color:#ffd480; font-size:.94em}
+#move b {margin-inline:3px}
+@media (pointer:coarse) {#move b {display:none}}
+@media (orientation:portrait) {#move {display:none}}
 p {word-break:keep-all; color:#f1dec6; font-size:clamp(14px,2.7vmin,22px)}
 #track {height:4px; flex:none; width:min(30vw,420px); margin:3vmin 0 1.5vmin; border-radius:5px; overflow:hidden; background:#644735}
 #gold {height:100%; background:#ffd684; transform-origin:left; transform:scaleX(.02); transition:transform .25s}
@@ -73,18 +77,18 @@ button:focus-visible {outline:2px solid white;outline-offset:4px}
 </svg>
 <h1>사기꾼의 저울</h1>
 <small>SCALES OF THE SWINDLER</small>
-<p id="line">가짜 금괴로 저울을 속여라. 딱 3초만.</p>
+<p id="line">가짜 금괴 800g을 2kg으로 팔아라.<span id="move">종을 치면 바로 시선 돌리기 <b>[F]</b></span></p>
 <div id="track" role="progressbar" aria-label="게임 불러오기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="gold"></div></div>
 <span id="progress" role="status">거래 준비 중</span>
 <button id="retry" hidden>다시 불러오기</button>
 </div>
-<div id="help">가방에서 소품을 누르고 오른쪽 접시의 칸을 고르세요. R은 회전, 스페이스는 종, P는 메뉴입니다. 가로 화면을 권장합니다.</div>
+<div id="help">가로 화면에서 가방의 소품을 고르고 오른쪽 접시의 칸을 누르세요. Z는 접시 확대, R은 회전, 스페이스는 거래 종입니다. 종을 친 뒤에는 F로 시선을 돌리고, E로 동전을 노릴 수 있습니다. P로 메뉴를 엽니다.</div>
 </main>
 <aside id="portrait">
 <h2>가로로 돌리면 저울이 커집니다</h2>
-<p><strong>배치</strong>　가방 속 소품을 터치하고 확대된 격자에서 놓을 칸을 고르세요.</p>
-<p><strong>거래</strong>　금괴는 보이고 납은 가려져야 합니다. 무게가 맞으면 종을 누르세요.</p>
-<p><strong>위기</strong>　저울이 흔들릴 때는 되감기를 쓰세요.</p>
+<p><strong>배치</strong>　물건을 집으면 접시가 커집니다. 한탕 승부는 추천 배치로 시작해 보세요.</p>
+<p><strong>거래</strong>　금괴는 보이고 납은 가려야 합니다. 수평을 맞추고 종을 누르세요.</p>
+<p><strong>검사</strong>　천을 들추기 전에 왼쪽 아래 ‘시선 돌리기’를 누르세요.</p>
 <button id="wide" hidden>가로 화면으로 열기</button>
 <p id="rotate" role="status"></p>
 </aside>
