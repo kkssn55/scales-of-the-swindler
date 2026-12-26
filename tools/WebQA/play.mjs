@@ -138,6 +138,15 @@ async function scenario(name) {
     if (!state) return;
     const file = dir + '/' + state.cycle + '-' + String(state.deal).padStart(2, '0') + '-' + label + '.jpg';
     if (fs.existsSync(file)) return;
+    // Read the shelf after its cards have risen, the coin counter has settled
+    // and the 0.9 s loot message is gone. Use game time, even on a slow GPU.
+    if (state.screen === 'Maintenance' && state.phase === 'Open' &&
+        ['convert-gold', 'sealed', 'unsealed', 'last-stock', 'shop'].includes(label)) {
+      const from = state.time;
+      if (from < 56000)
+        await until((s) => s.time >= from + 1100 || s.screen !== 'Maintenance', 'clear shop view', 120000);
+      assert.equal(state.screen, 'Maintenance', 'the shop must still be on screen');
+    }
     await waitMs(120);
     await page.screenshot({ path: file, type: 'jpeg', quality: 94, scale: 'css', timeout: 90000 });
   }
@@ -298,6 +307,7 @@ async function scenario(name) {
         if (op === 'Stash' && state.get('Block', 7302, 0, 'unstow')) {
           await photo('convert-gold');
           await press('Block', (s, old) => s.get('Stash') && s.cash === old.cash, 7302, 0, 'unstow');
+          if (state.cycle === 1 && state.deal === 15) await photo('confirm-gold');
         }
         await press(op, (s, old) => s.cash !== old.cash || s.bag !== old.bag || !s.get(op));
         if (op === 'Unseal' && !state.get(op)) await photo('unsealed');
