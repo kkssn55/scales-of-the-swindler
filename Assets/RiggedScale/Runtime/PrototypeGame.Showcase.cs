@@ -9,6 +9,7 @@ namespace RiggedScale
     {
         static readonly CameraPose Doorway = new CameraPose(new Vec3f(0.10f, 0.12f, -1.98f), new Vec3f(-0.34f, 0.085f, 0f));
         Renderer pendant;
+        float deskEntrance;
         readonly MeshFilter[] closeProps = new MeshFilter[3];
         readonly Mesh[] originals = new Mesh[3], distant = new Mesh[3];
         int detailedCount;
@@ -82,7 +83,7 @@ namespace RiggedScale
             Dress("Walnut", root, new Vector3(-1.32f, -0.87f, 1.46f), 1.86f, -8f);
             Dress("Street", root, new Vector3(-0.68f, -0.46f, 1.565f), 1.10f, -25f);
             Dress("Shelf", root, new Vector3(1.21f, -0.75f, 1.22f), 1.44f, 20f);
-            Dress("Keeper", root, new Vector3(0.653f, StageGeometry.TableY, 0.145f), 0.412f, 29f);
+            Dress("Keeper", root, new Vector3(0.683f, StageGeometry.TableY, 0.145f), 0.412f, 36f);
             // The hanging shop emblem replaces the old letter sign. Keep the
             // original sign and shade if an artist opens a stripped project.
             if (Dress("Ring", root, new Vector3(0.47f, 0.34f, 1.54f), 0.52f) != null)
@@ -118,6 +119,7 @@ namespace RiggedScale
         {
             if (!view.atDoor) return;
             view.atDoor = false;
+            deskEntrance = .42f;
             if (look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(NoirLook.LowestStep);
             warmFrames = 2;
             fxSeen = false;

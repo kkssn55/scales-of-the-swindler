@@ -293,7 +293,7 @@ namespace RiggedScale
             SyncDetails();
             // A paused game or a static menu can reuse the most recent HDR
             // scene on a slow renderer. The HUD is always drawn live.
-            look.Still = !fresh || replaying ? 0 : view.atDoor ? 1 : pause.IsPaused ? 2 : view.route ? 3
+            look.Still = replaying ? 0 : view.atDoor ? 1 : !fresh ? 0 : pause.IsPaused ? 2 : view.route ? 3
                 : rc.State == DealState.Maintenance && rc.SinceVerdict > 3f && rc.MaintPhase == MaintenancePhase.Open ? 10 + rc.DealNumber : 0;
             // 리플레이를 보거나 내보내는 동안에는 게임이 멈춰 있고, 장면은 리플레이가 그린다
             if (replaying)

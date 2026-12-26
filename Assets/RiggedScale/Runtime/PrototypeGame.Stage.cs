@@ -301,6 +301,7 @@ namespace RiggedScale
 
         void SyncView(float dt)
         {
+            if (deskEntrance > 0f) deskEntrance = Mathf.Max(0f, deskEntrance - dt);
             DealResult res = rc.Result;
             bool judge = rc.State == DealState.CollapseJudge && res != null;
             bool countdown = rc.State == DealState.Countdown;
@@ -819,6 +820,11 @@ namespace RiggedScale
         {
             DressBoss(rc.boss.id);
             Xform body = StagePose.Boss(glue.Lean(StagePose.Lean(rc)), V3.Sin(stageClock * 1.3f));
+            // Lift the keeper of the debt above the beam for the opening
+            // portrait. Hands stay on the counter. Sleeves follow the shoulders
+            // back to the original pose as the camera approaches the table.
+            if (view.atDoor || deskEntrance > 0f)
+                body.t.y += 0.104f * (view.atDoor ? 1f : V3.Step(0f, .42f, deskEntrance));
             Pose(bossBody.transform, body);
             // 진엔딩 2.0초: 악마의 양손이 테이블 밖(보스 쪽, +z)으로 물러난다
             float back = ending ? EndingPlan.RetreatDistance * EndingPlan.HandRetreat(rc.EndingTime, rc.rules.endingRetreatSec) : 0f;

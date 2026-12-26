@@ -136,9 +136,7 @@ namespace RiggedScale
     {
         internal void FilmLighting()
         {
-            look.AutoStep = false;
-            look.SetStep(0);
-            SyncDetails();
+            SetPicture(1, false);
             FilmPointer(true);
         }
 
