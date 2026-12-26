@@ -13,7 +13,7 @@ namespace RiggedScale
     public sealed partial class CaptureDirector
     {
         public static readonly bool Film = Requested && Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-film") >= 0;
-        public const float FilmStep = 1f / 24f;
+        public const float FilmStep = 1f / OpeningFilm.Fps;
         static int filmFrame;
         static StreamWriter sheet;
         public static float DisplayTime { get { return Film ? filmFrame * FilmStep : Time.unscaledTime; } }
@@ -42,7 +42,7 @@ namespace RiggedScale
             }
             game.IgnoreFocus = true;
             game.FilmLighting();
-            Time.captureFramerate = 24;
+            Time.captureFramerate = OpeningFilm.Fps;
             while (game.HudIconsWaiting > 0) yield return null;
             if (File.Exists(Path.Combine(dir, "timeline.tsv")))
             {
@@ -57,76 +57,32 @@ namespace RiggedScale
             var next = new WaitForEndOfFrame();
             // Conditions are observed AFTER drawing. Each press takes
             // effect through the ordinary pending input queue next frame.
-            int stage = 0, began = 0;
+            var film = new OpeningFilm();
+            Func<HudAct, int, int, bool> tap = game.FilmTap;
             Mark("cover");
-            while (filmFrame < 1200)
+            while (filmFrame < OpeningFilm.MaxFrames)
             {
                 yield return next;
                 if (game.HudMissingGlyphs > 0) { Fail("자막 글자가 없습니다."); yield break; }
                 pixels.ReadPixels(bounds, 0, 0, false);
                 File.WriteAllBytes(Path.Combine(dir, filmFrame.ToString("D4") + ".jpg"), pixels.EncodeToJPG(97));
                 filmFrame++;
-                int age = filmFrame - began;
-                bool acted = false;
-                switch (stage)
+                if (film.Advance(filmFrame, rc, tap))
                 {
-                    case 0: if (age >= 54) acted = game.FilmTap(HudAct.Enter); break;
-                    case 1:
-                        if (rc.State == DealState.Placement && rc.StateTime > 0.94f)
-                            acted = game.FilmTap(HudAct.Grab, 1);
-                        break;
-                    case 2: if (age >= 25) acted = game.FilmTap(HudAct.PlaceCell, 2, 0); break;
-                    case 3: if (age >= 20) acted = game.FilmTap(HudAct.Grab, 2); break;
-                    case 4: if (age >= 15) acted = game.FilmTap(HudAct.TurnItem); break;
-                    case 5: if (age >= 18) acted = game.FilmTap(HudAct.PlaceCell, 1, 2); break;
-                    case 6: if (age >= 26) acted = game.FilmTap(HudAct.Bell); break;
-                    case 7:
-                        if (rc.State == DealState.CollapseJudge && rc.StateTime >= 1.18f)
-                        {
-                            if (rc.Result.outcome != DealOutcome.Collapse) { Fail("첫 거래가 무너지지 않았습니다."); yield break; }
-                            acted = game.FilmTap(HudAct.Rewind);
-                        }
-                        break;
-                    case 8:
-                        if (rc.State == DealState.Placement && rc.StateTime >= 0.9f)
-                            acted = game.FilmTap(HudAct.Grab, 3);
-                        break;
-                    case 9: if (age >= 19) acted = game.FilmTap(HudAct.PlaceCell, 0, 0); break;
-                    case 10: if (age >= 18) acted = game.FilmTap(HudAct.Grab, 4); break;
-                    case 11: if (age >= 17) acted = game.FilmTap(HudAct.PlaceCell, 1, 0); break;
-                    case 12: if (age >= 22) acted = game.FilmTap(HudAct.Grab, 5); break;
-                    case 13: if (age >= 20) acted = game.FilmTap(HudAct.PlaceCell, 0, 0); break;
-                    case 14: if (age >= 38) acted = game.FilmTap(HudAct.Bell); break;
-                    case 15:
-                        if (rc.State == DealState.CollapseJudge && rc.StateTime >= 4.1f)
-                        {
-                            if (rc.Result.outcome != DealOutcome.Success || rc.Suspicion != 0 || rc.bag.cashG != 520)
-                            { Fail("거래 결과가 예상과 다릅니다."); yield break; }
-                            acted = game.FilmTap(HudAct.Confirm);
-                        }
-                        break;
-                    case 16: if (rc.State == DealState.Maintenance && age >= 50) acted = game.FilmTap(HudAct.Loot, 0); break;
-                    case 17:
-                        if (age >= 45 && rc.bag.cashG == 553)
-                        {
-                            Mark("complete");
-                            sheet.Dispose();
-                            sheet = null;
-                            Destroy(pixels);
-                            Application.Quit(0);
-                            yield break;
-                        }
-                        break;
+                    Mark(film.Stage + "\t" + rc.State + "\t" + rc.layout.placed.Count + "\t" + rc.bag.cashG);
+                    game.FilmPointer(film.Stage == 16);
                 }
-                if (acted)
+                else if (film.Age(filmFrame) == 6) game.FilmPointer(true);
+                if (film.Error != null || film.Complete)
                 {
-                    stage++;
-                    began = filmFrame;
-                    Mark(stage + "\t" + rc.State + "\t" + rc.layout.placed.Count + "\t" + rc.bag.cashG);
-                    game.FilmPointer(false);
+                    if (film.Complete) Mark("complete");
+                    sheet.Dispose();
+                    sheet = null;
+                    Destroy(pixels);
+                    if (film.Error != null) Fail(film.Error);
+                    else Application.Quit(0);
+                    yield break;
                 }
-                else if (age == 6) game.FilmPointer(true);
-                if (age > 255) { Fail("진행되지 않는 입력 " + stage + " " + rc.State); yield break; }
             }
             Fail("녹화 프레임 상한을 넘겼습니다.");
         }

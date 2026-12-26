@@ -7,6 +7,18 @@ namespace RiggedScale.Core.Tests
     {
         const int Lowest = 3;
 
+        [Test]
+        public void OnlySmallTargetsMissingTwoSamplesProbeForFour()
+        {
+            Assert.IsTrue(PicturePace.ProbeFourSamples(2, 1, 485, 224));
+            Assert.IsTrue(PicturePace.ProbeFourSamples(2, 1, 1024, 512));
+            Assert.IsFalse(PicturePace.ProbeFourSamples(2, 1, 1024, 513));
+            Assert.IsFalse(PicturePace.ProbeFourSamples(2, 2, 612, 283));
+            Assert.IsFalse(PicturePace.ProbeFourSamples(4, 1, 612, 283));
+            Assert.IsFalse(PicturePace.ProbeFourSamples(2, 1, int.MaxValue, 2));
+            Assert.IsFalse(PicturePace.ProbeFourSamples(2, 1, 0, 0));
+        }
+
         static int Run(PicturePace pace, int step, float sec, float dt)
         {
             for (float t = 0f; t < sec; t += dt)

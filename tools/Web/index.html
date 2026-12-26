@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,height=device-height,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0e090b">
 <link rel="icon" href="data:,">
+<link rel="preload" as="image" type="image/webp" href="Counter.webp">
 <title>사기꾼의 저울 · Scales of the Swindler</title>
 <style>
 :root {color-scheme:dark; font:16px/1.6 system-ui,sans-serif; color:#ffe8b5; background:#0d090c}
@@ -13,17 +14,27 @@ body {margin:0; height:100vh; height:100dvh; display:grid; place-items:center; o
  padding:max(0px, env(safe-area-inset-top)) max(0px, env(safe-area-inset-right)) max(0px, env(safe-area-inset-bottom)) max(0px, env(safe-area-inset-left))}
 #stage {position:relative; display:grid; place-items:center; width:100%; height:100%; overflow:hidden}
 canvas {display:block; touch-action:none; outline:0; background:#0b080b; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none}
-#cover {position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center;
- background:radial-gradient(ellipse at 50% 32%,#452521 0%,#241317 38%,#0c090c 82%); padding:5vmin; isolation:isolate}
-#cover:after {content:""; position:absolute; inset:3vmin; pointer-events:none; border:1px solid #c2914c45}
-svg {width:clamp(58px,15vmin,130px); color:#ffd985}
+#cover {position:absolute; inset:0; display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+ background:#110b10; padding:1.5vmin 5.8vw; isolation:isolate}
+#cover:before {content:""; position:absolute; inset:0 0 0 auto; width:min(70%,124vh); z-index:-1;
+ background:linear-gradient(90deg,#110b10 0%,rgba(17,11,16,.74) 11%,transparent 32%),
+ linear-gradient(0deg,rgba(16,8,12,.5),transparent 26%),
+ url("Counter.webp") 42% 50%/cover no-repeat,radial-gradient(ellipse at 47% 40%,#693626,#110b10 77%)}
+#cover:after {content:""; position:absolute; inset:3vmin; pointer-events:none; border:1px solid #deb36540}
+svg {width:clamp(42px,11vmin,100px); color:#ffd985; margin-bottom:2.3vmin}
 h1,h2,p{margin:0}
-h1 {font:700 clamp(27px,7vmin,68px)/1.3 Georgia,"Batang","AppleMyungjo",serif; text-shadow:0 .1em .6em #100; letter-spacing:-.06em}
-small{color:#d9aa69;font-weight:600;letter-spacing:.21em;font-size:clamp(9px,1.8vmin,14px);margin:.6em 0 2.5em}
-p {max-width:34em; word-break:keep-all; color:#f1dec6; font-size:clamp(14px,2.7vmin,20px)}
-#track {height:4px; width:min(64vw,380px); margin:1em 0; border-radius:5px; overflow:hidden; background:#644735}
+h1 {font:700 clamp(24px,min(5.15vw,8.7vh),84px)/1.24 Georgia,"Batang","AppleMyungjo",serif; color:#fff1d8; text-shadow:0 .1em .6em #100; letter-spacing:-.065em}
+small{color:#efbf7e;font-weight:600;letter-spacing:.21em;font-size:clamp(9px,min(1.38vw,2.2vh),18px);margin:.5em 0 3.7vmin}
+#cover p {max-width:min(35vw,30em)}
+p {word-break:keep-all; color:#f1dec6; font-size:clamp(14px,2.7vmin,22px)}
+#track {height:4px; flex:none; width:min(30vw,420px); margin:3vmin 0 1.5vmin; border-radius:5px; overflow:hidden; background:#644735}
 #gold {height:100%; background:#ffd684; transform-origin:left; transform:scaleX(.02); transition:transform .25s}
-#progress {font-size:14px;color:#eab573;font-variant-numeric:tabular-nums}
+#progress {font-size:clamp(13px,2vmin,19px);color:#eab573;font-variant-numeric:tabular-nums}
+#retry {margin-top:2.8vmin}
+@media (max-height:370px) and (orientation:landscape) {
+ #cover:has(#retry:not([hidden])) svg {display:none}
+ #cover #line {line-height:1.38}
+}
 button {font:inherit; color:#291609; font-weight:750; background:#ffd480; min-height:46px; padding:.55em 1.5em; border:1px solid #ffdf9c; border-radius:6px; cursor:pointer}
 button:focus-visible {outline:2px solid white;outline-offset:4px}
 [hidden],#portrait {display:none!important}
@@ -31,11 +42,17 @@ button:focus-visible {outline:2px solid white;outline-offset:4px}
 @media (orientation:portrait) {
  body {display:flex; flex-direction:column; justify-content:center; background:linear-gradient(#190e12,#0e0a0c 56%,#261111);overflow:auto}
  #stage {height:auto; flex-shrink:0}
- #cover {padding:2vmin}
+ #cover {padding:2vmin; align-items:center; text-align:center}
+ #cover:before {width:100%; opacity:.27}
  #cover:after {inset:1vmin}
- #cover svg {width:48px}
- #cover small {margin:0 0 .5em}
- #track {margin:.5em}
+ #cover svg {display:none}
+ #cover small {margin:.1em 0 .65em}
+ #cover h1 {font-size:clamp(24px,7vmin,42px)}
+ #cover #line {max-width:89vw; line-height:1.4}
+ #track {width:68vw; margin:.6em 0}
+ #retry {margin:1.2vmin 0 0; padding:.4em 1.35em}
+ #cover:has(#retry:not([hidden])) small {display:none}
+ #cover:has(#retry:not([hidden])) h1 {margin-bottom:.25em}
  #portrait {display:block!important; width:min(88%,460px); text-align:left; padding-top:24px}
  #portrait h2 {font-size:21px; margin-bottom:10px}
  #portrait p {font-size:16px; color:#f4dfc8}
@@ -101,6 +118,7 @@ function start(){
  companyName:'RiggedScale',productName:'Scales of the Swindler',productVersion:'1.0',autoSyncPersistentDataPath:true,
  devicePixelRatio:density,showBanner:(msg,kind)=>{if(kind==='error'){console.error(msg);fail('실행에 실패했습니다. 새로 고침 후에도 계속되면 다른 브라우저에서 열어 주세요.')}else console.warn(msg)}};
  createUnityInstance(canvas,cfg,p=>{
+    if(failed)return;
     const n=Math.min(99,Math.round(p*100));
     byId('track').setAttribute('aria-valuenow',n);
     byId('gold').style.transform='scaleX('+Math.max(.02,p)+')';

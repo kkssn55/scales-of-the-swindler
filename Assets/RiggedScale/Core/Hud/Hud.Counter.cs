@@ -98,8 +98,13 @@ namespace RiggedScale.Core
             d.Footprint(out cols, out rows);
             bool clue = exampleUid != 0 && d.Def.id == rc.layout.DefOf(exampleUid).id && !d.FromPan;
             bool rotate = clue && d.Rotated != turnExample;
-            string text = rotate ? "먼저 돌리기를 눌러 가로로." : clue ? exampleText
-                : cols + "×" + rows + "칸  ·  왼쪽 아래 모서리를 선택";
+            // The target orientation differs between the two bars. Once the
+            // turn is complete only point to the cell, even if the player
+            // picked up the other identical bar first.
+            string text;
+            if (!clue) text = cols + "×" + rows + "칸  ·  왼쪽 아래 모서리를 선택";
+            else if (rotate) text = turnExample ? "돌리기를 눌러 가로로 눕히자." : "돌리기를 눌러 세로로 세우자.";
+            else text = turnExample ? "가로 금괴를 B3에 놓자." : exampleText;
             g.Text(text, x + 18f, y + 85f, Fit(text, bw - 36f, 26f), Ivory);
             for (int col = 0; col < 3; col++)
             {

@@ -45,7 +45,7 @@ function decode(line) {
   const [head, buttons, pan, bag, , note] = line.split('|');
   if (!buttons || pan === undefined || bag === undefined) return;
   const names =
-    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples'.split(
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen'.split(
       ' ',
     );
   const state = { line, head, note };
@@ -222,6 +222,10 @@ async function scenario(name) {
     switch (op) {
       case 'Drop':
         await press('Grab', (s) => s.dragged === a && s.carrying, a);
+        if (name === 'guide' && state.deal === 1 && a === 1 && !state.rotated) {
+          await press('TurnItem', (s) => s.rotated === 1);
+          await photo('return-vertical');
+        }
         if (state.rotated !== t) await press('TurnItem', (s) => s.rotated === t);
         if (state.deal === 1 && a <= 2 && a > 0) await photo('grid-' + a);
         await press('PlaceCell', (s) => s.pan.some((r) => r[0] === a) && !s.dragged, b, c);
@@ -330,10 +334,13 @@ async function scenario(name) {
       await until((s) => s.quality === 1 && s.step === 0 && s.resolution >= 998, 'pinned high quality');
       assert.equal(state.hdr, 1, 'HDR scene unsupported');
       log('HIGH ' + state.head);
+      const highSamples = state.samples;
       await photo('cover-high');
       await press('Picture', (s) => s.quality === 2);
       await until((s) => s.resolution < 900, 'power saving');
       log('LOW ' + state.head);
+      if (highSamples >= 4 && state.w * state.h * (state.resolution / 1000) ** 2 < 512 * 1024)
+        assert(state.samples >= 2, 'a 4x-capable GPU lost anti-aliasing on the small scene target');
       await photo('cover-low');
       await press('Picture', (s) => s.quality === 0);
       await press('Mute', (s) => s.muted);
@@ -366,6 +373,14 @@ async function scenario(name) {
       await intro();
       await photo('after-restore');
     } else if (name === 'campaign') {
+      // Keep a single save throughout. "Same deal" retries the original seed
+      // via the result screen, so the three winning paths need no overrides.
+      for (const [plan, outcome, mask] of [['caught', 'Caught', 4], ['default', 'Defaulted', 6]]) {
+        for (const line of readPlan(plan)) await command(line);
+        await ending(outcome);
+        assert.equal(state.seen, mask, 'each ending must add to the same ledger');
+        await press('SameSeed', (s) => s.ending === 'None' && s.deal === 1);
+      }
       for (let cycle = 1; cycle <= 3; cycle++) {
         if (cycle > 1) {
           assert.equal(state.highest, cycle);
@@ -374,7 +389,17 @@ async function scenario(name) {
         }
         for (const line of readPlan('path' + cycle)) await command(line);
         await ending(cycle === 3 ? 'Free' : 'Paid');
+        assert.equal(state.seen, cycle === 3 ? 15 : 7);
       }
+      state = null;
+      canvas = null;
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+      await until((s) => s.screen === 'Cover', 'ledger reload', 300000);
+      assert.equal(state.seen, 15, 'all four endings must survive a reload');
+      assert.equal(state.highest, 3, 'unlocked cycles must survive a reload');
+      assert.equal(state.deal, 1, 'a finished run must not resume inside the last deal');
+      await photo('all-endings-persisted');
+      log('RELOADED ' + state.head);
     } else {
       assert(['caught', 'default'].includes(name));
       for (const line of readPlan(name)) await command(line);

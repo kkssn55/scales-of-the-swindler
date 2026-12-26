@@ -71,6 +71,40 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(0, rc.Result.exposedCount);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OpeningGridExplainsTheTargetOrientationOnlyUntilItMatches(bool secondBar)
+        {
+            var rc = S2.FullCampaign(20261220u);
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            int[] gold = rc.bag.items.Where(it => it.data.id == S2.FakeGold).Select(it => it.uid).ToArray();
+            if (secondBar) Assert.IsTrue(rc.TryMove(gold[0], 2, 0, false, 1, out _));
+            var drag = new DragSession(rc);
+            Assert.IsTrue(drag.Begin(gold[secondBar ? 1 : 0]));
+            drag.Carry();
+            var view = new HudView { rc = rc, drag = drag };
+            var rotate = new HudHit { act = HudAct.TurnItem, on = true };
+            if (!secondBar) Assert.IsTrue(HudCommands.Run(view, rotate));
+            for (int turn = 0; turn < 3; turn++)
+            {
+                bool right = drag.Rotated == secondBar;
+                Assert.AreEqual(turn == 1, right);
+                foreach (int[] size in windows)
+                {
+                    var bad = RiggedScale.Tests.HudLint.Look(rc, size, (v, h) => v.drag = drag, 1f, out Hud hud, out _);
+                    Assert.IsEmpty(bad, string.Join("\n", bad));
+                    string clue = right ? (secondBar ? "B3" : "C1") : (secondBar ? "가로로" : "세로로");
+                    string wrong = right ? "돌려" : (secondBar ? "세로로" : "가로로");
+                    Assert.IsTrue(hud.g.draws.Any(x => x.text != null && x.text.Length > 3 && x.text.Contains(clue)), clue);
+                    Assert.IsFalse(hud.g.draws.Any(x => x.text != null && x.text.Contains(wrong)), wrong);
+                }
+                Assert.IsTrue(HudCommands.Run(view, rotate));
+            }
+            Assert.AreEqual(secondBar ? 1 : 0, rc.layout.placed.Count);
+            Assert.AreEqual(0, rc.Suspicion);
+        }
+
         [Test]
         public void InvalidTapPreservesTheCarriedItem()
         {

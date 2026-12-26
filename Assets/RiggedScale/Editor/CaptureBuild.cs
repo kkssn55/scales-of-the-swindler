@@ -54,7 +54,11 @@ namespace RiggedScale.EditorTools
             PlayerSettings.defaultScreenHeight = 720;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
             Build(target, path);
-            if (target == BuildTarget.WebGL) System.IO.File.Copy("tools/Web/index.html", path + "/index.html", true);
+            if (target == BuildTarget.WebGL)
+            {
+                System.IO.File.Copy("tools/Web/index.html", path + "/index.html", true);
+                System.IO.File.Copy("tools/Web/Counter.webp", path + "/Counter.webp", true);
+            }
         }
 
         static void Build(BuildTarget target, string path)

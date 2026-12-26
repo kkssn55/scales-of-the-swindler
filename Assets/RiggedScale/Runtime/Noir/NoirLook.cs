@@ -273,11 +273,24 @@ namespace RiggedScale
                 var desc = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGBHalf, 24)
                 { msaaSamples = requestedSamples, sRGB = false };
                 int supported = Mathf.Max(1, SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc));
+#if UNITY_WEBGL && !UNITY_EDITOR
+                // A 4x-only WebGL driver otherwise drops the chain links and
+                // the pointer to one sample just as the picture scales down.
+                if (PicturePace.ProbeFourSamples(requestedSamples, supported, w, h))
+                {
+                    desc.msaaSamples = 4;
+                    supported = Mathf.Max(supported, SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc));
+                }
+#endif
                 sceneTex = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
                 {
                     name = "rs scene", antiAliasing = supported, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false,
                 };
-                sceneTex.Create();
+                if (!sceneTex.Create() && supported > 1)
+                {
+                    sceneTex.antiAliasing = 1;
+                    sceneTex.Create();
+                }
                 scene.targetTexture = sceneTex;
             }
             if (shadowTex == null || shadowTex.width != q.shadow || !shadowTex.IsCreated())
