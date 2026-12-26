@@ -378,9 +378,9 @@ namespace RiggedScale
             camPose = camPlaced && !HoldTime ? CameraPose.Mix(camPose, want, CameraPlan.Follow(rc.State, dt)) : want;
             camPlaced = true;
             bool calm = rc.State == DealState.Countdown || rc.State == DealState.CollapseJudge;
-            Vec3f drift = HoldTime || calm ? V3.Zero : CameraPlan.Drift(stageClock, 1f);
+            Vec3f drift = HoldTime || calm || view.reduceMotion ? V3.Zero : CameraPlan.Drift(stageClock, 1f);
             // 밀수선: 바닥이 φ만큼 기운다. 카메라가 −φ만큼 돌아서 화면에서는 방이 기울고 등불만 곧게 선다. 지하실은 전차에 떤다
-            AimCamera(camPose, V(drift), -EnvView.FloorTiltDeg(rc) + EnvView.TramShakeNowDeg(rc));
+            AimCamera(camPose, V(drift), -EnvView.FloorTiltDeg(rc) + (view.reduceMotion ? 0f : EnvView.TramShakeNowDeg(rc)));
             cam.fieldOfView = HudLayout.FovDeg(Screen.width, Screen.height);      // 좁은 창에서는 시야각을 넓혀 저울을 패널 사이에 넣는다
         }
 

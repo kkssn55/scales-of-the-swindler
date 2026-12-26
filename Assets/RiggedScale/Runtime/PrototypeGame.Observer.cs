@@ -39,7 +39,8 @@ namespace RiggedScale
                 .Append(',').Append(drag.Active ? drag.Uid : 0).Append(',').Append(drag.Carried ? 1 : 0)
                 .Append(',').Append(drag.Rotated ? 1 : 0).Append(',').Append(view.muted ? 1 : 0).Append(',').Append(rc.Ending)
                 .Append(',').Append(view.picture).Append(',').Append(look.Step).Append(',').Append(look.Supported ? 1 : 0)
-                .Append(',').Append((int)view.focusFate).Append(',').Append(view.route ? 1 : 0).Append(',').Append(view.nextCycle);
+                .Append(',').Append((int)view.focusFate).Append(',').Append(view.route ? 1 : 0).Append(',').Append(view.nextCycle)
+                .Append(',').Append(view.reduceMotion ? 1 : 0).Append(',').Append(view.captions ? 1 : 0);
             s.Append('|');
             foreach (var hit in hud.g.hits)
             {

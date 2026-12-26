@@ -148,7 +148,7 @@ namespace RiggedScale.Core
             {
                 string word = close ? "아깝다!" : ItemText.Outcome(r.outcome);
                 float size = 88f, ww = HudFonts.Width(HudFont.Black, word, size);
-                float shake = ft < 0.35f && r.outcome == DealOutcome.Collapse ? V3.Sin(ft * 90f) * 9f * (1f - ft / 0.35f) : 0f;
+                float shake = !v.reduceMotion && ft < 0.35f && r.outcome == DealOutcome.Collapse ? V3.Sin(ft * 90f) * 9f * (1f - ft / 0.35f) : 0f;
                 g.Bend(RewardShow.Pop(ft), 0f, x + ww * 0.35f, y);
                 if (close) g.Text(word, x + shake, y, size, Ink.Hex(0xFFE3B0), Ink.Hex(0xFF9A3C), HudAlign.Left, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
                 else g.Text(word, x + shake, y, size, Ink.Hex(0xFFB3A0), Ink.Hex(0xD0322A), HudAlign.Left, HudFont.Black, 6f, Black.Fade(0.92f), 5f);

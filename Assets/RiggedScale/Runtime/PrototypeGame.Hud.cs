@@ -136,7 +136,7 @@ namespace RiggedScale
             view.h = Screen.height / hudScale;
             view.mouseX = pointer.x / hudScale;
             view.mouseY = pointer.y / hudScale;
-            view.clock = Time.unscaledTime;
+            view.clock = CaptureDirector.DisplayTime;
             view.paused = pause.IsPaused;
             view.unfocused = pause.ByFocus && !pause.ByUser;
             view.demo = demo;
@@ -175,6 +175,12 @@ namespace RiggedScale
                 return;
             }
             if (button != 0) return;
+            if (at.x >= 0f && at.y >= 0f && at.x < Screen.width && at.y < Screen.height)
+            {
+                view.pressX = at.x / hudScale;
+                view.pressY = at.y / hudScale;
+                view.pressClock = view.clock;
+            }
             if (drag.Carried)       // 눌러서 집은 소품: 떼도 손에 붙어 있고, 다시 누르는 자리에 놓는다
             {
                 HudHit tap = hud.g.At(at.x / hudScale, at.y / hudScale);
@@ -308,6 +314,8 @@ namespace RiggedScale
             {
                 case HudAct.Enter: EnterCounter(); break;
                 case HudAct.Picture: SetPicture((view.picture + 1) % 3, true); break;
+                case HudAct.Motion: view.reduceMotion = !view.reduceMotion; SaveAccessibility(); break;
+                case HudAct.Captions: view.captions = !view.captions; SaveAccessibility(); break;
                 case HudAct.Grab: BeginDrag(hit.a); break;
                 case HudAct.NewRun:
                     cycle = view.nextCycle;
@@ -436,10 +444,10 @@ namespace RiggedScale
         {
             if (uid == 0 || !drag.Begin(uid)) return;
             snapper.Reset();
-            if (Time.unscaledTime >= nextFoley && !rc.layout.IsPlaced(uid))
+            if (CaptureDirector.DisplayTime >= nextFoley && !rc.layout.IsPlaced(uid))
             {
                 Foley("bag_search", 0.36f);
-                nextFoley = Time.unscaledTime + 0.72f;
+                nextFoley = CaptureDirector.DisplayTime + 0.72f;
             }
         }
 
@@ -522,7 +530,7 @@ namespace RiggedScale
             // 놓을 소품이 유리처럼 비친다. 밑에는 차지할 칸이 깔린다. 놓을 수 있으면 초록, 없으면 붉은빛
             ghostMaterial.color = ok ? new Color(0.25f, 1f, 0.40f, 0.55f) : new Color(1f, 0.16f, 0.12f, 0.55f);
             ghost.GetComponent<MeshFilter>().sharedMesh = MeshBank.Item(def);
-            ghost.transform.localPosition = V(pos) + Vector3.up * (0.004f + 0.002f * Mathf.Sin(Time.unscaledTime * 6f));
+            ghost.transform.localPosition = V(pos) + Vector3.up * (0.004f + 0.002f * Mathf.Sin(CaptureDirector.DisplayTime * 6f));
             ghost.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
             ghost.transform.localScale = new Vector3(size.x * 1.02f, def.IsCover ? size.y : size.y * 1.02f, size.z * 1.02f);
             bool turned = yaw != 0f, flat = cell.z != PlacedItem.HangLayer;

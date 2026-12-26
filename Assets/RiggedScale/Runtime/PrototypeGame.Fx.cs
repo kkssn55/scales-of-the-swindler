@@ -48,6 +48,13 @@ namespace RiggedScale
         bool soundDirty;
         /// <summary>소리 설정을 저장하는 PlayerPrefs 키.</summary>
         public const string SoundKey = "RiggedScale.Sound";
+        const string AccessibilityKey = "RiggedScale.Accessibility";
+
+        void SaveAccessibility()
+        {
+            int flags = (view.reduceMotion ? 1 : 0) | (view.captions ? 2 : 0);
+            SaveChanges(() => PlayerPrefs.SetInt(AccessibilityKey, flags));
+        }
 
         /// <summary>지금 화면에 걸린 비네트의 세기 (0~0.35).</summary>
         public float FxVignette { get; private set; }
@@ -74,8 +81,8 @@ namespace RiggedScale
             sound.SetVolume(volume);
             sound.muted = muted;
             AudioListener.volume = sound.Effective;
-            PlayerPrefs.SetString(SoundKey, sound.ToText());
             soundDirty = true;
+            if (view.atDoor) SaveSoundIfChanged();
         }
 
         /// <summary>바뀐 소리 설정을 디스크에 쓴다. 슬라이더를 끄는 동안 프레임마다 쓰지 않게, 일시정지 메뉴를 닫을 때와 게임이 치워질 때 한 번 쓴다.</summary>
@@ -83,7 +90,7 @@ namespace RiggedScale
         {
             if (!soundDirty) return;
             soundDirty = false;
-            PlayerPrefs.Save();
+            SaveChanges(() => PlayerPrefs.SetString(SoundKey, sound.ToText()));
         }
 
         /// <summary>새 런: 앞 런의 남은 돈 소리와 기억해 둔 배치를 버린다 (새 런의 첫 프레임에 내리는 소리가 나지 않게).</summary>
@@ -143,6 +150,9 @@ namespace RiggedScale
             if (cam.GetComponent<AudioListener>() == null && FindFirstObjectByType<AudioListener>() == null)
                 cam.gameObject.AddComponent<AudioListener>();
 
+            int flags = fresh ? PlayerPrefs.GetInt(AccessibilityKey, 0) : 0;
+            view.reduceMotion = (flags & 1) != 0;
+            view.captions = (flags & 2) != 0;
             sound = SoundSettings.FromText(PlayerPrefs.GetString(SoundKey, ""));
             AudioListener.volume = sound.Effective;
 
@@ -241,8 +251,15 @@ namespace RiggedScale
         /// </summary>
         void PlayFx(FxSound kind, bool heart = false, float pitch = 1f, string take = null)
         {
-            if (!fxGate.TryPlay(kind, Time.unscaledTime)) return;
+            if (!fxGate.TryPlay(kind, CaptureDirector.DisplayTime)) return;
             fxPlayed[(int)kind]++;
+            string heard = kind == FxSound.Heartbeat ? "심장이 뛴다" : kind == FxSound.BeamCreak ? "저울이 삐걱인다"
+                : kind == FxSound.Tick ? "도장 초침 소리" : null;
+            if (heard != null)
+            {
+                view.heard = heard;
+                view.heardAt = CaptureDirector.DisplayTime;
+            }
             AudioSource source = heart ? heartSource : worldSource;
             if (pitch != 1f)
             {
@@ -252,7 +269,9 @@ namespace RiggedScale
             }
             if (source == null || fxClips == null) return;
             AudioClip clip = take == null ? null : CounterAudio.Named(take);
-            source.PlayOneShot(clip != null ? clip : fxClips[(int)kind], SoundMix.Gain(kind));
+            AudioClip active = clip != null ? clip : fxClips[(int)kind];
+            source.PlayOneShot(active, SoundMix.Gain(kind));
+            CaptureDirector.FilmCue(active, SoundMix.Gain(kind), pitch);
         }
 
         static int PlacedKey(PlacedItem p)
@@ -301,12 +320,17 @@ namespace RiggedScale
             // 1. 3초 카운트다운: 비네트와 시야각
             float level = CountdownFx.Level(rc);
             FxVignette = CountdownFx.Vignette(level);
-            cam.fieldOfView = CountdownFx.FovDeg(cam.fieldOfView, level);
+            if (!view.reduceMotion) cam.fieldOfView = CountdownFx.FovDeg(cam.fieldOfView, level);
+            if (view.reduceMotion && look.Supported)
+            {
+                look.rig.Fx.x = 0f;
+                look.rig.Fx.z = 0f;
+            }
 
             // 2. 도장 쾅: 카메라 셰이크. 붕괴의 히트스톱과 슬로모는 Update와 SyncView가 FxTimeScale로 건다.
             bool impact = ImpactFx.Applies(rc);
             FxTimeScale = impact ? ImpactFx.TimeScale(rc.StateTime) : 1f;
-            Vec3f shake = impact ? ImpactFx.ShakeOffset(rc.StateTime, unchecked((uint)seed + (uint)rc.RoundIndex)) : new Vec3f(0f, 0f, 0f);
+            Vec3f shake = impact && !view.reduceMotion ? ImpactFx.ShakeOffset(rc.StateTime, unchecked((uint)seed + (uint)rc.RoundIndex)) : new Vec3f(0f, 0f, 0f);
             cam.transform.position += cam.transform.right * shake.x + cam.transform.up * shake.y;
             FxShakeM = Mathf.Sqrt(shake.x * shake.x + shake.y * shake.y);
 
@@ -335,6 +359,7 @@ namespace RiggedScale
             float left = (rc.StampStartStep - rc.StepIndex) * ScaleGeometry.Dt;
             riserSource.time = Mathf.Clamp(FxSynth.RiserSec - left, 0f, FxSynth.RiserSec - 0.01f);
             riserSource.Play();
+            CaptureDirector.FilmCue(riserSource.clip, riserSource.volume, 1f);
         }
 
         /// <summary>
@@ -665,7 +690,7 @@ namespace RiggedScale
                 GUI.color = new Color(1f, 1f, 1f, FxVignette);
                 GUI.DrawTexture(full, vignetteTex);
             }
-            if (RewindFx.Active(rc))
+            if (!view.reduceMotion && RewindFx.Active(rc))
             {
                 if (scanlineTex != null)
                 {

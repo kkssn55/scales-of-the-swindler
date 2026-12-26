@@ -14,12 +14,15 @@ namespace RiggedScale.Core
         public float w = 1600f, h = 900f;               // 화면의 크기 (화면 단위)
         public float mouseX = -1f, mouseY = -1f;
         public bool mouseDown;
+        public float pressX, pressY, pressClock = -1f;
         public float clock;                             // 멈추지 않는 시계 (초)
         /// <summary>저울 좌표가 화면의 어디인가. 없으면 장면에 붙는 글을 그리지 않는다.</summary>
         public Func<Vec3f, Vec2f> project;
 
         public bool paused, unfocused, atDoor;
-        public bool route, routeSeen;
+        public bool route, routeSeen, reduceMotion, captions;
+        public string heard = "";
+        public float heardAt = -10f;
         public Fate focusFate;
         public int picture;
         public string PictureLabel { get { return picture == 1 ? "화질  최고" : picture == 2 ? "화질  절전" : "화질  자동"; } }
@@ -98,11 +101,12 @@ namespace RiggedScale.Core
             g.Clear();
             builds++;
             if (rc == null) return;
-            if (v.atDoor) { Cover(); return; }
+            if (v.atDoor) { Cover(); TouchEcho(); return; }
             if (v.route && rc.FinalFate != Fate.None)
             {
                 Paths();
                 if (v.paused) PauseMenu();
+                TouchEcho();
                 return;
             }
             switch (rc.State)
@@ -119,6 +123,17 @@ namespace RiggedScale.Core
             Note();
             if (v.debug) DebugPanel();
             if (v.paused) PauseMenu();
+            TouchEcho();
+        }
+
+        void TouchEcho()
+        {
+            if (v.reduceMotion) return;
+            float p = (v.clock - v.pressClock) / 0.34f;
+            if (p < 0f || p > 1f) return;
+            float k = (1f - p) * (1f - p);
+            g.Ring(v.pressX, v.pressY, 10f + 30f * (1f - k), 3f, GoldTop.Fade(0.95f * k));
+            g.Box(v.pressX - 5f, v.pressY - 5f, 10f, 10f, Ivory.Fade(k), 5f);
         }
 
         /// <summary>몇 번째 그림인가. 화면이 끊기지 않고 이어졌는지 볼 때 쓴다.</summary>

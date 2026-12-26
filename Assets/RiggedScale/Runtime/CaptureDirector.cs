@@ -12,7 +12,7 @@ namespace RiggedScale
     /// 사람 손 없이 지금 화면이 어떻게 보이는지 남기려고 쓴다.
     /// 인자가 없으면 아무 일도 하지 않는다. 판정과 규칙은 건드리지 않고, 공개된 조작만 부른다.
     /// </summary>
-    public sealed class CaptureDirector : MonoBehaviour
+    public sealed partial class CaptureDirector : MonoBehaviour
     {
         const string Arg = "-rs-capture";
         /// <summary>스크린샷 모드로 켰는가.</summary>
@@ -43,7 +43,7 @@ namespace RiggedScale
 
         void Update()
         {
-            if (Time.realtimeSinceStartup - started < TimeoutSec) return;
+            if (Time.realtimeSinceStartup - started < (Film ? 43200f : TimeoutSec)) return;
             Debug.LogError("[캡처] 시간 초과. 찍은 장수 " + shots);
             Application.Quit(2);
         }
@@ -52,6 +52,7 @@ namespace RiggedScale
         {
             started = Time.realtimeSinceStartup;
             Directory.CreateDirectory(dir);
+            if (Film) { yield return RecordFilm(); yield break; }
             Directory.CreateDirectory(Path.Combine(dir, "jpg"));
             Screen.SetResolution(1280, 720, false);
 
@@ -484,6 +485,11 @@ namespace RiggedScale
             yield return Until(() => rc.EndingReached && rc.EndingTime >= rc.rules.endingCardSec + 2.4f);
             yield return Settle();
             yield return Shot("36-ending-card");
+            if (!game.FilmTap(HudAct.Route)) Fail("결말 장부를 열 수 없습니다.");
+            yield return Settle();
+            yield return Shot("36b-ending-ledger");
+            if (!game.FilmTap(HudAct.CloseRoute)) Fail("결말 장부를 닫을 수 없습니다.");
+            yield return null;
 
             // 37. 데모의 끝: 액트 1 정산에서 풀버전을 안내한다
             game.cycle = 1;

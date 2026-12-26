@@ -170,6 +170,24 @@ namespace RiggedScale.Tests
         }
 
         [Test]
+        public void Menu_AccessibilityButtonsDoNotBlockEachOther([Values] bool enabled)
+        {
+            var rc = Placing(JobKind.GraveRobber, 3);
+            Action<HudView, Hud> setup = (view, _) =>
+            {
+                view.paused = true;
+                view.reduceMotion = view.captions = enabled;
+                view.picture = 1;
+            };
+            Clean(rc, setup);
+            var hud = Show(rc, out HudView v, setup);
+            Assert.IsTrue(Says(hud, enabled ? "흔들림 끔" : "흔들림 켬"));
+            Assert.IsTrue(Says(hud, enabled ? "소리 자막" : "자막 자동"));
+            foreach (var act in new[] { HudAct.Picture, HudAct.Motion, HudAct.Captions, HudAct.Resume })
+                Assert.AreEqual(act, Click(hud, v, act).act);
+        }
+
+        [Test]
         public void TrickBook_ShowsWhatWasFound([Values(0, 0x1555, 0x3FFF)] int found)
         {
             RunController rc = Placing();

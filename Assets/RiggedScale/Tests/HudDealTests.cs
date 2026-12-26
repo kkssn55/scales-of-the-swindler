@@ -70,6 +70,29 @@ namespace RiggedScale.Tests
             }
             Assert.IsTrue(rc.RingBell(out reason), reason);
             Clean(rc);
+            if (act == 0)
+            {
+                for (int i = 0; i < 250 && rc.Phase == CountdownPhase.Inspection; ++i) rc.Tick(0.02f);
+                Assert.AreEqual(CountdownPhase.Running, rc.Phase);
+                const string sound = "저울이 삐걱인다";
+                foreach (int[] size in HudLint.Sizes)
+                {
+                    var errors = HudLint.Look(rc, size, (v, _) => {
+                        v.heard = sound; v.heardAt = v.clock; v.muted = true; v.reduceMotion = true;
+                    }, 1f, out Hud hud, out HudView view);
+                    Assert.IsEmpty(errors, string.Join("\n", errors));
+                    Assert.IsTrue(hud.g.draws.Exists(d => d.text == sound));
+                    view.muted = false;
+                    hud.Build(view, 0.01f);
+                    Assert.IsFalse(hud.g.draws.Exists(d => d.text == sound));
+                    view.captions = true;
+                    hud.Build(view, 0.01f);
+                    Assert.IsTrue(hud.g.draws.Exists(d => d.text == sound));
+                    view.clock += 1f;
+                    hud.Build(view, 0.01f);
+                    Assert.IsFalse(hud.g.draws.Exists(d => d.text == sound));
+                }
+            }
             for (int i = 0; i < 400 && rc.State == DealState.Countdown; i++)
             {
                 rc.Tick(0.02f);

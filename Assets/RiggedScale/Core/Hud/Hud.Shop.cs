@@ -31,6 +31,7 @@ namespace RiggedScale.Core
             wareTip = null;
             BossPlate(Edge, Edge);
             MoneyPlate(w - Edge, Edge, rc.bag.cashG);
+            if (!loot) Button(w - Edge - 458f, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
             if (loot) g.Box(0f, 0f, w, h, Black.Fade(0.50f * come), Black.Fade(0.72f * come), 0f, 0f, default(Ink));
             else
             {

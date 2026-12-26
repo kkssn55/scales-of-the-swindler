@@ -434,6 +434,16 @@ namespace RiggedScale.Core
             float theta = Math.Abs(rc.CurrentThetaDeg), tol = rc.ToleranceDeg;
             bool inside = theta <= tol;
 
+            // Sound captions follow the same cue gate as the audio sources.
+            if ((v.captions || v.muted || v.volume == 0f) && v.clock - v.heardAt < 0.9f && v.heard.Length > 0)
+            {
+                const float size = 25f;
+                float bw = HudFonts.Width(HudFont.Sans, v.heard, size) + 56f;
+                g.Box(Edge, 44f, bw, 56f, Black.Fade(0.84f), 9f);
+                g.Box(Edge + 14f, 56f, 4f, 32f, Ice, 2f);
+                g.Text(v.heard, Edge + 29f, 72f, size, Ivory);
+            }
+
             // 고리: 남은 시간. 마지막 토막이 도장 구간이다
             const float r = 78f;
             float done = step / (float)steps, from = 360f * stamp / steps;
@@ -457,7 +467,7 @@ namespace RiggedScale.Core
             {
                 // 도장 구간: 버티는 토막마다 불이 하나씩 켜진다
                 float age = v.clock - v.tickAt;
-                g.Bend(age < 0.24f ? 1f + 0.22f * (1f - V3.Step(0f, 0.2f, age)) : 1f, inside ? 0f : V3.Sin(v.clock * 60f) * 2f, cx, cy);
+                g.Bend(age < 0.24f ? 1f + 0.22f * (1f - V3.Step(0f, 0.2f, age)) : 1f, inside || v.reduceMotion ? 0f : V3.Sin(v.clock * 60f) * 2f, cx, cy);
                 g.Text(inside ? "버텨!" : "기운다!", cx, cy, 50f, inside ? GoldTop : Ink.Hex(0xFFB0A0), inside ? GoldBottom : Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
                 g.Straight();
                 int ticks = (steps - stamp) / StampTicks.EverySteps;
@@ -502,7 +512,7 @@ namespace RiggedScale.Core
         void RewindButton(float x, float y, float bw, bool urgent)
         {
             if (!rc.CanRewind) return;
-            float beat = urgent ? 0.5f + 0.5f * V3.Sin(v.clock * 22f) : 0f;
+            float beat = urgent && !v.reduceMotion ? 0.5f + 0.5f * V3.Sin(v.clock * 22f) : 0f;
             if (urgent) { g.Glow(x + bw * 0.5f, y + 36f, bw * 0.75f, 80f, Ice.Fade(0.25f + 0.35f * beat)); g.Bend(1f + 0.035f * beat, 0f, x + bw * 0.5f, y + 36f); }
             Button(x, y, bw, 72f, "◀◀ 되감기", urgent ? Look.Red : Look.Plain, HudAct.Rewind, key: "R", size: 27f);
             g.Straight();

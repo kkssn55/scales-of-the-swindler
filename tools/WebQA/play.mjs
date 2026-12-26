@@ -45,7 +45,7 @@ function decode(line) {
   const [head, buttons, pan, bag, , note] = line.split('|');
   if (!buttons || pan === undefined || bag === undefined) return;
   const names =
-    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next'.split(
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions'.split(
       ' ',
     );
   const state = { line, head, note };
@@ -293,7 +293,7 @@ async function scenario(name) {
     await settle();
     await until((s) => s.ending !== 'None' && (s.get('Route') || s.map), 'end card', 160000);
     assert.equal(state.ending, expected);
-    await until((s) => s.time > 2600, 'score');
+    await until((s) => s.map || s.time >= (expected === 'Free' ? 6300 : 2600), 'score', 150000);
     await photo('end-' + expected);
     if (!state.map) await press('Route', (s) => s.map);
     await photo('map-' + expected);
@@ -310,11 +310,19 @@ async function scenario(name) {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await until((s) => s.screen === 'Cover', 'opening', 300000);
     if (name === 'guide') {
+      await photo('cover-auto');
+      await press('Picture', (s) => s.quality === 1 && s.step === 0);
+      await until((s) => s.quality === 1 && s.step === 0, 'pinned high quality');
+      await photo('cover-high');
+      await press('Picture', (s) => s.quality === 2);
+      await press('Picture', (s) => s.quality === 0);
       await press('Mute', (s) => s.muted);
       await photo('muted');
       await press('Mute', (s) => !s.muted);
       await intro();
       await press('Pause', (s) => s.screen === 'Pause');
+      await press('Motion', (s) => s.reduced);
+      await press('Captions', (s) => s.captions);
       await photo('pause');
       await press('Resume', (s) => s.screen === 'Placement');
       for (const step of ['1 2 0 0', '2 1 2 1', '3 0 0 0', '4 1 0 0', '5 0 0 0']) await command('1 Drop ' + step);
@@ -331,6 +339,8 @@ async function scenario(name) {
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
       await until((s) => s.screen === 'Cover', 'reload', 300000);
       assert.deepEqual([state.cycle, state.deal, state.cash, state.suspicion, state.bag], saved);
+      assert.equal(state.reduced, 1, 'motion preference');
+      assert.equal(state.captions, 1, 'audio captions');
       await photo('restored');
       await intro();
       await photo('after-restore');
@@ -351,6 +361,7 @@ async function scenario(name) {
     }
     assert.equal(miss, 0, 'HUD missing glyphs');
     assert.deepEqual(faults, [], 'player errors');
+    assert.equal(warnings, 0, 'a sound was not ready at its first use');
     log('PASS ' + inputs + ' actions, ' + warnings + ' delayed audio warnings');
   } catch (e) {
     trace(state?.line || 'no player frame');

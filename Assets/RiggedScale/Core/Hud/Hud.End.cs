@@ -50,7 +50,7 @@ namespace RiggedScale.Core
         /// <summary>장부 한 장: 빚, 이자, 낸 돈, 남은 빚, 남은 돈이 차례로 적히고 도장이 떨어진다.</summary>
         void Ledger(SettlementResult s, float x, float y, float pw, float ph, float t)
         {
-            float st = t - LedgerStampAt, shake = st > 0f && st < 0.28f ? V3.Sin(st * 95f) * 8f * (1f - st / 0.28f) : 0f;
+            float st = t - LedgerStampAt, shake = !v.reduceMotion && st > 0f && st < 0.28f ? V3.Sin(st * 95f) * 8f * (1f - st / 0.28f) : 0f;
             x += shake;
             g.Shadow(x - 2f, y + 8f, pw + 6f, ph + 4f, Black.Fade(0.7f), 6f, 22f);
             g.Box(x, y, pw, ph, PaperTop, PaperBottom, 5f, 1.5f, Ink.Hex(0x7D6443));
@@ -261,7 +261,7 @@ namespace RiggedScale.Core
             float t = EndTime(), cx = w * 0.5f;
             g.Box(0f, 0f, w, h, Black.Fade(0.52f), Black.Fade(0.78f), 0f, 0f, default(Ink));
             string word = rc.Arrested ? "체포됐다!" : "들통났다!";
-            float shake = t < 0.35f ? V3.Sin(t * 90f) * 9f * (1f - t / 0.35f) : 0f;
+            float shake = !v.reduceMotion && t < 0.35f ? V3.Sin(t * 90f) * 9f * (1f - t / 0.35f) : 0f;
             g.Glow(cx, 92f, 460f, 120f, Red.Fade(0.12f + 0.35f * (1f - V3.Step(0f, 0.7f, t))));
             g.Bend(RewardShow.Pop(t), 0f, cx, 88f);
             g.Text(word, cx + shake, 88f, 104f, Ink.Hex(0xFFC4B0), Ink.Hex(0xD0322A), HudAlign.Center, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
@@ -467,7 +467,7 @@ namespace RiggedScale.Core
                 g.Straight();
             }
             else EndingCard(t - rules.endingCardSec, cx);
-            float flash = EndingPlan.FlashAlpha(t, rules.endingBlastSec);
+            float flash = v.reduceMotion ? 0f : EndingPlan.FlashAlpha(t, rules.endingBlastSec);
             if (flash > 0f) g.Box(0f, 0f, w, h, PureWhite.Fade(flash));
         }
 

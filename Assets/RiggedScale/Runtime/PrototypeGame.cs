@@ -236,7 +236,7 @@ namespace RiggedScale
             runRecorded = false;
             endingBlastDone = false;
             ResetFxSounds();
-            view.atDoor = boot && fresh && !unlockAllCycles;
+            view.atDoor = boot && (fresh || CaptureDirector.Film) && !unlockAllCycles;
             if (view.atDoor && look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(2);
             view.route = view.routeSeen = false;
             view.focusFate = Fate.None;
@@ -327,7 +327,7 @@ namespace RiggedScale
         /// </summary>
         float FrameSec()
         {
-            float dt = Mathf.Min(Time.unscaledDeltaTime, LongestFrameSec);
+            float dt = CaptureDirector.Film ? CaptureDirector.FilmStep : Mathf.Min(Time.unscaledDeltaTime, LongestFrameSec);
             if (warmFrames <= 0) return dt;
             warmFrames--;
             return Mathf.Min(dt, 0.02f);

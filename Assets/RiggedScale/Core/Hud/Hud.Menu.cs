@@ -104,7 +104,12 @@ namespace RiggedScale.Core
             Button(lx, top, leftW, 68f, "계속", Look.Gold, HudAct.Resume, key: "Esc", size: 30f);
             MenuSound(lx, top + 90f, leftW);
             MenuKeys(lx, top + 189f, leftW);
-            Button(lx, top + 382f, leftW, 48f, v.PictureLabel, Look.Plain, HudAct.Picture, size: 21f);
+            const float option = 120f;
+            Button(lx, top + 378f, option, 56f, v.PictureLabel, Look.Plain, HudAct.Picture, size: 18f);
+            Button(lx + 126f, top + 378f, option, 56f, v.reduceMotion ? "흔들림 끔" : "흔들림 켬",
+                v.reduceMotion ? Look.Gold : Look.Plain, HudAct.Motion, size: 18f);
+            Button(lx + 252f, top + 378f, option, 56f, v.captions ? "소리 자막" : "자막 자동",
+                v.captions ? Look.Gold : Look.Plain, HudAct.Captions, size: 18f);
             TrickBook(rx, top, bookW);
 
             MenuRule(x + 36f, y + 596f, MenuW - 72f);

@@ -115,6 +115,7 @@ namespace RiggedScale
             if (worldSource == null) return;
             AudioClip take = CounterAudio.Named(name);
             if (take != null) worldSource.PlayOneShot(take, gain);
+            CaptureDirector.FilmCue(take, gain, 1f);
         }
 
         static string ItemSound(string id)

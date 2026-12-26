@@ -245,7 +245,7 @@ namespace RiggedScale
             AimCamera(pose, Vector3.zero, 0f);
             FxVignette = CountdownFx.Vignette(tension);
             cam.fieldOfView = CountdownFx.FovDeg(HudLayout.FovDeg(Screen.width, Screen.height), tension);
-            Vec3f shake = ReplayCut.Shake(c, t);
+            Vec3f shake = view.reduceMotion ? V3.Zero : ReplayCut.Shake(c, t);
             cam.transform.position += cam.transform.right * shake.x + cam.transform.up * shake.y;
             if (look.Supported)
             {
