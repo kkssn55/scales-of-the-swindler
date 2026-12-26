@@ -18,7 +18,7 @@ namespace RiggedScale.Core
         /// <summary>저울 좌표가 화면의 어디인가. 없으면 장면에 붙는 글을 그리지 않는다.</summary>
         public Func<Vec3f, Vec2f> project;
 
-        public bool paused, unfocused;
+        public bool paused, unfocused, atDoor;
         public bool demo, openAll;                      // openAll: 회차와 직군을 다 연다 (디버그)
         public int nextCycle = 1;                       // 새 판에서 고를 회차와 직군
         public JobKind nextJob;
@@ -94,6 +94,7 @@ namespace RiggedScale.Core
             g.Clear();
             builds++;
             if (rc == null) return;
+            if (v.atDoor) { Cover(); return; }
             switch (rc.State)
             {
                 case DealState.DealIntro:

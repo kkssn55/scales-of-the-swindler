@@ -59,6 +59,11 @@ namespace RiggedScale.EditorTools
         static void Build(BuildTarget target, string path)
         {
             if (!AssetDatabase.IsValidFolder("Assets/" + SceneFolder)) AssetDatabase.CreateFolder("Assets", SceneFolder);
+            string resources = "Assets/" + SceneFolder + "/Resources";
+            if (!AssetDatabase.IsValidFolder(resources)) AssetDatabase.CreateFolder("Assets/" + SceneFolder, "Resources");
+            string icons = resources + "/ScaleIcons.bytes";
+            HudIcons.BakeAtlas(icons);
+            AssetDatabase.ImportAsset(icons, ImportAssetOptions.ForceSynchronousImport);
             string scenePath = "Assets/" + SceneFolder + "/Boot.unity";
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             // 게임은 도형을 실행 중에 CreatePrimitive로 만든다. 장면이 기본 재질을 한 번도 참조하지 않으면

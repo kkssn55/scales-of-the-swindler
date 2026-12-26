@@ -1,0 +1,131 @@
+using System;
+
+namespace RiggedScale.Core
+{
+    public sealed partial class Hud
+    {
+        // The optional first deal example is exactly the five legal moves from
+        // the R1 reference solution. Advice never changes the pan or the timer.
+        int exampleUid, exampleCol, exampleRow;
+        bool turnExample;
+        string exampleText;
+
+        void FirstTip()
+        {
+            exampleUid = 0;
+            exampleText = null;
+            if (rc.DealNumber != 1 || rc.Job != JobKind.None || rc.Round.requiredBars != 2) return;
+            bool exposed = false;
+            foreach (PlacedItem p in rc.layout.placed)
+            {
+                ItemDef d = rc.layout.DefOf(p.uid);
+                if (d != null && d.exposedIfUncovered && !rc.layout.IsCovered(p.cell.x, p.cell.y)) exposed = true;
+            }
+            if (!exposed && rc.CanRingBell(out _) && v.lockLevel >= LockOn.Locked)
+            {
+                exampleText = "평형이 맞았다. 이제 종을 울려라.";
+                return;
+            }
+            if (!AtStart(PrototypeContent.FakeGold, 2, 0, false, "금괴를 집어 C1에 세워 놓자.")) return;
+            if (!AtStart(PrototypeContent.FakeGold, 1, 2, true, "금괴를 돌려 B3에 눕히자.")) return;
+            if (!AtStart(PrototypeContent.Lead, 0, 0, false, "A1에 납을 넣어 무게를 더하자.")) return;
+            if (!AtStart(PrototypeContent.Lead, 1, 0, false, "납 하나를 B1에 더 놓자.")) return;
+            AtStart(PrototypeContent.Cloth, 0, 0, false, "A1에 천을 덮어 납 둘을 숨기자.");
+        }
+
+        bool AtStart(string id, int col, int row, bool turn, string tip)
+        {
+            foreach (PlacedItem p in rc.layout.placed)
+            {
+                ItemDef def = rc.layout.DefOf(p.uid);
+                if (def != null && def.id == id && p.cell.x == col && p.cell.y == row && p.rotated == turn) return true;
+            }
+            foreach (ItemInstance item in rc.bag.items)
+            {
+                if (item.data.id != id || rc.layout.IsPlaced(item.uid) || rc.IsSealed(item.uid)) continue;
+                if (!rc.CanMove(item.uid, col, row, turn, out _, out _)) break;
+                exampleUid = item.uid;
+                exampleCol = col;
+                exampleRow = row;
+                turnExample = turn;
+                exampleText = tip;
+                return false;
+            }
+            exampleText = rc.VisibleBars < rc.Round.requiredBars
+                ? "금괴를 가리지 말고 2개를 보이자."
+                : "바깥 C열은 같은 무게도 더 무겁다.";
+            return false;
+        }
+
+        void DeskTip(float y)
+        {
+            if (exampleText == null || v.drag != null && v.drag.Active) return;
+            float x = Edge, width = PlateW;
+            bool ready = exampleUid == 0 && v.lockLevel >= LockOn.Locked && rc.VisibleBars >= rc.Round.requiredBars;
+            Panel(x, y, width, 111f);
+            g.Box(x + 2f, y + 12f, 4f, 87f, ready ? Green : Gold, 2f);
+            g.Text(ready ? "3초를 버티면 " + Money(rc.Round.payoutPerBarG * rc.VisibleBars)
+                : "첫 수  ·  " + (rc.layout.placed.Count == 0 ? "금괴 2개를 보여라" : "납은 천 아래로"),
+                x + 17f, y + 24f, 20f, ready ? Green : Gold);
+            g.Text(exampleText, x + 17f, y + 56f, Fit(exampleText, width - 30f, 24f), Ivory);
+            string how = ready ? "도장 전에 흔들리면 되감기" : "가방에서 누르고 칸을 고르세요";
+            g.Text(how, x + 17f, y + 87f, 18f, Muted);
+        }
+
+        // A tap picks an object up. The enlarged grid is an alternative input
+        // surface for the same CanMove/TryMove calls as the 3D drop plane.
+        void TapGrid()
+        {
+            DragSession d = v.drag;
+            ItemDef item = d.Def;
+            if (item == null) return;
+            const float bw = 388f, bh = 530f, cw = 112f;
+            float x = Edge, y = Math.Max(Edge + PlateH + 8f, ShelfY - bh - 56f);
+            Panel(x, y, bw, bh);
+            g.Text(item.displayName, x + 18f, y + 32f, Fit(item.displayName, 218f, 26f), Gold);
+            Button(x + bw - 110f, y + 11f, 96f, 52f, "취소", Look.Quiet, HudAct.PutBack, size: 20f);
+            int cols, rows;
+            d.Footprint(out cols, out rows);
+            bool clue = exampleUid != 0 && d.Def.id == rc.layout.DefOf(exampleUid).id && !d.FromPan;
+            bool rotate = clue && d.Rotated != turnExample;
+            string text = rotate ? "먼저 돌리기를 눌러 가로로." : clue ? exampleText
+                : cols + "×" + rows + "칸  ·  왼쪽 아래 모서리를 선택";
+            g.Text(text, x + 18f, y + 85f, Fit(text, bw - 36f, 22f), Ivory);
+            for (int col = 0; col < 3; col++)
+            {
+                float bx = x + 18f + col * (cw + 8f);
+                g.Text(col == 0 ? "안쪽" : col == 1 ? "가운데" : "바깥쪽", bx + cw * .5f, y + 121f, 19f, Muted, HudAlign.Center);
+                for (int row = 2; row >= 0; row--)
+                {
+                    float by = y + 141f + (2 - row) * 96f;
+                    Cell3 cell;
+                    string why;
+                    bool can = d.CanDropAt(col, row, out cell, out why);
+                    bool here = can && clue && !rotate && col == exampleCol && row == exampleRow;
+                    string label = ((char)('A' + col)).ToString() + (row + 1);
+                    if (can && cell.z == 1) label += "  2층";
+                    Button(bx, by, cw, 88f, label, here ? Look.Gold : Look.Plain, HudAct.PlaceCell,
+                        can, why, col, row, size: 25f);
+                }
+            }
+            bool action = item.CanRotate || item.HasDirection;
+            if (action) Button(x + 18f, y + 439f, 172f, 72f, item.CanRotate ? "돌리기" : "방향 바꾸기",
+                rotate ? Look.Gold : Look.Plain, HudAct.TurnItem, size: 23f);
+            Button(x + (action ? 198f : 18f), y + 439f, action ? 172f : 352f, 72f,
+                d.FromPan ? "가방으로" : "내려놓기", Look.Plain, HudAct.ReturnItem, size: 22f);
+        }
+
+        string BossLine()
+        {
+            switch (rc.boss.id)
+            {
+                case Stage2Content.AppraiserId: return "놈이 놓친 소리까지, 나는 듣지.";
+                case Stage2Content.CaptainId: return "귀는 속였겠지. 파도도 속여 봐.";
+                case Stage2Content.ZealotId: return "바다를 건넌 밀수품은 불로 가린다.";
+                case Stage2Content.DevilId: return rc.Mods.sealedTags != ItemTag.None
+                    ? "네 손버릇을 장부에 적어 뒀지. 그 수는 봉인이다." : "끝까지 왔군. 되돌릴 때마다 의심은 커진다.";
+                default: return "오늘 밤, 네 빚을 저울에 달겠다.";
+            }
+        }
+    }
+}

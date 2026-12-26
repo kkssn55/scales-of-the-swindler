@@ -19,6 +19,20 @@ namespace RiggedScale.Core
             string why = null;
             switch (hit.act)
             {
+                case HudAct.PlaceCell:
+                    if (v.drag == null || !v.drag.Carried) return true;
+                    if (!v.drag.CanDropAt(hit.a, hit.b, out _, out why) || !v.drag.DropAt(hit.a, hit.b, out why))
+                        v.Say(why, true);
+                    return true;
+                case HudAct.TurnItem:
+                    if (v.drag != null && v.drag.Carried && v.drag.Def != null)
+                    {
+                        if (v.drag.Def.CanRotate) v.drag.Rotate();
+                        else if (v.drag.Def.HasDirection) v.drag.FlipWalkDir();
+                    }
+                    return true;
+                case HudAct.ReturnItem: if (v.drag != null) v.drag.DropOnBag(); return true;
+                case HudAct.PutBack: if (v.drag != null) v.drag.Cancel(); return true;
                 case HudAct.Skip: rc.SkipIntro(); return true;
                 case HudAct.Bell: v.Refused(rc.RingBell(out why), why); return true;
                 case HudAct.Forfeit: rc.Forfeit(); return true;
@@ -86,6 +100,7 @@ namespace RiggedScale.Core
         public static HudAct Primary(HudView v, bool enter = false)
         {
             RunController rc = v.rc;
+            if (v.atDoor) return HudAct.Enter;
             switch (rc.State)
             {
                 case DealState.DealIntro: return HudAct.Skip;

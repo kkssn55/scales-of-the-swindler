@@ -233,6 +233,7 @@ namespace RiggedScale
             runRecorded = false;
             endingBlastDone = false;
             ResetFxSounds();
+            view.atDoor = boot && fresh && !unlockAllCycles;
             rc.KnownCombos |= (Combo)meta.combos;
             view.nextCycle = cycle;
             view.nextJob = job;
@@ -288,7 +289,7 @@ namespace RiggedScale
                 TickReplay();
                 return;
             }
-            float dt = pause.IsPaused || HoldTime ? 0f : FrameSec();
+            float dt = pause.IsPaused || HoldTime || view.atDoor ? 0f : FrameSec();
             if (dt > 0f) rc.Tick(dt);
             RecordRunIfOver();
             stageClock += dt;

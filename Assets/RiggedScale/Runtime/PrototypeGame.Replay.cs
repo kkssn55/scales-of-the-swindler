@@ -251,7 +251,7 @@ namespace RiggedScale
                 look.rig.Lens = CameraPlan.LensAt(pose, close);
             }
             Pose(lampView, Xform.Move(StagePlan.LampAt));
-            BoxTint.Glow(lampRenderer, 1f - 0.2f * tension);
+            LampGlow(1f - 0.2f * tension);
 
             float theta = ReplayCut.BeamDeg(c, t);
             if (pours) theta = gold.BeamDeg(theta, ReplayCut.PourTime(t));

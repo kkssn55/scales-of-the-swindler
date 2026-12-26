@@ -202,6 +202,8 @@ namespace RiggedScale
                 lampRenderer = go.GetComponent<Renderer>();
             }
 
+            DressCounter();
+
             // 보스: 몸과 양손과 팔. 모델은 막이 바뀔 때 갈아입힌다
             bossBody = Prop("Boss Silhouette", root, false);
             handL = Prop("Boss Hand L", root).transform;
@@ -344,6 +346,7 @@ namespace RiggedScale
             SyncCamera(dt);
             if (look.Supported)
             {
+                if (view.atDoor) { DoorwayLighting(); return; }
                 LightPlan.Apply(rc, look.rig, stageClock);
                 look.rig.Lens = CameraPlan.Lens(rc, camPose);
             }
@@ -363,7 +366,7 @@ namespace RiggedScale
 
         void SyncCamera(float dt)
         {
-            CameraPose want = CameraPlan.At(rc);
+            CameraPose want = view.atDoor ? Doorway : CameraPlan.At(rc);
             // 시간을 붙잡아 둔 동안(스크린샷, 테스트)에는 따라가는 도중이 아니라 도착한 자리를 보인다
             camPose = camPlaced && !HoldTime ? CameraPose.Mix(camPose, want, CameraPlan.Follow(rc.State, dt)) : want;
             camPlaced = true;
@@ -859,7 +862,7 @@ namespace RiggedScale
             RoundMods mods = rc.Mods;
             float sway = LightPlan.SwayDeg(rc);
             Pose(lampView, StagePose.LampSway(sway) * Xform.Move(StagePlan.LampAt));
-            BoxTint.Glow(lampRenderer, LightPlan.Lamp(rc, stageClock));
+            LampGlow(LightPlan.Lamp(rc, stageClock));
 
             // 밀수선: 천장에 매달린 등불이 파도의 위상을 보여 준다. 지하실: 알전구가 전차 구간에 떤다
             bool ship = mods.env == EnvKind.Ship, basement = mods.env == EnvKind.Basement;

@@ -1,0 +1,69 @@
+using System;
+using System.Text;
+using RiggedScale.Core;
+using UnityEngine;
+
+namespace RiggedScale
+{
+    public sealed partial class PrototypeGame
+    {
+        // Opt-in black-box playtest trace. The harness can only observe controls
+        // already on screen. It still has to click or tap them through the OS.
+        bool observe;
+        readonly StringBuilder observation = new StringBuilder(2400);
+        float reportAt;
+
+        void EnableObserver()
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            observe = (Application.absoluteURL ?? "").Contains("rs-observe=1");
+#else
+            observe = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-observe") >= 0;
+#endif
+        }
+
+        void ObservePaint()
+        {
+            if (!observe || Time.realtimeSinceStartup < reportAt) return;
+            reportAt = Time.realtimeSinceStartup + 0.12f;
+            var s = observation;
+            s.Length = 0;
+            string scene = view.atDoor ? "Cover" : replaying ? "Replay" : pause.IsPaused ? "Pause" : rc.State.ToString();
+            s.Append("RS|").Append(scene).Append(',').Append(Time.frameCount).Append(',').Append(Screen.width).Append(',').Append(Screen.height)
+                .Append(',').Append(rc.Cycle).Append(',').Append(rc.DealNumber).Append(',').Append(rc.MaintPhase)
+                .Append(',').Append(rc.Result == null ? DealOutcome.None : rc.Result.outcome).Append(',').Append(rc.FinalFate)
+                .Append(',').Append(rc.bag.cashG).Append(',').Append(rc.Suspicion).Append(',').Append(rc.VisibleBars)
+                .Append(',').Append(rc.Phase).Append(',').Append((int)(rc.StateTime * 1000f)).Append(',').Append(rc.RewindLeft)
+                .Append(',').Append(rc.InspectorPasses).Append(',').Append(meta.HighestCycle).Append(',').Append(HudMissingGlyphs)
+                .Append(',').Append(view.selected).Append(',').Append(view.tab).Append(',').Append(view.page)
+                .Append(',').Append(drag.Active ? drag.Uid : 0).Append(',').Append(drag.Carried ? 1 : 0)
+                .Append(',').Append(drag.Rotated ? 1 : 0).Append(',').Append(view.muted ? 1 : 0).Append(',').Append(rc.Ending);
+            s.Append('|');
+            foreach (var hit in hud.g.hits)
+            {
+                if (hit.act == HudAct.None) continue;
+                float x = hit.x + hit.w * .5f, y = hit.y + hit.h * .5f;
+                if (!hud.g.At(x, y).Same(hit)) continue;
+                s.Append(hit.act).Append(',').Append(hit.a).Append(',').Append(hit.b).Append(',').Append(hit.id)
+                    .Append(',').Append(hit.on ? 1 : 0).Append(',').Append(Mathf.RoundToInt(x * hudScale))
+                    .Append(',').Append(Mathf.RoundToInt(y * hudScale)).Append(';');
+            }
+            s.Append('|');
+            foreach (var p in rc.layout.placed)
+                s.Append(p.uid).Append(',').Append(p.cell.x).Append(',').Append(p.cell.y).Append(',').Append(p.cell.z)
+                    .Append(',').Append(p.rotated ? 1 : 0).Append(';');
+            s.Append('|');
+            foreach (var it in rc.bag.items) s.Append(it.uid).Append(',').Append(it.data.id).Append(',').Append(it.CoreCount).Append(';');
+            s.Append('|');
+            if (rc.State == DealState.Placement)
+                for (int y = 0; y < 3; y++)
+                    for (int x = 0; x < 3; x++)
+                    {
+                        Vector3 p = PanScreenPoint(x, y);
+                        s.Append(Mathf.RoundToInt(p.x)).Append(',').Append(Mathf.RoundToInt(Screen.height - p.y)).Append(';');
+                    }
+            s.Append('|').Append(view.clock - view.noteAt <= view.noteSec ? view.note : "");
+            Debug.Log(s.ToString());
+        }
+    }
+}

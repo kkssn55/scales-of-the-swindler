@@ -1,0 +1,80 @@
+using System.Linq;
+using NUnit.Framework;
+using RiggedScale.Core;
+
+namespace RiggedScale.Core.Tests
+{
+    public class CounterHudTests
+    {
+        static readonly int[][] windows =
+        {
+            new[] { 1280, 720 }, new[] { 844, 390 }, new[] { 667, 375 },
+            new[] { 800, 450 }, new[] { 1024, 768 }, new[] { 1920, 1080 }
+        };
+
+        [Test]
+        public void CoverShowsDebtAndCannotSpendTime()
+        {
+            var rc = S2.FullCampaign();
+            foreach (int[] size in windows)
+            {
+                var bad = RiggedScale.Tests.HudLint.Look(rc, size, (v, h) => v.atDoor = true, 1f, out Hud hud, out HudView view);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                Assert.AreEqual(HudAct.Enter, HudCommands.Primary(view));
+                Assert.IsTrue(hud.g.hits.Any(hit => hit.act == HudAct.Enter));
+                Assert.IsTrue(hud.g.draws.Any(text => text.text != null && text.text.Contains(Hud.Money(rc.DebtG))));
+                Assert.AreEqual(0f, rc.StateTime);
+            }
+        }
+
+        [Test]
+        public void GridUsesTheSamePhysicalRulingAsThePan()
+        {
+            var rc = S2.FullCampaign(20261220u);
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            var d = new DragSession(rc);
+            int[] col = { 2, 1, 0, 1, 0 }, row = { 0, 2, 0, 0, 0 };
+            string[] items = { S2.FakeGold, S2.FakeGold, S2.Lead, S2.Lead, S2.Cloth };
+            for (int i = 0; i < items.Length; i++)
+            {
+                int uid = rc.bag.items.First(it => it.data.id == items[i] && !rc.layout.IsPlaced(it.uid)).uid;
+                Assert.IsTrue(d.Begin(uid));
+                d.Carry();
+                var view = new HudView { rc = rc, drag = d };
+                if (i == 1) Assert.IsTrue(HudCommands.Run(view, new HudHit { act = HudAct.TurnItem, on = true }));
+                foreach (int[] size in windows)
+                {
+                    var bad = RiggedScale.Tests.HudLint.Look(rc, size, (v, h) => v.drag = d, 1f, out Hud hud, out _);
+                    Assert.IsEmpty(bad, string.Join("\n", bad));
+                    Assert.AreEqual(9, hud.g.hits.Count(hit => hit.act == HudAct.PlaceCell));
+                    Assert.IsTrue(hud.g.hits.Any(hit => hit.act == HudAct.PlaceCell && hit.a == col[i] && hit.b == row[i] && hit.on));
+                }
+                Assert.IsTrue(HudCommands.Run(view, new HudHit { act = HudAct.PlaceCell, on = true, a = col[i], b = row[i] }));
+                Assert.IsFalse(d.Active);
+                Assert.AreEqual(i + 1, rc.layout.placed.Count);
+            }
+            Assert.AreEqual(2, rc.VisibleBars);
+            Assert.IsTrue(rc.RingBell(out _));
+            S2.TickUntil(rc, () => rc.State == DealState.CollapseJudge);
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            Assert.AreEqual(0, rc.Result.exposedCount);
+        }
+
+        [Test]
+        public void InvalidTapPreservesTheCarriedItem()
+        {
+            var rc = S2.FullCampaign();
+            S2.ToPlacement(rc);
+            var view = new HudView { rc = rc, drag = new DragSession(rc) };
+            Assert.IsTrue(view.drag.Begin(rc.bag.items.First(it => it.data.id == S2.FakeGold).uid));
+            view.drag.Carry();
+            HudCommands.Run(view, new HudHit { act = HudAct.PlaceCell, a = 2, b = 2, on = true });
+            Assert.IsTrue(view.drag.Carried);
+            Assert.IsTrue(view.noteBad);
+            Assert.IsEmpty(rc.layout.placed);
+            HudCommands.Run(view, new HudHit { act = HudAct.PutBack, on = true });
+            Assert.IsFalse(view.drag.Active);
+        }
+    }
+}

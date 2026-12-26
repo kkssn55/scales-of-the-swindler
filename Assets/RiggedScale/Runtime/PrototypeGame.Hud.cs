@@ -30,6 +30,7 @@ namespace RiggedScale
 
         void BuildHud()
         {
+            EnableObserver();
             useGUILayout = false;       // GUILayout을 쓰지 않으므로 Layout 이벤트를 받지 않는다
             painter = new HudPainter();
             view.project = Project;
@@ -48,6 +49,7 @@ namespace RiggedScale
         {
             if (pending.Count == 0) return;
             // 먼저 비우고 실행한다: 실행 도중에 새로 들어온 것은 다음 프레임에 돌고, 예외가 나도 같은 것을 되풀이하지 않는다
+            reportAt = 0f;
             running.AddRange(pending);
             pending.Clear();
             try
@@ -89,6 +91,7 @@ namespace RiggedScale
             DrawFxOverlay(Screen.width, Screen.height);
             Compose();
             painter.Draw(hud.g, hudScale, Screen.width, Screen.height);
+            ObservePaint();
         }
 
         void Compose()
@@ -174,7 +177,20 @@ namespace RiggedScale
             if (button != 0) return;
             if (drag.Carried)       // 눌러서 집은 소품: 떼도 손에 붙어 있고, 다시 누르는 자리에 놓는다
             {
-                Defer(() => EndDrag(at));
+                HudHit tap = hud.g.At(at.x / hudScale, at.y / hudScale);
+                if (tap.act == HudAct.PlaceCell || tap.act == HudAct.TurnItem || tap.act == HudAct.ReturnItem
+                    || tap.act == HudAct.PutBack || tap.act == HudAct.Pause)
+                {
+                    if (tap.on) Defer(() =>
+                    {
+                        if (!drag.Carried) return;
+                        Act(tap);
+                        snapper.Reset();
+                        if (!drag.Active) EndGhost();
+                    });
+                    else if (!string.IsNullOrEmpty(tap.why)) view.Say(tap.why, true);
+                }
+                else if (tap.act != HudAct.Block) Defer(() => EndDrag(at));
                 return;
             }
             pressAt = at;
@@ -206,7 +222,9 @@ namespace RiggedScale
             volumeHeld = false;
             if (!view.mouseDown) return;
             view.mouseDown = false;
-            bool click = (at - pressAt).magnitude < ClickMovePx && Time.unscaledTime - pressTime < ClickSec;
+            bool touch = Application.isMobilePlatform || Input.touchSupported;
+            bool click = (at - pressAt).magnitude < (touch ? Mathf.Max(ClickMovePx, Screen.height * 0.018f) : ClickMovePx)
+                && (touch || Time.unscaledTime - pressTime < ClickSec);
             HudHit hit = hud.Release(at.x / hudScale, at.y / hudScale);
             Defer(() =>
             {
@@ -232,6 +250,12 @@ namespace RiggedScale
             if (replaying)
             {
                 if (!replayExporting && (key == KeyCode.Escape || key == KeyCode.Space)) Defer(StopReplay);
+                return;
+            }
+            if (view.atDoor)
+            {
+                if (key == KeyCode.Space || key == KeyCode.Return || key == KeyCode.KeypadEnter) Defer(EnterCounter);
+                else if (key == KeyCode.M) Defer(() => SetSound(SoundVolume, !SoundMuted));
                 return;
             }
             if (key == KeyCode.Escape && drag.Active) { Defer(CancelDrag); return; }
@@ -276,6 +300,7 @@ namespace RiggedScale
             }
             switch (hit.act)
             {
+                case HudAct.Enter: EnterCounter(); break;
                 case HudAct.Grab: BeginDrag(hit.a); break;
                 case HudAct.NewRun:
                     cycle = view.nextCycle;

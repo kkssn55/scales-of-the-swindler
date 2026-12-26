@@ -163,6 +163,7 @@ namespace RiggedScale.Core
                 GoldText(rc.boss.displayName, w * 0.5f, y - 18f + drift, 84f, HudAlign.Center, HudFont.Serif, 5f);
                 g.Alpha(V3.Step(0.75f, 1f, t) * outA);
                 Caption(ask, w * 0.5f, y + 54f, 30f);
+                if (h >= 820f) Caption(BossLine(), w * 0.5f, y + 105f, 24f);
                 g.Alpha(was);
             }
             else
@@ -182,7 +183,11 @@ namespace RiggedScale.Core
         void Placement()
         {
             float t = rc.StateTime, come = V3.Step(0f, 0.28f, t), y = ShelfY + 170f * (1f - come);
-            float notesEnd = Notes(Edge, Edge + PlateH + 14f, t);
+            FirstTip();
+            bool grid = v.drag != null && v.drag.Carried;
+            float notesEnd = grid ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t);
+            if (!grid) DeskTip(notesEnd + 6f);
+            Button(w - Edge - 330f - 128f, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
             float left = Edge, right = w - Edge;
             const float askW = 176f, bellW = 224f;
             Ask(left, y, askW);
@@ -197,10 +202,11 @@ namespace RiggedScale.Core
             shelfX = sx;
             shelfW = total;
             BagGrid(sx + pad, y + (ShelfH - size) * 0.5f, size, gap, slots, BagUse.Place);
-            JobPanel(right, Edge + PlateH + 48f, notesEnd);
+            if (!grid) JobPanel(right, Edge + PlateH + 48f, notesEnd);
             ArmTags();
             if (rc.PlacementLimitSec > 0f) LimitClock(rc.PlacementLimitSec - t, rc.PlacementLimitSec);
-            if (v.drag != null && v.drag.Active) DragTag();
+            if (grid) TapGrid();
+            else if (v.drag != null && v.drag.Active) DragTag();
             else
             {
                 // 접시 위의 소품도 마우스를 올리면 무엇인지 알려 준다

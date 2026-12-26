@@ -94,6 +94,11 @@ namespace RiggedScale.Core
             bool over = hot.Same(hit), chosen = use != BagUse.Place && v.selected == it.uid, warn = WearFx.Active(rc.State) && WearFx.Warns(it);
             Ink line = chosen ? Gold : act == HudAct.Combine ? Green : it.IsContraband ? Ink.Hex(0xA35CE0) : BrassDim;
             if (warn) line = Ink.Mix(line, Red, WearFx.Pulse(v.clock));
+            if (use == BagUse.Place && it.uid == exampleUid && !dragged)
+            {
+                line = Gold;
+                g.Box(sx - 3f, sy - 3f, sw + 6f, size + 6f, Gold.Fade(0.6f), 13f);
+            }
             // 두 칸짜리가 줄 끝에 걸리면 나머지 반은 다음 줄 앞에 있다
             if (here < n)
             {

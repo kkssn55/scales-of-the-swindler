@@ -11,7 +11,7 @@ namespace RiggedScale
     /// 가방과 상점의 소품 그림을 한 장에 모은 것. 그림은 모델을 다른 스레드에서 그려 만들고(ItemIcon), 다 된 것부터 옮긴다.
     /// 판을 다시 시작해도 다시 만들지 않는다. 색에는 알파를 미리 곱해 둔다: 작게 줄여도 가장자리에 검은 테가 생기지 않는다.
     /// </summary>
-    static class HudIcons
+    public static class HudIcons
     {
         const int Columns = 8, Cell = 176, Pad = 8;         // 칸 사이의 여백은 밉맵이 옆 그림과 섞이지 않게 한다
 
@@ -29,6 +29,7 @@ namespace RiggedScale
         /// <summary>그 소품들과 현금, 압축 금괴의 그림을 만들기 시작한다. 먼저 쓸 것을 앞에 준다. 이미 있으면 아무 일도 하지 않는다.</summary>
         public static void Begin(ItemDef[] first, ItemDef[] rest)
         {
+            if (sheet == null) LoadAtlas();
             var wanted = new List<ItemDef>();
             Want(wanted, first);
             if (!Known(Bag.CashSackDef, wanted)) wanted.Add(Bag.CashSackDef);
@@ -77,21 +78,78 @@ namespace RiggedScale
             return false;
         }
 
+        // In a release, avoid CPU-rasterizing all 32 models during the first
+        // frame on the browser's single thread. Custom IDs still use Work().
+        static void LoadAtlas()
+        {
+            TextAsset file = Resources.Load<TextAsset>("ScaleIcons");
+            if (file == null) return;
+            using (var input = new System.IO.BinaryReader(new System.IO.MemoryStream(file.bytes)))
+            {
+                int n = input.ReadInt32();
+                var names = new string[n];
+                for (int i = 0; i < n; i++) names[i] = input.ReadString();
+                var png = new Texture2D(2, 2, TextureFormat.RGBA32, true);
+                if (!png.LoadImage(input.ReadBytes((int)(input.BaseStream.Length - input.BaseStream.Position))))
+                {
+                    UnityEngine.Object.Destroy(png);
+                    return;
+                }
+                sheet = png;
+                sheet.name = "rs icons";
+                sheet.filterMode = FilterMode.Trilinear;
+                sheet.wrapMode = TextureWrapMode.Clamp;
+                sheet.mipMapBias = -0.4f;
+                sheet.hideFlags = HideFlags.HideAndDontSave;
+                cells.Clear();
+                drawn.Clear();
+                for (int i = 0; i < n; i++) { cells[names[i]] = i; drawn.Add(names[i]); }
+            }
+        }
+
+#if UNITY_EDITOR
+        public static void BakeAtlas(string path)
+        {
+            var defs = new List<ItemDef>(Stage2Items.All()) { Bag.CashSackDef, Bag.CompressedGoldDef };
+            var atlas = new Texture2D(Columns * Cell, Cell * ((defs.Count + Columns - 1) / Columns), TextureFormat.RGBA32, false);
+            try
+            {
+                atlas.SetPixels32(new Color32[atlas.width * atlas.height]);
+                using (var output = new System.IO.BinaryWriter(System.IO.File.Create(path)))
+                {
+                    output.Write(defs.Count);
+                    for (int i = 0; i < defs.Count; i++)
+                    {
+                        output.Write(defs[i].id);
+                        Color32[] picture = DrawItem(defs[i]);
+                        atlas.SetPixels32(i % Columns * Cell + Pad, i / Columns * Cell + Pad, ItemIcon.Px, ItemIcon.Px, picture);
+                    }
+                    atlas.Apply(false);
+                    output.Write(atlas.EncodeToPNG());
+                }
+            }
+            finally { UnityEngine.Object.DestroyImmediate(atlas); }
+        }
+#endif
+
+        static Color32[] DrawItem(ItemDef item)
+        {
+            byte[] raw = ItemIcon.Draw(item, ItemIcon.Px);
+            var picture = new Color32[raw.Length / 4];
+            for (int k = 0; k < picture.Length; k++)
+            {
+                int a = raw[k * 4 + 3];
+                picture[k] = new Color32((byte)(raw[k * 4] * a / 255), (byte)(raw[k * 4 + 1] * a / 255), (byte)(raw[k * 4 + 2] * a / 255), (byte)a);
+            }
+            return picture;
+        }
+
         static void Work(List<ItemDef> wanted)
         {
             for (int i = 0; i < wanted.Count; i++)
             {
                 Color32[] picture = null;
-                try
-                {
-                    byte[] raw = ItemIcon.Draw(wanted[i], ItemIcon.Px);
-                    picture = new Color32[raw.Length / 4];
-                    for (int k = 0; k < picture.Length; k++)
-                    {
-                        int a = raw[k * 4 + 3];
-                        picture[k] = new Color32((byte)(raw[k * 4] * a / 255), (byte)(raw[k * 4 + 1] * a / 255), (byte)(raw[k * 4 + 2] * a / 255), (byte)a);
-                    }
-                }
+                try { picture = DrawItem(wanted[i]); }
                 catch (Exception e) { Debug.LogException(e); }
                 done.Enqueue(new KeyValuePair<string, Color32[]>(wanted[i].id, picture));
             }
