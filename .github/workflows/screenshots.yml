@@ -17,7 +17,7 @@ on:
           - StandaloneWindows64
           - WebGL
       opening_film:
-        description: 'Linux 첫 거래를 1920×1080, 24fps로 기록합니다. 대용량 원본은 이틀 보관합니다'
+        description: '첫 거래 1080p와 다섯 손님 한탕 승부 720p를 각각 24fps로 기록합니다. 원본은 이틀 보관합니다'
         type: boolean
         default: false
       boss_film:
@@ -169,12 +169,17 @@ jobs:
           rows = [s.split("\t") for s in (root/"timeline.tsv").read_text().splitlines()]
           assert rows[-1][1:] == ["shot", "complete"]
           frames = int(rows[-1][0])
-          assert 24 * 30 <= frames <= 24 * 88
+          assert 24 * 30 <= frames <= 24 * 60
           marks = [r[2] for r in rows if r[1] == 'shot']
           assert marks.count('Again') == 2 and marks.count('Bell') == 7 and marks.count('Distract') == 6
           assert {'collection-gun', 'collection-chain'} <= {r[2] for r in rows if r[1] == 'sound'}
           rendered = [r for r in rows if r[1] == "frame"]
           assert [int(r[0]) for r in rendered] == list(range(frames))
+          mix = [r for r in rows if r[1] == "mix"]
+          assert [int(r[0]) for r in mix] == list(range(frames))
+          assert all(a[3] == b[6] for a, b in zip(rendered, mix))
+          assert any(int(r[11]) > 0 for r in mix), "no cloth lifted"
+          assert any(int(r[12]) > 0 for r in mix), "no second inspection"
           for shot in ('Muzzle', 'Abyss'):
               assert sum(r[7] == shot for r in rendered) >= 80
           # The intentional fade to black holds only a caption and a skip prompt.
@@ -200,7 +205,7 @@ jobs:
     name: Film · Unity boss scenes
     needs: player
     runs-on: ubuntu-latest
-    timeout-minutes: 290
+    timeout-minutes: 350
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
@@ -216,7 +221,7 @@ jobs:
           sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa fonts-nanum
           mkdir -p reel
           tar -xzf linux/RiggedScale.tar.gz -C linux
-          timeout 16200 xvfb-run -a -s "-screen 0 1920x1080x24" linux/RiggedScale.x86_64 \
+          timeout 19800 xvfb-run -a -s "-screen 0 1920x1080x24" linux/RiggedScale.x86_64 \
             -screen-width 1600 -screen-height 900 -screen-fullscreen 0 -force-glcore \
             -rs-capture "$PWD/reel" -rs-film -rs-bosses -logFile "$PWD/reel/player.log"
           python3 - <<'PY'
@@ -245,7 +250,7 @@ jobs:
     name: Play · ${{ matrix.browser }} · ${{ matrix.device }}
     needs: player
     runs-on: ubuntu-latest
-    # The four routes include three winning runs in one save. On software
+    # The five routes include three winning runs in one save. On software
     # WebGL, 4x HDR multisampling can take over a second per frame.
     timeout-minutes: 350
     strategy:
@@ -293,7 +298,7 @@ jobs:
     if: github.event_name == 'push' || !inputs.player || inputs.player == 'captures'
     name: 플레이어 빌드와 화면 캡처
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 350
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -337,7 +342,7 @@ jobs:
           mkdir -p captures
           code=0
           # Give the 270-minute in-player watchdog time to write diagnostics.
-          timeout 16320 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
+          timeout 19800 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
             -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore -job-worker-count 2 \
             -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
           echo "플레이어 종료 코드 $code"

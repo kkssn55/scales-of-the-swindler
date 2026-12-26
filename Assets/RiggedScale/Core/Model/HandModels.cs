@@ -365,8 +365,15 @@ namespace RiggedScale.Core
             form.Ring(m, 1, a, 0.0036f, 0.0019f, 20, (w, x) => gold);
             m.Append(Shapes.Lathe(Shapes.Profile(0.0066f, -0.0015f, 0.0080f, 0.0008f, 0.0080f, 0.0022f, 0.0072f, 0.0030f, 0.0060f, 0.0030f, 0.0055f, 0.0022f, 0f, 0.0022f), 16, gold, 30f, null,
                 (w, y) => y > 0.0020f && y < 0.0024f ? dark : gold), form.Seat(1, a, 0.0012f) * Xform.Scale(1f, 1f, 0.86f));
-            m.Append(Shapes.Box(0.0018f, 0.0010f, 0.0076f, 0.0004f, gold, 1), form.Seat(1, a, 0.0036f));
-            m.Append(Shapes.Box(0.0072f, 0.0010f, 0.0018f, 0.0004f, gold, 1), form.Seat(1, a, 0.0036f));
+            // An onyx signet with a raised spade sits above the cloth as he pulls it.
+            var signet = form.Seat(1, a, .0044f);
+            m.Append(Shapes.Ball(.0059f, .00092f, .0051f, 12, Paint.Of(.033f, .026f, .024f, .12f, .16f)), signet);
+            for (int side = -1; side <= 1; side += 2)
+                m.Append(Shapes.Ball(.00205f, .00042f, .00208f, 8, gold),
+                    signet * Xform.Move(side * .00148f, .00091f, .00045f));
+            m.Append(Shapes.Box(.0039f, .00056f, .0039f, .00033f, gold, 1),
+                signet * Xform.Move(0, .00107f, -.00112f) * Xform.RotY(45));
+            m.Append(Shapes.Box(.0011f, .00056f, .0031f, .00022f, gold, 1), signet * Xform.Move(0, .00096f, .00233f));
 
             form.Ring(m, 2, b, 0.0034f, 0.0019f, 20, (w, x) => gold);
             m.Append(Shapes.Lathe(Shapes.Profile(0.0060f, -0.0015f, 0.0074f, 0.0010f, 0.0082f, 0.0036f, 0.0074f, 0.0042f, 0.0060f, 0.0030f), 16, gold, 30f, (w, y) => 1f + 0.05f * V3.Cos(w * 8f)), form.Seat(2, b, 0.0012f));

@@ -325,6 +325,7 @@ namespace RiggedScale
             DressBoss(c.bossId);
             StagePose.HandView left, right;
             Pose(bossBody.transform, StagePose.ReplayBoss(c, t, out left, out right));
+            Pose(bossHead.transform, DealerGaze.Replay(c, t));
             PoseHand(handL, armL, left, false);
             PoseHand(handR, armR, right, true);
             ShowProp(stamp, PropModels.Stamp, right.stamp);

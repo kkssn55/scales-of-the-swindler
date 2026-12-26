@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Globalization;
 using RiggedScale.Core;
 using UnityEngine;
 
@@ -20,6 +21,16 @@ namespace RiggedScale
                 sheet.WriteLine(filmFrame + "\tframe\t" + (rc.Rush == null ? 0 : rc.Rush.Stage + 1) +
                     "\t" + rc.State + "\t" + rc.StepIndex + "\t" + rc.Guard + "\t" + rc.Hand +
                     "\t" + (rc.InFall ? rc.LossKind : Fall.None) + "\t" + (rc.Rush == null ? 0 : rc.Rush.Total));
+                // Software rendering can be much slower than real time. Carry
+                // the actual pan, fader and stamp gate out with the frame so a
+                // 24 fps mix never needs to guess them from wall-clock audio.
+                bool weighing = rc.State == DealState.Countdown && rc.Phase == CountdownPhase.Running;
+                bool silence = weighing && rc.StepIndex > 0 && CountdownFx.IsSilentStep(rc.StepIndex - 1, rc.StampStartStep);
+                float untilStamp = weighing ? (rc.StampStartStep - rc.StepIndex) * ScaleGeometry.Dt : 0f;
+                sheet.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                    "{0}\tmix\t{1}\t{2}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}\t{10}\t{11}",
+                    filmFrame, CountdownFx.Level(rc), silence ? 1 : 0, untilStamp, rc.State, rc.Phase,
+                    rc.bag.cashG, rc.StateTime, rc.CurrentThetaDeg, rc.Threat, rc.LiftStep, rc.RecallStep));
                 filmFrame++;
                 HudAct action = reel.Next(rc, filmFrame);
                 if (action != HudAct.None && game.FilmTap(action))

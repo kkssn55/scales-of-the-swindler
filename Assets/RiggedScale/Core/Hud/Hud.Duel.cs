@@ -61,7 +61,17 @@ namespace RiggedScale.Core
         string RaidLine()
         {
             if (BossChoreography.Uncovers(rc)) return "흔적이 많아 *천이 벗겨진다*";
-            if (rc.Defended) return rc.Threat == Raid.Listen ? "“저 소리는 전차인가?”" : "“방금 무슨 소리지?”";
+            if (rc.Defended)
+            {
+                switch (rc.boss.id)
+                {
+                    case Stage2Content.AppraiserId: return "“잠깐. 전차가 오는군.”";
+                    case Stage2Content.CaptainId: return "“갑판에 누가 있나?”";
+                    case Stage2Content.ZealotId: return "“불이 흔들렸다.”";
+                    case Stage2Content.DevilId: return "“누가 내 이름을 불렀지?”";
+                    default: return "“밖에 누가 왔나?”";
+                }
+            }
             if (rc.ReadTrick) return "“또 같은 수작이군.”";
             switch (rc.Threat)
             {
@@ -166,6 +176,17 @@ namespace RiggedScale.Core
             g.Alpha(was);
         }
 
+        string LastWord()
+        {
+            switch (rc.boss.id)
+            {
+                case Stage2Content.AppraiserId: return "“마지막 소리는 잘 들어 둬.”";
+                case Stage2Content.CaptainId: return "“바다에선 증인이 없지.”";
+                case Stage2Content.ZealotId: return "“네 죄를 다 셌다.”";
+                default: return "“감히 내 금에 손을 대?”";
+            }
+        }
+
         void FallFilm()
         {
             float t = rc.StateTime, cx = w * .5f;
@@ -182,7 +203,7 @@ namespace RiggedScale.Core
             }
             if (fade > 0f) g.Box(0f, 0f, w, h, Black.Fade(fade));
             string line = abyss ? t < 1.48f ? "“금 대신 네 영혼을 받지.”" : "사슬이 발목을 휘감았다."
-                : t < 1.33f ? "“감히 내 금에 손을 대?”" : "한 발. 거래는 끝났다.";
+                : t < 1.33f ? LastWord() : "한 발. 거래는 끝났다.";
             if (v.captions || v.muted || v.volume == 0f)
             {
                 if (abyss && t >= 1.48f) line = "[사슬 소리와 불길]  " + line;

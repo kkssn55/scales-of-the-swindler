@@ -26,7 +26,7 @@ namespace RiggedScale
 
         // 보스
         string bossShown;
-        GameObject bossBody, stamp, seal, contract;
+        GameObject bossBody, bossHead, stamp, seal, contract;
         Transform handL, handR, armL, armR;
         readonly Mesh[] handMeshes = new Mesh[3];
 
@@ -91,7 +91,8 @@ namespace RiggedScale
 
         static void BakeBoss(string boss)
         {
-            BakeProp(BossModels.Name(boss));
+            MeshBank.Bake(BossModels.Name(boss) + "_coat", () => BossModels.Coat(boss));
+            MeshBank.Bake(BossModels.Name(boss) + "_head", () => BossModels.Head(boss));
             BakeProp(HandModels.ArmName(boss));
             foreach (HandShape shape in new[] { HandShape.Rest, HandShape.Grip, HandShape.Snap }) BakeProp(HandModels.Name(boss, shape));
         }
@@ -207,6 +208,8 @@ namespace RiggedScale
 
             // 보스: 몸과 양손과 팔. 모델은 막이 바뀔 때 갈아입힌다
             bossBody = Prop("Boss Silhouette", root, false);
+            bossHead = Prop("Dealer Head", bossBody.transform, false);
+            bossHead.SetActive(true);
             handL = Prop("Boss Hand L", root).transform;
             handR = Prop("Boss Hand R", root).transform;
             armL = Prop("Boss Arm L", root, false).transform;
@@ -358,6 +361,7 @@ namespace RiggedScale
                     look.rig.Lens.z = 0.011f;
                     look.rig.Lens.w = 0.027f;
                 }
+                FocusDealer(look.rig);
             }
         }
 
@@ -384,8 +388,13 @@ namespace RiggedScale
                 : Mathf.MoveTowards(editBlend, goal, dt / (goal > 0f ? 0.22f : 0.18f));
             float close = V3.Step(0f, 1f, editBlend);
             camPose = close == 0f ? normalPose : CameraPose.Mix(normalPose, CameraPlan.EditPan(Screen.width, Screen.height), close);
+            // For the portrait only, leave the near beam and suspension chains
+            // behind the image plane. Restore the editing lens on the cut or skip.
+            float near = FacingDealer ? DealerGaze.Near : .05f;
+            if (Mathf.Abs(cam.nearClipPlane - near) > .0001f) cam.nearClipPlane = near;
+            if (FacingDealer) camPose = FaceFrame();
             camPlaced = true;
-            bool calm = close > 0f || rc.State == DealState.Countdown || rc.State == DealState.CollapseJudge;
+            bool calm = FacingDealer || close > 0f || rc.State == DealState.Countdown || rc.State == DealState.CollapseJudge;
             Vec3f drift = HoldTime || calm || view.reduceMotion ? V3.Zero : CameraPlan.Drift(stageClock, 1f);
             // 밀수선: 바닥이 φ만큼 기운다. 카메라가 −φ만큼 돌아서 화면에서는 방이 기울고 등불만 곧게 선다. 지하실은 전차에 떤다
             float roll = -EnvView.FloorTiltDeg(rc) + (view.reduceMotion ? 0f : EnvView.TramShakeNowDeg(rc));
@@ -811,7 +820,9 @@ namespace RiggedScale
             if (!PropModels.Has(BossModels.Name(boss))) boss = HandModels.Bosses[0];        // 데이터로 넣은 새 보스: 첫 보스의 몸을 빌린다
             if (bossShown == boss) return;
             bossShown = boss;
-            bossBody.GetComponent<MeshFilter>().sharedMesh = PropMesh(BossModels.Name(boss));
+            string name = BossModels.Name(boss);
+            bossBody.GetComponent<MeshFilter>().sharedMesh = MeshBank.Get(name + "_coat", () => BossModels.Coat(boss));
+            bossHead.GetComponent<MeshFilter>().sharedMesh = MeshBank.Get(name + "_head", () => BossModels.Head(boss));
             armL.GetComponent<MeshFilter>().sharedMesh = armR.GetComponent<MeshFilter>().sharedMesh = PropMesh(HandModels.ArmName(boss));
             for (int i = 0; i < handMeshes.Length; i++) handMeshes[i] = PropMesh(HandModels.Name(boss, (HandShape)i));
         }
@@ -833,9 +844,10 @@ namespace RiggedScale
             // Lift the keeper of the debt above the beam for the opening
             // portrait. Hands stay on the counter. Sleeves follow the shoulders
             // back to the original pose as the camera approaches the table.
-            if (view.atDoor || deskEntrance > 0f)
+            if (view.atDoor || (deskEntrance > 0f && !FacingDealer))
                 body.t.y += 0.104f * (view.atDoor ? 1f : V3.Step(0f, .42f, deskEntrance));
             Pose(bossBody.transform, body);
+            Pose(bossHead.transform, DealerGaze.Live(rc, view.atDoor, view.reduceMotion, stageClock));
             // 진엔딩 2.0초: 악마의 양손이 테이블 밖(보스 쪽, +z)으로 물러난다
             float back = ending ? EndingPlan.RetreatDistance * EndingPlan.HandRetreat(rc.EndingTime, rc.rules.endingRetreatSec) : 0f;
             StagePose.HandView left, right;

@@ -15,6 +15,8 @@ namespace RiggedScale.Core
         public Parry Guard { get; private set; }
         public int StrikeStep { get; private set; }
         public int GuardStep { get; private set; }
+        public int RecallStep { get; private set; }
+        public float DistractedAt { get; private set; }
         public int TargetUid { get; private set; }
         public bool ReadTrick { get; private set; }
         public bool SpottedHand { get; private set; }
@@ -49,7 +51,8 @@ namespace RiggedScale.Core
             Threat = Raid.None;
             Guard = Parry.Waiting;
             Returning = ReadTrick = SpottedHand = false;
-            StrikeStep = GuardStep = TargetUid = 0;
+            StrikeStep = GuardStep = RecallStep = TargetUid = 0;
+            DistractedAt = 0;
         }
 
         void PrepareRaid()
@@ -116,6 +119,7 @@ namespace RiggedScale.Core
             if (!CanDistract) return false;
             Guard = CounterNow ? Parry.Counter : Parry.Safe;
             GuardStep = StepIndex;
+            DistractedAt = StateTime;
             return true;
         }
 
@@ -124,6 +128,7 @@ namespace RiggedScale.Core
             if (WillLookBack && StepIndex <= CountdownSteps - 70)
             {
                 Returning = SpottedHand = true;
+                RecallStep = StepIndex;
                 Guard = Parry.Waiting;
                 StrikeStep = Math.Min(CountdownSteps - 10, StepIndex + (ReadTrick ? 79 : 93));
                 return;

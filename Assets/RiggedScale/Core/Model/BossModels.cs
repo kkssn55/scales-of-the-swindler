@@ -4,10 +4,8 @@ using System.Collections.Generic;
 namespace RiggedScale.Core
 {
     /// <summary>
-    /// 테이블 건너편 어둠에 앉은 보스의 상반신. 얼굴은 거의 보이지 않는다: 창의 푸른빛과 네온이 긋는 윤곽, 그리고 저마다 하나씩 빛나는 것
-    /// (시가의 불, 안경알, 파이프, 두건 속의 눈, 뿔 사이의 눈)만 보인다. 손은 따로 만든다 (HandModels).
-    /// 원점은 테이블 윗면 높이에서 몸의 한가운데다. 앞(플레이어 쪽)은 −z, 위는 +y. 정수리까지 약 0.58, 모자나 뿔까지 0.70 언저리다.
-    /// 몸통의 등과 바닥은 플레이어가 볼 수 없어서 뜨지 않는다 (삼각형을 앞에 쓴다).
+    /// 맞은편 다섯 손님. 저울 앞은 -z, 몸통 원점은 테이블 높이다.
+    /// 얼굴과 몸통은 목의 같은 점을 기준으로 회전한다. 손, 소매와 저울의 좌표는 독립적이다.
     /// </summary>
     public static partial class BossModels
     {
@@ -34,7 +32,11 @@ namespace RiggedScale.Core
             rig.Point(4, V3.Add(At, V3.Of(0.44f, 0.66f, 0.26f)), V3.Mul(pink, power), 0.9f);
         }
 
-        public static MeshData Build(string boss)
+        // Offline previews and the model catalogue use the assembled figure.
+        // The player caches just the two articulated parts once per merchant.
+        public static MeshData Build(string boss) { return Coat(boss).Append(Head(boss)); }
+
+        public static MeshData Coat(string boss)
         {
             switch (boss)
             {
@@ -46,54 +48,24 @@ namespace RiggedScale.Core
             }
         }
 
+        public static MeshData Head(string boss)
+        {
+            switch (boss)
+            {
+                case "moneylender": return LenderHead();
+                case "appraiser": return ListenerHead();
+                case "captain": return CaptainHead();
+                case "zealot":
+                    var m = new MeshData();
+                    Reliquary(m);
+                    return m;
+                default: return DevilHead();
+            }
+        }
+
         // ───── 같이 쓰는 도구 ─────
 
-        const float BodyCell = 0.0190f, HeadCell = 0.0080f;
-
-        /// <summary>얼굴의 생김새. 모두 보통이 1이다.</summary>
-        sealed class Face
-        {
-            public float wide = 1f, jaw = 1f, jowl = 0f, brow = 1f, cheek = 1f, chin = 1f, nose = 1f;
-            public Paint skin = Paint.Of(0.50f, 0.34f, 0.28f, 0f, 0.55f);
-        }
-
-        /// <summary>머리의 거리 함수. 원점은 두 눈 사이의 조금 안쪽, 얼굴은 −z를 본다. 눈두덩과 광대와 코가 빛을 가르게 조금 과장했다.</summary>
-        static float Skull(Vec3f p, Face f)
-        {
-            var q = V3.Of(Math.Abs(p.x), p.y, p.z);
-            float d = Sculpt.Egg(q, V3.Of(0f, 0.028f, 0.010f), 0.073f * f.wide, 0.082f, 0.088f);
-            d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(0f, -0.045f, -0.016f), 0.054f * f.jaw, 0.060f, 0.062f), 0.035f);
-            if (f.jowl > 0f) d = Sculpt.Blend(d, Sculpt.Ball(q, V3.Of(0.046f, -0.066f, -0.022f), 0.042f * f.jowl), 0.026f);
-            d = Sculpt.Blend(d, Sculpt.Ball(q, V3.Of(0.047f * f.wide, -0.012f, -0.052f), 0.020f * f.cheek), 0.018f);
-            d = Sculpt.Blend(d, Sculpt.Ball(q, V3.Of(0f, -0.090f, -0.058f), 0.018f * f.chin), 0.018f);
-            d = Sculpt.Carve(d, Sculpt.Ball(q, V3.Of(0.031f, 0.004f, -0.092f), 0.020f), 0.010f);
-            d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0.010f, 0.024f, -0.080f), V3.Of(0.050f, 0.031f, -0.058f), 0.0105f * f.brow, 0.0085f * f.brow), 0.010f);
-            d = Sculpt.Blend(d, Sculpt.Ball(q, V3.Of(0.030f, 0.005f, -0.066f), 0.0125f), 0.003f);
-            d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0f, 0.022f, -0.080f), V3.Of(0f, -0.024f * f.nose, -0.080f - 0.028f * f.nose), 0.0075f, 0.0115f), 0.009f);
-            d = Sculpt.Blend(d, Sculpt.Ball(q, V3.Of(0.0115f, -0.026f * f.nose, -0.088f), 0.0078f), 0.006f);
-            d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0f, -0.052f, -0.079f), V3.Of(0.024f, -0.055f, -0.067f), 0.0070f, 0.0035f), 0.006f);
-            d = Sculpt.Carve(d, Sculpt.Limb(q, V3.Of(0f, -0.053f, -0.089f), V3.Of(0.030f, -0.057f, -0.070f), 0.0026f, 0.0016f), 0.003f);
-            return Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(0.075f * f.wide, 0.000f, 0.012f), 0.011f, 0.029f, 0.018f), 0.008f);
-        }
-
-        /// <summary>살갗: 코와 광대와 귀는 붉고, 눈은 어둡게 젖었고, 턱에는 수염 자국이 있다.</summary>
-        static Paint SkinPaint(Vec3f p, Face f)
-        {
-            float x = Math.Abs(p.x);
-            Paint c = f.skin;
-            float red = V3.Step(0.030f, 0.010f, V3.Dist(V3.Of(x, p.y, p.z), V3.Of(0f, -0.022f, -0.105f))) + V3.Step(0.030f, 0.012f, V3.Dist(V3.Of(x, p.y, p.z), V3.Of(0.046f, -0.014f, -0.068f)));
-            c = Paint.Lerp(c, Paint.Of(c.r * 1.12f, c.g * 0.78f, c.b * 0.74f, 0f, 0.42f), red * 0.45f);
-            c = Paint.Lerp(c, c.Shade(0.62f), V3.Step(-0.030f, -0.075f, p.y) * 0.7f);
-            c = Paint.Lerp(c, c.Shade(0.45f), V3.Step(0.026f, 0.012f, V3.Dist(V3.Of(x, p.y, p.z), V3.Of(0.031f, 0.006f, -0.076f))));
-            if (V3.Dist(V3.Of(x, p.y, p.z), V3.Of(0.030f, 0.005f, -0.066f)) < 0.0138f) c = Paint.Of(0.13f, 0.11f, 0.10f, 0f, 0.12f);
-            return c.Shade(0.90f + 0.2f * Noise.At(p.x * 160f, p.y * 160f, p.z * 160f));
-        }
-
-        /// <summary>머리. top 위는 모자에, low 아래는 수염에 가려서 뜨지 않는다.</summary>
-        static MeshData Head(Face f, float top, float low = -0.125f)
-        {
-            return Sculpt.Mesh(p => Skull(p, f), V3.Of(-0.105f, low, -0.125f), V3.Of(0.105f, top, 0.060f), HeadCell, (p, n) => SkinPaint(p, f));
-        }
+        const float BodyCell = 0.0190f;
 
         /// <summary>
         /// 어깨와 소매 끝. 팔 모델의 끝(±0.17, 0.25, −0.06, 반지름 0.085)을 조금 큰 소매산이 덮는다.
@@ -102,7 +74,11 @@ namespace RiggedScale.Core
         static float Shoulders(Vec3f q, float wide, float high, float round)
         {
             float d = Sculpt.Limb(q, V3.Of(0.045f, high + 0.022f, 0.012f), V3.Of(wide, high, 0f), 0.070f, round);
-            return Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0.172f, 0.250f, -0.045f), V3.Of(0.172f, 0.232f, -0.085f), 0.093f, 0.091f), 0.055f);
+            // Fill the coat below the moving shoulder joint. Without the
+            // dropped seam each sleeve reads as a separate ball in profile.
+            d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(.15f, .25f, -.034f), V3.Of(.171f, .19f, -.076f), .099f, .10f), .056f);
+            d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(.154f, .032f, -.052f), V3.Of(.172f, .216f, -.059f), .082f, .098f), .044f);
+            return Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(.078f, .191f, -.083f), V3.Of(.12f, .23f, -.071f), .073f, .075f), .050f);
         }
 
         /// <summary>앞에서 쏘아 몸에 닿는 자리.</summary>
@@ -213,11 +189,11 @@ namespace RiggedScale.Core
         // ───── 고리대금업자 ─────
 
         /// <summary>
-        /// 목이 없는 거구. 털깃이 어깨를 덮고, 챙이 말린 홈버그 모자와 굵은 시가가 윤곽을 만든다. 빛나는 것은 시가의 불이고, 외알 안경이 거든다.
+        /// 넓은 어깨와 줄무늬 정장, 깃의 카네이션과 회중시계 줄. 모자 아래로 오른쪽 눈썹을 가른 흉터가 보인다.
         /// </summary>
         static MeshData Moneylender()
         {
-            Paint suit = Paint.Fuzzy(0.150f, 0.145f, 0.185f), chalk = Paint.Fuzzy(0.42f, 0.41f, 0.46f);
+            Paint suit = Paint.Fuzzy(.097f, .102f, .131f), chalk = Paint.Fuzzy(.326f, .32f, .325f);
             Func<Vec3f, float> body = p =>
             {
                 var q = V3.Of(Math.Abs(p.x), p.y, p.z);
@@ -232,7 +208,7 @@ namespace RiggedScale.Core
             {
                 float x = 0.030f + i * 0.0262f, top = 0.27f + Math.Min(0.05f, i * 0.008f);
                 var stripe = new MeshData();
-                Stripe(stripe, body, v => new Vec2f(x * (0.90f + 0.14f * v), V3.Mix(-0.09f, top, v)), 10, 0.0032f, chalk);
+                Stripe(stripe, body, v => new Vec2f(x * (0.90f + 0.14f * v), V3.Mix(-0.09f, top, v)), 10, 0.0021f, chalk);
                 Both(m, stripe);
             }
 
@@ -244,72 +220,44 @@ namespace RiggedScale.Core
             m.Append(Shapes.Ball(0.0075f, 0.0075f, 0.006f, 10, Paint.Gold), Xform.Move(0f, 0.225f, pin.z - 0.015f));
             for (int i = 0; i < 2; i++) Button(m, body, 0.012f, 0.075f - i * 0.062f, 0.011f, Paint.Of(0.06f, 0.05f, 0.05f, 0f, 0.25f));
 
-            // 털깃: 굵은 관 위에 털을 촘촘히 심는다. 창빛을 받으면 털끝이 하얗게 뜬다
-            Paint fur = Paint.Fuzzy(0.23f, 0.15f, 0.10f), tip = Paint.Fuzzy(0.44f, 0.32f, 0.23f);
-            var line = new[]
-            {
-                V3.Of(0f, 0.385f, 0.100f), V3.Of(0.105f, 0.395f, 0.070f), V3.Of(0.158f, 0.368f, -0.010f), V3.Of(0.138f, 0.315f, -0.085f), V3.Of(0.094f, 0.225f, -0.140f), V3.Of(0.062f, 0.120f, -0.162f),
-            };
-            Vec3f[] path = Shapes.Spline(line, 4);
-            Func<float, float> thick = k => 0.040f + 0.020f * V3.Sin(V3.Pi * V3.Clamp01(k * 1.15f)) - 0.012f * V3.Step(0.75f, 1f, k);
-            var collar = Shapes.Tube(path, thick, 10, false, fur);
-            collar.Warp(p => V3.Mad(p, V3.Norm(V3.Of(p.x, p.y - 0.3f, p.z)), (Noise.At(p.x * 45f, p.y * 45f, p.z * 45f) - 0.5f) * 0.018f)).Smooth(80f);
-            var rng = new XorShift32(77u);
-            for (int i = 0; i < 190; i++)
-            {
-                float k = rng.NextFloat(), w = rng.NextFloat() * V3.Tau;
-                int s = Math.Min(path.Length - 2, (int)(k * (path.Length - 1)));
-                float along = k * (path.Length - 1) - s;
-                Vec3f c = V3.Lerp(path[s], path[s + 1], along), t = V3.Norm(V3.Sub(path[s + 1], path[s]));
-                Xform x = Xform.YTo(t);
-                Vec3f o = V3.Add(V3.Mul(x.x, V3.Cos(w)), V3.Mul(x.z, V3.Sin(w)));
-                Vec3f dir = V3.Norm(V3.Add(V3.Mad(V3.Mul(o, 0.52f), t, 1.0f), V3.Of((rng.NextFloat() - 0.5f) * 0.6f, (rng.NextFloat() - 0.5f) * 0.6f - 0.25f, (rng.NextFloat() - 0.5f) * 0.6f)));
-                Strand(collar, V3.Mad(c, o, thick(k) * 0.93f), dir, 0.030f + 0.022f * rng.NextFloat(), 0.0084f, 0.0005f, fur, tip, 3, o);
-            }
-            Both(m, collar);
+            Tailor(m, body);
 
-            // 머리: 살에 묻힌 넓은 얼굴
-            var face = new Face { wide = 1.12f, jaw = 1.36f, jowl = 1.15f, brow = 1.25f, cheek = 1.25f, chin = 1.25f, nose = 0.86f, skin = Paint.Of(0.56f, 0.36f, 0.29f, 0f, 0.50f) };
-            var h = Head(face, 0.078f);
-            // 턱 밑의 두 겹 살
-            h.Append(Shapes.Ball(0.078f, 0.036f, 0.060f, 14, face.skin.Shade(0.6f)), Xform.Move(0f, -0.108f, -0.018f));
-            // 콧수염
-            for (int i = 0; i < 26; i++)
-            {
-                float k = (i + 0.5f) / 26f, x = (k - 0.5f) * 2f;
-                Strand(h, V3.Of(x * 0.020f, -0.036f, -0.092f + Math.Abs(x) * 0.008f), V3.Of(x * 1.1f, -0.42f + 0.25f * Math.Abs(x), -0.30f), 0.030f, 0.0055f, 0.0008f, Paint.Fuzzy(0.16f, 0.12f, 0.10f), Paint.Fuzzy(0.36f, 0.30f, 0.26f));
-            }
+            return m;
+        }
 
-            // 홈버그 모자
-            Paint felt = Paint.Fuzzy(0.185f, 0.175f, 0.205f), silk = Paint.Of(0.045f, 0.04f, 0.05f, 0f, 0.28f);
-            Vec2f[] cut = Shapes.SmoothProfile(Shapes.Profile(0.080f, 0.004f, 0.128f, 0.000f, 0.146f, 0.010f, 0.143f, 0.015f, 0.126f, 0.007f, 0.091f, 0.012f, 0.0905f, 0.040f, 0.086f, 0.082f, 0.070f, 0.110f, 0.038f, 0.117f, 0f, 0.116f), 2, 0, 5);
-            h.Append(Hat(cut, 28, 0.42f, 0.094f, p =>
+        static MeshData LenderHead()
+        {
+            var m = new MeshData();
+            var h = new Bust(Portrait.Don).Build();
+
+            // 챙이 긴 펠트 페도라
+            Paint felt = Paint.Fuzzy(.132f, .126f, .145f), silk = Paint.Of(.203f, .033f, .041f, 0f, .35f);
+            Vec2f[] cut = Shapes.SmoothProfile(Shapes.Profile(0.080f, 0.004f, 0.136f, 0.000f, 0.153f, 0.004f, 0.152f, 0.008f, 0.136f, 0.006f, 0.091f, 0.012f, 0.0905f, 0.040f, 0.086f, 0.082f, 0.070f, 0.110f, 0.038f, 0.117f, 0f, 0.116f), 2, 0, 5);
+            h.Append(Hat(cut, 42, 0.205f, 0.094f, p =>
             {
                 float t = V3.Step(0.060f, 0.112f, p.y);
-                p.y -= t * 0.026f * V3.Step(0.034f, 0.004f, Math.Abs(p.x)) + t * 0.010f * V3.Step(0.02f, 0.09f, p.z);
+                p.y -= t * 0.021f * V3.Step(0.034f, 0.004f, Math.Abs(p.x)) + t * 0.010f * V3.Step(0.02f, 0.09f, p.z);
                 p.x *= 1f - t * 0.16f * V3.Step(-0.01f, -0.08f, p.z);
                 return p;
-            }, (a, y) => y > 0.0121f && y < 0.041f ? silk : felt.Shade(0.8f + 0.4f * Noise.At(V3.Cos(a) * 5f, y * 60f, V3.Sin(a) * 5f))), Xform.Move(0f, 0.052f, 0.004f) * Xform.RotX(-4f) * Xform.RotZ(-3f));
-
-            // 외알 안경: 금테와 거울 같은 알, 귀 뒤로 넘어가는 줄
-            Xform eye = Xform.Move(0.031f, 0.004f, -0.0865f) * Xform.RotX(-90f) * Xform.RotZ(-6f);
-            h.Append(Shapes.Torus(0.0185f, 0.0024f, 24, 6, Paint.Gold.Glow(0.25f)), eye);
-            h.Append(Shapes.Lathe(Shapes.Profile(0.018f, 0f, 0.012f, 0.0028f, 0f, 0.0040f), 20, Paint.Of(0.80f, 0.86f, 0.95f, 1f, 0.10f)), eye);
-            h.Append(Shapes.Ball(0.0065f, 0.0030f, 0.0016f, 10, Paint.Of(1f, 0.86f, 0.62f, 0f, 0.4f).Glow(1.6f)), Xform.Move(0.026f, 0.0125f, -0.0905f) * Xform.RotZ(28f));
-            h.Append(Shapes.Tube(Shapes.Spline(new[] { V3.Of(0.049f, -0.002f, -0.085f), V3.Of(0.070f, -0.045f, -0.082f), V3.Of(0.090f, -0.100f, -0.075f) }, 5), 0.0012f, 4, false, Paint.Gold));
+            }, (a, y) => y > 0.0121f && y < 0.041f ? silk : felt.Shade(0.8f + 0.4f * Noise.At(V3.Cos(a) * 5f, y * 60f, V3.Sin(a) * 5f))), Xform.Move(0f, 0.045f, 0.004f) * Xform.RotX(-3f) * Xform.RotZ(-4.5f));
 
             // 시가: 잎이 감긴 몸통, 금띠, 재, 불
-            Vec3f mouth = V3.Of(-0.016f, -0.054f, -0.078f), end = V3.Of(-0.062f, -0.060f, -0.172f), way = V3.Norm(V3.Sub(end, mouth));
+            Vec3f mouth = Mm(-19, -60, -82), end = Mm(-81, -74, -161), way = V3.Norm(V3.Sub(end, mouth));
             float len = V3.Dist(mouth, end);
-            var cigar = Shapes.Lathe(Shapes.Profile(0.0095f, 0f, 0.0120f, len * 0.3f, 0.0126f, len * 0.31f, 0.0126f, len * 0.42f, 0.0121f, len * 0.43f, 0.0124f, len * 0.80f, 0.0128f, len * 0.86f, 0.0118f, len * 0.95f, 0.0070f, len * 1.01f, 0f, len * 1.03f), 14, Paint.Wood, 40f, null, (a, y) =>
+            var cigar = Shapes.Lathe(Shapes.Profile(0.0095f, 0f, 0.0120f, len * 0.3f, 0.0126f, len * 0.31f, 0.0126f, len * 0.42f, 0.0121f, len * 0.43f, 0.0124f, len * 0.80f, 0.0128f, len * 0.86f, 0.0121f, len * 0.89f, 0.0119f, len * 0.96f, 0.0096f, len * 1f, 0.0060f, len * 1.01f, 0f, len * 1.004f), 22, Paint.Wood, 40f, null, (a, y) =>
             {
                 if (y > len * 0.305f && y < len * 0.425f) return Paint.Gold;
-                if (y > len * 0.94f) return Paint.Of(1f, 0.33f, 0.06f, 0f, 0.8f).Glow(9f);
-                if (y > len * 0.85f) return Paint.Of(1f, 0.26f, 0.05f, 0f, 0.8f).Glow(4f);
+                if (y > len * .90f)
+                {
+                    float ember = Noise.At(V3.Sin(a) * 11f, V3.Cos(a) * 11f, y * 341f);
+                    return Paint.Lerp(Paint.Of(.24f, .21f, .18f, 0, .78f),
+                        Paint.Of(1f, .24f, .04f, 0, .73f).Glow(2.4f), V3.Step(.35f, .74f, ember));
+                }
+                if (y > len * .85f) return Paint.Of(.97f, .265f, .04f, 0, .8f).Glow(3.2f);
                 return Paint.Of(0.27f, 0.15f, 0.08f, 0f, 0.6f).Shade(0.8f + 0.35f * V3.Sin(a + y * 260f));
             });
             h.Append(cigar, Xform.Move(mouth) * Xform.YTo(way));
-            m.Append(h, Xform.Move(0f, 0.502f, -0.035f) * Xform.RotY(-9f) * Xform.RotX(-4f) * Xform.Scale(1.10f));
+            m.Append(h, Xform.Move(0f, 0.502f, -0.035f) * Xform.RotY(-7f) * Xform.RotX(-5f) * Xform.Scale(1.123f));
             return m;
         }
 
@@ -320,7 +268,7 @@ namespace RiggedScale.Core
         /// </summary>
         static MeshData Appraiser()
         {
-            Paint tweed = Paint.Fuzzy(0.30f, 0.27f, 0.23f), fleck = Paint.Fuzzy(0.52f, 0.47f, 0.38f), linen = Paint.Fuzzy(0.78f, 0.76f, 0.70f);
+            Paint tweed = Paint.Fuzzy(.087f, .138f, .137f), fleck = Paint.Fuzzy(.376f, .427f, .384f), linen = Paint.Fuzzy(0.78f, 0.76f, 0.70f);
             Func<Vec3f, float> body = p =>
             {
                 var q = V3.Of(Math.Abs(p.x), p.y, p.z);
@@ -348,7 +296,7 @@ namespace RiggedScale.Core
             Both(m, wing);
 
             // 나비넥타이
-            Paint silk = Paint.Of(0.34f, 0.05f, 0.08f, 0f, 0.34f);
+            Paint silk = Paint.Of(.051f, .104f, .098f, .06f, .41f);
             var bow = Sculpt.Mesh(p =>
             {
                 var q = V3.Of(Math.Abs(p.x), p.y, p.z);
@@ -357,49 +305,22 @@ namespace RiggedScale.Core
                 return Sculpt.Blend(d, Sculpt.Egg(q, V3.Zero, 0.0105f, 0.0130f, 0.0115f), 0.003f);
             }, V3.Of(-0.068f, -0.034f, -0.016f), V3.Of(0.068f, 0.034f, 0.016f), 0.0058f, (p, n) => silk.Shade(0.8f + 0.5f * V3.Step(0.01f, 0.05f, Math.Abs(p.x))));
             m.Append(bow, Xform.Move(0f, 0.340f, -0.078f) * Xform.RotX(8f));
+            ListenerCoat(m);
 
-            // 머리: 꺼진 볼, 긴 코
-            var face = new Face { wide = 0.90f, jaw = 0.80f, brow = 1.05f, cheek = 0.95f, chin = 1.0f, nose = 1.28f, skin = Paint.Of(0.60f, 0.47f, 0.40f, 0f, 0.55f) };
-            var h = Head(face, 0.078f);
-            Paint grey = Paint.Fuzzy(0.46f, 0.45f, 0.45f), white = Paint.Fuzzy(0.80f, 0.79f, 0.78f);
-            var rng = new XorShift32(5u);
-            // 모자 밑으로 삐친 흰 옆머리와 염소수염
-            for (int s = -1; s <= 1; s += 2)
-                for (int i = 0; i < 46; i++)
-                {
-                    float a = rng.NextFloat(), b = rng.NextFloat();
-                    Strand(h, V3.Of(s * (0.062f + 0.006f * b), 0.045f - 0.040f * a, -0.030f + 0.066f * b), V3.Of(s * (0.55f + 0.4f * a), -0.9f, 0.45f * b), 0.026f + 0.016f * rng.NextFloat(), 0.0055f, 0.0008f, grey, white);
-                }
-            for (int i = 0; i < 40; i++)
-            {
-                float a = rng.NextFloat() - 0.5f, b = rng.NextFloat();
-                Strand(h, V3.Of(a * 0.034f, -0.082f - 0.014f * b, -0.066f + 0.018f * b), V3.Of(a * -0.5f, -1f, -0.25f), 0.034f + 0.018f * (1f - Math.Abs(a) * 2f), 0.0055f, 0.0006f, grey, white);
-            }
-            for (int i = 0; i < 22; i++)
-            {
-                float x = ((i + 0.5f) / 22f - 0.5f) * 2f;
-                Strand(h, V3.Of(x * 0.012f, -0.040f, -0.090f), V3.Of(x * 1.4f, -0.20f - 0.25f * Math.Abs(x), 0.25f * Math.Abs(x) - 0.12f), 0.030f, 0.0040f, 0.0006f, grey, white);
-            }
+            return m;
+        }
 
-            // 검은 안경: 알에 등불이 초승달로 맺힌다
-            Paint wire = Paint.Of(0.70f, 0.66f, 0.58f, 1f, 0.22f);
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Xform at = Xform.Move(s * 0.030f, 0.003f, -0.0925f) * Xform.RotY(s * -9f) * Xform.RotX(-90f);
-                h.Append(Shapes.Torus(0.0225f, 0.0022f, 24, 6, wire), at);
-                h.Append(Shapes.Lathe(Shapes.Profile(0.0222f, 0f, 0.0150f, 0.0034f, 0f, 0.0052f), 20, Paint.Of(0.012f, 0.012f, 0.016f, 0f, 0.07f)), at);
-                h.Append(Shapes.Tube(new[] { V3.Of(s * 0.052f, 0.004f, -0.089f), V3.Of(s * 0.068f, 0.006f, -0.050f), V3.Of(s * 0.071f, 0.006f, 0.010f) }, 0.0016f, 5, false, wire));
-                var arc = new Vec3f[7];
-                for (int i = 0; i < 7; i++) { float a = (58f + i * 16f) * V3.Deg; arc[i] = V3.Of(V3.Cos(a) * 0.0145f, V3.Sin(a) * 0.0145f, -0.0042f); }
-                h.Append(Shapes.Tube(arc, k => 0.0004f + 0.0028f * V3.Sin(k * V3.Pi), 6, false, Paint.Of(1f, 0.74f, 0.40f, 0f, 0.4f).Glow(5f)), Xform.Move(s * 0.030f, 0.003f, -0.0925f) * Xform.RotY(s * -9f));
-            }
-            h.Append(Shapes.Tube(new[] { V3.Of(-0.009f, 0.006f, -0.094f), V3.Of(0f, 0.011f, -0.098f), V3.Of(0.009f, 0.006f, -0.094f) }, 0.0018f, 5, false, wire));
+        static MeshData ListenerHead()
+        {
+            var m = new MeshData();
+            var h = new Bust(Portrait.Listener).Build();
+            Listener(h);
 
             // 실크해트
             Paint plush = Paint.Of(0.13f, 0.125f, 0.15f, 0f, 0.95f), band = Paint.Of(0.38f, 0.07f, 0.09f, 0f, 0.32f);
             Vec2f[] cut = Shapes.SmoothProfile(Shapes.Profile(0.066f, 0.002f, 0.104f, 0.000f, 0.117f, 0.006f, 0.115f, 0.010f, 0.100f, 0.006f, 0.0725f, 0.010f, 0.0700f, 0.060f, 0.0735f, 0.105f, 0.0800f, 0.146f, 0.0770f, 0.150f, 0f, 0.151f), 2, 0, 5, 8, 9);
             h.Append(Hat(cut, 36, 0.55f, 0.076f, null, (a, y) => y > 0.0101f && y < 0.034f ? band : plush.Shade(0.8f + 0.5f * V3.Step(0.3f, 0.9f, V3.Sin(a * 2f + 0.6f)))), Xform.Move(0f, 0.052f, 0.004f) * Xform.RotX(-3f) * Xform.RotZ(2f));
-            m.Append(h, Xform.Move(0f, 0.514f, -0.012f) * Xform.RotY(-14f) * Xform.RotX(2f) * Xform.RotZ(-3f));
+            m.Append(h, Xform.Move(0f, 0.514f, -0.026f) * Xform.RotY(-11f) * Xform.RotX(-3.5f) * Xform.RotZ(-4f) * Xform.Scale(1.065f));
             return m;
         }
 
@@ -447,12 +368,18 @@ namespace RiggedScale.Core
                 Vec3f o = V3.Of(V3.Cos(a), 0f, V3.Sin(a) * 1.16f);
                 Strand(ep, V3.Mad(V3.Of(0f, 0.000f, 0f), o, 0.050f), V3.Add(V3.Mul(o, 0.34f), V3.Of(0f, -1f, 0f)), 0.044f, 0.0050f, 0.0056f, gold, gold.Shade(0.8f), 4);
             }
-            Both(m, new MeshData().Append(ep, Xform.Move(0.243f, 0.352f, -0.012f) * Xform.RotZ(-13f) * Xform.RotX(6f)));
+            Both(m, new MeshData().Append(ep, Xform.Move(0.236f, 0.335f, -0.026f) * Xform.RotZ(-7f) * Xform.RotX(6f)));
 
             // 머리와 수염
-            var face = new Face { wide = 1.02f, jaw = 1.15f, brow = 1.45f, cheek = 1.2f, chin = 1f, nose = 1.05f, skin = Paint.Of(0.54f, 0.32f, 0.24f, 0f, 0.55f) };
-            var h = Head(face, 0.070f, -0.066f);
-            Paint wool = Paint.Fuzzy(0.40f, 0.36f, 0.33f), frost = Paint.Fuzzy(0.74f, 0.70f, 0.66f);
+            return m;
+        }
+
+        static MeshData CaptainHead()
+        {
+            var m = new MeshData();
+            Paint gold = Paint.Of(.88f, .64f, .28f, 1f, .40f), brass = Paint.Brass;
+            var h = new Bust(Portrait.Skipper).Build();
+            Paint wool = Paint.Fuzzy(.118f, .102f, .089f), frost = Paint.Fuzzy(.393f, .352f, .30f);
             Func<Vec3f, float> beard = p =>
             {
                 var q = V3.Of(Math.Abs(p.x), p.y, p.z);
@@ -466,17 +393,7 @@ namespace RiggedScale.Core
                 return d + V3.Sin(flow * 300f + 2.5f * V3.Sin(p.y * 60f)) * 0.0026f + V3.Sin(p.z * 210f + p.y * 60f) * 0.0014f;
             };
             h.Append(Sculpt.Mesh(beard, V3.Of(-0.098f, -0.222f, -0.128f), V3.Of(0.098f, 0.022f, 0.012f), 0.0110f, (p, n) => Paint.Lerp(wool, frost, V3.Step(0.35f, 0.8f, Noise.At(p.x * 110f, p.y * 22f, p.z * 60f)) * 0.8f + V3.Step(-0.15f, -0.20f, p.y) * 0.3f)));
-            var rng = new XorShift32(31u);
-            for (int i = 0; i < 76; i++)
-            {
-                float a = rng.NextFloat() * 2f - 1f, k = Math.Abs(a);
-                Vec3f root = V3.Of(a * 0.070f, -0.196f + 0.115f * k * k + 0.02f * rng.NextFloat(), -0.078f + 0.030f * k + 0.02f * rng.NextFloat());
-                Strand(h, root, V3.Of(a * 0.75f, -1f, -0.2f + 0.3f * rng.NextFloat()), 0.030f, 0.0065f, 0.0006f, wool, frost);
-            }
-            // 모자 밑으로 삐친 눈썹
-            for (int s = -1; s <= 1; s += 2)
-                for (int i = 0; i < 12; i++)
-                    Strand(h, V3.Of(s * (0.012f + i * 0.0033f), 0.029f, -0.092f + i * 0.0019f), V3.Of(s * 0.8f, 0.25f, -0.6f), 0.015f, 0.0045f, 0.0006f, wool, frost);
+            Skipper(h);
 
             // 모자: 검은 띠, 부푼 흰 윗판, 번들거리는 챙, 금 끈과 닻
             Paint white = Paint.Fuzzy(0.72f, 0.70f, 0.64f), cloth = Paint.Fuzzy(0.10f, 0.11f, 0.15f);
@@ -515,11 +432,11 @@ namespace RiggedScale.Core
         // ───── 광신도 ─────
 
         /// <summary>
-        /// 끝이 뒤로 처진 깊은 수도승 두건을 쓴 좁고 긴 그림자. 얼굴은 없고 불씨 같은 눈 둘만 있다. 목에는 밧줄과 염주.
+        /// 진홍색 두건의 가시와 겹판 청동 가면. 깊은 눈구멍에 불씨가 보인다. 목에는 밧줄과 염주.
         /// </summary>
         static MeshData Zealot()
         {
-            Paint sack = Paint.Fuzzy(0.255f, 0.165f, 0.110f), void_ = Paint.Of(0.004f, 0.003f, 0.004f, 0f, 0.88f).Cavity(0f);
+            Paint sack = Paint.Fuzzy(.236f, .067f, .071f), void_ = Paint.Of(0.004f, 0.003f, 0.004f, 0f, 0.88f).Cavity(0f);
             Func<Vec3f, float> hood = p =>
             {
                 var q = V3.Of(Math.Abs(p.x), p.y, p.z);
@@ -527,7 +444,8 @@ namespace RiggedScale.Core
                 d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0f, 0.600f, 0.000f), V3.Of(0f, 0.652f, 0.062f), 0.078f, 0.036f), 0.060f);
                 d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0f, 0.41f, 0.012f), V3.Of(0f, 0.33f, 0.012f), 0.088f, 0.112f), 0.050f);
                 d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0.030f, 0.335f, 0.008f), V3.Of(0.185f, 0.235f, -0.010f), 0.090f, 0.086f), 0.050f);
-                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0.172f, 0.245f, -0.045f), V3.Of(0.172f, 0.215f, -0.100f), 0.095f, 0.095f), 0.040f);
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(.166f, .238f, -.049f), V3.Of(.163f, .182f, -.085f), .096f, .103f), .044f);
+                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(.149f, .021f, -.059f), V3.Of(.164f, .212f, -.064f), .089f, .097f), .040f);
                 d = Sculpt.Blend(d, Sculpt.Egg(q, V3.Of(0f, 0.060f, 0.000f), 0.185f, 0.300f, 0.135f), 0.050f);
                 // 앞으로 나온 두건의 테
                 float a = V3.Clamp((p.y - 0.500f) / 0.110f, -1.2f, 1.2f), ex = q.x / (0.073f * (1f - 0.24f * a)), ey = (p.y - 0.500f) / 0.112f, ez = p.z + 0.092f + 0.020f * a;
@@ -552,8 +470,6 @@ namespace RiggedScale.Core
             MeshData dark = Shapes.Ball(0.068f, 0.106f, 0.048f, 24, void_);
             dark.Warp(p => V3.Of(p.x * (1f - 2.2f * p.y), p.y, p.z - 0.18f * p.y));
             m.Append(dark, Xform.Move(0f, 0.500f, -0.036f));
-            Paint ember = Paint.Of(1f, 0.38f, 0.07f, 0f, 0.8f).Glow(8f);
-            Both(m, new MeshData().Append(Shapes.Ball(0.0105f, 0.0058f, 0.0050f, 12, ember), Xform.Move(0.0315f, 0.520f, -0.0800f) * Xform.RotZ(16f)));
 
             // 두건 테의 성긴 바느질
             Paint thread = Paint.Fuzzy(0.70f, 0.58f, 0.40f);
@@ -632,7 +548,7 @@ namespace RiggedScale.Core
         // ───── 악마 ─────
 
         /// <summary>
-        /// 어깨가 각진 검은 양복, 머리 뒤로 치솟은 붉은 안감의 깃, 길게 휜 뿔. 빛나는 것은 가늘게 뜬 눈이고 입가에 실 같은 웃음이 걸린다.
+        /// 검붉은 정장, 관자놀이 뒤로 말린 뿔과 청동 고리, 세로 동공과 삐죽한 송곳니.
         /// </summary>
         static MeshData Devil()
         {
@@ -643,7 +559,7 @@ namespace RiggedScale.Core
                 float d = Sculpt.Egg(q, V3.Of(0f, 0.120f, 0.000f), 0.178f, 0.260f, 0.122f);
                 // 솜을 넣어 끝이 들린 어깨
                 d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0.050f, 0.302f, 0.010f), V3.Of(0.215f, 0.306f, 0.000f), 0.056f, 0.044f), 0.030f);
-                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0.176f, 0.258f, -0.030f), V3.Of(0.172f, 0.232f, -0.085f), 0.090f, 0.091f), 0.045f);
+                d = Sculpt.Blend(d, Shoulders(q, .189f, .263f, .073f), .043f);
                 d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0f, 0.31f, 0.010f), V3.Of(0f, 0.43f, -0.004f), 0.050f, 0.042f), 0.030f);
                 return d + (Noise.At(p.x * 22f, p.y * 12f, p.z * 22f) - 0.5f) * 0.005f;
             };
@@ -675,38 +591,13 @@ namespace RiggedScale.Core
             for (int i = 0; i < 31; i++) lip[i] = stand(i / 30f, 1f, 0.0025f);
             m.Append(Shapes.Tube(lip, 0.0042f, 6, false, Paint.Of(0.40f, 0.30f, 0.33f, 0f, 1f)));
 
-            // 머리: 칼 같은 광대, 뾰족한 턱
-            var face = new Face { wide = 0.94f, jaw = 0.78f, brow = 1.10f, cheek = 1.15f, chin = 0.95f, nose = 1.12f, skin = Paint.Of(0.42f, 0.15f, 0.13f, 0f, 0.42f) };
-            Func<Vec3f, float> skull = p =>
-            {
-                var q = V3.Of(Math.Abs(p.x), p.y, p.z);
-                float d = Skull(p, face);
-                d = Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0.070f, 0.004f, 0.012f), V3.Of(0.098f, 0.046f, 0.024f), 0.010f, 0.002f), 0.010f);   // 뾰족한 귀
-                return Sculpt.Blend(d, Sculpt.Limb(q, V3.Of(0f, -0.092f, -0.066f), V3.Of(0f, -0.132f, -0.080f), 0.012f, 0.002f), 0.010f);        // 염소수염
-            };
-            Paint hair = Paint.Of(0.050f, 0.040f, 0.050f, 0f, 0.25f);
-            var h = Sculpt.Mesh(skull, V3.Of(-0.112f, -0.140f, -0.125f), V3.Of(0.112f, 0.120f, 0.075f), HeadCell, (p, n) =>
-            {
-                // 이마 가운데가 뾰족하게 내려온 머리
-                float x = Math.Abs(p.x), line = 0.050f + 0.30f * x - V3.Step(0.045f, 0.075f, x) * 0.060f;
-                if (p.y > line || p.z > 0.035f) return hair.Shade(0.8f + 0.6f * V3.Step(0.2f, 0.9f, V3.Sin(p.x * 420f)));
-                if (p.y < -0.096f) return hair;
-                return SkinPaint(p, face);
-            });
-            // 치켜 올라간 눈썹
-            var eyebrow = Shapes.Tube(new[] { V3.Of(0.009f, 0.018f, -0.093f), V3.Of(0.030f, 0.032f, -0.087f), V3.Of(0.054f, 0.050f, -0.064f) }, k => 0.0052f * (1f - 0.8f * k), 6, false, hair);
-            Both(h, eyebrow);
-            Paint fire = Paint.Of(1f, 0.15f, 0.04f, 0f, 0.8f).Glow(12f);
-            Both(h, new MeshData().Append(Shapes.Ball(0.0140f, 0.0052f, 0.0045f, 12, fire), Xform.Move(0.0325f, 0.006f, -0.0810f) * Xform.RotY(-14f) * Xform.RotZ(17f)));
-            // 웃음: 볼 쪽으로 가늘어지며 올라간 이빨 한 줄
-            var smile = new Vec3f[11];
-            for (int i = 0; i < 11; i++) { float x = (i / 10f - 0.5f) * 2f; smile[i] = V3.Of(x * 0.036f, -0.057f + 0.017f * x * x, -0.0885f + 0.024f * x * x); }
-            h.Append(Shapes.Tube(smile, k => 0.0005f + 0.0015f * V3.Sin(k * V3.Pi), 6, false, Paint.Of(1f, 0.52f, 0.34f, 0f, 0.4f).Glow(0.7f)));
+            return m;
+        }
 
-            // 뿔: 밖으로 벌어졌다가 위에서 안으로 휜다. 마디가 지고 끝으로 갈수록 뼈빛이다
-            Vec3f[] curve = Shapes.Spline(new[] { V3.Of(0.036f, 0.066f, -0.034f), V3.Of(0.072f, 0.098f, -0.040f), V3.Of(0.122f, 0.124f, -0.026f), V3.Of(0.150f, 0.166f, -0.008f), V3.Of(0.138f, 0.208f, -0.010f), V3.Of(0.104f, 0.236f, -0.030f) }, 7);
-            Both(h, Shapes.Tube(curve, k => V3.Mix(0.0290f, 0.0022f, (float)Math.Pow(k, 1.15f)) * (1f + 0.085f * V3.Sin(k * 95f) * (1f - k)), 12, false, Paint.Black, 1f, null, true, 60f,
-                (k, a) => Paint.Lerp(Paint.Of(0.46f, 0.36f, 0.30f, 0f, 0.55f), Paint.Of(0.88f, 0.78f, 0.64f, 0f, 0.45f), k).Cavity(0.70f + 0.30f * V3.Sin(k * 95f))));
+        static MeshData DevilHead()
+        {
+            var m = new MeshData();
+            var h = new Bust(Portrait.Fiend).Build();
             m.Append(h, Xform.Move(0f, 0.492f, -0.018f) * Xform.RotY(-10f) * Xform.RotX(-7f));
             return m;
         }

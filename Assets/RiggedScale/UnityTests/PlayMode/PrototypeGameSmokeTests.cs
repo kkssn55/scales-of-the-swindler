@@ -159,6 +159,13 @@ namespace RiggedScale.Tests
                 rc = game.Run;
                 rc.StartRush(table);
                 yield return WaitFor(() => rc.State == DealState.Placement, 14f, "한탕 승부 배치");
+                Assert.AreEqual(.05f, Camera.main.nearClipPlane, .0001f, "The portrait lens must release the scale.");
+                var face = Child(game, "Dealer Head");
+                var coat = face.parent;
+                Assert.AreEqual("Boss Silhouette", coat.name);
+                StringAssert.EndsWith(BossModels.Name(rc.boss.id) + "_head", face.GetComponent<MeshFilter>().sharedMesh.name);
+                StringAssert.EndsWith(BossModels.Name(rc.boss.id) + "_coat", coat.GetComponent<MeshFilter>().sharedMesh.name);
+                Assert.True(face.gameObject.activeInHierarchy);
                 Assert.False(rc.CanRingBell(out _));
                 for (int i = 0; i < 6 && !rc.CanRingBell(out _); i++) Assert.True(rc.AssistRush());
                 Assert.True(rc.RingBell(out _));
@@ -170,8 +177,11 @@ namespace RiggedScale.Tests
                 else
                 {
                     yield return WaitFor(() => rc.CounterNow, 18f, "역공");
+                    Quaternion before = face.localRotation;
                     Assert.True(rc.TryDistract());
                     Assert.AreEqual(Parry.Counter, rc.Guard);
+                    yield return WaitFor(() => rc.StepIndex >= rc.GuardStep + 25, 9f, "손님이 시선을 돌릴 때");
+                    Assert.Greater(Quaternion.Angle(before, face.localRotation), 4f, "저울에서 시선을 떼야 한다");
                 }
                 yield return WaitFor(() => rc.State == DealState.CollapseJudge, 22f, "판정");
                 Assert.AreEqual(miss, table.Lost, "stage " + table.Stage + " " + rc.Result.outcome);

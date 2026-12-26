@@ -59,6 +59,10 @@ namespace RiggedScale.Core
             c.finalDeg = r.finalDeg;
             c.clothStripped = ClothStripped;
             c.liftStep = LiftStep;
+            c.guardStep = GuardStep;
+            c.strikeStep = StrikeStep;
+            c.recallStep = RecallStep;
+            c.guard = Guard;
 
             c.items.Clear();
             PlacedItem[] placed = snapshot.placed;

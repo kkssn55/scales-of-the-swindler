@@ -165,6 +165,7 @@ namespace RiggedScale.Core
             {
                 // 막이 오른다: 보스의 이름, 그리고 요구
                 float was = g.Alpha(V3.Step(0.25f, 0.55f, t) * outA);
+                g.Box(0, h * .61f, w, h * .39f, Black.Fade(0f), Black.Fade(.78f), 0, 0, Black);
                 float y = h * 0.80f, drift = 10f * (1f - V3.Step(0.25f, 1.1f, t));
                 g.Text(rc.Rush != null ? "한탕 승부   " + (rc.ActIndex + 1) + " / 5" : (rc.acts.Length > 1 ? "제 " + (rc.ActIndex + 1) + " 막" : "거래"), w * 0.5f, y - 74f + drift, 22f, Muted, Muted, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.9f), 2f);
                 GoldText(rc.boss.displayName, w * 0.5f, y - 18f + drift, 84f, HudAlign.Center, HudFont.Serif, 5f);

@@ -28,10 +28,13 @@ namespace RiggedScale.Tests
             var reel = new DuelFilm();
             float dt = 1f / OpeningFilm.Fps;
             int frame = 0;
+            bool turnedBack = false, exposed = false;
             for (; !reel.Complete && frame < DuelFilm.MaxFrames; frame++)
             {
                 v.clock += dt;
                 if (!v.atDoor) rc.Tick(dt);
+                turnedBack |= rc.RecallStep > 0;
+                exposed |= rc.LiftStep > 0;
                 hud.Build(v, dt);
                 HudAct act = reel.Next(rc, frame);
                 Assert.IsNull(reel.Error, "frame " + frame);
@@ -51,7 +54,9 @@ namespace RiggedScale.Tests
                 reel.Tapped(frame, act);
             }
             Assert.True(reel.Complete, rc.State + " " + frame);
+            Assert.True(turnedBack && exposed, "Both the surprise check and cloth inspection must be visible.");
             Assert.True(rc.Rush.Cleared);
+            Assert.That(frame, Is.InRange(OpeningFilm.Fps * 30, OpeningFilm.Fps * 60));
             Assert.AreEqual(5, rc.Rush.Counters);
             Assert.AreEqual(7, reel.Hands);
             Assert.AreEqual(2, reel.Falls);

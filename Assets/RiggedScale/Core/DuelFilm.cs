@@ -26,7 +26,10 @@ namespace RiggedScale.Core
             if (rc.State == DealState.DealIntro)
             {
                 lifted = fallen = false;
-                if (rc.StateTime >= (q.Stage == 0 && lose || q.Stage == 4 && lose ? 1.2f : .55f)) return HudAct.Skip;
+                // Give every first appearance time to meet the player's gaze.
+                // Retries return to the pan as soon as the skip control appears.
+                float hold = lose ? 1.2f : q.Stage > 0 && q.Stage < 4 ? .92f : .55f;
+                if (rc.StateTime >= hold) return HudAct.Skip;
             }
             else if (rc.State == DealState.Placement && age >= 8)
             {
