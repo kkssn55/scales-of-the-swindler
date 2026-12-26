@@ -21,17 +21,37 @@ namespace RiggedScale.Core
         // 아래 셋은 명세 4.1의 '소리' 열에 없다. 소품을 올리고 내릴 때와 기울기가 바뀔 때의 소리를 요청받아 넣은 임시 소리다.
         Place,              // 소품을 접시에 올린다: 낮은 툭
         Remove,             // 소품을 접시에서 내린다: 짧고 가벼운 틱
-        BeamCreak           // 빔이 허용 띠의 경계를 넘는다: 짧게 삐걱
+        BeamCreak,          // 빔이 허용 띠의 경계를 넘는다: 짧게 삐걱
+        // 보상과 무대의 소리 (FxSynth.Rewards.cs)
+        Bell,               // 종을 친다: 카운터의 탁상 종
+        WeightDown,         // 보스가 정품 추를 접시에 내려놓는다
+        Tick,               // 도장 구간을 버티는 0.1초마다 한 음씩 올라가는 똑
+        Win,                // 성사: 비브라폰의 밝은 화음
+        Perfect,            // 완벽한 사기: 그 위로 뛰어오르는 음
+        Fail,               // 실패: 내려앉는 두 화음
+        Coin,               // 돈이 오르는 동안의 금화 한 닢
+        Gem,                // 루비 한 알
+        Pour,               // 금화가 쏟아진다
+        Buy,                // 정비에서 돈을 냈다
+        LockOn,             // 무게가 맞아 간다: 가까울수록 높은 음
+        Loot,               // 전리품 세 장이 펼쳐진다
+        Pick,               // 전리품을 집었다
+        Discover,           // 새 수법을 찾았다
+        LampOn,             // 막이 오르고 등이 켜진다
+        Whoosh,             // 카메라가 자리를 옮긴다
+        Riser,              // 3초의 긴장: 도장 구간이 시작되는 순간 끊긴다
+        Rain,               // 창밖의 비 (이어 붙는 6초)
+        Room                // 방의 낮은 울림과 시계 (이어 붙는 8초)
     }
 
     /// <summary>
     /// 소리 에셋 없이 파형을 식으로 만든다. 모노, 44.1 kHz, 값은 −1~1.
     /// 같은 이름은 언제나 같은 파형이다 (잡음도 고정 시드). 임시 소리이고, 정식 사운드가 들어오면 바꿔 끼운다.
     /// </summary>
-    public static class FxSynth
+    public static partial class FxSynth
     {
         public const int SampleRate = 44100;
-        public const int SoundCount = 16;
+        public const int SoundCount = 35;
         public const float HeartbeatOvertone = 0.8f;    // 심박 2배음의 크기 (밑음 1에 대해). 3, 4, 5배음은 1/2, 1/3, 1/4
         public const float EdgeFadeSec = 0.005f;        // 잘린 끝이 딸깍거리지 않게 줄이는 길이
         const double Tau = 2.0 * Math.PI;
@@ -55,7 +75,8 @@ namespace RiggedScale.Core
                 case FxSound.Place: return Place();
                 case FxSound.Remove: return Remove();
                 case FxSound.BeamCreak: return BeamCreak();
-                default: return CounterSeal();
+                case FxSound.CounterSeal: return CounterSeal();
+                default: return MakeReward(sound);
             }
         }
 

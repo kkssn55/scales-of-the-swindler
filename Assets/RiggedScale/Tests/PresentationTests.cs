@@ -234,6 +234,33 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void Drag_CarriedItem_IsLetGoWhateverEndsTheDrag()
+        {
+            RunController rc = AtPlacement();
+            PlaceR1(rc);
+            var drag = new DragSession(rc);
+            ItemInstance lead = First(rc, Lead, 0);
+            drag.Carry();
+            Assert.IsFalse(drag.Carried, "들고 있지 않으면 붙여 둘 것도 없다");
+
+            Assert.IsTrue(drag.Begin(lead.uid));
+            Assert.IsFalse(drag.Carried, "막 집은 것은 단추를 떼면 놓는다");
+            drag.Carry();
+            Assert.IsTrue(drag.Carried);
+            drag.Cancel();
+            Assert.IsFalse(drag.Carried);
+            Assert.IsTrue(drag.Begin(lead.uid));
+            Assert.IsFalse(drag.Carried, "앞에 들고 있던 것이 다음 드래그로 넘어오지 않는다");
+
+            // 눌러서 집어 든 채로 종이 울린다: 풀리지 않으면 판정 화면의 첫 번째 누르기(되감기)를 놓는 것으로 알고 삼킨다
+            drag.Carry();
+            string reason;
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            Assert.IsTrue(drag.CancelIfNotPlacing());
+            Assert.IsFalse(drag.Carried);
+        }
+
+        [Test]
         public void Drag_CashSack()
         {
             RunController rc = AtPlacement();
@@ -257,7 +284,12 @@ namespace RiggedScale.Core.Tests
             Vec3f start = BossChoreography.WeightPosition(rc, 0);
             Assert.That(start.z, Is.EqualTo(BossChoreography.WeightTray.z).Within(1e-4f), "추 자리에서 출발");
 
-            rc.Tick(0.5f);          // 추 2개: 한 개에 1.0초
+            rc.Tick(0.2f);          // 추 2개: 한 개에 1.0초. 앞의 0.4초는 빈손이 추 자리로 간다
+            Assert.That(BossChoreography.WeightProgress(rc, 0), Is.EqualTo(0f));
+            HandPose reaching, idle;
+            BossChoreography.Hands(rc, out idle, out reaching);
+            Assert.That(reaching.pos.x, Is.InRange(BossChoreography.WeightTray.x, BossChoreography.RightRest.x), "추를 가지러 간다");
+            rc.Tick(0.5f);
             float p0 = BossChoreography.WeightProgress(rc, 0);
             Assert.That(p0, Is.EqualTo(0.5f).Within(1e-3f));
             Assert.That(BossChoreography.WeightProgress(rc, 1), Is.EqualTo(0f));
@@ -267,11 +299,14 @@ namespace RiggedScale.Core.Tests
             Assert.That(right.pos.x, Is.EqualTo(w.x).Within(1e-4f), "오른손이 추를 들고 간다");
             Assert.Greater(w.y, BossChoreography.WeightTray.y, "호를 그리며 옮긴다");
 
-            rc.Tick(1.0f);
+            rc.Tick(0.3f);
+            Assert.That(BossChoreography.WeightProgress(rc, 0), Is.EqualTo(1f).Within(1e-3f), "닿는 때는 WeightLandSec 그대로다");
+            Assert.That(BossChoreography.WeightLandSec(rc, 0), Is.EqualTo(rc.StateTime).Within(1e-3f));
+            rc.Tick(0.7f);
             Assert.That(BossChoreography.WeightProgress(rc, 0), Is.EqualTo(1f));
             Assert.That(BossChoreography.WeightProgress(rc, 1), Is.EqualTo(0.5f).Within(1e-3f));
 
-            rc.Tick(0.6f);
+            rc.Tick(0.4f);
             Assert.That(BossChoreography.WeightProgress(rc, 1), Is.EqualTo(1f), "연출의 앞 80% 안에 다 놓는다");
             Vec3f placed = BossChoreography.WeightPosition(rc, 1);
             Assert.That(placed.x, Is.EqualTo(-0.30f).Within(1e-5f));
@@ -311,20 +346,55 @@ namespace RiggedScale.Core.Tests
             TickUntil(rc, () => rc.Phase == CountdownPhase.Running && rc.StepIndex >= 100);
             BossChoreography.Hands(rc, out left, out right);
             Assert.IsTrue(right.holdingStamp);
-            Assert.That(right.pos.y, Is.EqualTo(BossChoreography.StampUpY).Within(1e-4f), "2.3초 전에는 들고 있다");
+            Assert.That(right.pos.y, Is.EqualTo(BossChoreography.StampUpY).Within(1e-4f), "도장 구간 전에는 들고 있다");
 
             bool sawWindow = false;
             while (rc.State == DealState.Countdown)
             {
-                if (rc.StepIndex >= rc.boss.stampWindowStartStep)
+                if (rc.StepIndex >= rc.StampStartStep && rc.CountdownSteps - rc.StepIndex >= BossChoreography.StampSlamSteps)
                 {
                     BossChoreography.Hands(rc, out left, out right);
-                    Assert.That(right.pos.y, Is.EqualTo(BossChoreography.StampDownY).Within(1e-4f), "2.5~3.0초 내내 도장이 닿아 있다");
+                    Assert.That(right.pos.y, Is.EqualTo(BossChoreography.StampHoverY).Within(0.0025f), "도장 구간 내내 도장이 종이에 닿을 듯 떠 있다");
                     sawWindow = true;
                 }
                 rc.Tick(0.05f);
             }
             Assert.IsTrue(sawWindow);
+
+            // 3초가 끝나는 순간(도장 쾅)에는 종이에 닿아 있고, 히트스톱 동안 눌러 있다가 뗀다
+            Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.IsTrue(right.holdingStamp);
+            Assert.That(right.pos.y, Is.EqualTo(BossChoreography.StampDownY).Within(1e-4f), "찍은 채로 멈춘다");
+            rc.Tick(0.2f);
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.Greater(right.pos.y, BossChoreography.StampDownY + 0.02f, "도장을 뗀다");
+            rc.Tick(0.1f);
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.IsTrue(right.holdingStamp, "오른손은 도장을 쥔 채 물러난다");
+            Assert.Greater(left.pos.x, BossChoreography.LeftRest.x + 0.2f, "왼손이 금괴를 잡으러 간다");
+            rc.Tick(0.3f);
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.IsFalse(right.holdingStamp, "0.54초에는 도장을 놓았다");
+            Assert.IsTrue(left.taking);
+        }
+
+        [TestCase(250, 300)]
+        [TestCase(100, 150)]        // 시계공: 1.5초
+        public void Stamp_HoversThenSlams_ExactlyAtTheEnd(int start, int steps)
+        {
+            Assert.AreEqual(BossChoreography.StampUpY, BossChoreography.StampY(0, start, steps), 1e-5f);
+            Assert.AreEqual(BossChoreography.StampUpY, BossChoreography.StampY(start - BossChoreography.StampDescendSteps, start, steps), 1e-5f);
+            Assert.AreEqual(BossChoreography.StampHoverY, BossChoreography.StampY(start, start, steps), 1e-4f, "도장 구간이 시작될 때 종이 바로 위");
+            Assert.AreEqual(BossChoreography.StampDownY, BossChoreography.StampY(steps, start, steps), 1e-4f, "3초가 끝나는 스텝에 닿는다");
+            float top = -1f;
+            for (int s = steps - BossChoreography.StampSlamSteps; s < steps; s++)
+            {
+                float y = BossChoreography.StampY(s, start, steps);
+                Assert.Greater(y, BossChoreography.StampDownY, "끝나기 전에는 찍지 않는다: 스텝 " + s);
+                top = Math.Max(top, y);
+            }
+            Assert.Greater(top, BossChoreography.StampHoverY + 0.03f, "내리찍기 전에 살짝 든다");
         }
 
         [Test]
@@ -356,12 +426,18 @@ namespace RiggedScale.Core.Tests
             Assert.That(BossChoreography.TakeProgress(rc), Is.EqualTo(0f));
             rc.Tick(0.7f);
             Assert.That(BossChoreography.TakeProgress(rc), Is.EqualTo(0.5f).Within(0.01f));
-            rc.Tick(0.5f);
-            Assert.IsFalse(rc.Result.committed, "커밋(1.5초) 전에 다 가져간다");
-            Assert.That(BossChoreography.TakeProgress(rc), Is.EqualTo(1f));
             HandPose left, right;
             BossChoreography.Hands(rc, out left, out right);
-            Assert.That(right.pos.z, Is.EqualTo(BossChoreography.TakeTarget.z).Within(1e-4f));
+            Assert.IsTrue(left.taking, "왼손이 가져간다. 오른손은 기둥 너머에 있다");
+            rc.Tick(0.3f);
+            Assert.IsFalse(rc.Result.committed, "커밋(1.5초) 전에 다 가져간다");
+            Assert.That(BossChoreography.TakeProgress(rc), Is.EqualTo(1f).Within(1e-4f));
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.That(left.pos.x, Is.EqualTo(BossChoreography.TakeTarget.x).Within(1e-3f));
+            Assert.That(left.pos.z, Is.EqualTo(BossChoreography.TakeTarget.z).Within(1e-3f));
+            rc.Tick(0.4f);
+            BossChoreography.Hands(rc, out left, out right);
+            Assert.That(left.pos.x, Is.EqualTo(BossChoreography.LeftRest.x).Within(1e-4f), "금괴를 놓고 제자리로 돌아간다");
         }
 
         // ───────────── 붕괴 연출 ─────────────

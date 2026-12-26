@@ -14,6 +14,7 @@ namespace RiggedScale
         const int MaxStepsPerFrame = 5;
 
         readonly Rigidbody[] bodies = new Rigidbody[Capacity];
+        readonly MeshFilter[] filters = new MeshFilter[Capacity];
         readonly Renderer[] renderers = new Renderer[Capacity];
         float accumulator;
         bool dirty;
@@ -24,16 +25,16 @@ namespace RiggedScale
         /// <summary>테이블 밖으로 떨어져 회수한 파편 수 (누계).</summary>
         public int RecycledCount { get; private set; }
 
-        public static DebrisPool Create(Transform parent, Vector3 tableCenter, Vector3 tableSize)
+        public static DebrisPool Create(Transform parent, NoirLook look, Vector3 tableCenter, Vector3 tableSize)
         {
             var go = new GameObject("DebrisPool");
             go.transform.SetParent(parent, false);
             var pool = go.AddComponent<DebrisPool>();
-            pool.Build(tableCenter, tableSize);
+            pool.Build(look, tableCenter, tableSize);
             return pool;
         }
 
-        void Build(Vector3 tableCenter, Vector3 tableSize)
+        void Build(NoirLook look, Vector3 tableCenter, Vector3 tableSize)
         {
             var table = new GameObject("Table Collider");
             table.transform.SetParent(transform, false);
@@ -42,9 +43,9 @@ namespace RiggedScale
 
             for (int i = 0; i < Capacity; i++)
             {
-                GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);     // BoxCollider가 붙어 나온다
-                go.name = "Debris " + i;
-                go.transform.SetParent(transform, false);
+                // 소품의 메시는 크기 1짜리라서 한 변이 1인 상자 콜라이더가 그대로 맞는다
+                GameObject go = look.Make("Debris " + i, transform, null, Skin.Painted);
+                go.AddComponent<BoxCollider>().size = Vector3.one;
                 Rigidbody rb = go.AddComponent<Rigidbody>();
                 rb.mass = 0.3f;
                 rb.useGravity = true;
@@ -53,13 +54,22 @@ namespace RiggedScale
                 rb.maxDepenetrationVelocity = 0.5f;     // 겹쳐서 생겨도 튕겨 나가지 않게
                 rb.interpolation = RigidbodyInterpolation.None;
                 bodies[i] = rb;
+                filters[i] = go.GetComponent<MeshFilter>();
                 renderers[i] = go.GetComponent<Renderer>();
                 go.SetActive(false);
             }
         }
 
-        /// <summary>파편 하나를 꺼내 던진다. 풀이 비었으면 false (그 소품은 떨어지지 않고 사라진다).</summary>
-        public bool Spawn(Vector3 position, Quaternion rotation, Vector3 size, Color color, Vector3 velocity, Vector3 angularVelocity)
+        /// <summary>보이는 물건의 자리, 모양, 색을 그대로 옮긴 파편을 던진다. 풀이 비었으면 false (그 소품은 떨어지지 않고 사라진다).</summary>
+        public bool Spawn(GameObject like, Vector3 velocity, Vector3 angularVelocity)
+        {
+            Transform t = like.transform;
+            var renderer = like.GetComponent<Renderer>();
+            return Spawn(t.position, t.rotation, t.lossyScale, like.GetComponent<MeshFilter>().sharedMesh, renderer.sharedMaterial, renderer, velocity, angularVelocity);
+        }
+
+        /// <summary>파편 하나를 꺼내 던진다. tint가 있으면 그 물건의 색과 빛을 옮긴다.</summary>
+        public bool Spawn(Vector3 position, Quaternion rotation, Vector3 size, Mesh mesh, Material material, Renderer tint, Vector3 velocity, Vector3 angularVelocity)
         {
             for (int i = 0; i < Capacity; i++)
             {
@@ -67,7 +77,10 @@ namespace RiggedScale
                 if (go.activeSelf) continue;
                 go.transform.SetPositionAndRotation(position, rotation);
                 go.transform.localScale = size;
-                BoxTint.Set(renderers[i], color);
+                filters[i].sharedMesh = mesh;
+                renderers[i].sharedMaterial = material;
+                if (tint != null) BoxTint.Copy(tint, renderers[i]);
+                else BoxTint.Glow(renderers[i], 1f);
                 go.SetActive(true);
                 bodies[i].linearVelocity = velocity;
                 bodies[i].angularVelocity = angularVelocity;

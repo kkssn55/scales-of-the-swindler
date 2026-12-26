@@ -29,7 +29,12 @@ namespace RiggedScale.Core
             if (rc.State == DealState.Countdown)
             {
                 if (rc.Phase == CountdownPhase.Running) return Clamp01(rc.StepIndex / (float)steps);
-                if (rc.Phase == CountdownPhase.RewindPlayback) return Clamp01(rc.PlaybackStep / (float)steps);
+                if (rc.Phase == CountdownPhase.RewindPlayback)
+                {
+                    // 판정 화면에서 되감으면 풀려 있던 화면이 한 프레임에 다시 조여진다: 잠깐에 걸쳐 조인다
+                    float ease = DealClock.RewindsVerdict(rc) ? V3.Step(0f, 0.12f, rc.StateTime) : 1f;
+                    return Clamp01(rc.PlaybackStep / (float)steps) * ease;
+                }
                 return 0f;
             }
             if (rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan)
@@ -225,6 +230,9 @@ namespace RiggedScale.Core
         public static float Saturation(RunController rc) { return Active(rc) ? 1f - SaturationDrop : 1f; }
 
         public static float ChromaticNow(RunController rc) { return Active(rc) ? Chromatic : 0f; }
+
+        /// <summary>R과 B를 옆으로 미는 거리 (화면 폭의 비율). 셰이더에는 세기가 아니라 이 값을 넘긴다.</summary>
+        public static float SplitUv(RunController rc) { return ChromaticNow(rc) * ChromaticUvPerUnit * 0.5f; }
 
         /// <summary>화이트 플래시의 불투명도. 재생의 마지막 0.1초에 올랐다가 내린다.</summary>
         public static float FlashAlpha(float tSec, float playbackSec)

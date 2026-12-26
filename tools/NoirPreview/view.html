@@ -1,0 +1,264 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>NoirPreview</title>
+<canvas id="c"></canvas>
+<script>
+// Unity의 그리는 순서를 그대로 흉내 낸다: 그림자 지도 → 장면(HDR, 4배 표본) → RsPost의 패스들.
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, preserveDrawingBuffer: true });
+gl.getExtension('EXT_color_buffer_float'); gl.getExtension('EXT_color_buffer_half_float'); gl.getExtension('OES_texture_float_linear');
+let programs = {}, scene = null, tex = {}, quad, motes;
+
+function compile(name, i, src) {
+  const make = (type, text) => {
+    const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(name + ' ' + i + ': ' + gl.getShaderInfoLog(s));
+    return s;
+  };
+  const p = gl.createProgram();
+  gl.attachShader(p, make(gl.VERTEX_SHADER, src.vs)); gl.attachShader(p, make(gl.FRAGMENT_SHADER, src.fs)); gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(name + ' ' + i + ' link: ' + gl.getProgramInfoLog(p));
+  const o = { p, attr: {}, names: {}, fields: [], samplers: [], blocks: [] };
+  for (let k = 0; k < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); k++) {
+    const a = gl.getActiveAttrib(p, k), n = a.name.toLowerCase();
+    const key = /vertex/.test(n) ? 'pos' : /normal/.test(n) ? 'nrm' : /color/.test(n) ? 'col' : /mat|pick/.test(n) ? 'mat' : 'uv';
+    o.attr[key] = o.names[a.name] = gl.getAttribLocation(p, a.name);
+  }
+  const blocks = gl.getProgramParameter(p, gl.ACTIVE_UNIFORM_BLOCKS);
+  for (let b = 0; b < blocks; b++) {
+    gl.uniformBlockBinding(p, b, b);
+    const ids = gl.getActiveUniformBlockParameter(p, b, gl.UNIFORM_BLOCK_ACTIVE_UNIFORM_INDICES);
+    const off = gl.getActiveUniforms(p, ids, gl.UNIFORM_OFFSET);
+    const size = gl.getActiveUniformBlockParameter(p, b, gl.UNIFORM_BLOCK_DATA_SIZE);
+    const fields = [...ids].map((id, k) => {
+      const u = gl.getActiveUniform(p, id);
+      return { name: u.name.replace(/^.*\./, '').replace(/\[0\]$/, ''), offset: off[k] / 4, size: u.size };
+    });
+    o.blocks.push({ data: new Float32Array(size / 4), buffer: gl.createBuffer(), fields });
+  }
+  for (let k = 0; k < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); k++) {
+    const u = gl.getActiveUniform(p, k);
+    if (u.type === gl.SAMPLER_2D) o.samplers.push({ loc: gl.getUniformLocation(p, u.name), key: u.name });
+  }
+  return o;
+}
+
+function use(o, values, textures) {
+  gl.useProgram(o.p);
+  o.blocks.forEach((b, i) => {
+    for (const f of b.fields) {
+      const v = values[f.name];
+      if (v === undefined) { if (!window.warned) window.warned = {}; if (!window.warned[f.name]) { window.warned[f.name] = 1; console.log('no value for ' + f.name); } continue; }
+      if (typeof v === 'number') b.data[f.offset] = v; else b.data.set(v, f.offset);
+    }
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, i, b.buffer);
+    gl.bufferData(gl.UNIFORM_BUFFER, b.data, gl.DYNAMIC_DRAW);
+  });
+  o.samplers.forEach((s, i) => {
+    const key = Object.keys(textures).find(k => s.key.includes(k + 'sampler') || s.key.endsWith(k));
+    gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, key ? textures[key] : tex.white); gl.uniform1i(s.loc, i);
+  });
+}
+
+function attribs(o, m) {
+  for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
+  const n = { pos: 3, nrm: 3, col: 4, uv: 2, mat: 4 };
+  for (const k in o.attr) { gl.bindBuffer(gl.ARRAY_BUFFER, m[k]); gl.enableVertexAttribArray(o.attr[k]); gl.vertexAttribPointer(o.attr[k], n[k], gl.FLOAT, false, 0, 0); }
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.idx);
+}
+
+function buffer(kind, data) { const b = gl.createBuffer(); gl.bindBuffer(kind, b); gl.bufferData(kind, data, gl.STATIC_DRAW); return b; }
+function texture(w, h, internal, format, type, data, wrap, filter) {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter === gl.LINEAR_MIPMAP_LINEAR ? filter : filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter === gl.NEAREST ? filter : gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
+  if (filter === gl.LINEAR_MIPMAP_LINEAR) gl.generateMipmap(gl.TEXTURE_2D);
+  return t;
+}
+function target(w, h, internal, format, type, filter) {
+  const t = texture(w, h, internal, format, type, null, gl.CLAMP_TO_EDGE, filter || gl.LINEAR), f = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+  return { t, f, w, h };
+}
+const hdr = (w, h) => target(Math.max(1, w | 0), Math.max(1, h | 0), gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT);
+function drop(o) { gl.deleteTexture(o.t); gl.deleteFramebuffer(o.f); }
+
+const get = async u => (await fetch(u)).arrayBuffer();
+
+window.load = async name => {
+  if (!quad) {
+    const src = JSON.parse(new TextDecoder().decode(await get('/shaders.json')));
+    for (const n in src) programs[n] = src[n].map((s, i) => compile(n, i, s));
+    const bytes = async n => new Uint8Array(await get('/' + n));
+    tex.white = texture(1, 1, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]), gl.REPEAT, gl.NEAREST);
+    tex.noise = texture(256, 256, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, await bytes('noise.bin'), gl.REPEAT, gl.LINEAR_MIPMAP_LINEAR);
+    tex.relief = texture(256, 256, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, await bytes('relief.bin'), gl.CLAMP_TO_EDGE, gl.LINEAR_MIPMAP_LINEAR);
+    quad = { pos: buffer(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0])), uv: buffer(gl.ARRAY_BUFFER, new Float32Array([0, 0, 2, 0, 0, 2])), idx: buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array([0, 1, 2])), n: 3 };
+    const count = 420, uv = [], pick = [], pos = [], idx = [];
+    let s = 12345; const rnd = () => (s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let i = 0; i < count; i++) {
+      const r = [rnd(), rnd(), rnd(), rnd()];
+      for (const c of [[0, 0], [0, 1], [1, 1], [1, 0]]) { uv.push(...c); pick.push(...r); pos.push(0, 0, 0); }
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+    }
+    motes = { pos: buffer(gl.ARRAY_BUFFER, new Float32Array(pos)), uv: buffer(gl.ARRAY_BUFFER, new Float32Array(uv)), mat: buffer(gl.ARRAY_BUFFER, new Float32Array(pick)), idx: buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx)), n: idx.length };
+  }
+  if (scene) for (const m of scene.meshes) for (const k of ['pos', 'nrm', 'uv', 'col', 'mat', 'idx']) gl.deleteBuffer(m[k]);
+  const raw = await get('/' + name + '.mesh'), view = new DataView(raw), meshes = [];
+  let at = 4;
+  for (let i = 0; i < view.getInt32(0, true); i++) {
+    const v = view.getInt32(at, true), n = view.getInt32(at + 4, true); at += 8;
+    const take = c => { const a = new Float32Array(raw.slice(at, at + v * c * 4)); at += v * c * 4; return buffer(gl.ARRAY_BUFFER, a); };
+    const m = { pos: take(3), nrm: take(3), uv: take(2), col: take(4), mat: take(4), n };
+    m.idx = buffer(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(raw.slice(at, at + n * 4))); at += n * 4;
+    meshes.push(m);
+  }
+  scene = JSON.parse(new TextDecoder().decode(await get('/' + name + '.json')));
+  scene.meshes = meshes;
+  return scene.shots.map(s => s.name);
+};
+
+// 열 우선 4×4
+const mul = (a, b) => { const o = new Array(16).fill(0); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) o[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k]; return o; };
+function invert(m) {
+  const [a, b, c, , d, e, f, , g, h, i, , x, y, z] = m, A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C, k = 1 / det;
+  const r = [A * k, (c * h - b * i) * k, (b * f - c * e) * k, 0, B * k, (a * i - c * g) * k, (c * d - a * f) * k, 0, C * k, (b * g - a * h) * k, (a * e - b * d) * k, 0, 0, 0, 0, 1];
+  r[12] = -(x * r[0] + y * r[4] + z * r[8]); r[13] = -(x * r[1] + y * r[5] + z * r[9]); r[14] = -(x * r[2] + y * r[6] + z * r[10]);
+  return r;
+}
+const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+// 왼손 좌표계에서 fwd를 보는 카메라: Unity의 worldToCameraMatrix처럼 앞이 −z다
+function look(pos, fwd, upHint) {
+  const r = norm(cross(upHint, fwd)), u = cross(fwd, r);
+  return { r, u, f: fwd, v: invert([...r, 0, ...u, 0, -fwd[0], -fwd[1], -fwd[2], 0, ...pos, 1]) };
+}
+const persp = (fov, aspect, n, f) => { const t = 1 / Math.tan(fov * Math.PI / 360); return [t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (n + f) / (n - f), -1, 0, 0, 2 * n * f / (n - f), 0]; };
+
+// ───── 화면의 글과 단추 ─────
+const icons = {};
+window.prepare = async files => {
+  for (const [name, file] of Object.entries(files.fonts)) { const f = new FontFace(name, `url(/${file})`); await f.load(); document.fonts.add(f); }
+  for (const id of files.icons) {
+    const raw = new Uint8ClampedArray(await get('/icon-' + id + '.bin')), n = Math.round(Math.sqrt(raw.length / 4)), img = new ImageData(n, n);
+    for (let y = 0; y < n; y++) img.data.set(raw.subarray((n - 1 - y) * n * 4, (n - y) * n * 4), y * n * 4);
+    const c = document.createElement('canvas'); c.width = c.height = n; c.getContext('2d').putImageData(img, 0, 0); icons[id] = c;
+  }
+};
+const sheet = document.createElement('canvas');
+/** 장면 위에 화면의 메시를 얹는다: HudPainter가 하는 일과 같다. 글자 그림만 Unity의 글꼴 대신 캔버스로 만든다. */
+function screen(hud, W, H) {
+  sheet.width = hud.width; sheet.height = hud.height;
+  const c = sheet.getContext('2d'); c.clearRect(0, 0, hud.width, hud.height); c.fillStyle = '#fff'; c.textBaseline = 'alphabetic'; c.fontKerning = 'none';
+  for (const [font, code, px, x, y] of hud.cells) { c.font = `${px}px "${font}"`; c.fillText(String.fromCharCode(code), x, y); }
+  const upload = (source, premultiply, filter) => {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiply);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (filter !== gl.LINEAR) gl.generateMipmap(gl.TEXTURE_2D);
+    return t;
+  };
+  const type = upload(sheet, false, gl.LINEAR);
+  if (!tex.icons) {
+    const a = document.createElement('canvas'); a.width = 1408; a.height = 704;
+    hud.icons.forEach((id, i) => { if (icons[id]) a.getContext('2d').drawImage(icons[id], i % 8 * 176 + 8, Math.floor(i / 8) * 176 + 8, 160, 160); });
+    tex.icons = upload(a, true, gl.LINEAR_MIPMAP_LINEAR);
+  }
+  const raw = Uint8Array.from(atob(hud.vertices), ch => ch.charCodeAt(0)), idx = new Uint32Array(hud.quads * 6);
+  for (let i = 0; i < hud.quads; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+  const o = programs.RsHud[0], vb = buffer(gl.ARRAY_BUFFER, raw), ib = buffer(gl.ELEMENT_ARRAY_BUFFER, idx), ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  use(o, { unity_ObjectToWorld: ident, unity_WorldToObject: ident, UNITY_MATRIX_V: ident, _WorldSpaceCameraPos: [0, 0, 0], UNITY_MATRIX_VP: ident, UNITY_MATRIX_P: [2 / W, 0, 0, 0, 0, -2 / H, 0, 0, 0, 0, 1, 0, -1, 1, 0, 1] },
+    { _FontSans: type, _FontBlack: type, _FontSerif: type, _Icons: tex.icons });
+  for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i);
+  gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  for (const [name, count, kind, at] of [['vertex', 3, gl.FLOAT, 0], ['color', 4, gl.UNSIGNED_BYTE, 12], ['uv0', 4, gl.FLOAT, 16], ['uv1', 4, gl.FLOAT, 32], ['rim', 4, gl.UNSIGNED_BYTE, 48]]) {
+    const where = o.names[Object.keys(o.names).find(n => n.toLowerCase().endsWith(name))];
+    gl.enableVertexAttribArray(where); gl.vertexAttribPointer(where, count, kind, kind !== gl.FLOAT, 52, at);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.colorMask(true, true, true, false);
+  gl.drawElements(gl.TRIANGLES, idx.length, gl.UNSIGNED_INT, 0);
+  gl.disable(gl.BLEND); gl.colorMask(true, true, true, true); gl.enable(gl.CULL_FACE);
+  gl.deleteTexture(type); gl.deleteBuffer(vb); gl.deleteBuffer(ib);
+  console.log(`화면: 사각형 ${hud.quads}개, 글자 ${hud.cells.length}자`);
+}
+
+window.draw = name => {
+  const shot = scene.shots.find(s => s.name === name), W = shot.width, H = shot.height, rig = { UNITY_MATRIX_P: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], ...shot.rig };   // P는 화면(RsHud)만 쓴다
+  canvas.width = W; canvas.height = H;
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.enable(gl.CULL_FACE); gl.frontFace(gl.CW); gl.disable(gl.BLEND);
+  const ident = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+  // 그림자 지도
+  const size = Math.round(1 / rig._RsShadowInfo[0]), kp = rig._RsKeyPos.slice(0, 3), kd = norm(rig._RsKeyDir.slice(0, 3));
+  const kc = look(kp, kd, Math.abs(kd[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0]), kfov = Math.atan(rig._RsShadowInfo[2] / 2) * 360 / Math.PI;
+  const kvp = mul(persp(kfov, 1, 0.02, 6), kc.v), bias = [0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1];
+  const shadow = target(size, size, gl.R32F, gl.RED, gl.FLOAT, gl.NEAREST), sd = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, sd); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, size, size);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, sd);
+  gl.viewport(0, 0, size, size); gl.clearColor(100, 100, 100, 100); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.disable(gl.CULL_FACE);
+  for (const d of scene.draws) if (d.casts && (!d.only || d.only.split(',').includes(name))) {
+    const o = programs.RsShadow[0]; use(o, { ...rig, unity_ObjectToWorld: d.m, unity_WorldToObject: invert(d.m), UNITY_MATRIX_VP: kvp, UNITY_MATRIX_V: kc.v, _WorldSpaceCameraPos: kp }, {});
+    attribs(o, scene.meshes[d.mesh]); gl.drawElements(gl.TRIANGLES, scene.meshes[d.mesh].n, gl.UNSIGNED_INT, 0);
+  }
+
+  // 장면
+  const fwd = norm(shot.target.map((v, i) => v - shot.pos[i])), cam = look(shot.pos, fwd, [0, 1, 0]), vp = mul(persp(shot.fov, W / H, 0.03, 20), cam.v);
+  const ms = gl.createFramebuffer(), mc = gl.createRenderbuffer(), md = gl.createRenderbuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, mc); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.RGBA16F, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, mc);
+  gl.bindRenderbuffer(gl.RENDERBUFFER, md); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.DEPTH_COMPONENT24, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, md);
+  gl.viewport(0, 0, W, H); gl.clearColor(0.002, 0.002, 0.003, 6); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+  const common = { ...rig, _RsKeyVP: mul(bias, kvp), UNITY_MATRIX_VP: vp, UNITY_MATRIX_V: cam.v, _WorldSpaceCameraPos: shot.pos };
+  const maps = { _RsShadowMap: shadow.t, _RsNoise: tex.noise, _RsRelief: tex.relief, _MainTex: tex.white };
+  const put = (d, pass) => {
+    const o = programs[d.shader][pass];
+    use(o, { ...common, unity_ObjectToWorld: d.m, unity_WorldToObject: invert(d.m), _Color: [...d.color, 1], _Heat: [...d.heat, 0], _Wash: [0, 0, 0, 0], _Kind: d.skin, _Dim: d.dim, _Glow: d.glow, _Rim: 1, ...d.set }, maps);
+    attribs(o, scene.meshes[d.mesh]); gl.drawElements(gl.TRIANGLES, scene.meshes[d.mesh].n, gl.UNSIGNED_INT, 0);
+  };
+  const here = d => !d.only || d.only.split(',').includes(name);
+  for (const d of scene.draws) if (d.shader !== 'RsGhost' && d.shader !== 'RsPuff' && here(d)) { gl.cullFace(d.shader === 'RsOutline' ? gl.FRONT : gl.BACK); put(d, 0); }
+  gl.cullFace(gl.BACK);
+  // 비치는 것: 깊이만 채우고, 그 위에 한 겹만 섞는다
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-1, -1);
+  for (const d of scene.draws) if (d.shader === 'RsGhost' && here(d)) {
+    gl.colorMask(false, false, false, false); put(d, 0);
+    gl.colorMask(true, true, true, false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); put(d, 1);
+    gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(true, true, true, true);
+  }
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.colorMask(true, true, true, false); gl.disable(gl.CULL_FACE);
+  for (const d of scene.draws) if (d.shader === 'RsPuff' && here(d)) put(d, 0);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.depthMask(false); gl.colorMask(true, true, true, false); gl.disable(gl.CULL_FACE);
+  { const o = programs.RsMote[0]; use(o, common, maps); attribs(o, motes); gl.drawElements(gl.TRIANGLES, motes.n, gl.UNSIGNED_INT, 0); }
+  gl.disable(gl.BLEND); gl.depthMask(true); gl.colorMask(true, true, true, true); gl.disable(gl.DEPTH_TEST);
+
+  const color = hdr(W, H);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, color.f);
+  gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+
+  // 후처리
+  const tan = Math.tan(shot.fov * Math.PI / 360);
+  const post = { ...common, unity_ObjectToWorld: ident, unity_WorldToObject: ident, UNITY_MATRIX_VP: ident, _RsCamPos: [...shot.pos, tan], _RsCamRight: [...cam.r, W / H], _RsCamUp: [...cam.u, 0], _RsCamFwd: [...cam.f, 0] };
+  const blit = (src, dst, pass, more) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.f : null); gl.viewport(0, 0, dst ? dst.w : W, dst ? dst.h : H);
+    const o = programs.RsPost[pass]; use(o, { ...post, _MainTex_TexelSize: [1 / src.w, 1 / src.h, src.w, src.h] }, { ...maps, _MainTex: src.t, ...more });
+    attribs(o, quad); gl.drawElements(gl.TRIANGLES, 3, gl.UNSIGNED_INT, 0);
+  };
+  const half = hdr(W / 2, H / 2), bokeh = hdr(W / 2, H / 2), beams = hdr(W / 2, H / 2), soft = hdr(W / 2, H / 2), bright = hdr(W / 2, H / 2);
+  blit(color, half, 0); blit(half, bokeh, 1); blit(color, beams, 2); blit(beams, soft, 4); blit(half, bright, 3);
+  const down = [bright]; const up = [];
+  for (let i = 1; i < 6; i++) { const t = hdr(W / 2 >> i, H / 2 >> i); blit(down[i - 1], t, 4); down.push(t); }
+  let low = down[5];
+  for (let i = 4; i >= 0; i--) { const t = hdr(down[i].w, down[i].h); blit(low, t, 5, { _RsBloom: down[i].t }); up.push(t); low = t; }
+  blit(color, null, 6, { _RsBokeh: bokeh.t, _RsBeams: soft.t, _RsBloom: low.t });
+  if (shot.hud) screen(shot.hud, W, H);
+  const url = canvas.toDataURL('image/png');
+  [shadow, color, half, bokeh, beams, soft, bright, ...down.slice(1), ...up].forEach(drop);
+  gl.deleteFramebuffer(ms); [mc, md, sd].forEach(r => gl.deleteRenderbuffer(r));
+  return url;
+};
+</script>

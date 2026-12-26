@@ -17,6 +17,13 @@ namespace RiggedScale.Core
         public bool Rotated { get; private set; }
         public int WalkDir { get; private set; }
 
+        bool carried;
+        /// <summary>단추를 뗀 채로 들고 있는가: 가방의 소품을 눌러서 집었거나, 끄는 도중에 창을 떠났다. 다음에 누르는 자리에 놓는다. 드래그가 끝나면 저절로 풀린다.</summary>
+        public bool Carried { get { return Active && carried; } }
+
+        /// <summary>단추를 떼도 손에 붙어 있게 한다.</summary>
+        public void Carry() { carried = Active; }
+
         public DragSession(RunController rc) { this.rc = rc; }
 
         public ItemDef Def { get { return Active ? rc.layout.DefOf(Uid) : null; } }
@@ -25,6 +32,7 @@ namespace RiggedScale.Core
         public bool Begin(int uid)
         {
             Active = false;
+            carried = false;
             if (rc.State != DealState.Placement) return false;
             ItemDef def = rc.layout.DefOf(uid);
             if (def == null) return false;
@@ -102,10 +110,54 @@ namespace RiggedScale.Core
     {
         public Vec3f pos;
         public bool holdingStamp;       // 도장을 들고 있다
+        public bool taking;             // 성사: 금괴를 쥐고 가져간다
         public bool tapping;            // 소품을 두드리는 중
         public bool snatching;          // 천을 잡아채 물러나는 중 (2단계 명세 4.1)
         public bool snapping;           // 의심 75% 이상: 손가락을 탁탁 튕긴다
         public CounterKind presenting;  // 거래 소개에서 꺼내 보이는 카운터
+    }
+
+    /// <summary>
+    /// 상태가 바뀌어도 끊기지 않는 연출의 시각. 판정 화면을 언제 넘기든 손과 등과 배는 판정이 난 때부터 센 시각으로 하던 일을 마친다.
+    /// 되감기에서는 무엇을 보다가 되감았는지를 기록에서 알아낸다.
+    /// </summary>
+    public static class DealClock
+    {
+        /// <summary>판정이 난 뒤로 흐른 시간 (초). 이번 거래의 판정이 아직 없으면 −1.</summary>
+        public static float Verdict(RunController rc)
+        {
+            if (rc.Result == null) return -1f;
+            switch (rc.State)
+            {
+                case DealState.CollapseJudge: return rc.StateTime;
+                case DealState.Maintenance:
+                case DealState.ActSettlement: return rc.SinceVerdict;
+                case DealState.RunOver:
+                case DealState.TrueEnding: return rc.SinceVerdict + rc.StateTime;      // SinceVerdict는 여기서 멈춰 있다
+                default: return -1f;
+            }
+        }
+
+        public static bool Rewinding(RunController rc) { return rc.State == DealState.Countdown && rc.Phase == CountdownPhase.RewindPlayback; }
+
+        /// <summary>
+        /// 지금의 되감기가 판정 화면에서 시작했는가 (그때의 시각은 rc.SinceVerdict에 멈춰 있다). 3초 도중에 되감았으면 false.
+        /// 끝까지 돌았거나, 넘어간 각도이거나, 밀수품이 들킨 기록이면 판정이 난 것이다.
+        /// </summary>
+        public static bool RewindsVerdict(RunController rc)
+        {
+            int n = rc.recorder.Count;
+            if (!Rewinding(rc) || n == 0) return false;
+            return n >= rc.CountdownSteps || Math.Abs(rc.recorder.ThetaAt(n - 1)) >= rc.boss.collapseDeg
+                || rc.boss.voidOnExposedContraband && rc.CountdownModel.CountExposedContraband(rc.ClothStripped) > 0;
+        }
+
+        /// <summary>되감기에서 손과 몸이 제자리로 돌아가는 데 쓰는 시간. 재생이 한순간이면 배치로 넘어가서 마저 돌아간다 (StageGlue).</summary>
+        public static float RewindReturnSec(RunController rc)
+        {
+            float p = rc.RewindPlaybackSec;
+            return p < 0.12f ? 0.30f : Math.Min(0.35f, p);
+        }
     }
 
     /// <summary>
@@ -115,18 +167,27 @@ namespace RiggedScale.Core
     public static class BossChoreography
     {
         public const float WeightPlaceFraction = 0.8f;      // 소개 연출의 앞 80% 동안 추를 놓는다
-        public const int StampDescendStep = 230;            // 2.3초부터 내려와 2.5초에 닿는다
+        public const int StampDescendSteps = 20;            // 도장 구간이 시작되기 0.2초 전부터 종이 바로 위까지 내려온다
+        public const int StampSlamSteps = 14;               // 3초의 마지막 0.14초: 살짝 들었다가 내리찍는다
         public const float TableTopY = -0.305f;
-        public const float StampDownY = -0.285f;
+        public const float StampDownY = -0.285f;            // 종이에 닿은 높이
+        public const float StampHoverY = -0.245f;           // 도장 구간 내내 여기서 떨고 있다
         public const float StampUpY = -0.12f;
+        public const float StampHoldSec = 0.08f;            // 찍은 채로 멈춰 있는 시간 (히트스톱)
+        public const float StampLiftSec = 0.24f;            // 도장을 떼는 때
         public const float TakeStartSec = 0.4f;             // 성사: 0.4초에 금괴를 잡고 1.0초까지 가져간다
         public const float TakeEndSec = 1.0f;
+        const float TakeReachSec = 0.08f;                   // 도장이 눌려 있는 동안 왼손이 접시로 떠난다
+        const float WithdrawSec = 0.30f;                    // 접시에서, 또는 도장을 들고 제자리로 물러나는 시간
+        /// <summary>추 하나의 시간 중 앞의 이만큼은 빈손이 추 자리로 돌아오는 데 쓴다. 추가 닿는 때(WeightLandSec)는 그대로다.</summary>
+        public const float IntroReachFraction = 0.4f;
 
         public static readonly Vec3f LeftRest = new Vec3f(-0.45f, -0.29f, 0.30f);
         public static readonly Vec3f RightRest = new Vec3f(-0.15f, -0.29f, 0.30f);
         public static readonly Vec3f WeightTray = new Vec3f(-0.30f, -0.28f, 0.34f);     // 추를 꺼내 오는 자리
-        public static readonly Vec3f StampSpot = new Vec3f(0f, StampUpY, 0.24f);
+        public static readonly Vec3f StampSpot = new Vec3f(-0.115f, StampUpY, -0.212f);  // 저울 앞, 플레이어가 보는 자리
         public static readonly Vec3f PlayerPanHover = new Vec3f(ScaleGeometry.PanCenterX, -0.02f, 0f);
+        public static readonly Vec3f PlayerPanGrab = new Vec3f(ScaleGeometry.PanCenterX, -0.045f, 0f);    // 금괴를 움켜쥐는 자리
         public static readonly Vec3f TakeTarget = new Vec3f(-0.30f, -0.22f, 0.36f);
 
         static float Clamp01(float v) { return v < 0f ? 0f : (v > 1f ? 1f : v); }
@@ -146,9 +207,16 @@ namespace RiggedScale.Core
             if (rc.State != DealState.DealIntro) return 1f;
             int n = rc.Round.weights.Length;
             if (n == 0) return 1f;
-            float per = rc.rules.dealIntroSec * WeightPlaceFraction / n;
+            float per = rc.DealIntroSec * WeightPlaceFraction / n;
             if (per <= 0f) return 1f;
-            return Clamp01((rc.StateTime - index * per) / per);
+            float reach = per * IntroReachFraction;
+            return Clamp01((rc.StateTime - index * per - reach) / (per - reach));
+        }
+
+        /// <summary>정품 추 index가 접시에 닿는 때 (소개가 시작된 뒤 초).</summary>
+        public static float WeightLandSec(RunController rc, int index)
+        {
+            return rc.DealIntroSec * WeightPlaceFraction * (index + 1) / Math.Max(1, rc.Round.weights.Length);
         }
 
         /// <summary>정품 추가 접시에 놓였을 때의 위치.</summary>
@@ -171,33 +239,185 @@ namespace RiggedScale.Core
             return pos;
         }
 
-        /// <summary>성사 때 보스가 금괴를 가져가는 정도 (0~1).</summary>
+        /// <summary>
+        /// 거래 소개의 오른손이 빈손으로 가는 길: from번째 추를 놓은 자리에서 to번째 추가 놓인 자리로. −1은 쉬는 자리다.
+        /// 추를 들고 가는 동안에는 false.
+        /// </summary>
+        public static bool IntroReach(RunController rc, out int from, out int to, out float k)
+        {
+            from = to = -1;
+            k = 1f;
+            int n = rc.Round.weights.Length;
+            if (rc.State != DealState.DealIntro || n == 0) return true;
+            float end = rc.DealIntroSec * WeightPlaceFraction, per = end / n, t = rc.StateTime;
+            if (per <= 0f) return true;
+            if (t >= end)
+            {
+                from = n - 1;
+                k = Smooth((t - end) / Math.Max(0.05f, Math.Min(WithdrawSec, rc.DealIntroSec - end)));
+                return true;
+            }
+            to = Math.Min(n - 1, (int)(t / per));
+            from = to - 1;
+            k = Smooth((t - to * per) / (per * IntroReachFraction));
+            return k < 1f;
+        }
+
+        /// <summary>성사 때 보스의 왼손이 금괴를 가져가는 정도 (0~1).</summary>
         public static float TakeProgress(RunController rc)
         {
-            if (rc.State != DealState.CollapseJudge || rc.Result == null || rc.Result.outcome != DealOutcome.Success) return 0f;
-            return Smooth((rc.StateTime - TakeStartSec) / (TakeEndSec - TakeStartSec));
+            float t = DealClock.Verdict(rc);
+            return t < 0f || rc.Result.outcome != DealOutcome.Success ? 0f : Smooth((t - TakeStartSec) / (TakeEndSec - TakeStartSec));
+        }
+
+        /// <summary>가져가는 금괴와 그것을 쥔 손이 그리는 호의 높이 (m).</summary>
+        public static float TakeArc(float progress) { return 0.10f * 4f * progress * (1f - progress); }
+
+        public const float StampFetchSec = 0.35f;           // 3초가 시작되면 도장을 들고 종이 위로 온다
+        const float StampLiftM = 0.075f, StampWindM = 0.050f;
+
+        /// <summary>
+        /// 3초의 스텝에서 도장의 높이. 도장 구간이 시작될 때 종이 바로 위에 닿을 듯 내려와 있고,
+        /// 끝으로 갈수록 떨다가 마지막 0.14초에 살짝 들어 내리찍는다. 스텝이 steps가 되는 순간 종이에 닿는다.
+        /// </summary>
+        public static float StampY(int step, int stampStart, int steps)
+        {
+            float down = Smooth((step - (stampStart - StampDescendSteps)) / (float)StampDescendSteps);
+            float y = StampUpY + (StampHoverY - StampUpY) * down;
+            if (step <= stampStart) return y;
+            int left = steps - step;
+            if (left >= StampSlamSteps)
+            {
+                float nerve = (step - stampStart) / (float)Math.Max(1, steps - stampStart);
+                return y + 0.0022f * nerve * (float)Math.Sin(step * 1.7);
+            }
+            // 앞 절반 넘게는 들어 올리고, 나머지에 떨어진다
+            float k = 1f - left / (float)StampSlamSteps;
+            if (k < 0.62f) return y + StampWindM * Smooth(k / 0.62f);
+            float fall = (k - 0.62f) / 0.38f;
+            return y + StampWindM + (StampDownY - y - StampWindM) * fall * fall;
+        }
+
+        // ───── 구간마다의 손. 다음 구간은 앞 구간이 끝난 자리에서 이어받는다 ─────
+
+        static Vec3f Arc(Vec3f a, Vec3f b, float k, float high)
+        {
+            Vec3f p = Lerp(a, b, k);
+            p.y += high * (float)Math.Sin(Math.PI * k);
+            return p;
+        }
+
+        /// <summary>이번 검사에서 보스가 두드리는가. 종이 울리는 순간 정해진다 (RunController.Knocked는 검사가 끝날 때에야 켜진다).</summary>
+        public static bool Knocks(RunController rc) { return rc.TraceSumAtBell >= rc.boss.traceKnockAt && !Uncovers(rc); }
+        /// <summary>이번 검사에서 왼손이 천을 잡는가. 종이 울리는 순간 정해진다.</summary>
+        public static bool Uncovers(RunController rc) { return rc.TraceSumAtBell >= rc.boss.traceUncoverAt; }
+
+        /// <summary>두드리는 손이 내려간 깊이 (m). 두드리는 검사가 아니면 0.</summary>
+        public static float KnockDrop(RunController rc) { return Knocks(rc) ? 0.04f * BossFx.KnockDip(rc.StateTime) : 0f; }
+
+        /// <summary>검사: 왼손이 플레이어 접시 위로 와서 살핀다. 흔적 합 2~3이면 두드리고, 4면 천을 잡는다.</summary>
+        static Vec3f InspectLeft(RunController rc, float t)
+        {
+            Vec3f p = Lerp(LeftRest, PlayerPanHover, Smooth(t / 0.3f));
+            if (Uncovers(rc)) p.y -= 0.05f * Smooth((t - 0.5f) / 0.3f);
+            else if (Knocks(rc)) p.y -= 0.04f * BossFx.KnockDip(t);
+            return p;
+        }
+
+        /// <summary>3초의 run초: 살피던 왼손이 물러난다. 천을 벗겼으면 그 천을 잡아채 더 빨리 물러난다.</summary>
+        static Vec3f RunLeft(RunController rc, float run)
+        {
+            bool cloth = rc.ClothStripped;
+            return Arc(InspectLeft(rc, rc.rules.inspectionSec), LeftRest, Smooth(run / (cloth ? BossFx.SnatchSec : WithdrawSec)), cloth ? 0.10f : 0.05f);
+        }
+
+        /// <summary>오른손이 도장을 들고 와 도장 구간에 맞춰 종이 바로 위까지 내려오고, 3초가 끝나는 스텝에 내리찍는다.</summary>
+        static Vec3f RunRight(RunController rc, float run, int step)
+        {
+            var at = new Vec3f(StampSpot.x, StampY(step, rc.StampStartStep, rc.CountdownSteps), StampSpot.z);
+            return Lerp(RightRest, at, Smooth(run / StampFetchSec));
+        }
+
+        /// <summary>판정 뒤 t초의 왼손. 성사면 접시로 가서 금괴를 쥐고(0.4초) 제 앞으로 가져가고(1.0초), 실패면 테이블을 내리친다.</summary>
+        static Vec3f VerdictLeft(RunController rc, float t, DealOutcome outcome, int steps)
+        {
+            if (outcome == DealOutcome.Success)
+            {
+                if (t < TakeStartSec) return Arc(LeftRest, PlayerPanGrab, Smooth((t - TakeReachSec) / (TakeStartSec - TakeReachSec)), 0.05f);
+                float k = Smooth((t - TakeStartSec) / (TakeEndSec - TakeStartSec));
+                Vec3f taking = Lerp(PlayerPanGrab, TakeTarget, k);
+                taking.y += TakeArc(k);
+                return Lerp(taking, LeftRest, Smooth((t - TakeEndSec) / WithdrawSec));
+            }
+            if (outcome == DealOutcome.Forfeit) return LeftRest;
+            Vec3f from = steps > 0 ? RunLeft(rc, steps * ScaleGeometry.Dt) : outcome == DealOutcome.Voided ? InspectLeft(rc, rc.rules.inspectionSec) : LeftRest;
+            return Arc(from, LeftRest, Smooth(t / 0.35f), 0.10f);
+        }
+
+        /// <summary>판정 뒤 t초의 오른손. 찍은 채로 히트스톱만큼 눌러 있다가 떼고, 도장을 쥔 채 물러난다. 찍기 전에 무너졌으면 있던 높이에서 그대로 거둔다.</summary>
+        static Vec3f VerdictRight(RunController rc, float t, int steps, out bool holding)
+        {
+            holding = false;
+            if (steps <= 0) return RightRest;
+            if (steps < rc.CountdownSteps)
+            {
+                holding = t < WithdrawSec;
+                return Lerp(RunRight(rc, steps * ScaleGeometry.Dt, steps), RightRest, Smooth(t / WithdrawSec));
+            }
+            var at = new Vec3f(StampSpot.x, StampDownY + StampLiftM * Smooth((t - StampHoldSec) / (StampLiftSec - StampHoldSec)), StampSpot.z);
+            holding = t < StampLiftSec + WithdrawSec;
+            return Lerp(at, RightRest, Smooth((t - StampLiftSec) / WithdrawSec));
+        }
+
+        /// <summary>되감기: 있던 자리에서 출발해 왼손은 물러나고, 오른손은 도장을 종이에서 떼어 거꾸로 거둔다. 재생이 끝날 때 둘 다 제자리에 있다.</summary>
+        static void RewindHands(RunController rc, ref HandPose left, ref HandPose right)
+        {
+            int steps = rc.recorder.Count;
+            if (steps == 0) return;
+            float t = rc.StateTime, all = rc.RewindPlaybackSec, back = Smooth(t / DealClock.RewindReturnSec(rc));
+            bool verdict = DealClock.RewindsVerdict(rc), held;
+            Vec3f l = verdict ? VerdictLeft(rc, rc.SinceVerdict, DealOutcome.Unlevel, steps) : RunLeft(rc, steps * ScaleGeometry.Dt);
+            Vec3f r = verdict ? VerdictRight(rc, rc.SinceVerdict, steps, out held) : RunRight(rc, steps * ScaleGeometry.Dt, steps);
+            left.pos = Lerp(l, LeftRest, back);
+            if (steps < 100)
+            {
+                right.pos = Lerp(r, RightRest, back);
+                right.holdingStamp = back < 1f;
+                return;
+            }
+            // 넉넉한 재생: 도장이 종이 위로 되돌아가 올라갔다가 물러난다. 내리찍는 순간은 거꾸로 돌리면 튀므로 뺀다
+            int step = Math.Min(rc.PlaybackStep, rc.CountdownSteps - StampSlamSteps);
+            var spot = new Vec3f(StampSpot.x, StampY(step, rc.StampStartStep, rc.CountdownSteps), StampSpot.z);
+            float away = Smooth((t - 0.58f * all) / (0.40f * all));
+            right.pos = Lerp(Lerp(r, spot, Smooth(t / (0.34f * all))), RightRest, away);
+            right.holdingStamp = away < 1f;
         }
 
         public static void Hands(RunController rc, out HandPose left, out HandPose right)
         {
             left = new HandPose { pos = LeftRest };
             right = new HandPose { pos = RightRest };
-            float t = rc.StateTime;
+            float t = rc.StateTime, verdict = DealClock.Verdict(rc);
+            if (verdict >= 0f)
+            {
+                DealResult r = rc.Result;
+                int steps = r.countdownRan ? r.stepsRun : 0;
+                left.pos = VerdictLeft(rc, verdict, r.outcome, steps);
+                left.taking = r.outcome == DealOutcome.Success && verdict >= TakeStartSec && verdict < TakeEndSec;
+                right.pos = VerdictRight(rc, verdict, steps, out right.holdingStamp);
+                return;
+            }
 
             switch (rc.State)
             {
                 case DealState.DealIntro:
                 {
-                    // 오른손이 지금 놓는 추를 들고 간다
-                    int n = rc.Round.weights.Length;
-                    for (int i = 0; i < n; i++)
-                    {
-                        float p = WeightProgress(rc, i);
-                        if (p <= 0f || p >= 1f) continue;
-                        Vec3f w = WeightPosition(rc, i);
-                        right.pos = new Vec3f(w.x, w.y + 0.03f, w.z + 0.02f);
-                        break;
-                    }
+                    // 오른손이 추를 하나씩 들고 가고, 그 사이에는 빈손으로 다음 추를 가지러 온다
+                    int from, to;
+                    float k;
+                    if (IntroReach(rc, out from, out to, out k))
+                        right.pos = Lerp(from < 0 ? RightRest : OnWeight(WeightCell(rc.Round.weights[from])), to < 0 ? RightRest : OnWeight(WeightTray), k);
+                    else right.pos = OnWeight(WeightPosition(rc, to));
                     // 켜져 있는 Lv.2 카운터가 있으면 왼손이 그것을 꺼내 보인다 (백열등, 청진기, 나무판, 성화, 봉인)
                     CounterKind showing = BossFx.Presenting(rc);
                     if (showing != CounterKind.None)
@@ -220,60 +440,23 @@ namespace RiggedScale.Core
                 case DealState.Countdown:
                     if (rc.Phase == CountdownPhase.Inspection)
                     {
-                        // 왼손이 플레이어 접시 위로 와서 살핀다. 흔적 합 2~3이면 두드리고, 4면 천을 잡는다.
-                        left.pos = Lerp(LeftRest, PlayerPanHover, Smooth(t / 0.3f));
-                        int trace = rc.TraceSumAtBell;
-                        if (trace >= rc.boss.traceUncoverAt)
-                        {
-                            left.pos.y -= 0.05f * Smooth((t - 0.5f) / 0.3f);
-                        }
-                        else if (trace >= rc.boss.traceKnockAt && t >= BossFx.KnockStartSec)
-                        {
-                            // 접시를 세 번 두드린다
-                            left.tapping = true;
-                            left.pos.y -= 0.04f * BossFx.KnockDip(t);
-                        }
+                        left.pos = InspectLeft(rc, t);
+                        left.tapping = Knocks(rc) && t >= BossFx.KnockStartSec;
                     }
                     else if (rc.Phase == CountdownPhase.Running)
                     {
-                        // 천을 벗겼으면 왼손이 그 천을 잡아채 0.25초에 물러난다
-                        float run = t - rc.rules.inspectionSec;
-                        if (rc.ClothStripped && run >= 0f && run < BossFx.SnatchSec)
-                        {
-                            float k = Smooth(run / BossFx.SnatchSec);
-                            Vec3f from = new Vec3f(PlayerPanHover.x, PlayerPanHover.y - 0.05f, PlayerPanHover.z);
-                            left.snatching = true;
-                            left.pos = Lerp(from, LeftRest, k);
-                            left.pos.y += 0.10f * (float)Math.Sin(Math.PI * k);
-                        }
-                        // 오른손이 도장을 들고 있다가 2.3초부터 내려와 2.5~3.0초 동안 찍는다
+                        float run = Math.Max(0f, t - rc.rules.inspectionSec);
+                        left.pos = RunLeft(rc, run);
+                        left.snatching = rc.ClothStripped && run < BossFx.SnatchSec;
                         right.holdingStamp = true;
-                        float down = Smooth((rc.StepIndex - StampDescendStep) / (float)(rc.boss.stampWindowStartStep - StampDescendStep));
-                        right.pos = new Vec3f(StampSpot.x, StampUpY + (StampDownY - StampUpY) * down, StampSpot.z);
+                        right.pos = RunRight(rc, run, rc.StepIndex);
                     }
-                    else
-                    {
-                        right.holdingStamp = true;
-                        right.pos = StampSpot;
-                    }
-                    break;
-
-                case DealState.CollapseJudge:
-                    if (rc.Result == null) break;
-                    if (rc.Result.outcome == DealOutcome.Success)
-                    {
-                        // 접시로 가서 금괴를 잡고 (0.4초) 보스 쪽으로 가져간다 (1.0초)
-                        if (t < TakeStartSec) right.pos = Lerp(RightRest, PlayerPanHover, Smooth(t / TakeStartSec));
-                        else right.pos = Lerp(PlayerPanHover, TakeTarget, TakeProgress(rc));
-                    }
-                    else if (rc.Result.outcome != DealOutcome.Forfeit)
-                    {
-                        // 실패: 왼손으로 테이블을 내리친다
-                        left.pos.y += 0.10f * (float)Math.Sin(Math.PI * Clamp01(t / 0.35f));
-                    }
+                    else RewindHands(rc, ref left, ref right);
                     break;
             }
         }
+
+        static Vec3f OnWeight(Vec3f w) { return new Vec3f(w.x, w.y + 0.03f, w.z + 0.02f); }
     }
 
     /// <summary>
@@ -328,6 +511,16 @@ namespace RiggedScale.Core
             k = k * k * (3f - 2f * k);
             return finalDeg + (target - finalDeg) * k;
         }
+
+        public const float RewindSec = 0.14f;
+
+        /// <summary>되감는 동안의 빔 각도. 판정 화면에서 되감으면 넘어가던 자리에서 0.14초에 기록으로 돌아온다.</summary>
+        public static float RewindAngle(RunController rc)
+        {
+            float now = rc.CurrentThetaDeg;
+            if (!DealClock.RewindsVerdict(rc) || rc.StateTime >= RewindSec) return now;
+            return V3.Mix(BeamAngle(rc.recorder.ThetaAt(rc.recorder.Count - 1), ImpactFx.FxTime(rc.SinceVerdict)), now, V3.Step(0f, RewindSec, rc.StateTime));
+        }
     }
 
     /// <summary>
@@ -351,50 +544,43 @@ namespace RiggedScale.Core
 
         public void Clear() { ByUser = false; ByFocus = false; }
     }
+
     /// <summary>
-    /// 임시 화면의 배치 규칙. 양옆 패널이 천칭을 가리지 않게 패널 배율과 카메라 시야각을 함께 정한다.
-    /// 패널은 화면 높이에 비례해 줄이되 글자를 읽을 수 있게 0.6배에서 멈추고,
-    /// 그래도 패널 사이가 좁으면 카메라 시야각을 넓혀 천칭을 그 사이에 넣는다.
+    /// 화면의 배치 규칙. 글과 단추는 높이 900을 기준으로 놓고 창의 크기에 맞춰 통째로 늘이고 줄인다.
+    /// 옆 패널이 없으므로 저울이 화면을 넓게 쓴다. 세로로 긴 창에서는 두 접시가 다 들어올 때까지 시야각을 넓힌다.
     /// </summary>
     public static class HudLayout
     {
-        public const float LeftWidth = 310f;        // 화면 단위 (배율을 곱하면 픽셀)
-        public const float RightWidth = 320f;
-        public const float Margin = 10f;
-        public const float Pad = 12f;               // 패널과 접시 사이에 남기는 틈
-        public const float DesignHeight = 900f;
-        public const float MinScale = 0.6f;
+        public const float Margin = 16f;            // 무대와 화면 가장자리 사이에 남기는 틈 (화면 단위)
+        public const float DesignHeight = 900f;     // 화면의 글과 단추는 이 높이를 기준으로 놓는다
+        public const float MinWidth = 1180f;        // 가로가 이보다 좁으면 가로에 맞춰 줄인다 (글과 단추가 겹치지 않게)
+        public const float MinScale = 0.4f;
         public const float BaseFovDeg = 40f;
         public const float MaxFovDeg = 75f;
 
-        // 카메라 자리와 바라보는 곳 (PrototypeGame이 그대로 쓴다)
-        public static readonly Vec3f CameraPos = new Vec3f(0f, 0.55f, -1.05f);
-        public static readonly Vec3f CameraTarget = new Vec3f(0f, -0.08f, 0f);
+        // 카메라 자리와 바라보는 곳. 저울의 발이 화면 아래쪽 가방 판의 바로 위에 온다
+        public static readonly Vec3f CameraPos = new Vec3f(0f, 0.415f, -1.29f);
+        public static readonly Vec3f CameraTarget = new Vec3f(0f, -0.134f, 0f);
 
         const float Deg2Rad = (float)(Math.PI / 180.0);
 
-        public static float Scale(float screenHeight)
+        /// <summary>화면 단위 하나가 몇 픽셀인가.</summary>
+        public static float Scale(float screenWidth, float screenHeight)
         {
-            float s = screenHeight / DesignHeight;
+            float s = Math.Min(screenHeight / DesignHeight, screenWidth / MinWidth);
             return s < MinScale ? MinScale : s;
-        }
-
-        /// <summary>넓은 쪽 패널이 화면 가장자리에서 차지하는 폭 (픽셀).</summary>
-        public static float PanelPx(float screenHeight)
-        {
-            return (Margin + (LeftWidth > RightWidth ? LeftWidth : RightWidth)) * Scale(screenHeight);
         }
 
         /// <summary>
         /// 카메라 공간에서 무대(두 접시)의 가장 바깥 점이 x ÷ 깊이로 얼마인가.
-        /// 접시 끝 ±0.40 m, 카메라에 가까운 모서리 z = −0.10 m, 접시 면 높이.
+        /// 접시의 테 ±0.45 m, 카메라에 가까운 쪽 z = −0.06 m, 사슬에 매달린 접시의 높이 (StageGeometry).
         /// </summary>
         public static float StageRatio()
         {
             float fx = CameraTarget.x - CameraPos.x, fy = CameraTarget.y - CameraPos.y, fz = CameraTarget.z - CameraPos.z;
             float len = (float)Math.Sqrt(fx * fx + fy * fy + fz * fz);
             fx /= len; fy /= len; fz /= len;
-            float px = ScaleGeometry.PanCenterX + 0.10f, py = -ScaleGeometry.PanDrop, pz = -0.10f;
+            float px = ScaleGeometry.PanCenterX + StageGeometry.PanRimR, py = -ScaleGeometry.PanDrop - StageGeometry.PanSink, pz = -0.06f;
             float depth = (px - CameraPos.x) * fx + (py - CameraPos.y) * fy + (pz - CameraPos.z) * fz;
             return (px - CameraPos.x) / depth;
         }
@@ -405,10 +591,10 @@ namespace RiggedScale.Core
             return StageRatio() / (float)Math.Tan(fovDeg * 0.5f * Deg2Rad) * screenHeight * 0.5f;
         }
 
-        /// <summary>패널 사이에 무대가 들어가는 가장 좁은 세로 시야각 (도). 기본 40°보다 좁히지는 않는다.</summary>
+        /// <summary>두 접시가 화면에 다 들어가는 가장 좁은 세로 시야각 (도). 기본 40°보다 좁히지는 않는다.</summary>
         public static float FovDeg(float screenWidth, float screenHeight)
         {
-            float free = screenWidth * 0.5f - PanelPx(screenHeight) - Pad * Scale(screenHeight);
+            float free = screenWidth * 0.5f - Margin * Scale(screenWidth, screenHeight);
             if (free <= 1f) return MaxFovDeg;
             float needTan = StageRatio() * screenHeight * 0.5f / free;
             float baseTan = (float)Math.Tan(BaseFovDeg * 0.5f * Deg2Rad);
@@ -416,14 +602,10 @@ namespace RiggedScale.Core
             return fov > MaxFovDeg ? MaxFovDeg : fov;
         }
 
-        /// <summary>
-        /// 이 창 크기에서 패널이 접시를 가리지 않고 틈(Pad)까지 남는가. 가로가 아주 좁은 창에서는 false다.
-        /// 시야각을 정하는 식(FovDeg)과 같은 기준이다.
-        /// </summary>
+        /// <summary>이 창 크기에서 두 접시가 틈까지 남기고 다 보이는가. 세로로 아주 긴 창에서는 false다.</summary>
         public static bool Fits(float screenWidth, float screenHeight)
         {
-            float fov = FovDeg(screenWidth, screenHeight);
-            return StageEdgePx(screenHeight, fov) <= screenWidth * 0.5f - PanelPx(screenHeight) - Pad * Scale(screenHeight) + 0.5f;
+            return StageEdgePx(screenHeight, FovDeg(screenWidth, screenHeight)) <= screenWidth * 0.5f - Margin * Scale(screenWidth, screenHeight) + 0.5f;
         }
     }
 
@@ -446,28 +628,41 @@ namespace RiggedScale.Core
             return -1;
         }
 
+        /// <summary>파도의 시각 (초). 판정이 난 뒤에도 배는 흔들리던 대로 흔들린다.</summary>
+        static float WaveSec(RunController rc)
+        {
+            int step = ShownStep(rc);
+            float t = DealClock.Verdict(rc);
+            if (t >= 0f) return rc.Result.countdownRan ? (rc.recorder.Count - 1) * ScaleGeometry.Dt + t : 0f;
+            return step > 0 ? step * ScaleGeometry.Dt : 0f;
+        }
+
+        static float WaveDeg(RunController rc, float t) { return ScaleModel.FloorTiltRad(t, rc.Mods.envPhase) * (float)(180.0 / Math.PI); }
+
         /// <summary>
         /// 밀수선의 바닥 기울기 φ (도). 배치 중에는 시간이 멈춰 있어 DealIntro에서 정한 위상 그대로다.
         /// 카메라는 −φ만큼 롤하고 선실 등불도 −φ만큼 기울어서, 화면에서는 등불이 곧게 서고 방이 기운다.
+        /// 판정 뒤에는 파도를 이어 타다가, 정비가 길어지면 잔잔해진다.
         /// </summary>
         public static float FloorTiltDeg(RunController rc)
         {
             if (rc.Mods.env != EnvKind.Ship) return 0f;
-            int step = ShownStep(rc);
-            float t = step > 0 ? step * ScaleGeometry.Dt : 0f;
-            return ScaleModel.FloorTiltRad(t, rc.Mods.envPhase) * (float)(180.0 / Math.PI);
+            float now = WaveDeg(rc, WaveSec(rc)), t = DealClock.Verdict(rc);
+            if (t >= 0f) return rc.Result.countdownRan ? now * V3.Mix(1f, 0.35f, V3.Step(2f, 5f, t)) : now;
+            // 판정 화면에서 되감으면 흔들리던 자리에서 기록으로 돌아온다
+            if (rc.StateTime < 0.25f && DealClock.RewindsVerdict(rc))
+                return V3.Mix(WaveDeg(rc, (rc.recorder.Count - 1) * ScaleGeometry.Dt + rc.SinceVerdict), now, V3.Step(0f, 0.25f, rc.StateTime));
+            return now;
         }
 
         /// <summary>파도가 지금 어느 쪽으로 가고 있는가: 다음 순간 φ가 커지면 +1, 작아지면 −1.</summary>
         public static int FloorTiltDirection(RunController rc)
         {
             if (rc.Mods.env != EnvKind.Ship) return 0;
-            int step = ShownStep(rc);
-            float t = step > 0 ? step * ScaleGeometry.Dt : 0f;
-            return Math.Cos(2.0 * Math.PI * t / ScaleModel.ShipPeriodSec + rc.Mods.envPhase) >= 0.0 ? 1 : -1;
+            return Math.Cos(2.0 * Math.PI * WaveSec(rc) / ScaleModel.ShipPeriodSec + rc.Mods.envPhase) >= 0.0 ? 1 : -1;
         }
 
-        /// <summary>지하실: 전차가 지나가는 1초 동안의 카메라 떨림 (도). 그 밖에는 0.</summary>
+        /// <summary>지하실: 전차가 지나가는 1초 동안의 카메라 떨림 (도). 그 밖에는 0. 판정이 나면 0.3초에 멎는다.</summary>
         public static float TramShakeNowDeg(RunController rc)
         {
             if (rc.Mods.env != EnvKind.Basement) return 0f;
@@ -475,7 +670,8 @@ namespace RiggedScale.Core
             if (step < 0) return 0f;
             float u = step * ScaleGeometry.Dt - rc.Mods.envT0;
             if (u < 0f || u >= 1f) return 0f;
-            return TramShakeDeg * (float)Math.Sin(2.0 * Math.PI * TramShakeHz * u) * (float)Math.Sin(Math.PI * u);
+            float settle = 1f - V3.Step(0f, 0.3f, DealClock.Verdict(rc));
+            return settle * TramShakeDeg * (float)Math.Sin(2.0 * Math.PI * TramShakeHz * u) * (float)Math.Sin(Math.PI * u);
         }
 
         /// <summary>청진기가 지금 접시를 누르고 있는가.</summary>
@@ -567,25 +763,57 @@ namespace RiggedScale.Core
             return rc.State == DealState.CollapseJudge && rc.Result != null && rc.Result.countdownRan && !rc.Result.committed;
         }
 
-        /// <summary>착지했는가. 그 뒤에는 보스 접시 칸에 있다.</summary>
-        public static bool Landed(RunController rc)
+        /// <summary>3초가 시작된 뒤 몇 초인가. 시작하기 전에는 음수, 배치 중에는 아주 먼 앞이다. 3초 도중에 무너졌으면 그 순간에 멈춘다.</summary>
+        public static float Clock(RunController rc)
         {
-            if (rc.State == DealState.CollapseJudge) return rc.Result != null && rc.Result.stepsRun * ScaleGeometry.Dt >= rc.ThrowT;
-            return rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection && rc.StepIndex * ScaleGeometry.Dt >= rc.ThrowT;
+            if (rc.State == DealState.CollapseJudge) return rc.Result == null ? 0f : rc.Result.stepsRun * ScaleGeometry.Dt;
+            if (rc.State != DealState.Countdown) return float.MinValue;
+            return rc.Phase == CountdownPhase.Inspection ? rc.StateTime - rc.rules.inspectionSec : rc.StepIndex * ScaleGeometry.Dt;
         }
 
-        /// <summary>빔 좌표에서의 위치. 착지 전에는 플레이어 접시 위에서 보스 접시 칸으로 호를 그린다.</summary>
-        public static Vec3f Position(RunController rc)
+        /// <summary>착지했는가. 그 뒤에는 보스 접시 칸에 있다.</summary>
+        public static bool Landed(RunController rc) { return Clock(rc) >= rc.ThrowT; }
+
+        /// <summary>던지기 전에 들고 있는 자리: 플레이어 접시 위쪽. 접시 바깥(오른쪽)에 두면 오른쪽 패널에 가려진다.</summary>
+        public static readonly Vec3f Hand = new Vec3f(ScaleGeometry.PanCenterX - 0.02f, 0.14f, -0.12f);
+
+        /// <summary>
+        /// 다시 보기에서 날아오는 자리: 내 접시 쪽 화면 끝의 바깥. 다시 보기에는 예약해 둔 소품이 떠 있지 않다.
+        /// 보는 사람의 손(화면 아래)에서 던지면 등불이 닿지 않는 앞쪽을 지나 어두운 얼룩으로만 보였고, 자막과 보스의 손에 가렸다.
+        /// </summary>
+        public static readonly Vec3f FromOffstage = new Vec3f(0.80f, -0.12f, -0.26f);
+        public const float ReplayArcSec = 0.5f, ReplayArcHeight = 0.24f;      // 더 먼 데서 오므로 조금 더 오래, 등불 가까이로 난다
+
+        public const float LeanDeg = 65f;
+
+        /// <summary>
+        /// 날아가는 동안 윗면이 보는 사람을 향하게 앞으로 숙이는 각도 (X축, 도). 한가운데서 가장 크고 닿을 때 0이다.
+        /// 원반처럼 제 윗면의 둘레로 돌므로(turnDeg) 접시에 눕는 말굽자석도 날아가는 내내 말굽으로 보인다. 옆으로 굴리면 옆날만 보여 무엇인지 알 수 없었다.
+        /// </summary>
+        public static float Lean(float turnDeg) { return -LeanDeg * (float)Math.Sin(Math.PI * Math.Min(1f, Math.Abs(turnDeg) / 360f)); }
+
+        /// <summary>지금 그릴 자리와 도는 각도 (소품의 위쪽 축 둘레).</summary>
+        public static Vec3f Position(RunController rc, ItemDef def, out float turnDeg)
         {
-            var cell = new Vec3f(-ScaleGeometry.ArmOfColumn(rc.ThrowCol), -ScaleGeometry.PanDrop + 0.02f, (rc.ThrowRow - 1) * ScaleGeometry.CellSize);
-            if (Landed(rc)) return cell;
-            // 던지기 전에는 플레이어 접시 위쪽에 들고 있다. 접시 바깥(오른쪽)에 두면 오른쪽 패널에 가려진다.
-            var hand = new Vec3f(ScaleGeometry.PanCenterX - 0.02f, 0.14f, -0.12f);
-            float t = rc.State == DealState.Countdown && rc.Phase != CountdownPhase.Inspection ? rc.StepIndex * ScaleGeometry.Dt : 0f;
-            float k = 1f - (rc.ThrowT - t) / ArcSec;
-            if (k <= 0f) return hand;
-            if (k > 1f) k = 1f;
-            return new Vec3f(hand.x + (cell.x - hand.x) * k, hand.y + (cell.y - hand.y) * k + ArcHeight * (float)Math.Sin(Math.PI * k), hand.z + (cell.z - hand.z) * k);
+            return Fly(Hand, ArcSec, ArcHeight, def, rc.ThrowCol, rc.ThrowRow, rc.ThrowT, Clock(rc), out turnDeg);
+        }
+
+        /// <summary>
+        /// 접시 좌표에서의 위치. throwT초에 보스 접시의 칸에 닿도록 그 arcSec초 전에 from을 떠나, 한 바퀴 돌며 호를 그린다.
+        /// 0초에 던진 것은 3초가 시작되기 전(sec이 음수일 때)에 날아서 시작과 함께 닿는다.
+        /// </summary>
+        public static Vec3f Fly(Vec3f from, float arcSec, float arcHeight, ItemDef def, int col, int row, float throwT, float sec, out float turnDeg)
+        {
+            Vec3f cell, size;
+            float yaw;
+            StagePose.Item(def, new Cell3(col, row, 0), false, out cell, out size, out yaw);
+            cell.x = -ScaleGeometry.ArmOfColumn(col);
+            turnDeg = 0f;
+            float k = 1f - (throwT - sec) / arcSec;
+            if (k >= 1f) return cell;
+            if (!(k > 0f)) return from;
+            turnDeg = -360f * (1f - k);
+            return new Vec3f(from.x + (cell.x - from.x) * k, from.y + (cell.y - from.y) * k + arcHeight * (float)Math.Sin(Math.PI * k), from.z + (cell.z - from.z) * k);
         }
     }
 

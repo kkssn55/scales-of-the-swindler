@@ -89,7 +89,7 @@ namespace RiggedScale.Core
 
         // 학습
         public int lv1ConsecutiveRounds = 2;
-        public int lv1SuspicionAdd = 15;
+        public int lv1SuspicionAdd = 5;         // 명세 15에서 낮췄다. 악마만 더 높다 (docs/03-balance.md)
         public int lv2UsesInAct = 3;
         public CounterDef counter;
 
@@ -99,16 +99,16 @@ namespace RiggedScale.Core
         public int traceKnockAt = 2;
         public int traceUncoverAt = 4;
         public int traceVoidAt = 5;
-        public int failAdd = 20;
+        public int failAdd = 20;                // 얕보임에 따라 늘고 준다 (RunRules.slipFailPercent)
         public int exposedAddPerItem = 20;
-        public int forfeitAdd = 10;
+        public int forfeitAdd = 5;              // 명세 10에서 낮췄다
         public int throwAdd;                    // 도굴꾼의 투척 1회에 붙는 의심. 0이면 런 규칙의 기본값 (맹인 감정사 20)
 
         // 2단계: 환경과 보스 고유 의심 조건 (명세 2.1). 0이나 false면 쓰지 않는다
         public EnvKind env;
         public bool noExposure;                 // 맹인 감정사: 노출 판정이 없다
         public int livingMoveAdd;               // 맹인 감정사: 생물이 이동할 때마다 +5
-        public int collapseAdd;                 // 맹인 감정사: 붕괴는 실패 +20 대신 +30
+        public int collapseAdd;                 // 맹인 감정사: 붕괴는 실패의 의심(failAdd) 대신 +30
         public float swingLimitDeg;             // 밀수선장: 3초 중 한 번이라도 6°를 넘으면
         public int swingAdd;                    // 성사여도 +10
         public int exposedLivingAdd;            // 광신도: 노출된 생물은 개당 +40
@@ -131,6 +131,7 @@ namespace RiggedScale.Core
         public bool counterActive;              // Lv.2 카운터가 켜졌는가
         public ItemTag inspectTags;             // 검사 강화: 카운터 대상이 아닌데 액트 안에서 3회 쓴 태그
         public ItemTag sealedTags;              // 악마가 봉인한 태그
+        public ItemTag freedTags;               // 돈을 주고 뜯은 봉인. 판이 끝날 때까지 다시 봉인되지 않는다
 
         // 런 전체 기록 (악마의 봉인이 읽는다). 액트가 바뀌어도 지우지 않는다
         public int[] dealsInRun = new int[5];   // 태그를 저울에 올린 거래 수
@@ -147,7 +148,7 @@ namespace RiggedScale.Core
         public void ResetRun()
         {
             ResetAct();
-            sealedTags = ItemTag.None;
+            sealedTags = freedTags = ItemTag.None;
             for (int i = 0; i < dealsInRun.Length; i++) { dealsInRun[i] = 0; lastDealInRun[i] = 0; }
         }
 
@@ -178,7 +179,7 @@ namespace RiggedScale.Core
                 if (best < 0) break;
                 picked |= (ItemTag)(1 << best);
             }
-            return picked;
+            return picked & ~freedTags;
         }
 
         public static int BitIndex(ItemTag single)
@@ -208,6 +209,7 @@ namespace RiggedScale.Core
 
         // 상태별 시간 (초)
         public float dealIntroSec = 2.5f;
+        public float dealIntroNextSec;          // 막의 첫 거래가 아닌 소개. 0이면 dealIntroSec과 같다
         public float dealIntroSkipAfterSec = 0.5f;
         public float inspectionSec = 0.8f;
         public float collapseShowSec = 1.5f;
@@ -228,6 +230,18 @@ namespace RiggedScale.Core
         public int intelPricePerActG = 60;      // 첩보: 60G × 액트 번호
         public bool cashCompression = true;     // 각 액트의 두 번째 거래 뒤 현금 압축
         public int searchNoticePercent = 40;    // 첩보 상인이 온 정비에서 수색 예고가 걸릴 확률 (1회차)
+        public int stashFromAct = 2;            // 이 막의 정비부터 현금을 빼돌릴 수 있다
+        public int stashUnitG = 500, stashPoints = 10;  // 한 번에 한 자루, 자루마다 점수
+        public int unsealPriceG = 200;          // 악마의 봉인 하나를 뜯는 값
+
+        // 얕보임과 외상 (RunController.Mercy)
+        public int slipFreeDeals = 1;           // 판의 첫 거래 몇 개는 들켜도 세지 않는가. R1은 거래값이 가장 적어서, 세면 일부러 지는 것이 투자가 된다
+        public int slipsBefore = 1;             // 이만큼 들킨 다음부터 얕본다. 첫 번부터 깎아 주면 잘하는 사람이 거래 하나를 일부러 지는 편이 낫다
+        // 얕보임 0, 1, 2, …에서 의심이 오르는 비율(%). 한 번 더 들킬 때마다 들킨 의심도 아는 수의 의심도 반쯤이 된다 (docs/03-balance.md)
+        public int[] slipFailPercent = { 120, 60, 28, 13, 6, 3 };       // 들켰을 때. 얕보지 않는 손님이 들키면 더 의심한다
+        public int[] slipTrickPercent = { 100, 56, 34, 20, 12, 7 };     // 아는 수: 같은 수를 이어 쓴 것, 흔적을 두드린 것
+        public int richPercent = 200;           // 가진 돈이 이자 붙은 빚의 몇 %를 넘으면 얕보지 않는가
+        public int tabPercent = 80;             // 외상의 한도: 다음 거래값의 몇 %. 0이면 외상이 없다
         public float searchTidySec = 15f;       // 수색 전 정리 시간
         public float searchResultSec = 4f;      // 수색 결과를 보여 주는 시간
         public int searchContrabandScore = 2;   // 밀수품 1개당 점수
@@ -244,6 +258,19 @@ namespace RiggedScale.Core
         public float endingRetreatSec = 2f;         // 악마의 손이 물러난다
         public float endingCardSec = 4f;            // 엔딩 카드
         public bool demo;                           // 무료 데모: 액트 정산에서 풀버전을 안내하고 끝난다
+
+        /// <summary>
+        /// 게임이 쓰는 빠른 박자: 막의 첫 거래만 보스가 천천히 등장하고, 나머지 소개와 판정 뒤의 기다림은 줄인다.
+        /// 거래 하나에 가만히 기다리는 시간이 7.5초에서 4.2초로 준다. 되감기를 고민하는 2초와 검사 0.8초, 3초는 그대로다.
+        /// </summary>
+        public RunRules Quicken()
+        {
+            dealIntroSec = 2.0f;
+            dealIntroNextSec = 1.3f;
+            collapseShowSec = 1.0f;
+            resultAutoSec = 1.9f;
+            return this;
+        }
 
         // 2단계: 직군 (명세 3.2)
         public int watchSteps = 150;                // 시계공: 카운트다운 1.5초

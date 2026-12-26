@@ -12,12 +12,16 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <!-- 할당량 검사가 JIT 단계 전환의 부기 할당에 흔들리지 않게 한다 -->
     <TieredCompilation>false</TieredCompilation>
+    <!-- 완주율 검사(ClearRateTests)는 3초를 수백만 번 돌린다: Debug로 돌려도 최적화한 코드로 -->
+    <Optimize>true</Optimize>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="../../Assets/RiggedScale/Core/**/*.cs" LinkBase="Core" />
     <Compile Include="../../Assets/RiggedScale/Tests/**/*.cs" LinkBase="Tests" />
     <Compile Include="DotnetOnly/**/*.cs" />
+    <!-- 난이도의 회귀 검사가 쓰는 봇 -->
+    <Compile Include="../../tools/BalanceSim/Bot/*.cs" LinkBase="Bot" />
   </ItemGroup>
 
   <ItemGroup>

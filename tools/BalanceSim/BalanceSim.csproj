@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- 봇이 진짜 규칙(RunController)으로 20거래를 끝까지 놀아 완주율, 막히는 자리, 걸리는 시간을 잰다. Unity 없이 돈다.
+       쓰는 법과 목표 구간은 docs/03-balance.md에 있다. 봇(Bot/)은 core-tests의 회귀 검사도 같이 쓴다. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <RootNamespace>RiggedScale.Balance</RootNamespace>
+    <AssemblyName>BalanceSim</AssemblyName>
+    <!-- 다른 커밋의 규칙으로 잴 때: -p:CoreRoot=<그 커밋을 푼 폴더> -->
+    <CoreRoot Condition="'$(CoreRoot)' == ''">../..</CoreRoot>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(CoreRoot)/Assets/RiggedScale/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="Bot/*.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+
+</Project>

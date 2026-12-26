@@ -321,6 +321,9 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(RewindFx.Active(rc));
             Assert.AreEqual(0.6f, RewindFx.Saturation(rc), 1e-6f, "채도 −40%");
             Assert.AreEqual(0.6f, RewindFx.ChromaticNow(rc), 1e-6f);
+            var rig = new NoirRig();
+            LightPlan.Apply(rc, rig, 1f);
+            Assert.That(rig.Fx.x, Is.InRange(0.004f, 0.015f), "셰이더에 넘기는 색 갈라짐은 화면 폭의 1% 안팎이다");
             Assert.AreEqual(0.56f, rc.RewindPlaybackSec, 0.011f, "280스텝을 5배속으로 되감는다");
 
             // 거꾸로 재생하는 동안 비네트와 시야각도 거꾸로 풀린다
@@ -486,7 +489,8 @@ namespace RiggedScale.Core.Tests
                 float[] a = FxSynth.Make(sound);
                 float[] b = FxSynth.Make(sound);
                 Assert.Greater(a.Length, FxSynth.SampleRate / 50, sound + ": 너무 짧다");
-                Assert.Less(a.Length, FxSynth.SampleRate * 2, sound + ": 너무 길다");
+                // 배경 소리와 3초의 긴장은 길이가 곧 쓰임새다. 나머지는 2초를 넘지 않는다
+                if (!FxSynth.IsLoop(sound) && sound != FxSound.Riser) Assert.Less(a.Length, FxSynth.SampleRate * 2, sound + ": 너무 길다");
                 float peak = FxSynth.Peak(a);
                 Assert.Greater(peak, 0.3f, sound + ": 소리가 난다");
                 Assert.LessOrEqual(peak, 1f, sound + ": 클리핑하지 않는다");
@@ -559,8 +563,8 @@ namespace RiggedScale.Core.Tests
                 }
                 Assert.LessOrEqual(peak, 0.951f, sound + ": 넘치지 않는다");
                 Assert.GreaterOrEqual(peak, 0.4f, sound + ": 너무 작지 않다");
-                // 끝이 큰 값에서 잘리면 딸깍 소리가 난다
-                Assert.Less(Math.Abs(b[b.Length - 1]), 0.05f, sound + ": 끝이 0 가까이에서 끝난다");
+                // 끝이 큰 값에서 잘리면 딸깍 소리가 난다. 배경 소리는 끝이 처음으로 이어지면 된다 (SoundMixTests가 본다)
+                if (!FxSynth.IsLoop(sound)) Assert.Less(Math.Abs(b[b.Length - 1]), 0.05f, sound + ": 끝이 0 가까이에서 끝난다");
             }
             // 되감기 소리는 0.6초에서 자르므로 양 끝 5 ms를 줄여 둔다
             float[] scrub = FxSynth.Make(FxSound.TapeScrub);

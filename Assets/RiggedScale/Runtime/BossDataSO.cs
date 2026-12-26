@@ -21,7 +21,7 @@ namespace RiggedScale
 
         [Header("학습")]
         public int lv1ConsecutiveRounds = 2;
-        public int lv1SuspicionAdd = 15;
+        public int lv1SuspicionAdd = 5;
         public int lv2UsesInAct = 3;
         public CounterDef counter;
 
@@ -33,7 +33,7 @@ namespace RiggedScale
         public int traceVoidAt = 5;
         public int failAdd = 20;
         public int exposedAddPerItem = 20;
-        public int forfeitAdd = 10;
+        public int forfeitAdd = 5;
         public int throwAdd;                    // 도굴꾼의 투척 1회에 붙는 의심. 0이면 런 규칙의 기본값
 
         [Header("2단계: 환경과 고유 의심 조건 (0이면 쓰지 않는다)")]

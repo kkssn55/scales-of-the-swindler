@@ -118,6 +118,7 @@ namespace RiggedScale.Core
             NoticeInspectorIfDue();
 
             MaintPhase = tidyLine != NoLine ? MaintenancePhase.Tidy : MaintenancePhase.Open;
+            if (MaintPhase == MaintenancePhase.Open) RefreshLoot();
             SetState(DealState.Maintenance);
         }
 
@@ -182,7 +183,7 @@ namespace RiggedScale.Core
         /// price를 내고 def를 가방에 넣을 수 있는가. 현금이 모자라면 압축 금괴를 1,000G 단위로 풀어 낸다고 보고,
         /// 그 뒤의 가방 칸과 무게를 본다. def가 null이면 물건이 늘지 않는 지불(수리, 첩보)이다.
         /// </summary>
-        bool CanPay(int price, ItemDef def, out string reason)
+        bool CanPay(int price, ItemDef def, out string reason, bool onTab = false)
         {
             int cash = bag.cashG;
             int slots = bag.ItemSlots;
@@ -195,7 +196,12 @@ namespace RiggedScale.Core
                 slots -= it.data.bagSlots;
                 weight -= it.BagMassKg;
             }
-            if (cash < price) { reason = "현금 부족"; return false; }
+            if (cash < price)
+            {
+                // 모자란 값은 외상으로 단다: 가진 돈을 다 낸 뒤에만
+                if (!onTab || price - cash > TabLeftG) { reason = !onTab || TabG == 0 ? "현금 부족" : TabLeftG > 0 ? "외상은 " + TabLeftG + "G까지 남았다" : "외상도 한도까지 찼다"; return false; }
+                cash = price;
+            }
             bool unpacked = slots != bag.ItemSlots;
             if (def != null)
             {
@@ -218,7 +224,9 @@ namespace RiggedScale.Core
         void Pay(int price)
         {
             while (bag.cashG < price && bag.UnpackOneGold()) { }
-            bag.cashG -= price;
+            int lack = Math.Max(0, price - bag.cashG);
+            TabG += lack;
+            bag.cashG -= price - lack;
         }
 
         // ───────────── 장물아비 ─────────────
@@ -229,7 +237,7 @@ namespace RiggedScale.Core
             if (slot < 0 || slot >= fenceSlots.Count) { reason = "없는 칸"; return false; }
             FenceSlot s = fenceSlots[slot];
             if (s.sold) { reason = "이미 팔렸다"; return false; }
-            return CanPay(s.priceG, s.def, out reason);
+            return CanPay(s.priceG, s.def, out reason, true);
         }
 
         public bool TryBuyFence(int slot, out string reason)
@@ -239,6 +247,7 @@ namespace RiggedScale.Core
             Pay(s.priceG);
             bag.Add(s.def);
             s.sold = true;
+            Did(MaintAction.Buy);
             return true;
         }
 
@@ -273,6 +282,7 @@ namespace RiggedScale.Core
                 info.inspectorMask = inspectorMask;
             }
             Intel = info;
+            Did(MaintAction.Intel);
             return true;
         }
 
@@ -295,6 +305,7 @@ namespace RiggedScale.Core
             if (!CanCompress(out reason)) return false;
             bag.cashG -= Bag.CompressedGoldDef.cashValueG;
             bag.Add(Bag.CompressedGoldDef);
+            Did(MaintAction.Compress);
             return true;
         }
 
@@ -302,7 +313,7 @@ namespace RiggedScale.Core
 
         bool CanTidy { get { return State == DealState.Maintenance && MaintPhase != MaintenancePhase.SearchResult; } }
 
-        /// <summary>버리기는 수색 전 정리 15초 동안에만 된다 (2단계 명세 2.6).</summary>
+        /// <summary>수색 전 정리 15초인가. 이때는 자리 바꾸기와 버리기만 된다 (2단계 명세 2.6).</summary>
         public bool CanDiscard { get { return State == DealState.Maintenance && MaintPhase == MaintenancePhase.Tidy; } }
 
         /// <summary>가방 안에서 자리를 바꾼다. 정비 중에는 언제나 되고, 수색 정리 15초 동안에도 된다. 수색 결과 화면에서는 안 된다.</summary>
@@ -318,11 +329,26 @@ namespace RiggedScale.Core
             return true;
         }
 
+        /// <summary>
+        /// 이 소품을 버릴 수 있는가: 수색 전 정리에서는 무엇이든, 정비에서는 돈인 압축 금괴만 빼고.
+        /// 소품을 파는 길이 없어서, 버리지 못하면 쓸데없어진 소품과 봉인된 금괴가 칸을 끝까지 막고 새 금괴를 살 자리가 없어진다.
+        /// </summary>
+        public bool CanDiscardItem(int uid)
+        {
+            if (CanDiscard) return true;
+            ItemInstance it = ShopOpen ? bag.Find(uid) : null;
+            return it != null && !Bag.IsUnpackable(it);
+        }
+
+        /// <summary>악마가 봉인해 남은 거래 내내 쓸 수 없는 소품인가. 봉인은 접시에 올리는 것만 막으므로, 정비에서 쓰는 도구는 봉인돼도 쓸 수 있다.</summary>
+        public bool IsSealedNext(ItemInstance it) { return it != null && it.data.placeable && (it.Tags & NextSealedTags) != ItemTag.None; }
+
         /// <summary>소품을 버린다. 되돌릴 수 없다.</summary>
         public bool TryDiscard(int uid)
         {
-            if (!CanDiscard) return false;
-            return bag.Remove(uid);
+            if (!CanDiscardItem(uid) || !bag.Remove(uid)) return false;
+            Did(MaintAction.Discard);
+            return true;
         }
 
         // ───────────── 가방 수색 ─────────────
@@ -426,6 +452,7 @@ namespace RiggedScale.Core
         {
             MaintPhase = MaintenancePhase.Open;
             stateTimer = 0f;        // 60초는 수색이 끝난 뒤에 시작한다
+            RefreshLoot();
         }
 
         /// <summary>
@@ -487,7 +514,7 @@ namespace RiggedScale.Core
                     if (stateTimer >= rules.searchResultSec) OpenMaintenance();
                     break;
                 default:
-                    if (stateTimer >= rules.maintenanceSec) EndMaintenance();
+                    if (stateTimer >= rules.maintenanceSec) { TakeCoinsLoot(); EndMaintenance(); }
                     break;
             }
         }

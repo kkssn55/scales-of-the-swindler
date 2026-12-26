@@ -43,6 +43,7 @@ namespace RiggedScale.Core
             c.ready = false;
             c.dealNumber = DealNumber;
             c.bossName = boss.displayName;
+            c.bossId = boss.id;
             c.launchSeed = unchecked(runSeed + (uint)RoundIndex * 7919u);
             c.weights = Round.weights;
             c.placementSec = replayPlaceBase;
@@ -53,6 +54,7 @@ namespace RiggedScale.Core
             c.collapseDeg = boss.collapseDeg;
             c.swingLimitDeg = boss.swingAdd > 0 ? boss.swingLimitDeg : 0f;
             c.outcome = r.outcome;
+            c.grade = r.grade;
             c.stamped = r.stepsRun >= CountdownSteps;
             c.finalDeg = r.finalDeg;
             c.clothStripped = ClothStripped;
@@ -75,12 +77,19 @@ namespace RiggedScale.Core
                 c.items.Add(item);
             }
 
+            // 도굴꾼이 던진 소품: 저울에 놓은 적이 없다. 날아오는 모습과 떨어진 자리는 ReplayCut.Thrown이 정한다
+            if (throwUid != 0 && layout.DefOf(throwUid) != null)
+                c.items.Add(new ReplayItem
+                {
+                    uid = throwUid, def = layout.DefOf(throwUid), cell = new Cell3(throwCol, throwRow, 0),
+                    placedAt = float.MaxValue, thrown = true, throwT = throwT, goneAtSec = float.MaxValue
+                });
             int n = Math.Min(model.PointCount, recorder.ItemCount);
             c.pointCount = n;
             for (int p = 0; p < n; p++)
             {
                 c.pointUid[p] = model.UidOf(p);
-                c.pointDrawn[p] = !(model.IsBossPoint(p) || model.IsBoardPoint(p) || model.IsCorePoint(p));
+                c.pointDrawn[p] = model.IsThrownPoint(p) && !model.IsCorePoint(p) || !(model.IsBossPoint(p) || model.IsBoardPoint(p) || model.IsCorePoint(p));
             }
             for (int s = 0; s < c.steps; s++)
             {

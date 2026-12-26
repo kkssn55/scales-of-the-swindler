@@ -76,10 +76,10 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void Dial_StaysOnScreen_WhenTheCountdownNarrowsTheView()
         {
-            // 3초의 끝에는 시야각이 40°에서 36°로 좁아진다. 그때도 가장 바깥의 0° 눈금 끝이 화면 안에 남는다
-            float wide = ScaleDial.ScreenHeight01(ScaleDial.OuterRadius, HudLayout.BaseFovDeg);
-            float narrow = ScaleDial.ScreenHeight01(ScaleDial.OuterRadius, HudLayout.BaseFovDeg - CountdownFx.FovNarrowDeg);
-            float band = ScaleDial.ScreenHeight01(ScaleDial.DialRadius + ScaleDial.BandThickness, HudLayout.BaseFovDeg - CountdownFx.FovNarrowDeg);
+            // 3초의 끝에는 카메라가 다가서며 시야각이 40°에서 36°로 좁아진다. 그때도 가장 바깥의 0° 눈금 끝이 화면 안에 남는다
+            float wide = ScaleDial.ScreenHeight01(ScaleDial.OuterRadius, HudLayout.BaseFovDeg, CameraPlan.Place);
+            float narrow = ScaleDial.ScreenHeight01(ScaleDial.OuterRadius, HudLayout.BaseFovDeg - CountdownFx.FovNarrowDeg, CameraPlan.Tense);
+            float band = ScaleDial.ScreenHeight01(ScaleDial.DialRadius + ScaleDial.BandThickness, HudLayout.BaseFovDeg - CountdownFx.FovNarrowDeg, CameraPlan.Tense);
             Console.WriteLine("[눈금판] 0° 눈금 끝의 화면 높이: 시야각 40°에서 " + wide.ToString("0.000") + ", 36°에서 " + narrow.ToString("0.000")
                 + " (1이 화면 위쪽 끝). 띠의 위쪽은 36°에서 " + band.ToString("0.000"));
             Assert.Less(wide, 0.9f);
@@ -87,7 +87,7 @@ namespace RiggedScale.Core.Tests
             Assert.Less(band, 0.93f);
             Assert.Greater(wide, 0.5f, "피벗보다는 한참 위다");
             // 피벗(반지름 0)은 화면 가운데보다 위, 눈금보다 아래
-            Assert.Less(ScaleDial.ScreenHeight01(0f, HudLayout.BaseFovDeg), wide);
+            Assert.Less(ScaleDial.ScreenHeight01(0f, HudLayout.BaseFovDeg, CameraPlan.Place), wide);
         }
 
         [Test]

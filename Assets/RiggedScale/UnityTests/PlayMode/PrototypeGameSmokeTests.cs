@@ -24,6 +24,8 @@ namespace RiggedScale.Tests
         string soundPrefsBefore;
         bool soundPrefsHad;
         float listenerBefore;
+        const string MetaKey = "rigged-scale.meta";     // 회차와 수법 장부. 테스트의 판도 새 수법을 적으므로 되돌린다
+        string metaBefore;
 
         /// <summary>테스트가 소리 설정을 바꿔도 다음 테스트와 이 컴퓨터의 저장값에 남지 않게, 시작할 때의 값을 들어 둔다.</summary>
         [SetUp]
@@ -32,6 +34,8 @@ namespace RiggedScale.Tests
             soundPrefsHad = PlayerPrefs.HasKey(PrototypeGame.SoundKey);
             soundPrefsBefore = PlayerPrefs.GetString(PrototypeGame.SoundKey, "");
             listenerBefore = AudioListener.volume;
+            metaBefore = PlayerPrefs.GetString(MetaKey, "");
+            PlayerPrefs.DeleteKey(MetaKey);             // 이 컴퓨터에서 하던 기록과 상관없이 늘 같은 자리에서 시작한다
         }
 
         /// <summary>
@@ -46,6 +50,8 @@ namespace RiggedScale.Tests
             yield return null;
             if (soundPrefsHad) PlayerPrefs.SetString(PrototypeGame.SoundKey, soundPrefsBefore);
             else PlayerPrefs.DeleteKey(PrototypeGame.SoundKey);
+            if (metaBefore.Length > 0) PlayerPrefs.SetString(MetaKey, metaBefore);
+            else PlayerPrefs.DeleteKey(MetaKey);
             PlayerPrefs.Save();
             AudioListener.volume = listenerBefore;
         }
@@ -154,6 +160,70 @@ namespace RiggedScale.Tests
             return null;
         }
 
+        /// <summary>검은 바탕에 글과 단추만 그린 그림에서 칠해진 픽셀의 비율.</summary>
+        static float Painted(PrototypeGame game)
+        {
+            Color32[] pixels = game.HudPicture();
+            int lit = 0;
+            for (int i = 0; i < pixels.Length; i++) if (pixels[i].r + pixels[i].g + pixels[i].b > 24) lit++;
+            return lit / (float)pixels.Length;
+        }
+
+        /// <summary>
+        /// 화면이 없는 실행에서는 장면을 그리지 않는다. 카메라가 그림에 그리면 화면이 없어도 유니티가 프레임마다 돌리므로,
+        /// 그래픽 카드가 없는 CI에서 한 장에 0.5초씩 걸려 3초 장면이 있는 테스트가 전부 시간을 넘긴 적이 있다.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Frames_AreQuickWithoutAScreen()
+        {
+            if (!Application.isBatchMode) Assert.Ignore("화면이 있는 실행이다");
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return WaitFor(() => game.Run.State == DealState.Placement, 10f, "배치 단계");
+            const int frames = 40;
+            float from = Time.realtimeSinceStartup;
+            for (int i = 0; i < frames; i++) yield return null;
+            float each = (Time.realtimeSinceStartup - from) / frames;
+            Debug.Log("[PlayMode] 화면 없는 프레임: " + (each * 1000f).ToString("0.0") + "ms");
+            Assert.Less(each, 0.15f, "한 프레임이 이만큼 걸리면 무언가를 그리고 있는 것이다");
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
+        /// <summary>글과 단추가 정말 칠해지는가. 화면 없이 도는 테스트에서는 OnGUI가 불리지 않으므로 그림에 따로 그려서 잰다.</summary>
+        [UnityTest, Timeout(600000)]        // CI의 에디터는 그래픽 카드가 없어 이 화면 한 장을 칠하는 데 1분 30초가 넘게 걸린다 (빌드한 게임은 그렇지 않다)
+        public IEnumerator Hud_IsReallyPainted()
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("그래픽 장치가 없다");
+            PrototypeGame game = FindOrCreate();
+            yield return null;
+            yield return null;
+            RunController rc = game.Run;
+            Assert.IsTrue(game.HudSupported, "셰이더와 글꼴을 읽었다");
+            yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
+            yield return WaitFor(() => rc.StateTime > 0.5f, 10f, "판이 다 들어온 때");
+            float from = Time.realtimeSinceStartup;
+            float placement = Painted(game);
+            float took = Time.realtimeSinceStartup - from;
+            int quads = game.HudQuads;
+            Assert.AreEqual(0, game.HudMissingGlyphs, "글꼴에서 가져오지 못한 글자가 없다");
+
+            PlaceR1(rc);
+            string reason;
+            Assert.IsTrue(rc.RingBell(out reason), reason);
+            yield return WaitFor(() => rc.State == DealState.CollapseJudge && rc.Result.committed, 30f, "판정");
+            yield return null;
+            float verdict = Painted(game);
+            Debug.Log("[PlayMode] 화면: 배치 " + (placement * 100f).ToString("0.0") + "% (조각 " + quads + "개, " + took.ToString("0.0") + "초), 판정 " + (verdict * 100f).ToString("0.0") + "%, "
+                + Screen.width + "x" + Screen.height + ", " + SystemInfo.graphicsDeviceType);
+            Assert.Greater(placement, 0.15f, "배치 화면의 글과 단추가 제자리에 그려진다 (판과 가방이 화면의 1/5쯤이다)");
+            Assert.Greater(verdict, 0.01f, "판정 화면의 글이 그려진다");
+            Assert.AreEqual(0, game.HudMissingGlyphs);
+
+            Object.Destroy(game.gameObject);
+            yield return null;
+        }
+
         [UnityTest]
         public IEnumerator Intro_BossHandPutsWeightsOnThePan()
         {
@@ -176,6 +246,9 @@ namespace RiggedScale.Tests
             Vector3 hand = Child(game, "Boss Hand R").localPosition;
             Assert.That(hand.x, Is.EqualTo(BossChoreography.RightRest.x).Within(1e-4f), "추를 다 놓으면 오른손은 제자리");
             Assert.IsFalse(Child(game, "Stamp").gameObject.activeSelf, "배치 단계에는 도장을 들고 있지 않다");
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
+                Assert.IsTrue(game.HudSupported, "글과 단추를 그리는 셰이더와 글꼴을 읽었다");
+            Assert.AreEqual(0, game.HudMissingGlyphs, "글꼴에서 가져오지 못한 글자가 없다");
 
             Object.Destroy(game.gameObject);
             yield return null;
@@ -200,9 +273,11 @@ namespace RiggedScale.Tests
             // 접시 위 금괴를 다시 집은 채로 거래가 끝난다: 드래그는 취소되고 금괴는 그 자리에 있다
             Assert.IsTrue(game.Drag.Begin(bar.uid));
             Assert.IsTrue(game.Drag.FromPan);
+            game.Drag.Carry();
             Assert.IsTrue(rc.Forfeit());
             yield return null;
             Assert.IsFalse(game.Drag.Active);
+            Assert.IsFalse(game.Drag.Carried, "눌러서 들고 있던 것도 풀린다");
             Assert.AreEqual(DealState.CollapseJudge, rc.State);
             Assert.AreEqual(0, game.Debris.ActiveCount, "3초가 진행되지 않은 거래는 붕괴하지 않는다");
 
@@ -415,12 +490,15 @@ namespace RiggedScale.Tests
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 15f, "판정");
             Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
             Assert.AreEqual(creakBeforeGood, game.FxPlayed(FxSound.BeamCreak), "띠 안에 머문 3초에는 삐걱 소리가 없다");
-            int coins = game.FxPlayed(FxSound.Snap);
+            // 성사의 소리는 판정이 난 순간부터 이어지고, 결과를 바로 넘겨도 정비까지 따라온다
             Assert.IsTrue(rc.ConfirmResult());
-            yield return WaitFor(() => game.FxPlayed(FxSound.Snap) - coins >= SoundMix.CoinCount, 6f, "돈 소리 열여섯 번");
+            yield return WaitFor(() => game.FxPlayed(FxSound.Coin) >= SoundMix.CoinCount, 6f, "금화 소리 열여섯 번");
             t0 = Time.unscaledTime;
             yield return WaitFor(() => Time.unscaledTime - t0 > 0.4f, 5f, "0.4초");
-            Assert.AreEqual(coins + SoundMix.CoinCount, game.FxPlayed(FxSound.Snap), "열여섯 번에서 멎는다");
+            Assert.AreEqual(SoundMix.CoinCount, game.FxPlayed(FxSound.Coin), "열여섯 번에서 멎는다");
+            Assert.AreEqual(1, game.FxPlayed(FxSound.Win), "성사의 화음은 한 번");
+            Assert.AreEqual(1, game.FxPlayed(FxSound.Pour), "금화는 한 번 쏟아진다");
+            Assert.AreEqual(2, game.FxPlayed(FxSound.Bell), "종을 친 만큼");
 
             // 소리 크기와 음소거: 바로 적용된다
             game.SetSound(0.4f, false);
@@ -818,7 +896,27 @@ namespace RiggedScale.Tests
                     + ", 의심 +" + r.suspicionAdded + " → " + r.suspicionAfter + "%");
                 Assert.IsFalse(r.usedFallbackSolver);
                 if (job == JobKind.Watchmaker) Assert.AreEqual(150, r.stepsRun);
-                if (job == JobKind.GraveRobber) Assert.IsTrue(r.thrown);
+                if (job == JobKind.GraveRobber)
+                {
+                    Assert.IsTrue(r.thrown);
+                    // 다시 보기: 던진 소품이 날아가는 동안에도, 떨어진 뒤에도 보인다 (0.5초에 던졌다)
+                    game.HoldTime = true;
+                    Assert.IsTrue(game.SeekReplay(ReplayCut.PlacementEnd + 0.3f), "리플레이를 연다");
+                    yield return null;
+                    Renderer flying = game.ReplayThrown;
+                    Assert.IsNotNull(flying);
+                    Assert.IsTrue(flying.enabled && flying.gameObject.activeInHierarchy, "날아가는 동안 보인다");
+                    float air = flying.transform.position.y;
+                    float half = flying.transform.localPosition.x;
+                    Assert.IsTrue(game.SeekReplay(ReplayCut.PlacementEnd + Mathf.Min(0.55f, (r.stepsRun - 1) * 3f / 300f)));
+                    yield return null;
+                    Assert.IsTrue(flying.gameObject.activeInHierarchy, "떨어진 뒤에도 보인다");
+                    Assert.Less(flying.transform.localPosition.x, half - 0.02f, "보스 접시 쪽으로 갔다");
+                    Assert.Less(flying.transform.position.y, air - 0.02f, "내려앉았다");
+                    game.StopReplay();
+                    game.HoldTime = false;
+                    yield return null;
+                }
                 if (job == JobKind.Arsonist) Assert.IsTrue(r.burned);
             }
 
@@ -1037,7 +1135,7 @@ namespace RiggedScale.Tests
             Assert.AreEqual(5, game.ReplayVisibleItems);
             Transform beam = GameObject.Find("BeamView").transform;
             int upright = 0, turned = 0;
-            foreach (Transform part in beam)
+            foreach (Transform part in GameObject.Find("PanView R").transform)      // 소품은 사슬에 매달린 접시에 딸려 있다
             {
                 if (part.name != "Replay " + PrototypeContent.FakeGold || !part.gameObject.activeSelf) continue;
                 Assert.AreEqual(0.052f, part.localScale.x, 1e-5f);
@@ -1051,10 +1149,14 @@ namespace RiggedScale.Tests
             Assert.AreEqual(baseFov - 2f, game.FxFovDeg, 0.01f);
             Assert.AreEqual(0.175f, game.FxVignette, 1e-4f);
 
-            // 8.99초 (붕괴 구간의 끝): 천과 납 둘은 테이블 아래로 떨어져 사라졌고 금괴 둘이 남았다
+            // 8.99초 (붕괴 구간의 끝): 천과 납 둘은 테이블에 떨어져 누웠고, 접시에는 금괴 둘이 남았다
             Assert.IsTrue(game.SeekReplay(8.99f));
             yield return null;
-            Assert.AreEqual(2, game.ReplayVisibleItems);
+            Assert.AreEqual(5, game.ReplayVisibleItems);
+            int fallen = 0;
+            foreach (Transform part in GameObject.Find("PanView R").transform)
+                if (part.name.StartsWith("Replay ") && part.position.y < StageGeometry.TableY + 0.05f) fallen++;
+            Assert.AreEqual(3, fallen, "천과 납 둘은 테이블 위에 있다");
             Assert.AreEqual(baseFov, game.FxFovDeg, 0.01f);
             Assert.IsTrue(game.DialShown, "붕괴 구간에는 눈금판이 보인다");
             Assert.IsTrue(game.DialVerdictVisible, "붕괴 구간에는 판정 표시가 선다");
@@ -1064,6 +1166,7 @@ namespace RiggedScale.Tests
             // 돈 구간(10초)과 로고 구간(13.5초): 눈금판과 바늘을 숨겨, 흐린 구역과 판정 표시가 남지 않는다
             Assert.IsTrue(game.SeekReplay(10f));
             yield return null;
+            Assert.AreEqual(3, game.ReplayVisibleItems, "금괴는 보스가 가져갔다");
             Assert.IsFalse(game.DialShown, "돈 구간에는 눈금판이 없다");
             Assert.IsFalse(game.DialVerdictVisible);
             Assert.IsFalse(game.DialZonesDimmed);
@@ -1093,6 +1196,23 @@ namespace RiggedScale.Tests
             Assert.IsNotNull(GameObject.Find("Needle"));
             Assert.Greater(rc.StateTime, stateTime, "게임의 시간이 다시 흐른다");
             Debug.Log("[PlayMode] 리플레이: 거래 " + clip.dealNumber + ", " + clip.outcome + ", 소품 " + clip.items.Count + "개, 현금 " + clip.cashBeforeG + " → " + clip.cashAfterG + "G");
+
+            // 화면으로 보는 리플레이: 소리를 섞느라 멈칫한 시간만큼 그림이 앞서 나가지 않는다
+            Assert.IsTrue(game.StartReplay());
+            yield return null;
+            yield return null;
+            Assert.LessOrEqual(game.ReplayTime, 0.05f, "그림과 소리가 같이 시작한다");
+            game.StopReplay();
+            yield return null;
+
+            // 폴더를 만들 수 없는 곳으로 내보내면 그만두고 게임으로 돌아온다 (리플레이에 갇히지 않는다)
+            string blocker = System.IO.Path.Combine(Application.temporaryCachePath, "rs-replay-blocker");
+            System.IO.File.WriteAllText(blocker, "x");
+            yield return game.ExportReplay(System.IO.Path.Combine(blocker, "replay"), 90);
+            System.IO.File.Delete(blocker);
+            Assert.IsFalse(game.ReplayActive);
+            Assert.IsFalse(game.ReplayExporting);
+            Assert.IsTrue(game.CanReplay);
 
             // 소리 한 줄: 15초, 16비트 모노 WAV
             string dir = System.IO.Path.Combine(Application.temporaryCachePath, "rs-replay-test");

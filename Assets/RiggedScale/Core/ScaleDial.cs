@@ -104,16 +104,16 @@ namespace RiggedScale.Core
 
         /// <summary>
         /// 피벗 위 radius 높이의 점이 화면 세로의 어디에 보이는가 (0 가운데, 1 위쪽 끝, 1을 넘으면 화면 밖).
-        /// 3초의 끝에 시야각이 좁아져도 눈금이 화면 안에 남는지 숫자로 보려고 둔다.
+        /// 3초의 끝에 카메라가 다가서고 시야각이 좁아져도 눈금이 화면 안에 남는지 숫자로 보려고 둔다.
         /// </summary>
-        public static float ScreenHeight01(float radius, float fovDeg)
+        public static float ScreenHeight01(float radius, float fovDeg, CameraPose view)
         {
-            float fy = HudLayout.CameraTarget.y - HudLayout.CameraPos.y, fz = HudLayout.CameraTarget.z - HudLayout.CameraPos.z;
+            float fy = view.target.y - view.pos.y, fz = view.target.z - view.pos.z;
             float len = (float)Math.Sqrt(fy * fy + fz * fz);
             fy /= len;
             fz /= len;
             // 카메라는 x = 0에서 yz 평면 안으로만 기울어 본다: 위쪽 방향은 (0, fz, −fy)
-            float dy = radius - HudLayout.CameraPos.y, dz = DialZ - HudLayout.CameraPos.z;
+            float dy = radius - view.pos.y, dz = DialZ - view.pos.z;
             float depth = dy * fy + dz * fz, up = dy * fz - dz * fy;
             return up / depth / (float)Math.Tan(fovDeg * 0.5 * Math.PI / 180.0);
         }

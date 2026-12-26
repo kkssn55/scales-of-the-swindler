@@ -165,7 +165,7 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Forfeit_AddsTen_NoWear()
+        public void Forfeit_AddsFive_NoWear()
         {
             RunController rc = NewRun();
             ToPlacement(rc);
@@ -173,7 +173,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(rc.Forfeit());
             TickUntil(rc, () => rc.Result != null && rc.Result.committed);
             Assert.AreEqual(DealOutcome.Forfeit, rc.Result.outcome);
-            Assert.AreEqual(10, rc.Suspicion);
+            Assert.AreEqual(5, rc.Suspicion);
             Assert.AreEqual(0, rc.Result.payoutG);
             Assert.AreEqual(3, First(rc, Lead).durability, "내구도 소모 없음");
             Assert.AreEqual(2, rc.bag.BarCount, "금괴는 가방으로 돌아온다");
@@ -181,7 +181,7 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Unlevel_AddsTwenty_AndExposedItemsAddTwentyEach()
+        public void Unlevel_AddsTwentyFour_AndExposedItemsAddTwentyEach()
         {
             RunController rc = NewRun();
             ToPlacement(rc);
@@ -193,8 +193,8 @@ namespace RiggedScale.Core.Tests
             DealResult r = RingAndResolve(rc);
             Assert.AreEqual(DealOutcome.Unlevel, r.outcome);
             Assert.AreEqual(2, r.exposedCount);
-            Assert.AreEqual(20 + 40, r.suspicionAdded);
-            Assert.AreEqual(60, rc.Suspicion);
+            Assert.AreEqual(24 + 40, r.suspicionAdded);
+            Assert.AreEqual(64, rc.Suspicion);
             Assert.AreEqual(300, rc.bag.cashG);
             Assert.AreEqual(2, rc.bag.BarCount, "실패면 금괴는 가방으로 돌아온다");
             Assert.AreEqual(2, First(rc, FakeGold).durability, "실패도 내구도를 깎는다");
@@ -211,7 +211,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealOutcome.Collapse, r.outcome);
             Assert.Less(r.stepsRun, 300);
             Assert.GreaterOrEqual(Math.Abs(r.finalDeg), 10f);
-            Assert.AreEqual(20, rc.Suspicion);
+            Assert.AreEqual(24, rc.Suspicion);
         }
 
         [Test]
@@ -311,7 +311,7 @@ namespace RiggedScale.Core.Tests
             TickUntil(rc, () => rc.State == DealState.CollapseJudge);
             Assert.IsFalse(rc.CanRewind);
             TickUntil(rc, () => rc.Result.committed, 3f);
-            Assert.AreEqual(20, rc.Suspicion);
+            Assert.AreEqual(24, rc.Suspicion);
             rc.RequestRewind();
             rc.Tick(0.016f);
             Assert.AreEqual(DealState.CollapseJudge, rc.State, "커밋 뒤에는 되감기를 받지 않는다");
@@ -390,7 +390,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealOutcome.Voided, rc.Result.outcome);
             Assert.AreEqual(0, rc.Result.stepsRun, "3초를 진행하지 않는다");
             TickUntil(rc, () => rc.Result.committed);
-            Assert.AreEqual(20, rc.Suspicion);
+            Assert.AreEqual(24, rc.Suspicion);
             Assert.AreEqual(0, rc.Result.payoutG);
             Assert.AreEqual(3, First(rc, Lead).durability, "내구도 소모 없음");
             Assert.AreEqual(ItemTag.Conceal, rc.Result.tags, "보스는 저울을 봤다");
@@ -433,7 +433,7 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Lv1_SameTagTwoDealsInARow_AddsFifteen()
+        public void Lv1_SameTagTwoDealsInARow_AddsFive()
         {
             RunController rc = NewRun();
             ToPlacement(rc);
@@ -454,7 +454,7 @@ namespace RiggedScale.Core.Tests
             DealResult r = RingAndResolve(rc);
             Assert.AreEqual(DealOutcome.Success, r.outcome, "명세 R2 기준 해");
             Assert.IsTrue(r.lv1);
-            Assert.AreEqual(15, rc.Suspicion);
+            Assert.AreEqual(5, rc.Suspicion);
             Assert.AreEqual(730, rc.bag.cashG);
             rc.ConfirmResult();
             Assert.AreEqual(MaintenanceEvent.FenceHalfPrice, rc.CurrentEvent);
@@ -516,7 +516,7 @@ namespace RiggedScale.Core.Tests
                 }
                 rc.NextDeal();
             }
-            Assert.AreEqual(90, rc.Suspicion, "실패 20 × 3 + Lv.1 15 × 2");
+            Assert.AreEqual(82, rc.Suspicion, "실패 24 × 3, 이어 쓴 수 5 × 2: 한 번 들킨 것으로는 얕보지 않는다");
             Assert.IsTrue(rc.HeatLampOn, "3회째 사용한 거래의 다음 거래부터");
             Assert.That(rc.MeltRateMul, Is.EqualTo(3f));
             Assert.That(rc.PreviewNow.theta0, Is.Not.NaN);
@@ -542,6 +542,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsFalse(rc.TryBuy(Ice, out reason));
             Assert.AreEqual("빈칸 없음", reason);
 
+            rc.rules.tabPercent = 0;        // 외상 없이 본다. 외상은 MercyTests가 본다
             rc.bag.cashG = 10;
             Assert.IsFalse(rc.CanBuy(Ice, out reason));
             Assert.AreEqual("현금 부족", reason);
@@ -587,7 +588,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealState.CollapseJudge, rc.State);
             Assert.AreEqual(DealOutcome.BarShortage, rc.Result.outcome, "3초 없이 수량 미달 실패");
             TickUntil(rc, () => rc.Result.committed);
-            Assert.AreEqual(20, rc.Suspicion);
+            Assert.AreEqual(24, rc.Suspicion);
             Assert.AreEqual(3, First(rc, Lead).durability);
 
             RunController forced = NewRun();
@@ -651,7 +652,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealOutcome.Success, RingAndResolve(rc).outcome);
             rc.ConfirmResult();
             Assert.AreEqual(730, rc.bag.cashG);
-            Assert.AreEqual(15, rc.Suspicion, "천 2거래 연속");
+            Assert.AreEqual(5, rc.Suspicion, "천 2거래 연속");
 
             // 정비 2 (장물아비): 닳은 납 2개를 속으로 쓰고, 납 심 금괴 4개를 만든다.
             // 2단계부터 반값은 진열 3칸뿐이라, 이 판은 기본 상점의 정가로만 산다
@@ -710,7 +711,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealOutcome.Success, r4.outcome);
             Assert.IsFalse(r4.knocked, "흔적 합 1");
             Assert.IsTrue(r4.lv1, "[속 파내기] 2거래 연속");
-            Assert.AreEqual(30, rc.Suspicion);
+            Assert.AreEqual(10, rc.Suspicion);
             Assert.AreEqual(990, rc.bag.cashG);
             rc.ConfirmResult();
 
@@ -737,7 +738,7 @@ namespace RiggedScale.Core.Tests
                 if (deal < 3) rc.NextDeal();
             }
             Assert.AreEqual(DealState.ActSettlement, rc.State);
-            Assert.AreEqual(40, rc.Suspicion);
+            Assert.AreEqual(20, rc.Suspicion);
             Assert.IsFalse(rc.Settlement.paid, "현금 300G로는 338G를 못 낸다");
             Assert.AreEqual(1350, rc.Settlement.remainingDebtG);
             Assert.AreEqual(1, rc.Settlement.overdueCount);

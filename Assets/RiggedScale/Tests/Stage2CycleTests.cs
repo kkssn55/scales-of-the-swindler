@@ -18,6 +18,7 @@ namespace RiggedScale.Core.Tests
         {
             rc.bag.items.Clear();
             rc.DebugJumpToAct(act);
+            rc.DebugSetSuspicion(40);           // 넘어간 뒤에도 수색의 −20이 0에 걸리지 않을 만큼
             S2.ForfeitToSettlement(rc, 900);
             rc.DebugSetSuspicion(40);
         }
@@ -67,6 +68,7 @@ namespace RiggedScale.Core.Tests
             RunController rc = Run(2);
             ToSettlement(rc, 1);
             int before = rc.Settlement.suspicionAfter;
+            Assert.AreEqual(30, before, "(40 + 포기 5 × 4)의 절반");
             Assert.IsTrue(rc.ContinueAfterSettlement());
             Assert.AreEqual(1, RunController.CountLines(rc.TidyKnownMask), "첩보 없이는 한 줄만 안다");
             string reason;
@@ -353,6 +355,36 @@ namespace RiggedScale.Core.Tests
 
             rc.DebugSetSuspicion(100);
             Assert.IsFalse(rc.CanDetonate(out reason));
+        }
+
+        [Test]
+        public void EndingScore_CountsTheStash()
+        {
+            RunController rc = AtR20(3);
+            S2.Place(rc, S2.Give(rc, Stage2Items.C4), "A3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "B3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "C3");
+            rc.bag.cashG = 700;
+            typeof(RunController).GetProperty("StashG").SetValue(rc, 1000);
+            string reason;
+            Assert.IsTrue(rc.Detonate(out reason), reason);
+            Assert.AreEqual(1700, rc.EndingScoreG, "빼돌린 돈도 내 돈이다");
+        }
+
+        /// <summary>기폭하면 악마의 장부는 사라지지만, 장물아비의 외상은 남의 돈이다.</summary>
+        [TestCase(700, 300, 400)]
+        [TestCase(100, 300, 0)]
+        public void EndingScore_LeavesOutTheTab(int cash, int tab, int score)
+        {
+            RunController rc = AtR20(3);
+            S2.Place(rc, S2.Give(rc, Stage2Items.C4), "A3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "B3");
+            S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "C3");
+            rc.bag.cashG = cash;
+            typeof(RunController).GetProperty("TabG").SetValue(rc, tab);
+            string reason;
+            Assert.IsTrue(rc.Detonate(out reason), reason);
+            Assert.AreEqual(score, rc.EndingScoreG);
         }
 
         [Test]

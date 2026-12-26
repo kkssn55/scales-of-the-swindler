@@ -34,13 +34,55 @@ namespace RiggedScale.Core
                 case FxSound.Remove: return 0.7f;
                 case FxSound.BeamCreak: return 0.6f;
                 case FxSound.Snap: return 0.5f;
+                case FxSound.Bell: return 0.75f;
+                case FxSound.WeightDown: return 0.75f;
+                case FxSound.Tick: return 0.55f;
+                case FxSound.Win: return 0.62f;
+                case FxSound.Perfect: return 0.52f;
+                case FxSound.Fail: return 0.62f;
+                case FxSound.Coin: return 0.5f;
+                case FxSound.Gem: return 0.45f;
+                case FxSound.Pour: return 0.5f;
+                case FxSound.Buy: return 0.7f;
+                case FxSound.LockOn: return 0.6f;
+                case FxSound.Loot: return 0.75f;
+                case FxSound.Pick: return 0.8f;
+                case FxSound.Discover: return 0.6f;
+                case FxSound.LampOn: return 0.8f;
+                case FxSound.Whoosh: return 0.5f;
+                case FxSound.Riser: return 0.55f;
+                case FxSound.Rain: return 0.07f;        // 배경: 있는 줄 모르게 깔린다
+                case FxSound.Room: return 0.09f;
                 default: return 0.8f;       // 카운터 효과음
             }
         }
 
+        // ───── 높이 ─────
+
+        /// <summary>반음 n개만큼의 재생 속도.</summary>
+        public static float Semitones(int n) { return (float)Math.Pow(2.0, n / 12.0); }
+
+        static readonly int[] CoinSteps = { 0, 0, 2, 2, 4, 4, 7, 7, 9, 9, 12, 12, 14, 14, 16, 19 };
+        static readonly int[] TickSteps = { 0, 2, 4, 7 }, LockSteps = { 0, 3, 5, 7, 12 };
+
+        /// <summary>돈이 오르는 동안 k번째 금화의 높이. 다섯 음 음계를 따라 두 옥타브 가까이 올라간다.</summary>
+        public static float CoinPitch(int k) { return Semitones(CoinSteps[Math.Max(0, Math.Min(CoinSteps.Length - 1, k))]); }
+
+        /// <summary>도장 구간의 index번째(1부터) 똑 소리의 높이.</summary>
+        public static float TickPitch(int index) { return Semitones(TickSteps[Math.Max(0, Math.Min(TickSteps.Length - 1, index - 1))]); }
+
+        /// <summary>맞춤 단계(1~5)의 높이. 맞으면 5도, 한가운데면 옥타브 위다.</summary>
+        public static float LockPitch(int level) { return Semitones(LockSteps[Math.Max(0, Math.Min(LockSteps.Length - 1, level - 1))]); }
+
+        /// <summary>기세가 오를수록 성사의 화음이 반음씩 올라간다 (다섯 번까지).</summary>
+        public static float StreakPitch(int streak) { return Semitones(Math.Max(0, Math.Min(5, streak - 1))); }
+
+        /// <summary>무거운 추일수록 낮게 떨어진다.</summary>
+        public static float WeightPitch(float massKg) { return massKg >= 2f ? 0.84f : (massKg >= 1f ? 1f : (massKg >= 0.4f ? 1.18f : 1.4f)); }
+
         /// <summary>
         /// 같은 소리를 이보다 촘촘히 내지 않는다 (초). 한 프레임에 소품 둘이 놓이거나, 놓기와 옮기기가 겹쳐도 한 번만 난다.
-        /// 심박과 돈 소리는 박자가 정해져 있어서 막지 않는다. 삐걱은 스텝으로 세는 간격(<see cref="TiltCue.MinGapSteps"/>)이 따로 있어서
+        /// 심박과 돈 소리, 도장 구간의 똑 소리는 박자가 정해져 있어서 막지 않는다. 삐걱은 스텝으로 세는 간격(<see cref="TiltCue.MinGapSteps"/>)이 따로 있어서
         /// 여기서 한 번 더 막지 않는다 (화면 시간으로 또 막으면 프레임이 밀릴 때 리플레이에는 있는 삐걱이 빠진다).
         /// </summary>
         public static float MinGapSec(FxSound sound)
@@ -50,9 +92,13 @@ namespace RiggedScale.Core
                 case FxSound.Heartbeat:
                 case FxSound.Snap:
                 case FxSound.BeamCreak:
+                case FxSound.Coin:
+                case FxSound.Tick:
                     return 0f;
                 case FxSound.Place:
                 case FxSound.Remove:
+                case FxSound.Gem:
+                case FxSound.LockOn:
                     return 0.06f;
                 default:
                     return 0.1f;
