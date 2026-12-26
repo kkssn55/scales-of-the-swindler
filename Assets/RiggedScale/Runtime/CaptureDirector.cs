@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
 using RiggedScale.Core;
 using UnityEngine;
@@ -17,7 +18,7 @@ namespace RiggedScale
         const string Arg = "-rs-capture";
         /// <summary>스크린샷 모드로 켰는가.</summary>
         public static bool Requested { get { return Array.IndexOf(Environment.GetCommandLineArgs(), Arg) >= 0; } }
-        const float TimeoutSec = 780f;
+        const float TimeoutSec = 1500f;
         const int DialShotStep = 16;        // 금괴만 올린 3초에서 약 5°인 순간 (24스텝에 10°를 넘어 무너진다)
 
         string dir;
@@ -201,6 +202,8 @@ namespace RiggedScale
             float unsealedAt = rc.StateTime;
             yield return Until(() => rc.StateTime >= unsealedAt + 0.3f);
             yield return Shot("67-devil-unsealed-pair");
+
+            yield return ActSweep();
 
             Debug.Log("[캡처] 화면: 셰이더 " + (game.HudSupported ? "사용" : "못 씀") + ", 마지막 장의 조각 " + game.HudQuads + "개, 글꼴에 없던 글자 " + missing + "개");
             if (!game.HudSupported) Fail("화면 셰이더를 쓰지 못한다");
@@ -699,6 +702,108 @@ namespace RiggedScale
                 + ", 되감기 " + game.FxPlayed(FxSound.TapeScrub) + ", 경고음 " + game.FxPlayed(FxSound.Warning) + ", 손가락 튕김 " + game.FxPlayed(FxSound.Snap)
                 + ", 금화 " + game.FxPlayed(FxSound.Coin) + ", 종 " + game.FxPlayed(FxSound.Bell) + ", 성사의 화음 " + game.FxPlayed(FxSound.Win)
                 + ". 소리 크기 " + game.SoundVolume.ToString("0.00") + (game.SoundMuted ? " (음소거)" : ""));
+        }
+
+        /// <summary>
+        /// 68~91. 막마다 첫 거래의 배치, 판정 결과, 정비(소품 하나를 고른 채), 막의 끝을 한 장씩 찍는다.
+        /// 다섯 보스의 글과 판이 겹치거나 잘리지 않는지 눈으로 보려는 것이다. 악마의 배치와 정비는 4:3 창과 작은 창에서도 찍는다.
+        /// </summary>
+        IEnumerator ActSweep()
+        {
+            string why;
+            int number = 68;
+            for (int act = 0; act < 5; act++)
+            {
+                string tag = "-act" + (act + 1);
+                game.NewRun();
+                RunController rc = game.Run;
+                if (act == 4)
+                {
+                    // 악마는 앞선 막에서 가장 많이 쓴 두 수법을 봉인한다
+                    rc.memory.dealsInRun[BossMemory.BitIndex(ItemTag.IceHeat)] = 3;
+                    rc.memory.dealsInRun[BossMemory.BitIndex(ItemTag.Magnetic)] = 2;
+                }
+                rc.DebugJumpToAct(act);
+                yield return Until(() => rc.State == DealState.Placement);
+
+                // 그 막의 첫 거래를 성사시키는 기준 해를 놓는다. 가방의 나머지는 그대로 둔다: 봉인된 칸과 내구도가 함께 보인다
+                DealSolution solution = SolutionSearch.FindBest(rc.catalog, rc.boss, act + 1, rc.RoundIndex, rc.rules, rc.Mods.sealedTags);
+                if (solution == null) Fail((act + 1) + "막의 기준 해를 찾지 못했다");
+                foreach (ItemInstance old in new List<ItemInstance>(rc.bag.items))
+                    if (old.data.id == PrototypeContent.FakeGold || old.data.id == PrototypeContent.Lead) rc.bag.Remove(old.uid);
+                foreach (SolutionPiece p in solution.pieces) Put(rc, GiveBar(rc, p), p.col, p.row, p.rotated);
+                yield return Settle();
+                yield return Shot(number++ + tag + "-deal");
+                if (act == 4) yield return SmallWindows(88, tag + "-deal");
+
+                if (!rc.RingBell(out why)) Fail((act + 1) + "막의 종을 치지 못했다: " + why);
+                yield return Until(() => rc.Result != null && rc.Result.committed);
+                if (rc.Result.outcome != DealOutcome.Success) Fail((act + 1) + "막의 기준 해가 성사되지 않았다: " + rc.Result.outcome);
+                yield return Settle(2.5f);
+                yield return Shot(number++ + tag + "-result");
+
+                if (!rc.ConfirmResult()) Fail((act + 1) + "막의 결과를 넘기지 못했다");
+                yield return Until(() => rc.State == DealState.Maintenance);
+                SkipSearch(rc);
+                // 성사한 금괴는 팔려 나갔다. 칸마다 다른 글이 보이도록 빈 틀, 납을 심은 틀, 납, 자석을 쥐여 준다
+                GiveBar(rc, null);
+                GiveBar(rc, PrototypeContent.Lead);
+                rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
+                rc.bag.Add(rc.FindDef(PrototypeContent.Magnet));
+                ItemInstance pick = null;
+                foreach (ItemInstance it in rc.bag.items)
+                    if (pick == null || (rc.IsSealedNext(it) && !rc.IsSealedNext(pick))) pick = it;
+                if (pick != null) game.SelectInBag(pick.uid);
+                yield return Settle();
+                yield return Shot(number++ + tag + "-shop");
+                if (act == 4) yield return SmallWindows(90, tag + "-shop");
+                game.SelectInBag(0);
+
+                // 남은 세 거래를 포기하고 막의 끝으로 간다. 악마에게는 빚을 다 갚을 돈을 쥐여 준다
+                if (!rc.NextDeal()) Fail((act + 1) + "막의 다음 거래로 넘어가지 못했다");
+                for (int deal = 0; deal < 3; deal++)
+                {
+                    yield return Until(() => rc.State == DealState.Placement || rc.State == DealState.RunOver);
+                    if (rc.State == DealState.RunOver) Fail("판이 끝났다: " + rc.RunOverReason);
+                    rc.Forfeit();
+                    yield return null;
+                    rc.bag.cashG = act == 4 ? 6000 : 900;
+                    rc.ConfirmResult();
+                    yield return null;
+                    if (rc.State != DealState.Maintenance) continue;
+                    SkipSearch(rc);
+                    rc.NextDeal();
+                }
+                yield return Until(() => rc.State == DealState.ActSettlement || rc.State == DealState.RunOver || rc.State == DealState.TrueEnding);
+                yield return Settle(5f);
+                Debug.Log("[캡처] " + (act + 1) + "막의 끝: " + rc.State + (rc.RunOverReason != null ? ", " + rc.RunOverReason : ""));
+                yield return Shot(number++ + tag + "-settlement");
+            }
+        }
+
+        /// <summary>같은 순간을 4:3 창과 작은 창에서 한 장씩 더 찍고 돌아온다.</summary>
+        IEnumerator SmallWindows(int number, string tag)
+        {
+            Screen.SetResolution(1024, 768, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            yield return Shot(number + tag + "-1024x768");
+            Screen.SetResolution(800, 450, false);
+            for (int i = 0; i < 6; i++) yield return null;
+            yield return Shot((number + 1) + tag + "-800x450");
+            Screen.SetResolution(1280, 720, false);
+            for (int i = 0; i < 6; i++) yield return null;
+        }
+
+        static ItemInstance GiveBar(RunController rc, SolutionPiece p)
+        {
+            ItemInstance it = rc.bag.Add(rc.FindDef(p.itemId));
+            if (p.coreId != null)
+            {
+                ItemInstance core = rc.bag.Add(rc.FindDef(p.coreId));
+                if (!it.TryInsertCore(core)) Fail("속을 채우지 못했다: " + p.coreId);
+                rc.bag.Remove(core.uid);
+            }
+            return it;
         }
 
         /// <summary>거래 n개를 포기하고 넘어간다. 마지막이 액트의 끝이면 정산 화면에서 멈춘다. 중간의 수색은 넘긴다.</summary>

@@ -61,7 +61,7 @@ jobs:
           sudo chmod +x "$exe"
           mkdir -p captures
           code=0
-          timeout 900 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
+          timeout 1650 xvfb-run -a -s "-screen 0 1600x1200x24" "$exe" \
             -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
             -rs-capture "$PWD/captures" -logFile "$PWD/captures/player.log" || code=$?
           echo "플레이어 종료 코드 $code"
