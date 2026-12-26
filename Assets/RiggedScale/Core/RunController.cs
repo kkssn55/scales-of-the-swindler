@@ -212,6 +212,7 @@ namespace RiggedScale.Core
             if (acts == null || acts.Length == 0) throw new ArgumentException("보스가 한 명 이상 필요하다");
             this.catalog = catalog;
             this.acts = acts;
+            trail = new DealOutcome[DealsBefore(acts.Length)];
             this.rules = rules;
             runSeed = seed;
             layout = new PanLayout(bag, rules);
@@ -269,6 +270,7 @@ namespace RiggedScale.Core
                 if (d != null) bag.Add(d);
             }
             memory.ResetRun();
+            Array.Clear(trail, 0, trail.Length);
             Suspicion = 0;
             DebtG = rules.startDebtG;
             ActIndex = 0;
@@ -1082,6 +1084,7 @@ namespace RiggedScale.Core
             r.suspicionAfter = Suspicion;
             r.busted = Suspicion >= 100;
             r.committed = true;
+            trail[DealNumber - 1] = r.outcome;
             CommitRewards(r);
             FinishReplay(r);
             layout.Clear();

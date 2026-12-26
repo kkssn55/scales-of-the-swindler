@@ -8,6 +8,8 @@ namespace RiggedScale.Core
         public readonly List<ItemInstance> items = new List<ItemInstance>();
         public int cashG;
         int nextUid = 1;
+        // A restored bag must not reuse IDs of dismantled or sold props.
+        internal int NextUid { get { return nextUid; } set { nextUid = value; } }
 
         /// <summary>접시에 올린 현금 자루용 가상 정의. 태그와 내구도가 없고 보여도 된다.</summary>
         public static readonly ItemDef CashSackDef = new ItemDef

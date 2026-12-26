@@ -35,6 +35,8 @@ namespace RiggedScale.Balance
         readonly BossDef[] acts;
         readonly RunRules rules;
         readonly RunController rc;
+        // Lets the standalone verification suite compare checkpoints to this playthrough.
+        public RunController Controller { get { return rc; } }
         readonly Planner planner;
         readonly Random dice;
         readonly RunLog log = new RunLog();

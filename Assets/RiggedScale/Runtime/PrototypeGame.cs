@@ -90,8 +90,8 @@ namespace RiggedScale
             BuildScene();
             BuildHud();
             LoadMeta();
-            if (fresh) seed = PlayerPrefs.GetInt(SeedKey, seed);
-            StartRun();
+            if (fresh) seed = PlayerPrefs.GetInt(Profile(SeedKey), seed);
+            StartRun(true);
         }
 
         /// <summary>같은 시드로 런을 처음부터 다시 시작한다 (화면의 "같은 판으로"와 같다).</summary>
@@ -122,30 +122,64 @@ namespace RiggedScale
         public MetaProgress Meta { get { return meta; } }
         public bool EndingBlastDone { get { return endingBlastDone; } }
 
+        const string DealKey = "rigged-scale.deal";
+        string Profile(string key) { return demo ? key + ".demo" : key; }
+
         void LoadMeta()
         {
-            meta = MetaProgress.FromText(PlayerPrefs.GetString(MetaKey, ""));
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++) if (args[i] == "-rs-demo") demo = true;
+            meta = MetaProgress.FromText(PlayerPrefs.GetString(Profile(MetaKey), ""));
+        }
+
+        void SaveChanges(System.Action change)
+        {
+            try
+            {
+                change();
+                PlayerPrefs.Save();
+            }
+            catch (PlayerPrefsException)
+            {
+                view.Say("저장할 수 없습니다. 창을 닫으면 이번 진행을 잃습니다", true, 6f);
+            }
+        }
+
+        bool resolvingDeal;
+        void Checkpoint()
+        {
+            if (!fresh || unlockAllCycles || resolvingDeal || rc.DealNumber <= 1) return;
+            string data = rc.SaveDeal();
+            if (data.Length == 0) return;
+            SaveChanges(() =>
+            {
+                PlayerPrefs.SetString(Profile(DealKey), data);
+                PlayerPrefs.SetString(Profile(MetaKey), meta.ToText());
+            });
         }
 
         /// <summary>끝난 런을 회차 기록에 남긴다 (한 판에 한 번).</summary>
         void RecordRunIfOver()
         {
             // 새 수법과 가장 긴 기세는 거래마다 적는다: 판을 끝내지 않고 꺼도 장부에 남는다
-            if (!unlockAllCycles && meta.Note(rc)) PlayerPrefs.SetString(MetaKey, meta.ToText());
+            if (!unlockAllCycles && meta.Note(rc) && fresh)
+                SaveChanges(() => PlayerPrefs.SetString(Profile(MetaKey), meta.ToText()));
             if (runRecorded) return;
             bool over = rc.State == DealState.RunOver || rc.EndingReached
                 || (rc.State == DealState.ActSettlement && rc.Settlement != null && (rc.Settlement.final || rc.Settlement.runOver));
             if (!over) return;
             runRecorded = true;
             if (unlockAllCycles) return;            // 잠금을 무시하고 도는 판(디버그, 스크린샷, 테스트)은 기록하지 않는다
-            if (!meta.Record(rc)) return;
-            PlayerPrefs.SetString(MetaKey, meta.ToText());
-            PlayerPrefs.Save();
+            meta.NoteFate(rc.FinalFate);
+            meta.Record(rc);
+            if (fresh) SaveChanges(() =>
+            {
+                PlayerPrefs.SetString(Profile(MetaKey), meta.ToText());
+                PlayerPrefs.DeleteKey(Profile(DealKey));
+            });
         }
 
-        void StartRun()
+        void StartRun(bool boot = false)
         {
             ItemDef[] catalog;
             if (items != null && items.Length > 0)
@@ -180,7 +214,16 @@ namespace RiggedScale
             ClearSelection();
             pause.Clear();
 
-            rc = new RunController(catalog, acts, rules, (uint)seed, usePhysX ? sim : null);
+            string data = boot && fresh && !unlockAllCycles ? PlayerPrefs.GetString(Profile(DealKey), "") : "";
+            var loaded = RunController.ResumeDeal(data, catalog, acts, rules, usePhysX ? sim : null,
+                meta.HighestCycle, meta.JobsUnlocked);
+            if (loaded != null)
+            {
+                seed = unchecked((int)loaded.Seed);
+                cycle = loaded.Cycle;
+                job = loaded.Job;
+            }
+            rc = loaded ?? new RunController(catalog, acts, rules, (uint)seed, usePhysX ? sim : null);
             drag = new DragSession(rc);
             rc.StateChanged += OnStateChanged;
             rc.Log += Debug.Log;
@@ -190,14 +233,27 @@ namespace RiggedScale
             runRecorded = false;
             endingBlastDone = false;
             ResetFxSounds();
-            rc.KnownCombos = (Combo)meta.combos;
+            rc.KnownCombos |= (Combo)meta.combos;
             view.nextCycle = cycle;
             view.nextJob = job;
             view.throwUid = 0;
             view.throwT = 0f;
             HudIcons.Begin(StartItems(catalog, rules), catalog);
-            rc.StartRun();
-            if (fresh) PlayerPrefs.SetInt(SeedKey, NextSeed(seed));
+            if (loaded == null) rc.StartRun();
+            else
+            {
+                resolvingDeal = true;
+                OnStateChanged(rc.State);
+                resolvingDeal = false;
+                view.Say(rc.DealNumber + "번째 거래부터 이어갑니다", false, rc.DealIntroSec + 1.2f);
+            }
+            if (fresh && !unlockAllCycles) SaveChanges(() =>
+            {
+                PlayerPrefs.SetInt(Profile(SeedKey), NextSeed(seed));
+                if (loaded == null) PlayerPrefs.DeleteKey(Profile(DealKey));
+            });
+            if (data.Length > 0 && loaded == null)
+                view.Say("이어할 기록을 읽지 못했습니다. 새 판을 시작합니다", true, 5f);
         }
 
         /// <summary>처음 가방에 든 소품: 그림을 먼저 그린다.</summary>
@@ -214,6 +270,7 @@ namespace RiggedScale
         {
             // 판정용 물리가 도는 구간은 Countdown뿐이다. 판정 화면에서는 마지막 각도로 멈추고,
             // 그 밖에서는 빔을 0° 키네마틱으로 둔다.
+            if (state == DealState.DealIntro) Checkpoint();
             if (state == DealState.CollapseJudge) sim.Hold();
             else if (state != DealState.Countdown) sim.Park();
             if (state != DealState.Maintenance) ClearSelection();

@@ -15,6 +15,7 @@ namespace RiggedScale.Core
         public int clears;              // 클리어한 런 수
         public int combos;              // 수법 장부에 적힌 수법 (Combo의 비트)
         public int bestStreak;          // 가장 길었던 기세
+        public int seenFates;
         public int bestPoints;          // 한 판의 가장 높은 점수
 
         /// <summary>고를 수 있는 가장 높은 회차 (1~3).</summary>
@@ -47,7 +48,7 @@ namespace RiggedScale.Core
         public string ToText()
         {
             return (cycle1Cleared ? "1" : "0") + "," + (cycle2Cleared ? "1" : "0") + "," + (trueEndingSeen ? "1" : "0") + "," + clears
-                + "," + combos + "," + bestStreak + "," + bestPoints;
+                + "," + combos + "," + bestStreak + "," + bestPoints + "," + seenFates;
         }
 
         public static MetaProgress FromText(string text)
@@ -63,7 +64,19 @@ namespace RiggedScale.Core
             if (p.Length > 4 && int.TryParse(p[4], out n) && n >= 0) m.combos = n & ((1 << Combos.Count) - 1);
             if (p.Length > 5 && int.TryParse(p[5], out n) && n >= 0) m.bestStreak = n;
             if (p.Length > 6 && int.TryParse(p[6], out n) && n >= 0) m.bestPoints = n;
+            if (p.Length > 7 && int.TryParse(p[7], out n) && n >= 0) m.seenFates = n & 15;
+            // The previous seven-field save already proved these two outcomes.
+            if (m.cycle1Cleared) m.seenFates |= 1;
+            if (m.trueEndingSeen) m.seenFates |= 8;
             return m;
+        }
+
+        public bool NoteFate(Fate fate)
+        {
+            if (fate < Fate.Paid || fate > Fate.Free) return false;
+            int before = seenFates;
+            seenFates |= 1 << ((int)fate - 1);
+            return seenFates != before;
         }
     }
 
