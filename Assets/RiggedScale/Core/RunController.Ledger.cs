@@ -79,7 +79,7 @@ namespace RiggedScale.Core
 
         // Adler-32 detects truncated/damaged local preferences. All values are
         // still validated before they can be used to rebuild the game.
-        static uint Checksum(byte[] data)
+        internal static uint Checksum(byte[] data)
         {
             uint a = 1, b = 0;
             foreach (byte v in data) { a = (a + v) % 65521; b = (b + a) % 65521; }

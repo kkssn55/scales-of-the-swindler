@@ -86,6 +86,11 @@ namespace RiggedScale
 
         void Start()
         {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length; i++) if (args[i] == "-rs-demo") demo = true;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RestoreBrowserSave();
+#endif
             ScaleSimulator.ConfigureProject();
             BuildScene();
             BuildHud();
@@ -129,8 +134,7 @@ namespace RiggedScale
 
         void LoadMeta()
         {
-            string[] args = System.Environment.GetCommandLineArgs();
-            for (int i = 0; i < args.Length; i++) if (args[i] == "-rs-demo") demo = true;
+            // 현재 프로필은 설정을 읽기 전에 정한다.
             meta = MetaProgress.FromText(PlayerPrefs.GetString(Profile(MetaKey), ""));
             view.rushBest = PlayerPrefs.GetInt(Profile(RushKey), 0);
         }
@@ -140,6 +144,9 @@ namespace RiggedScale
             try
             {
                 change();
+#if UNITY_WEBGL && !UNITY_EDITOR
+                JournalBrowserSave();
+#endif
                 PlayerPrefs.Save();
             }
             catch (PlayerPrefsException)

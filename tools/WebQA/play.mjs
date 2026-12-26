@@ -80,6 +80,7 @@ async function scenario(name) {
   const context = await browser.newContext({ viewport, ...profile });
   const page = await context.newPage();
   let state,
+    waitingForBoot = false,
     signature = '',
     canvas,
     inputs = 0,
@@ -118,7 +119,9 @@ async function scenario(name) {
         .split('\n')[0]
         .trim(),
     );
-    if (!row) return;
+    // A slow navigation can still deliver a final Cover from the old player.
+    if (!row || (waitingForBoot && (row.screen !== 'Cover' || row.frame !== 1))) return;
+    waitingForBoot = false;
     state = row;
     miss = Math.max(miss, row.missing);
     const token = [row.cycle, row.deal, row.screen, row.phase, row.outcome, row.ending, row.map, row.rush, row.guard, row.fall].join('/');
@@ -137,6 +140,41 @@ async function scenario(name) {
     }
     return state;
   }
+  async function reloadCover(label) {
+    waitingForBoot = true;
+    state = canvas = null;
+    signature = '';
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+    await until((s) => s.screen === 'Cover', label, 300000);
+  }
+
+  // Keep the next IndexedDB commit behind a real read-only transaction until
+  // the document unloads. No save data, player methods or timers are replaced.
+  async function holdNextWrite() {
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      const opening = indexedDB.open('/idbfs');
+      opening.onerror = () => reject(opening.error);
+      opening.onupgradeneeded = () => opening.transaction.abort();
+      opening.onsuccess = () => {
+        const db = opening.result;
+        const read = db.transaction('FILE_DATA', 'readonly');
+        const store = read.objectStore('FILE_DATA');
+        const start = performance.now();
+        read.onabort = () => reject(read.error);
+        read.oncomplete = () => db.close();
+        const next = () => {
+          const probe = store.get('__qa_read_only__');
+          probe.onsuccess = () => {
+            resolve();
+            if (performance.now() - start < 120000) next();
+          };
+        };
+        next();
+      };
+    }));
+    log('READ ONLY: next IndexedDB write pending');
+  }
+
   async function photo(label) {
     if (!state) return;
     const file = dir + '/' + state.cycle + '-' + String(state.deal).padStart(2, '0') + '-' + label + '.jpg';
@@ -527,9 +565,7 @@ async function scenario(name) {
     }
     const best = state.best;
     assert(best > 0);
-    state = canvas = null;
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
-    await until((s) => s.screen === 'Cover', 'rush record reload', 300000);
+    await reloadCover('rush record reload');
     assert.equal(state.best, best);
     assert.deepEqual([state.deal, state.cash, state.suspicion, state.bag, state.seen, state.highest], original);
     await photo('rush-best');
@@ -703,14 +739,14 @@ async function scenario(name) {
       assert.equal(state.screen, 'Maintenance');
       assert.equal(state.deal, 1);
       log('STOCKED ' + state.head);
+      await holdNextWrite();
       await command('1 NextDeal');
       await intro();
       const saved = [state.cycle, state.deal, state.cash, state.suspicion, state.bag];
+      const ledger = [state.seen, state.highest, state.quality, state.muted, state.coins, state.best];
       assert.equal(state.deal, 2);
-      state = null;
-      canvas = null;
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
-      await until((s) => s.screen === 'Cover', 'reload', 300000);
+      await reloadCover('reload');
+      assert.deepEqual([state.seen, state.highest, state.quality, state.muted, state.coins, state.best], ledger);
       assert.deepEqual([state.cycle, state.deal, state.cash, state.suspicion, state.bag], saved);
       assert.equal(state.reduced, 1, 'motion preference');
       assert.equal(state.captions, 1, 'audio captions');
@@ -752,10 +788,7 @@ async function scenario(name) {
         assert.equal(state.coins, 31, 'five different boss coins persist between runs');
         assert.equal(state.seen, cycle === 3 ? 15 : 7);
       }
-      state = null;
-      canvas = null;
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
-      await until((s) => s.screen === 'Cover', 'ledger reload', 300000);
+      await reloadCover('ledger reload');
       assert.equal(state.coins, 31, 'all five boss coins must survive a reload');
       assert.equal(state.seen, 15, 'all four endings must survive a reload');
       assert.equal(state.highest, 3, 'unlocked cycles must survive a reload');
