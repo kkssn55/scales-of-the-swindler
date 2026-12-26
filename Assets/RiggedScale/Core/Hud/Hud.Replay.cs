@@ -251,7 +251,7 @@ namespace RiggedScale.Core
                 g.Ring(cx + half, by + 1f, 4f, 4f, Brass);
             }
             g.Alpha(a * V3.Step(0.45f, 0.8f, pt));
-            Spaced("RIGGED SCALE", cx, by + 46f, 32f, 12f, Ivory);
+            Spaced("SCALES OF THE SWINDLER", cx, by + 46f, 30f, 8f, Ivory);
             g.Alpha(was);
         }
 
