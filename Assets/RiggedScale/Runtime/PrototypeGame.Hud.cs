@@ -197,7 +197,7 @@ namespace RiggedScale
             {
                 HudHit tap = hud.g.At(at.x / hudScale, at.y / hudScale);
                 if (tap.act == HudAct.PlaceCell || tap.act == HudAct.TurnItem || tap.act == HudAct.ReturnItem
-                    || tap.act == HudAct.PutBack || tap.act == HudAct.Pause)
+                    || tap.act == HudAct.PutBack || tap.act == HudAct.Pause || tap.act == HudAct.PanView)
                 {
                     if (tap.on) Defer(() =>
                     {
@@ -292,6 +292,7 @@ namespace RiggedScale
                     if (drag.Active) { drag.Rotate(); snapper.Reset(); }
                     else Defer(() => rc.RequestRewind());
                     break;
+                case KeyCode.Z: Defer(view.TogglePanView); break;
                 case KeyCode.Backspace: Defer(() => rc.RequestRewind()); break;
                 case KeyCode.F: if (drag.Active) drag.FlipWalkDir(); break;
                 case KeyCode.Space: Defer(() => Primary(false)); break;
@@ -335,6 +336,9 @@ namespace RiggedScale
                     seed = NextSeed(seed);
                     StartRun();
                     break;
+                case HudAct.RetryDeal:
+                    if (HudCommands.NeedsRetry(rc)) StartRun(retry: true);
+                    break;
                 case HudAct.SameSeed: StartRun(); break;
                 case HudAct.Pause:
                 case HudAct.Resume: TogglePause(); PlayFx(FxSound.Remove); break;
@@ -350,6 +354,7 @@ namespace RiggedScale
         {
             switch (act)
             {
+                case HudAct.PanView:
                 case HudAct.InspectFate:
                 case HudAct.Route:
                 case HudAct.CloseRoute:
@@ -408,12 +413,19 @@ namespace RiggedScale
 
         // ───────────── 접시 위 마우스 ─────────────
 
+        bool SceneRay(Vector2 at, out Ray ray)
+        {
+            ray = default;
+            if (!(at.x >= 0f && at.y >= 0f && at.x < Screen.width && at.y < Screen.height)) return false;
+            // 장면은 화면보다 작은 그림에 그릴 수도 있다. 표시한 프레임과 같은 카메라와 해상도를 쓴다.
+            ray = cam.ScreenPointToRay(new Vector3(at.x, Screen.height - at.y, 0f) * look.ScreenToScene);
+            return true;
+        }
+
         bool TryGetPanCell(Vector2 at, int cols, int rows, out int col, out int row)
         {
             col = row = 0;
-            if (!(at.x >= 0f && at.y >= 0f && at.x < Screen.width && at.y < Screen.height)) return false;
-            // 장면은 화면보다 작은 그림에 그릴 수도 있다: 마우스의 픽셀을 그 그림의 픽셀로 바꾼다
-            Ray ray = cam.ScreenPointToRay(new Vector3(at.x, Screen.height - at.y, 0f) * look.ScreenToScene);
+            if (!SceneRay(at, out Ray ray)) return false;
             // Placement에서는 빔이 0°라 접시 면이 수평이다
             var plane = new Plane(Vector3.up, root.TransformPoint(new Vector3(0f, -ScaleGeometry.PanDrop - StageGeometry.PanSink, 0f)));
             float enter;
@@ -425,9 +437,43 @@ namespace RiggedScale
             return true;
         }
 
+        // 솟은 물건의 윗면을 눌렀을 때 바닥까지 연장하면 다음 줄이나 접시 밖을 고르게 된다.
+        // 화면에서 가장 앞에 있는 실제 모델의 회전된 경계부터 검사한다. 빈틈은 기존 칸 판정이 받는다.
+        int VisibleItemAt(Ray ray)
+        {
+            int found = 0;
+            float nearest = float.PositiveInfinity;
+            foreach (var p in rc.layout.placed)
+            {
+                if (p.cell.z == PlacedItem.HangLayer || !itemViews.TryGetValue(p.uid, out var item) || !item.activeSelf) continue;
+                Transform basis = item.transform;
+                Ray local = new Ray(basis.InverseTransformPoint(ray.origin), basis.InverseTransformVector(ray.direction));
+                Bounds bounds = item.GetComponent<Renderer>().localBounds;
+                ItemDef def = rc.layout.DefOf(p.uid);
+                if (def.IsCover)
+                {
+                    // 늘어진 자락의 폭을 윗면까지 적용하면 이웃 칸의 물건을 잘못 집는다.
+                    // 덮개 윗면은 실제로 덮는 칸의 폭만 받고, 접시 바닥은 아래에서 따로 판정한다.
+                    Vec3f box = ItemModels.BoxOf(def);
+                    bounds.center = new Vector3(0f, bounds.center.y, 0f);
+                    bounds.size = new Vector3(def.coverSize.x * ScaleGeometry.CellSize / box.x, bounds.size.y,
+                        def.coverSize.y * ScaleGeometry.CellSize / box.z);
+                }
+                if (!bounds.IntersectRay(local, out float distance)) continue;
+                float world = (basis.TransformPoint(local.GetPoint(distance)) - ray.origin).sqrMagnitude;
+                if (world >= nearest) continue;
+                nearest = world;
+                found = p.uid;
+            }
+            return found;
+        }
+
         /// <summary>그 자리의 접시 위 소품. 위에 있는 것부터: 천, 2층, 1층, 접시 밑에 건 것. 없으면 0.</summary>
         int PanItemAt(Vector2 at)
         {
+            if (!SceneRay(at, out Ray ray)) return 0;
+            int visible = VisibleItemAt(ray);
+            if (visible != 0) return visible;
             int col, row;
             snapper.Reset();
             bool on = TryGetPanCell(at, 1, 1, out col, out row);
@@ -452,9 +498,18 @@ namespace RiggedScale
 
         // ───────────── 드래그 ─────────────
 
-        void BeginDrag(int uid)
+        /// <summary>오른쪽 접시의 편집 시점. 가방에서 집을 때와 저울에서 다시 집을 때 모두 같은 경로다.</summary>
+        public bool PanZoomed { get { return view.panZoom; } }
+
+        public int PickAtScreenPoint(Vector3 screen)
+        {
+            return rc.State == DealState.Placement ? PanItemAt(new Vector2(screen.x, Screen.height - screen.y)) : 0;
+        }
+
+        public void BeginDrag(int uid)
         {
             if (uid == 0 || !drag.Begin(uid)) return;
+            view.FocusHeldItem();
             snapper.Reset();
             if (CaptureDirector.DisplayTime >= nextFoley && !rc.layout.IsPlaced(uid))
             {

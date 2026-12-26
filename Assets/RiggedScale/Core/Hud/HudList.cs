@@ -75,7 +75,7 @@ namespace RiggedScale.Core
         Pause, Resume, Volume, Mute, Replay, Export, Debug, Enter, Picture, Motion, Captions, PlaceCell, TurnItem, ReturnItem, PutBack,
         /// <summary>누를 수 없지만 뒤의 것을 가린다 (판, 카드의 바탕).</summary>
         Block,
-        CloseReplay,
+        CloseReplay, PanView, RetryDeal,
     }
 
     /// <summary>누를 수 있는 자리.</summary>

@@ -1378,13 +1378,14 @@ namespace RiggedScale.Core
                 RunSearch();
                 if (State != DealState.Maintenance) return true;
             }
-            EndMaintenance();
-            return true;
+            return EndMaintenance();
         }
 
-        void EndMaintenance()
+        bool EndMaintenance()
         {
-            // 60초 안에 정리하지 못하면 넘친 만큼 현금을 폐기한다
+            // 수색으로 압수된 물건까지 반영한 뒤, 현금 폐기·막 전환·저장보다 먼저 검사한다.
+            if (MissingNextBars > 0) return false;
+            // 정비를 마치면 넘친 만큼 현금을 폐기한다
             if (bag.Overflowing(rules))
             {
                 CashDiscardedG = bag.DiscardOverflowCash(rules);
@@ -1403,6 +1404,7 @@ namespace RiggedScale.Core
                 RoundIndex++;
             }
             EnterDealIntro();
+            return true;
         }
 
         // ───────────── 액트 정산 ─────────────

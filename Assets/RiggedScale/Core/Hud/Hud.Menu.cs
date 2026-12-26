@@ -220,11 +220,11 @@ namespace RiggedScale.Core
             g.Ring(knob, by, r, 2.2f, v.muted ? Muted : GoldTop);
         }
 
-        static readonly string[] keyCaps = { "마우스", "우클릭", "R", "F", "Space", "Enter", "Esc" };
-        static readonly string[] keyNotes = { "끌어서 놓기", "취소", "돌리기, 3초와 판정에서는 되감기", "생물이 걷는 방향", "종, 확인", "넘기기", "메뉴" };
+        static readonly string[] keyCaps = { "마우스", "우클릭", "R", "F", "Z", "Space", "Enter", "Esc" };
+        static readonly string[] keyNotes = { "끌어서 놓기", "취소", "돌리기, 3초와 판정에서는 되감기", "생물이 걷는 방향", "접시 확대 · 전체 보기", "종, 확인", "넘기기", "메뉴" };
 
-        static readonly string[] tapAction = { "배치", "회전", "회수", "되감기" };
-        static readonly string[] tapHow = { "물건을 누르고 칸 선택", "칸을 고르기 전 돌리기", "접시 위 물건 → 가방으로", "종을 친 뒤 배치로 복귀" };
+        static readonly string[] tapAction = { "배치", "확대", "회전", "회수", "되감기" };
+        static readonly string[] tapHow = { "물건을 누르고 칸 선택", "집으면 확대 · 전체 보기로 복귀", "칸을 고르기 전 돌리기", "접시 위 물건 → 가방으로", "종을 친 뒤 배치로 복귀" };
 
         void MenuKeys(float x, float y, float bw)
         {
@@ -232,7 +232,7 @@ namespace RiggedScale.Core
             {
                 for (int i = 0; i < tapAction.Length; i++)
                 {
-                    float cy = y + 22f + i * 44f;
+                    float cy = y + 18f + i * 36f;
                     g.Text(tapAction[i], x, cy, 23f, Gold);
                     g.Text(tapHow[i], x + 94f, cy, Fit(tapHow[i], bw - 94f, 23f), Ivory);
                 }
@@ -240,7 +240,7 @@ namespace RiggedScale.Core
             }
             for (int i = 0; i < keyCaps.Length; i++)
             {
-                float cy = y + 14f + i * 26f;
+                float cy = y + 12f + i * 23f;
                 KeyCap(keyCaps[i], x, cy - 11f, 68f, Gold);
                 g.Text(keyNotes[i], x + 84f, cy, Fit(keyNotes[i], bw - 84f, 17f), Ivory);
             }

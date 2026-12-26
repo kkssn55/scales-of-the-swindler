@@ -56,11 +56,11 @@ namespace RiggedScale
         public Vector3? PointerOverride { get; set; }
 
         /// <summary>플레이어 접시의 칸 (열, 행; 소수면 칸 사이)이 화면에서 어디인지 (픽셀).</summary>
-        public Vector3 PanScreenPoint(float col, float row)
+        public Vector3 PanScreenPoint(float col, float row, float height = 0f)
         {
             // 흔들리지 않는 접시(빔 0°)의 자리로 센다: 놓을 때의 출렁임을 마우스가 따라다니지 않는다
             Vec3f p = StagePose.Pan(1, 0f).Point(new Vec3f(ScaleGeometry.PanCenterX + (col - 1f) * ScaleGeometry.CellSize,
-                -ScaleGeometry.PanDrop, (row - 1f) * ScaleGeometry.CellSize));
+                -ScaleGeometry.PanDrop + height, (row - 1f) * ScaleGeometry.CellSize));
             return cam.WorldToScreenPoint(root.TransformPoint(V(p))) / look.ScreenToScene;
         }
 
@@ -147,11 +147,13 @@ namespace RiggedScale
         }
 
         bool resolvingDeal;
+        string dealStart = "";
         void Checkpoint()
         {
-            if (!fresh || unlockAllCycles || resolvingDeal || rc.DealNumber <= 1) return;
-            string data = rc.SaveDeal();
-            if (data.Length == 0) return;
+            if (resolvingDeal) return;
+            dealStart = rc.SaveDeal();
+            if (!fresh || unlockAllCycles || dealStart.Length == 0) return;
+            string data = dealStart;
             SaveChanges(() =>
             {
                 PlayerPrefs.SetString(Profile(DealKey), data);
@@ -182,7 +184,7 @@ namespace RiggedScale
             });
         }
 
-        void StartRun(bool boot = false)
+        void StartRun(bool boot = false, bool retry = false)
         {
             ItemDef[] catalog;
             if (items != null && items.Length > 0)
@@ -213,13 +215,20 @@ namespace RiggedScale
                 rules = DemoContent.Rules().Quicken();
             }
 
+            string data = retry ? dealStart : boot && fresh && !unlockAllCycles ? PlayerPrefs.GetString(Profile(DealKey), "") : "";
+            var loaded = RunController.ResumeDeal(data, catalog, acts, rules, usePhysX ? sim : null,
+                unlockAllCycles ? 3 : meta.HighestCycle, unlockAllCycles || meta.JobsUnlocked);
+            // 첫 거래는 같은 시드로 재현한다. 그 뒤에는 이 거래의 기록을 읽을 수 있을 때만 교체한다.
+            if (retry && rc.DealNumber > 1 && (loaded == null || loaded.DealNumber != rc.DealNumber))
+            {
+                view.Say("거래 기록을 읽을 수 없어 정비를 유지합니다", true);
+                return;
+            }
+
             ClearStage();
             ClearSelection();
             pause.Clear();
-
-            string data = boot && fresh && !unlockAllCycles ? PlayerPrefs.GetString(Profile(DealKey), "") : "";
-            var loaded = RunController.ResumeDeal(data, catalog, acts, rules, usePhysX ? sim : null,
-                meta.HighestCycle, meta.JobsUnlocked);
+            dealStart = data;
             if (loaded != null)
             {
                 seed = unchecked((int)loaded.Seed);
@@ -228,6 +237,8 @@ namespace RiggedScale
             }
             rc = loaded ?? new RunController(catalog, acts, rules, (uint)seed, usePhysX ? sim : null);
             drag = new DragSession(rc);
+            view.rc = rc;
+            view.drag = drag;
             rc.StateChanged += OnStateChanged;
             rc.Log += Debug.Log;
             int highest = unlockAllCycles ? 3 : meta.HighestCycle;
@@ -278,6 +289,7 @@ namespace RiggedScale
         {
             // 판정용 물리가 도는 구간은 Countdown뿐이다. 판정 화면에서는 마지막 각도로 멈추고,
             // 그 밖에서는 빔을 0° 키네마틱으로 둔다.
+            view.ResetPanView();
             if (state == DealState.DealIntro) Checkpoint();
             if (state == DealState.CollapseJudge) sim.Hold();
             else if (state != DealState.Countdown) sim.Park();

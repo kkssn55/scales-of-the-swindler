@@ -334,10 +334,23 @@
 18 BuyFence 6
 18 BuyFence 7
 18 BuyFence 8
+18 Stash
+18 Buy fake_gold
+18 Combine 126 123
+18 Buy fake_gold
+18 Combine 127 124
+18 Buy fake_gold
+18 Combine 128 125
+18 Buy fake_gold
+18 Buy fake_gold
+18 Buy fake_gold
+18 Buy fake_gold
 18 NextDeal
 19 Forfeit
+19 Discard 5
+19 Buy fake_gold
 19 NextDeal
-20 Drop 123 0 2 0
-20 Drop 124 1 2 0
-20 Drop 125 2 2 0
+20 Drop 126 0 0 0
+20 Drop 127 1 0 0
+20 Drop 128 2 0 0
 20 Detonate

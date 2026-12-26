@@ -8,6 +8,24 @@ static class Moments
     [ModuleInitializer]
     internal static void Add()
     {
+        GameView.Moments["rear"] = () =>
+        {
+            var rc = GameView.Fresh();
+            GameView.PlaceFirst(rc);
+            rc.Tick(1f);
+            return rc;
+        };
+        GameView.Moments["rear_grid"] = () =>
+        {
+            var rc = GameView.Moments["rear"]();
+            GameView.Touch = (v, hud) =>
+            {
+                v.touch = true;
+                v.drag.Begin(rc.layout.placed.Find(p => p.cell.y == 2).uid);
+                v.drag.Carry();
+            };
+            return rc;
+        };
         // 첫 거래를 성사시키고 정비가 막 열린 때
         GameView.Moments["shop"] = () => { RunController rc = Shop(); rc.Tick(1.2f); return rc; };
         GameView.Moments["miss"] = () =>

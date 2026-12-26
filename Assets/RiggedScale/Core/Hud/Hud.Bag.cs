@@ -41,6 +41,37 @@ namespace RiggedScale.Core
             return HudAct.Select;
         }
 
+        // 가로 2층이 세로 금괴의 끝 칸에 걸칠 수도 있다. 대형 틀은 혼자 두 층을 쓴다.
+        bool SupportsAnother(PlacedItem item)
+        {
+            if (item.cell.z != 0) return false;
+            ItemDef def = rc.layout.DefOf(item.uid);
+            if (def == null || !def.supportsLayer2 || def.tall) return false;
+            PanLayout.Footprint(def, item.rotated, out int cols, out int rows);
+            for (int c = 0; c < cols; c++)
+                for (int r = 0; r < rows; r++)
+                    if (rc.layout.OccupantAt(item.cell.x + c, item.cell.y + r, 1) >= 0) return true;
+            return false;
+        }
+
+        /// <summary>천 아래나 다른 물건 뒤에 있어도 가방에서 그 물건을 바로 다시 집을 수 있다.</summary>
+        void PlacedLabel(int uid, float x, float y, float width, float size)
+        {
+            PlacedItem item = rc.layout.placed[rc.layout.IndexOf(uid)];
+            Cell3 p = item.cell;
+            bool hanging = p.z == PlacedItem.HangLayer, cover = rc.layout.DefOf(uid).IsCover;
+            string label = ((char)('A' + p.x)).ToString();
+            if (!hanging) label += (p.y + 1).ToString();
+            if (hanging) label += " 아래";
+            else if (cover) label += " 덮개";
+            else if (p.z == 1) label += " 2층";
+            else if (SupportsAnother(item)) label += " 1층";
+            else if (size >= 58f) label += " 수정";
+            float cy = y + size * 0.46f;
+            g.Box(x + 3f, cy - 12f, width - 6f, 24f, Black.Fade(0.76f), 4f);
+            g.Text(label, x + width * 0.5f, cy, Fit(label, width - 9f, 17f), cover || hanging ? Ivory : Gold, HudAlign.Center);
+        }
+
         /// <summary>가방 전체를 칸으로 그린다. perRow칸마다 줄을 바꾼다. 칸 번호는 가방의 순서와 같다.</summary>
         void BagGrid(float x, float y, float size, float gap, int perRow, BagUse use)
         {
@@ -108,11 +139,12 @@ namespace RiggedScale.Core
                 g.Icon(IconOf(it.data), rx + size * 0.08f, ry + size * 0.04f, size * 0.84f, new Ink(1f, 1f, 1f, 0.45f));
                 g.Text("이어짐", rx + size * 0.5f, ry + size - 13f, 13f, Muted, HudAlign.Center);
             }
-            sy -= SlotBox(it.uid, sx, sy, sw, size, over || chosen, onPan || dragged || isSealed || idle, line);
+            bool pointed = onPan && v.panZoom && it.uid == v.hoverUid;
+            sy -= SlotBox(it.uid, sx, sy, sw, size, over || chosen || pointed, onPan || dragged || isSealed || idle, line);
             if (over) { tipUid = it.uid; tipX = sx + sw * 0.5f; tipY = sy; }
             if (act == HudAct.Combine) g.Glow(sx + sw * 0.5f, sy + size * 0.5f, sw * 0.7f, size * 0.7f, Green.Fade(0.10f + 0.12f * WearFx.Pulse(v.clock)));
 
-            float s = size * 0.90f, dim = dragged ? 0.15f : onPan ? 0.25f : isSealed || idle ? 0.40f : 1f;
+            float s = size * 0.90f, dim = dragged ? 0.15f : onPan ? 0.54f : isSealed || idle ? 0.40f : 1f;
             g.Icon(IconOf(it.data), sx + (sw - s) * 0.5f, sy + size * 0.01f, s, new Ink(1f, 1f, 1f, dim));
             // 속에 든 것은 구석에 작게
             for (int k = 0; k < it.CoreCount; k++)
@@ -125,7 +157,7 @@ namespace RiggedScale.Core
                 g.Icon(IconOf(core.data), kx + cs * 0.06f, sy + 3f + cs * 0.06f, cs * 0.88f, new Ink(1f, 1f, 1f, dim));
             }
 
-            if (onPan && !dragged) g.Text("저울 위", sx + sw * 0.5f, sy + size * 0.46f, 15f, Gold, Gold, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.8f), 0f);
+            if (onPan && !dragged) PlacedLabel(it.uid, sx, sy, sw, size);
             else if (isSealed) g.Text("봉인", sx + sw * 0.5f, sy + size * 0.46f, 20f, Red, Red, HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
 
             // 아래 줄: 내구도 눈금과 무게
@@ -170,7 +202,8 @@ namespace RiggedScale.Core
             }
             if (rampage) g.Text("폭주", sx + sw * 0.5f, sy + rage, 16f, Ink.Hex(0xFFC0AE), Red, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
             // 봉인된 칸은 가운데에 봉인만 적는다. 심을 수 있는 짝은 초록 테와 빛으로 계속 알린다.
-            if (act == HudAct.Combine && !isSealed) g.Text(it.uid == a ? "여기 심기" : "심기", sx + sw * 0.5f, sy + size * 0.46f, 17f, Green, Green, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
+            if (act == HudAct.Combine && !isSealed)
+                g.Text(it.uid == a && sw >= 78f ? "여기 심기" : "심기", sx + sw * 0.5f, sy + size * 0.46f, 17f, Green, Green, HudAlign.Center, HudFont.Sans, 2.8f, Black.Fade(0.9f), 0f);
             if (use == BagUse.Tidy) g.Text((slot + 1).ToString(), sx + 9f, sy + 13f, 13f, Muted);
         }
 
@@ -186,11 +219,11 @@ namespace RiggedScale.Core
             var hit = new HudHit { x = sx, y = sy, w = size, h = size, act = use == BagUse.Place ? HudAct.Grab : HudAct.Block, a = uid, on = use == BagUse.Place, press = true };
             g.Hit(hit);
             bool over = hot.Same(hit) && use == BagUse.Place;
-            sy -= SlotBox(5000 + sack, sx, sy, size, size, over, onPan || dragged, BrassDim);
+            sy -= SlotBox(5000 + sack, sx, sy, size, size, over || (onPan && v.panZoom && uid == v.hoverUid), onPan || dragged, BrassDim);
             if (over) { tipUid = uid; tipX = sx + size * 0.5f; tipY = sy; }
-            float s = size * 0.86f, dim = dragged ? 0.15f : onPan ? 0.25f : 1f;
+            float s = size * 0.86f, dim = dragged ? 0.15f : onPan ? 0.54f : 1f;
             g.Icon("cash", sx + (size - s) * 0.5f, sy, s, new Ink(1f, 1f, 1f, dim));
-            if (onPan && !dragged) g.Text("저울 위", sx + size * 0.5f, sy + size * 0.46f, 15f, Gold, Gold, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.8f), 0f);
+            if (onPan && !dragged) PlacedLabel(uid, sx, sy, size, size);
             g.Text(Money(rc.bag.CashSackG(sack, rc.rules)), sx + size * 0.5f, sy + size - 12f, 15f, Gold, Gold, HudAlign.Center, HudFont.Sans, 2f, Black.Fade(0.8f), 0f);
         }
 

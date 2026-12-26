@@ -78,7 +78,7 @@ namespace RiggedScale.Core.Tests
                 rc.Tick(3f);
                 rc.Forfeit();
                 rc.ConfirmResult();
-                if (rc.State == DealState.Maintenance) rc.NextDeal();
+                if (rc.State == DealState.Maintenance) S2.NextWithStock(rc);
                 rc.DebugSetSuspicion(0);
             }
             Assert.AreEqual(DealState.ActSettlement, rc.State);
@@ -98,7 +98,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(rc.TryPickLoot(0, out why), why);
             rc.bag.items.Clear();                                   // 둘째 거래를 틀림없이 실패할 가방: 금괴만
             for (int i = 0; i < rc.NextRound.requiredBars; i++) Give(rc, PrototypeContent.FakeGold);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             rc.Tick(3f);
             Assert.AreEqual(2, rc.RewindLeft);
             for (int k = 0; k < rc.Round.requiredBars; k++) Put(rc, PrototypeContent.FakeGold, k, 0);
@@ -167,10 +167,14 @@ namespace RiggedScale.Core.Tests
             RunController rc = New(win: true);
             rc.ConfirmResult();
             int coins = rc.lootOffer[0].amount;
-            for (int i = 0; i < 700 && rc.State == DealState.Maintenance; i++) rc.Tick(0.1f);
-            Assert.AreEqual(DealState.DealIntro, rc.State);
+            for (int i = 0; i < 700; i++) rc.Tick(0.1f);
+            Assert.AreEqual(DealState.Maintenance, rc.State);
+            Assert.IsTrue(rc.WaitingForStock);
             Assert.AreEqual(520 + coins, rc.bag.cashG);
             Assert.AreEqual(0, rc.lootOffer.Count);
+            HudCommands.Restock(new HudView { rc = rc }, S2.FakeGold);
+            Assert.IsTrue(rc.NextDeal());
+            Assert.AreEqual(DealState.DealIntro, rc.State);
         }
 
         [Test]
@@ -325,7 +329,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealState.Maintenance, rc.State);
             Assert.AreEqual(rc.acts[3], rc.boss);
             int due = rc.DueG, left = rc.DealsLeftInAct;
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.IsTrue(rc.boss.fullRepay);
             Assert.AreEqual(rc.DebtG + Money.CeilPercent(rc.DebtG, rc.rules.compoundPercent), rc.DueG);
             Assert.AreEqual(rc.DueG, due, "정비에서 본 돈과 막이 시작된 뒤의 돈이 같다");
@@ -343,7 +347,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(3, rc.DealsLeftInAct);
             rc.ConfirmResult();
             Assert.AreEqual(3, rc.DealsLeftInAct);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.AreEqual(3, rc.DealsLeftInAct);
         }
 
@@ -373,9 +377,15 @@ namespace RiggedScale.Core.Tests
             Give(rc, PrototypeContent.Lead);
             Assert.AreEqual(0, HudCommands.CanFill(rc, PrototypeContent.Lead));
             ItemTag seals = rc.NextSealedTags;
-            rc.NextDeal();
-            Assert.AreEqual(seals, rc.Mods.sealedTags);
-            Assert.IsTrue(rc.BarShortageWarning, "금괴 6개 가운데 5개는 못 올린다");
+            Assert.IsFalse(rc.NextDeal(), "금괴 6개 가운데 5개는 봉인됐다");
+            Assert.AreEqual(DealState.Maintenance, rc.State);
+            Assert.AreEqual(3, rc.ActIndex);
+            Assert.IsTrue(rc.TryUnseal(out var why), why);
+            Assert.AreEqual(0, rc.MissingNextBars);
+            Assert.IsTrue(rc.NextDeal());
+            Assert.AreEqual(4, rc.ActIndex);
+            Assert.AreEqual(seals & ~ItemTag.Hollow, rc.Mods.sealedTags);
+            Assert.IsFalse(rc.BarShortageWarning);
         }
 
         [Test]
@@ -423,7 +433,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(rc.TryDiscard(rat.uid), "파는 길이 없으니 버릴 수는 있어야 칸이 빈다");
             Assert.IsNull(rc.bag.Find(rat.uid));
             Assert.IsFalse(rc.TryDiscard(gold.uid), "압축 금괴는 돈이다. 풀어서 쓴다");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             rc.Tick(3f);
             Assert.IsFalse(rc.TryDiscard(rc.bag.items[0].uid), "거래 중에는 버리지 못한다");
         }
@@ -571,7 +581,7 @@ namespace RiggedScale.Core.Tests
             hud.Build(v, 0.02f);
             rc.ConfirmResult();
             hud.Build(v, 0.02f);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             hud.Build(v, 0.02f);
             rc.Tick(3f);
             Assert.AreEqual(DealState.Placement, rc.State);
@@ -654,7 +664,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsFalse(Says(hud, "봉인돼"));
 
             // 거래에 들어가서도 같은 말을 한다: 봉인이 아니라 원래 정비에서 쓰는 도구다
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             for (int i = 0; i < 60 && rc.State != DealState.Placement; i++) rc.Tick(0.1f);
             Assert.AreNotEqual(ItemTag.None, drill.Tags & rc.Mods.sealedTags);
             HudLint.Look(rc, HudLint.Sizes[0], null, 12f, out hud, out v);
@@ -808,7 +818,7 @@ namespace RiggedScale.Core.Tests
             rc.DebugJumpToAct(3);
             for (int guard = 0; guard < 40 && !(rc.State == DealState.Maintenance && rc.RoundIndex == 2); guard++)
             {
-                if (rc.State == DealState.Maintenance) rc.NextDeal();
+                if (rc.State == DealState.Maintenance) S2.NextWithStock(rc);
                 rc.Tick(3f);
                 rc.Forfeit();
                 rc.ConfirmResult();
@@ -889,6 +899,7 @@ namespace RiggedScale.Core.Tests
                 rc.SetJob((JobKind)(seed / 3 % 4));
                 rc.StartRun();
                 int guard = 0;
+                string start = "";
                 for (; guard < 400; guard++)
                 {
                     string at = "시드 " + seed + ", 거래 " + rc.DealNumber + ", " + rc.State;
@@ -896,12 +907,24 @@ namespace RiggedScale.Core.Tests
                     if (rc.State == DealState.DealIntro)
                     {
                         Assert.IsFalse(rc.bag.Overflowing(rc.rules), at);
+                        start = rc.SaveDeal();
                         if (rc.Suspicion > 60) rc.DebugSetSuspicion(20);        // 뒤의 막까지 가 보게
                         rc.Tick(3f);
                         Assert.AreEqual(DealState.Placement, rc.State, at);
                     }
                     else if (rc.State == DealState.Placement) { if (Deal(rc, rnd, at, ref rewinds)) wins++; }
-                    else if (rc.State == DealState.Maintenance) Shop(rc, rnd, at);
+                    else if (rc.State == DealState.Maintenance)
+                    {
+                        if (!HudCommands.NeedsRetry(rc)) Shop(rc, rnd, at);
+                        else if (rc.DealNumber == 1) rc.StartRun();
+                        else
+                        {
+                            int deal = rc.DealNumber;
+                            rc = RunController.ResumeDeal(start, rc.catalog, rc.acts, rc.rules, null, 3, true);
+                            Assert.IsNotNull(rc, at);
+                            Assert.AreEqual(deal, rc.DealNumber, at);
+                        }
+                    }
                     else if (!rc.ContinueAfterSettlement()) break;
                 }
                 Assert.Less(guard, 400, "시드 " + seed + ": 판이 끝나지 않는다");
@@ -1037,8 +1060,24 @@ namespace RiggedScale.Core.Tests
                 if (rc.TabG > owed) Assert.IsTrue(rc.FundsG == 0 && rc.TabG <= rc.TabLimitG, at + ": 외상은 가진 돈을 다 낸 뒤에 한도까지만");
                 if (!over) Assert.IsFalse(rc.bag.Overflowing(rc.rules), at + ": 산 것 때문에 가방이 넘쳤다");
             }
+            int lack = rc.MissingNextBars;
             if (rnd.Next(5) == 0) rc.Tick(61f); else rc.NextDeal();
+            if (lack > 0)
+            {
+                Assert.AreEqual(DealState.Maintenance, rc.State, at);
+                // 무작위로 가방을 가득 채웠다. 실제로 살 수 있을 때까지 한 칸씩 정리한다.
+                while (rc.MissingNextBars > 0)
+                {
+                    if (HudCommands.NeedsRetry(rc)) return;
+                    if (rc.TryBuy(S2.FakeGold, out _) || rc.TryStash(out _) || rc.TryCompress(out _)) continue;
+                    var spare = rc.bag.items.Find(it => (it.data.Bars == 0 || rc.IsSealedNext(it)) && rc.CanDiscardItem(it.uid));
+                    Assert.IsNotNull(spare, at);
+                    Assert.IsTrue(rc.TryDiscard(spare.uid), at);
+                }
+                Assert.IsTrue(rc.NextDeal(), at);
+            }
             Assert.AreEqual(DealState.DealIntro, rc.State, at);
+            Assert.IsFalse(rc.BarShortageWarning, at);
         }
     }
 }

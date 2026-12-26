@@ -500,6 +500,23 @@ namespace RiggedScale.Core
     public static class CameraPlan
     {
         public static readonly CameraPose Place = new CameraPose(HudLayout.CameraPos, HudLayout.CameraTarget);
+
+        // 오른쪽 접시를 높은 각도에서 본다. 사슬 사이로 세 줄과 2층 윗면까지 보이게 하고,
+        // 좁은 화면에서는 왼쪽 3×3 단추판의 폭을 남긴다. 접시 자체의 자세는 바꾸지 않는다.
+        public static CameraPose EditPan(float width, float height)
+        {
+            float designWidth = width / HudLayout.Scale(width, height);
+            float inset = V3.Mix(0.026f, 0.051f, V3.Clamp01((1520f - designWidth) / 340f));
+            float x = ScaleGeometry.PanCenterX - inset;
+            return new CameraPose(new Vec3f(x, 0.210f, -0.311f),
+                new Vec3f(x, -ScaleGeometry.PanDrop - StageGeometry.PanSink, -0.028f));
+        }
+
+        public static float EditFov(float width, float height)
+        {
+            float fit = height / (HudLayout.DesignHeight * HudLayout.Scale(width, height));
+            return 2f * (float)Math.Atan(Math.Tan(HudLayout.BaseFovDeg * V3.Deg * 0.5f) * Math.Max(1f, fit)) / V3.Deg;
+        }
         /// <summary>창과 네온까지 보이는 넓은 시선 (거래 소개의 첫 순간, 막의 끝).</summary>
         public static readonly CameraPose Wide = new CameraPose(new Vec3f(0f, 0.17f, -1.52f), new Vec3f(0f, 0.01f, 0f));
         /// <summary>쏟아지는 금화: 플레이어의 접시 가까이. 화면 왼쪽은 결과 글씨의 자리다.</summary>

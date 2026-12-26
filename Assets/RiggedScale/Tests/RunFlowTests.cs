@@ -441,7 +441,7 @@ namespace RiggedScale.Core.Tests
             RingAndResolve(rc);
             rc.ConfirmResult();
             Buy(rc, FakeGold, 3);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             ToPlacement(rc);
             // R2: 천을 다시 쓴다. 결과와 상관없이 [은폐/천] 2거래 연속
             Place(rc, First(rc, Cloth), "A1");
@@ -514,7 +514,7 @@ namespace RiggedScale.Core.Tests
                     Assert.IsTrue(rc.Intel.heatLamp, "첩보: R4에 백열등");
                     Assert.AreEqual(5, rc.Intel.nextRound.requiredBars);
                 }
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.AreEqual(82, rc.Suspicion, "실패 24 × 3, 이어 쓴 수 5 × 2: 한 번 들킨 것으로는 얕보지 않는다");
             Assert.IsTrue(rc.HeatLampOn, "3회째 사용한 거래의 다음 거래부터");
@@ -565,7 +565,10 @@ namespace RiggedScale.Core.Tests
             RingAndResolve(rc);
             rc.ConfirmResult();
             Assert.That(rc.MaintenanceTimeLeft, Is.EqualTo(60f).Within(0.01f));
-            // 가방 소품 4칸에 현금 3,000G(6칸)면 10칸으로 넘친다
+            // 다음 주문 3개를 준비하고 나머지 한 칸을 소품으로 채워 4칸에 현금 6칸이 넘치게 한다.
+            rc.bag.items.Clear();
+            for (int i = 0; i < 3; i++) S2.GiveBar(rc);
+            S2.Give(rc, Lead);
             rc.bag.cashG = 3000;
             Assert.IsTrue(rc.bag.Overflowing(rc.rules));
             rc.Tick(59f);
@@ -575,7 +578,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(1, rc.RoundIndex);
             Assert.AreEqual(2500, rc.bag.cashG);
             Assert.AreEqual(500, rc.CashDiscardedG);
-            Assert.IsTrue(rc.BarShortageWarning, "금괴 없이 R2에 들어왔다");
+            Assert.IsFalse(rc.BarShortageWarning);
         }
 
         [Test]
@@ -730,12 +733,13 @@ namespace RiggedScale.Core.Tests
         public void Settlement_Unpaid_ShowsRustyAxisCurse()
         {
             RunController rc = NewRun();
+            rc.bag.items.Clear();     // 다음 주문만 갖추고 현금 300G는 정산까지 보존한다.
             for (int deal = 0; deal < 4; deal++)
             {
                 ToPlacement(rc);
                 rc.Forfeit();
                 rc.ConfirmResult();
-                if (deal < 3) rc.NextDeal();
+                if (deal < 3) S2.NextWithStock(rc);
             }
             Assert.AreEqual(DealState.ActSettlement, rc.State);
             Assert.AreEqual(20, rc.Suspicion);

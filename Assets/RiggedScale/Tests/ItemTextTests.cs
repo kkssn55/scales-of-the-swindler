@@ -216,7 +216,7 @@ namespace RiggedScale.Core.Tests
             {
                 S2.ForfeitDeal(rc);
                 rc.DebugSetSuspicion(0);
-                Assert.IsTrue(rc.NextDeal());
+                Assert.IsTrue(S2.NextWithStock(rc));
             }
             Assert.AreEqual(act * 4 + round + 1, rc.DealNumber);
             return rc;

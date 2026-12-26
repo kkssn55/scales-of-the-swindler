@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using RiggedScale.Core;
+using RiggedScale.Core.Tests;
 
 namespace RiggedScale.Tests
 {
@@ -140,7 +141,7 @@ namespace RiggedScale.Tests
                 if (seen.Add(rc.State)) Clean(rc, pause);
                 rc.Tick(0.1f);
                 if (rc.State == DealState.Placement) rc.Forfeit();
-                else if (rc.State == DealState.Maintenance) rc.NextDeal();
+                else if (rc.State == DealState.Maintenance) S2.NextWithStock(rc);
                 else if (rc.State == DealState.ActSettlement)
                 {
                     if (seen.Add(rc.State)) Clean(rc, pause);
@@ -561,6 +562,9 @@ namespace RiggedScale.Tests
             Hud shop = Show(rc, out HudView view, devices);
             Assert.IsTrue(Find(shop, HudAct.Replay, out HudHit replay) && replay.on);
             Assert.IsFalse(Find(shop, HudAct.Export, out _));
+            Assert.IsFalse(Says(shop, "Space"), "필수 금괴가 없으면 단축키도 잠긴다");
+            HudCommands.Restock(view, PrototypeContent.FakeGold);
+            shop.Build(view, .02f);
             Assert.AreEqual(!touch, Says(shop, "Space"));
             view.fileExport = true;
             shop.Build(view, .02f);

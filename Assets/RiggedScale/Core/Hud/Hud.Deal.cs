@@ -187,7 +187,10 @@ namespace RiggedScale.Core
             bool grid = v.drag != null && v.drag.Carried;
             float notesEnd = grid ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t);
             if (!grid) DeskTip(notesEnd + 6f);
-            Button(w - Edge - 330f - 128f, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
+            float menuX = w - Edge - 330f - 128f;
+            Button(menuX, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
+            Button(menuX - 192f, Edge, 180f, 66f, v.panZoom ? "전체 보기" : "접시 확대",
+                Look.Plain, HudAct.PanView, key: "Z", size: 23f);
             float left = Edge, right = w - Edge;
             const float askW = 176f, bellW = 224f;
             Ask(left, y, askW);
@@ -202,7 +205,12 @@ namespace RiggedScale.Core
             shelfX = sx;
             shelfW = total;
             BagGrid(sx + pad, y + (ShelfH - size) * 0.5f, size, gap, slots, BagUse.Place);
-            if (!grid) JobPanel(right, Edge + PlateH + 48f, notesEnd);
+            if (!grid && !(v.panZoom && v.drag != null && v.drag.Active))
+            {
+                // 좁은 창에서 직군 패널이 접시의 바깥 열에 걸리지 않게 쪽지 아래로 옮긴다.
+                bool shift = v.panZoom && w < JobNarrowW;
+                JobPanel(shift ? Edge + JobW : right, shift ? notesEnd + 6f : Edge + PlateH + 48f, notesEnd);
+            }
             ArmTags();
             if (rc.PlacementLimitSec > 0f) LimitClock(rc.PlacementLimitSec - t, rc.PlacementLimitSec);
             if (grid) TapGrid();
@@ -211,6 +219,12 @@ namespace RiggedScale.Core
             {
                 // 접시 위의 소품도 마우스를 올리면 무엇인지 알려 준다
                 if (tipUid == 0 && v.hoverUid != 0) { tipUid = v.hoverUid; tipX = v.mouseX; tipY = v.mouseY - 18f; }
+                // 확대 중에는 앞줄을 가리켜도 설명이 뒷줄을 가리지 않게 한다.
+                if (v.panZoom && tipUid != 0 && rc.layout.IsPlaced(tipUid))
+                {
+                    tipX = Edge + 200f;
+                    tipY = ShelfY - 50f;
+                }
                 ItemTip();
             }
         }
@@ -293,6 +307,13 @@ namespace RiggedScale.Core
             bool locked = level >= LockOn.Locked;
             string word = level >= LockOn.DeadCenter ? "한가운데!" : locked ? "맞물렸다!" : level == 3 ? "거의 다 왔다" : "조금만 더";
             float was = g.Alpha(1f - V3.Step(life - 0.25f, life, t));
+            if (v.panZoom)
+            {
+                if (v.drag == null || !v.drag.Active)
+                    Chip(word, cx, ShelfY - 106f, locked ? 28f : 23f, locked ? Gold : Ivory, 0.10f, HudAlign.Center);
+                g.Alpha(was);
+                return;
+            }
             if (locked)
             {
                 float open = V3.Step(0f, 0.5f, t);
@@ -404,12 +425,13 @@ namespace RiggedScale.Core
         void LimitClock(float left, float total)
         {
             left = Math.Max(0f, left);
-            float cy = 206f, k = left / Math.Max(0.1f, total), beat = 1f - (left - (float)Math.Floor(left));
+            float cx = v.panZoom ? w - Edge - 714f : w * 0.5f;
+            float cy = v.panZoom ? Edge + 42f : 206f, k = left / Math.Max(0.1f, total), beat = 1f - (left - (float)Math.Floor(left));
             Ink c = Ink.Mix(Red, Gold, k);
-            g.Ring(w * 0.5f, cy, 42f, 42f, Black.Fade(0.6f));
-            g.Ring(w * 0.5f, cy, 42f, 5f, c, 0f, 360f * k);
-            g.Bend(1f + 0.18f * (1f - V3.Step(0f, 0.25f, beat)), 0f, w * 0.5f, cy);
-            g.Text(((int)Math.Ceiling(left)).ToString(), w * 0.5f, cy, 46f, c, c, HudAlign.Center, HudFont.Black, 3f, Black, 0f);
+            g.Ring(cx, cy, 42f, 42f, Black.Fade(0.6f));
+            g.Ring(cx, cy, 42f, 5f, c, 0f, 360f * k);
+            g.Bend(1f + 0.18f * (1f - V3.Step(0f, 0.25f, beat)), 0f, cx, cy);
+            g.Text(((int)Math.Ceiling(left)).ToString(), cx, cy, 46f, c, c, HudAlign.Center, HudFont.Black, 3f, Black, 0f);
             g.Straight();
         }
 

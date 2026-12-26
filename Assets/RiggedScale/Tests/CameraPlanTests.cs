@@ -48,6 +48,75 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(HudLayout.StageEdgePx(ScreenH, 40f), px, 0.5f);
         }
 
+        [TestCase(1920, 1080)]
+        [TestCase(1024, 768)]
+        [TestCase(844, 390)]
+        [TestCase(667, 375)]
+        [TestCase(800, 450)]
+        [TestCase(900, 900)]
+        public void EditingKeepsEachRowClearOfTheGridShelfAndTopButtons(float w, float h)
+        {
+            CameraPose edit = CameraPlan.EditPan(w, h);
+            float fov = CameraPlan.EditFov(w, h), scale = HudLayout.Scale(w, h);
+            Vec3f center = StagePlan.PanFloor(1, 0f);
+            float c = ScaleGeometry.CellSize;
+            Vec3f front = center, back = center;
+            front.z -= c;
+            back.z += c;
+            float wide = HudLayout.FovDeg(w, h);
+            float oldDepth = CameraPlan.Place.Screen(front, wide, w, h).y - CameraPlan.Place.Screen(back, wide, w, h).y;
+            float depth = edit.Screen(front, fov, w, h).y - edit.Screen(back, fov, w, h).y;
+            Assert.Greater(depth, oldDepth * 2f);
+            Assert.Greater(depth / scale, 180f);
+            for (int layer = 0; layer <= 2; layer++)
+            for (int col = -1; col <= 1; col++)
+            for (int row = -1; row <= 1; row++)
+            {
+                var p = V3.Add(center, V3.Of(col * c, layer * ScaleGeometry.LayerHeight, row * c));
+                Vec2f point = edit.Screen(p, fov, w, h);
+                Assert.That(point.x / scale, Is.InRange(404f + 45f, w / scale - 45f));
+                Assert.That(point.y / scale, Is.InRange(108f + 36f, h / scale - 235f));
+            }
+        }
+
+        [Test]
+        public void EditingCanSeeTheRearCellOverTheHighestFoldOfTheCloth()
+        {
+            var edit = CameraPlan.EditPan(1024, 768);
+            Vec3f floor = StagePlan.PanFloor(1, 0f);
+            float c = ScaleGeometry.CellSize;
+            // Press the visible face of the gold, not the hidden floor beneath it.
+            float top = ItemModels.ItemHeight;
+            float edgeHeight = top + (edit.pos.y - floor.y - top) * (c * .5f) / (c - edit.pos.z);
+            float peak = 0f;
+            foreach (Vec3f p in ItemModels.Build(PrototypeContent.Cloth).pos)
+                peak = Math.Max(peak, StagePose.CoverRest + p.y);
+            Assert.Greater(edgeHeight, peak + .002f, "앞쪽 천이 뒷줄을 가로챘다");
+        }
+
+        [TestCase(1024, 768)]
+        [TestCase(1280, 720)]
+        [TestCase(844, 390)]
+        public void ChainLinksLeaveTheCenterOfEachRearBarOpen(float w, float h)
+        {
+            var edit = CameraPlan.EditPan(w, h);
+            var chain = BalanceParts.Chains();
+            float fov = CameraPlan.EditFov(w, h);
+            Vec3f floor = StagePlan.PanFloor(1, 0f);
+            for (int col = -1; col <= 1; col++)
+            {
+                Vec2f center = edit.Screen(V3.Add(floor, V3.Of(col * ScaleGeometry.CellSize, ItemModels.ItemHeight, ScaleGeometry.CellSize)), fov, w, h);
+                float nearest = float.MaxValue;
+                foreach (Vec3f vertex in chain.pos)
+                {
+                    Vec2f p = edit.Screen(V3.Add(floor, vertex), fov, w, h);
+                    float dx = p.x - center.x, dy = p.y - center.y;
+                    nearest = Math.Min(nearest, dx * dx + dy * dy);
+                }
+                Assert.Greater(Math.Sqrt(nearest) / HudLayout.Scale(w, h), 16.0, "가려진 뒷줄 열 " + col);
+            }
+        }
+
         [Test]
         public void Place_ShowsBothPansAndTheDial()
         {

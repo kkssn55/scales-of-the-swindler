@@ -17,6 +17,7 @@ namespace RiggedScale.Core.Tests
             var rc = S2.FullCampaign();
             Assert.AreEqual("", rc.SaveDeal());
             S2.ToMaintenance(rc);
+            Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
             Assert.AreEqual("", rc.SaveDeal());
             Assert.IsTrue(rc.NextDeal());
             string snapshot = rc.SaveDeal();
@@ -34,6 +35,7 @@ namespace RiggedScale.Core.Tests
         {
             var rc = S2.FullCampaign();
             S2.ToMaintenance(rc);
+            Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
             rc.NextDeal();
             string good = rc.SaveDeal();
             Assert.IsNotEmpty(good);
@@ -49,6 +51,7 @@ namespace RiggedScale.Core.Tests
         {
             var rc = S2.FullCampaign(77);
             S2.ToMaintenance(rc);
+            Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
             var first = rc.bag.items.Find(i => i.data.id == PrototypeContent.FakeGold);
             var lead = rc.bag.items.Find(i => i.data.id == PrototypeContent.Lead);
             Assert.IsTrue(rc.TryCombine(first.uid, lead.uid, out var why), why);
@@ -76,6 +79,7 @@ namespace RiggedScale.Core.Tests
             rc.SetJob(JobKind.Watchmaker);
             rc.StartRun();
             S2.ToMaintenance(rc);
+            Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
             rc.NextDeal();
             string save = rc.SaveDeal();
             Assert.IsNotNull(Read(save));
@@ -85,6 +89,7 @@ namespace RiggedScale.Core.Tests
             var demo = new RunController(DemoContent.Items(), DemoContent.Campaign(), DemoContent.Rules(), 90u, null);
             demo.StartRun();
             S2.ToMaintenance(demo);
+            Assert.IsTrue(demo.TryBuy(S2.FakeGold, out _));
             demo.NextDeal();
             Assert.IsNull(Read(demo.SaveDeal()));
             Assert.IsNotNull(RunController.ResumeDeal(demo.SaveDeal(), DemoContent.Items(), DemoContent.Campaign(),

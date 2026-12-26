@@ -36,7 +36,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(6, rc.fenceSlots.Count, "장물아비 진열 6칸");
             Assert.AreEqual("고리대금업자", rc.boss.displayName, "정비가 끝나야 다음 보스다");
 
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             Assert.AreEqual(DealState.DealIntro, rc.State);
             Assert.AreEqual(1, rc.ActIndex);
             Assert.AreEqual(0, rc.RoundIndex);
@@ -51,9 +51,9 @@ namespace RiggedScale.Core.Tests
         public void Suspicion_HalvesRoundingDown()
         {
             RunController rc = S2.Campaign();
-            S2.ForfeitDeal(rc); rc.NextDeal();
-            S2.ForfeitDeal(rc); rc.NextDeal();
-            S2.ForfeitDeal(rc); rc.NextDeal();
+            S2.ForfeitDeal(rc); S2.NextWithStock(rc);
+            S2.ForfeitDeal(rc); S2.NextWithStock(rc);
+            S2.ForfeitDeal(rc); S2.NextWithStock(rc);
             // 네 번째는 빈 금괴를 올려 실패한다: 포기 15 + 실패 24 (명세 20의 1.2배) + 빈 틀은 태그가 없다 = 39, 여기에 노출 없음
             S2.ToPlacement(rc);
             S2.PlaceEmptyBars(rc);
@@ -66,7 +66,7 @@ namespace RiggedScale.Core.Tests
 
             S2.ForfeitDeal(rc);
             Assert.AreEqual(24, rc.Suspicion);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ForfeitToSettlement(rc, 1000);
             Assert.AreEqual(39, rc.Suspicion);
             S2.NextAct(rc);
@@ -158,7 +158,7 @@ namespace RiggedScale.Core.Tests
                 S2.PlaceEmptyBars(rc, Ice);
                 S2.RingAndResolve(rc);
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.IsTrue(rc.HeatLampOn);
             Assert.AreEqual(CounterKind.HeatLamp, rc.ActiveCounter);
@@ -210,7 +210,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsFalse(rc.EnvIntelKnown);
             S2.ForfeitDeal(rc);
             Assert.IsNull(rc.Intel, "첫 거래 뒤에는 첩보가 없다");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ForfeitDeal(rc);
             Assert.AreEqual(MaintenanceEvent.FenceHalfPrice, rc.CurrentEvent);
             Assert.IsNull(rc.Intel, "첩보는 사야 보인다");
@@ -223,11 +223,11 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(EnvKind.Basement, intel.env);
             Assert.AreEqual(5, intel.nextRound.requiredBars);
             Assert.AreEqual(CounterKind.None, intel.counter);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.AreEqual(intel.envT0, rc.Mods.envT0, "첩보가 알려 준 시각 그대로");
             Assert.IsTrue(rc.EnvIntelKnown);
             S2.ForfeitDeal(rc);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.IsFalse(rc.EnvIntelKnown, "첩보는 다음 거래 하나만 알려 준다");
         }
 
@@ -290,7 +290,7 @@ namespace RiggedScale.Core.Tests
                 {
                     rc.memory.counterActive = true;         // 다음 거래부터 청진기
                     S2.ForfeitDeal(rc);
-                    rc.NextDeal();
+                    S2.NextWithStock(rc);
                 }
                 if (Math.Abs(rc.Mods.envT0 - t0) < 1e-4f) return rc;
             }
@@ -363,7 +363,7 @@ namespace RiggedScale.Core.Tests
                 DealResult r = S2.RingAndResolve(rc);
                 Assert.AreEqual(deal == 2, r.counterNewlyActive);
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.AreEqual(CounterKind.Stethoscope, rc.ActiveCounter);
             Assert.AreEqual(0.10f, rc.Mods.probeMassKg);
@@ -465,7 +465,7 @@ namespace RiggedScale.Core.Tests
                 S2.PlaceEmptyBars(rc, Magnet);
                 S2.RingAndResolve(rc);
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.AreEqual(CounterKind.WoodPlank, rc.ActiveCounter);
             Assert.AreEqual(0.4f, rc.Mods.magnetForceMul);
@@ -506,7 +506,7 @@ namespace RiggedScale.Core.Tests
                 DealResult r = S2.RingAndResolve(rc);
                 Assert.AreEqual(deal == 2, r.counterNewlyActive);
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.AreEqual(CounterKind.HolyFire, rc.ActiveCounter);
             Assert.AreEqual(150, rc.Mods.coverBurnStep);
@@ -525,7 +525,7 @@ namespace RiggedScale.Core.Tests
             RunController rc = S2.Solo(zealot);
             rc.memory.counterActive = true;
             S2.ForfeitDeal(rc);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.AreEqual(150, rc.Mods.coverBurnStep);
             S2.ToPlacement(rc);
 
@@ -563,7 +563,7 @@ namespace RiggedScale.Core.Tests
                 playDeal(rc, deal);
                 if (deal == 3) rc.bag.cashG = 2000;
                 rc.ConfirmResult();
-                if (deal < 3) rc.NextDeal();
+                if (deal < 3) S2.NextWithStock(rc);
             }
             S2.NextAct(rc);
             Assert.AreEqual("악마", rc.boss.displayName);
@@ -619,7 +619,7 @@ namespace RiggedScale.Core.Tests
             rc.Forfeit();
             rc.ConfirmResult();
             Assert.AreEqual(8, rc.Suspicion, "포기 5 × 1.5를 올림");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
 
             // 첫 실패 36 (30의 1.2배) + 되감기 10 = 46, 악마의 1.5배로 69
             S2.ToPlacement(rc);
@@ -632,7 +632,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(r.rewindPenalty);
             Assert.AreEqual(69, r.suspicionAdded);
             rc.ConfirmResult();
-            rc.NextDeal();
+            S2.NextWithStock(rc);
 
             // 빈 틀은 태그가 없어 Lv.1이 없다. 천 없는 납 1개가 노출된다
             S2.ToPlacement(rc);
@@ -675,7 +675,7 @@ namespace RiggedScale.Core.Tests
                     Assert.AreEqual(ItemTag.Conceal, r.newInspectTags);
                 }
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.AreEqual(ItemTag.Hollow | ItemTag.Magnetic | ItemTag.IceHeat, rc.Mods.sealedTags);
             S2.ToPlacement(rc);
@@ -702,7 +702,7 @@ namespace RiggedScale.Core.Tests
                 Assert.AreEqual(deal == 2 ? ItemTag.Conceal : ItemTag.None, r.newInspectTags);
                 Assert.IsFalse(r.counterNewlyActive);
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.AreEqual(ItemTag.Conceal, rc.memory.inspectTags);
             Assert.IsFalse(rc.HeatLampOn);

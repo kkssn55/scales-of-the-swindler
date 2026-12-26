@@ -66,6 +66,13 @@ namespace RiggedScale.Core
                 case 16: if (age >= 55 && rc.State == DealState.Maintenance) acted = tap(HudAct.Loot, 0, 0); break;
                 case 17:
                     if (age >= 48 && rc.bag.cashG == 553 && rc.MaintPhase == MaintenancePhase.Open)
+                    {
+                        if (rc.MissingNextBars != 3) Error = "다음 주문의 부족 수량이 다릅니다.";
+                        else acted = tap(HudAct.Restock, 0, 0);
+                    }
+                    break;
+                case 18:
+                    if (age >= 48 && rc.bag.cashG == 433 && rc.MissingNextBars == 0 && rc.ShopOpen)
                         Complete = true;
                     break;
             }

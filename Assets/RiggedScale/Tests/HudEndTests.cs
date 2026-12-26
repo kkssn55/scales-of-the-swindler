@@ -58,7 +58,7 @@ namespace RiggedScale.Tests
                 if (last) break;
                 string why;
                 if (knownLines == 2 && rc.InspectorKnownMask != 0 && rc.IntelOffered && !rc.IntelBought) { rc.bag.cashG = 900; Assert.IsTrue(rc.TryBuyIntel(out why), why); }
-                Assert.IsTrue(rc.NextDeal());
+                Assert.IsTrue(S2.NextWithStock(rc));
             }
             rc.DebugSetSuspicion(30);
             Assert.IsTrue(rc.InspectorDueThisAct);
@@ -306,7 +306,7 @@ namespace RiggedScale.Tests
             Hud hud;
             View(rc, out hud);
             rc.ContinueAfterSettlement();
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ForfeitToSettlement(rc, 0);
             Assert.AreEqual("[떨리는 손]", rc.Settlement.curse);
             CleanFor(rc, 2.5f);
@@ -314,7 +314,7 @@ namespace RiggedScale.Tests
             Assert.IsTrue(Shows(hud, "5초뿐이다"));
             Assert.IsTrue(Shows(hud, "한 번 더 못 내면"));
             rc.ContinueAfterSettlement();
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ForfeitToSettlement(rc, 0);
             Assert.IsTrue(rc.Settlement.runOver);
             CleanFor(rc, 2.5f);
@@ -440,7 +440,7 @@ namespace RiggedScale.Tests
             RunController rc = Run(3);
             rc.bag.items.Clear();
             rc.DebugJumpToAct(4);
-            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); Assert.IsTrue(rc.NextDeal()); }
+            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); Assert.IsTrue(S2.NextWithStock(rc)); }
             S2.ToPlacement(rc);
             rc.DebugSetSuspicion(40);
             S2.Place(rc, S2.Give(rc, Stage2Items.C4), "A3");
@@ -475,7 +475,7 @@ namespace RiggedScale.Tests
             RunController rc = Run(3);
             Assert.AreEqual(1f, EndingPlan.FlashAlpha(rc.rules.endingBlastSec, rc.rules.endingBlastSec), 0.001f);
             rc.DebugJumpToAct(4);
-            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); rc.NextDeal(); }
+            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); S2.NextWithStock(rc); }
             S2.ToPlacement(rc);
             rc.bag.items.Clear();
             rc.DebugSetSuspicion(0);

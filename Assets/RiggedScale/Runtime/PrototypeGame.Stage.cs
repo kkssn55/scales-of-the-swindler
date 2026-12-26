@@ -12,7 +12,8 @@ namespace RiggedScale
         PuffPool puffs;
         Camera cam;
         float stageClock;               // 멈춘 동안에는 흐르지 않는 시각: 비, 불꽃, 숨
-        CameraPose camPose;
+        CameraPose camPose, normalPose;
+        float editBlend;
         bool camPlaced;
 
         Transform root;                 // 피벗이 원점, 힌지 축은 월드 Z (보스 방향)
@@ -320,7 +321,7 @@ namespace RiggedScale
             if (resting) theta = restDeg;
             if (rc.State == DealState.Placement) SyncDrops();
             else if (!countdown) panKickAt = -10f;
-            PoseScale(theta, PanSwingDeg());
+            PoseScale(theta, view.panZoom ? 0f : PanSwingDeg());
             SyncPreviewBeam();
             SyncScaleDial(theta);
             if (HoldTime) glue.Reset();
@@ -349,7 +350,7 @@ namespace RiggedScale
             {
                 if (view.atDoor) { DoorwayLighting(); return; }
                 LightPlan.Apply(rc, look.rig, stageClock);
-                look.rig.Lens = CameraPlan.Lens(rc, camPose);
+                look.rig.Lens = editBlend > 0f ? CameraPlan.LensAt(camPose, editBlend) : CameraPlan.Lens(rc, camPose);
                 if (rc.State == DealState.DealIntro || rc.State == DealState.Placement)
                 {
                     look.rig.Beam.x *= 0.58f;
@@ -377,13 +378,20 @@ namespace RiggedScale
         {
             CameraPose want = view.atDoor ? Doorway : CameraPlan.At(rc);
             // 시간을 붙잡아 둔 동안(스크린샷, 테스트)에는 따라가는 도중이 아니라 도착한 자리를 보인다
-            camPose = camPlaced && !HoldTime ? CameraPose.Mix(camPose, want, CameraPlan.Follow(rc.State, dt)) : want;
+            normalPose = camPlaced && !HoldTime ? CameraPose.Mix(normalPose, want, CameraPlan.Follow(rc.State, dt)) : want;
+            float goal = view.panZoom && rc.State == DealState.Placement && !view.atDoor ? 1f : 0f;
+            editBlend = !camPlaced || HoldTime || view.reduceMotion ? goal
+                : Mathf.MoveTowards(editBlend, goal, dt / (goal > 0f ? 0.22f : 0.18f));
+            float close = V3.Step(0f, 1f, editBlend);
+            camPose = close == 0f ? normalPose : CameraPose.Mix(normalPose, CameraPlan.EditPan(Screen.width, Screen.height), close);
             camPlaced = true;
-            bool calm = rc.State == DealState.Countdown || rc.State == DealState.CollapseJudge;
+            bool calm = close > 0f || rc.State == DealState.Countdown || rc.State == DealState.CollapseJudge;
             Vec3f drift = HoldTime || calm || view.reduceMotion ? V3.Zero : CameraPlan.Drift(stageClock, 1f);
             // 밀수선: 바닥이 φ만큼 기운다. 카메라가 −φ만큼 돌아서 화면에서는 방이 기울고 등불만 곧게 선다. 지하실은 전차에 떤다
-            AimCamera(camPose, V(drift), -EnvView.FloorTiltDeg(rc) + (view.reduceMotion ? 0f : EnvView.TramShakeNowDeg(rc)));
-            cam.fieldOfView = HudLayout.FovDeg(Screen.width, Screen.height);      // 좁은 창에서는 시야각을 넓혀 저울을 패널 사이에 넣는다
+            float roll = -EnvView.FloorTiltDeg(rc) + (view.reduceMotion ? 0f : EnvView.TramShakeNowDeg(rc));
+            AimCamera(camPose, V(drift), roll * (1f - close));
+            float fov = HudLayout.FovDeg(Screen.width, Screen.height);
+            cam.fieldOfView = close > 0f ? Mathf.Lerp(fov, CameraPlan.EditFov(Screen.width, Screen.height), close) : fov;
         }
 
         void AimCamera(CameraPose pose, Vector3 offset, float rollDeg)

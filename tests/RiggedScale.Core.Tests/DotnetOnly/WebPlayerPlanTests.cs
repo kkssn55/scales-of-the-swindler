@@ -57,7 +57,13 @@ namespace RiggedScale.Tests
             {
                 for (int i = 0; i < 65 && !Find(act, a, b, id).on; ++i) Frame();
                 var hit = Find(act, a, b, id);
-                if (!hit.on) Assert.Fail($"{plan} {width} {action} missing {act} in {rc.State}/{rc.MaintPhase} {v.note}");
+                if (!hit.on)
+                {
+                    string why = hud.g.hits.FirstOrDefault(h => h.act == act && (id == null || h.id == id)).why;
+                    string bag = string.Join(", ", rc.bag.items.Select(it => it.uid + " " + it.data.id));
+                    Assert.Fail($"{plan} {width} {action} missing {act} in {rc.State}/{rc.MaintPhase} {v.note} {why} " +
+                        $"{rc.bag.cashG}G, {rc.TabG}G on tab, needs {rc.MissingNextBars}, {bag}");
+                }
                 float x = hit.x + hit.w * .5f, y = hit.y + hit.h * .5f;
                 Assert.IsTrue(x >= 0 && y >= 0 && x < v.w && y < v.h, action);
                 var press = hud.Press(x, y);

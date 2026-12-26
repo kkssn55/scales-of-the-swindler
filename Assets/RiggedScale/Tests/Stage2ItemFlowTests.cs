@@ -34,7 +34,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(rc.TryBuy(Stage2Items.DryIce, out reason), reason);
             Assert.AreEqual(860, rc.bag.cashG);
 
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ToMaintenance(rc);                                   // R2 뒤: 장물아비. 기본 상점은 여전히 정가다
             Assert.IsTrue(rc.FenceOpen);
             Assert.AreEqual(40, rc.PriceOf(rc.FindDef(Stage2Items.DryIce)));

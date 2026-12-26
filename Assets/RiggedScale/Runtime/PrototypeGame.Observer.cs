@@ -45,7 +45,9 @@ namespace RiggedScale
                 .Append(',').Append(view.meta.seenFates)
                 .Append(',').Append(Mathf.RoundToInt(Time.unscaledDeltaTime * 1000f))
                 .Append(',').Append(Mathf.RoundToInt(PlayerTime.Current.Correction * 1000f))
-                .Append(',').Append(view.touch ? 1 : 0);
+                .Append(',').Append(view.touch ? 1 : 0)
+                .Append(',').Append(view.panZoom ? 1 : 0).Append(',').Append(Mathf.RoundToInt(editBlend * 1000f))
+                .Append(',').Append(rc.MissingNextBars).Append(',').Append(rc.WaitingForStock ? 1 : 0);
             s.Append('|');
             foreach (var hit in hud.g.hits)
             {
@@ -68,7 +70,10 @@ namespace RiggedScale
                     for (int x = 0; x < 3; x++)
                     {
                         Vector3 p = PanScreenPoint(x, y);
-                        s.Append(Mathf.RoundToInt(p.x)).Append(',').Append(Mathf.RoundToInt(Screen.height - p.y)).Append(';');
+                        // Drag to the floor, but pick a raised bar on its visible face.
+                        Vector3 face = PanScreenPoint(x, y, ItemModels.ItemHeight);
+                        s.Append(Mathf.RoundToInt(p.x)).Append(',').Append(Mathf.RoundToInt(Screen.height - p.y)).Append(',')
+                            .Append(Mathf.RoundToInt(face.x)).Append(',').Append(Mathf.RoundToInt(Screen.height - face.y)).Append(';');
                     }
             s.Append('|').Append(view.clock - view.noteAt <= view.noteSec ? view.note : "");
             Debug.Log(s.ToString());

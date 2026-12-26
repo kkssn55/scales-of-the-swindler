@@ -296,10 +296,8 @@ namespace RiggedScale.Core
         void NextBlock(float x, float y, float bw, bool loot)
         {
             float left = rc.MaintenanceTimeLeft, total = Math.Max(1f, rc.rules.maintenanceSec);
-            bool late = left <= 10f;
-            int bars, hollows, lack = 0;
-            HudCommands.CountBars(rc, out bars, out hollows);
-            if (rc.HasNextDeal) lack = Math.Max(0, rc.NextRound.requiredBars - bars);
+            bool waiting = rc.WaitingForStock, late = !waiting && left <= 10f;
+            int lack = rc.MissingNextBars;
             bool over = rc.bag.Overflowing(rc.rules), ready = lack == 0 && !over;
             if (loot)
             {
@@ -310,20 +308,22 @@ namespace RiggedScale.Core
             {
                 float beat = 0.5f + 0.5f * V3.Sin(v.clock * 3.5f);
                 if (ready) g.Glow(x + bw * 0.5f, y + 44f, bw * 0.68f, 80f, Gold.Fade(0.14f + 0.12f * beat));
-                Button(x, y, bw, 88f, "다음 거래", ready ? Look.Gold : Look.Plain, HudAct.NextDeal, key: "Space", size: 30f);
+                if (lack > 0)
+                    Button(x, y, bw, 88f, "금괴 " + lack + "개 부족", Look.Plain, HudAct.NextDeal, false, HudCommands.StockHelp(rc), size: 27f);
+                else Button(x, y, bw, 88f, "다음 거래", ready ? Look.Gold : Look.Plain, HudAct.NextDeal, key: "Space", size: 30f);
             }
             float cx = x + 20f, cy = y + 112f;
             Ink c = late ? Ink.Mix(Red, Warn, 0.5f + 0.5f * V3.Sin(v.clock * 10f)) : Gold;
             g.Ring(cx, cy, 20f, 20f, Black.Fade(0.72f));
             g.Ring(cx, cy, 20f, 4f, c, 0f, 360f * V3.Clamp01(left / total));
-            g.Text(((int)Math.Ceiling(left)).ToString(), cx, cy, 17f, late ? Red : Ivory, HudAlign.Center);
+            g.Text(waiting ? "대기" : ((int)Math.Ceiling(left)).ToString(), cx, cy, waiting ? 14f : 17f, late ? Red : Ivory, HudAlign.Center);
             float tx = x + 48f;
             if (ready)
             {
-                g.Text(late ? "곧 다음 거래가 시작된다" : "초 뒤에는 알아서 간다", tx, cy, 15f, late ? Red : Muted, late ? Red : Muted, HudAlign.Left, HudFont.Sans, 2f, Black.Fade(0.8f), 0f);
+                g.Text(waiting ? "눌러서 다음 거래로" : late ? "곧 다음 거래가 시작된다" : "초 뒤에는 알아서 간다", tx, cy, 15f, late ? Red : Muted, late ? Red : Muted, HudAlign.Left, HudFont.Sans, 2f, Black.Fade(0.8f), 0f);
                 return;
             }
-            string first = lack > 0 ? "금괴 " + lack + "개가 모자란다" : null, second = null;
+            string first = lack > 0 ? (loot ? "금괴 " + lack + "개 부족" : HudCommands.StockHelp(rc)) : null, second = null;
             if (over)
             {
                 int lost = ShopOverflowCash();
@@ -508,7 +508,9 @@ namespace RiggedScale.Core
                 Button(x, y + 4f, first, 34f, "다시 보기", Look.Quiet, HudAct.Replay, size: 15f);
                 Button(x + first + 6f, y + 4f, aw - first - 6f, 34f, v.exporting ? "저장 중" : "저장", Look.Quiet, HudAct.Export, !v.exporting, "저장하는 중이다", size: 14f);
             }
-            if (v.meta != null) Chip("수법 " + Combos.CountOf((Combo)v.meta.combos) + " / " + Combos.Count, rx + rw, y + QuickH * 0.5f, 15f, Rare, 0.10f, HudAlign.Right);
+            if (HudCommands.NeedsRetry(rc))
+                TwoStep(rx, y, rw, QuickH, "이번 거래 다시 하기", "이번 거래를 되돌릴까?", HudAct.RetryDeal, 0, "retry-order", 18f);
+            else if (v.meta != null) Chip("수법 " + Combos.CountOf((Combo)v.meta.combos) + " / " + Combos.Count, rx + rw, y + QuickH * 0.5f, 15f, Rare, 0.10f, HudAlign.Right);
         }
 
         // ───── 왼쪽 위: 소식 ─────
@@ -761,7 +763,7 @@ namespace RiggedScale.Core
                 for (int i = 0; i < n; i++) { smuggled |= rc.fenceSlots[i].contraband; if (rc.fenceSlots[i].discounted) cut++; }
                 float tw = g.Text("장물아비", x + 4f, y + 11f, 23f, Gold, HudAlign.Left, HudFont.Serif);
                 bool lastOrder = rc.TrueEndingOn && rc.IsLastAct && rc.RoundIndex == rc.rules.c4FenceRoundIndex;
-                string sale = lastOrder ? "마지막 거래에 C4와 납탄 2개를 올려라"
+                string sale = lastOrder ? "C4와 납탄 2개를 금괴에 심어라"
                     : cut + "칸은 오늘만 반값" + (smuggled ? ". 밀수품은 못 고친다" : "");
                 g.Text(sale, x + 26f + tw, y + 12f, Fit(sale, room - tw - 28f, lastOrder ? 19f : 15f), lastOrder ? GoldTop : Ink.Hex(0xFFD9A8));
                 y += 28f;

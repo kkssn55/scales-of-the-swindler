@@ -43,7 +43,7 @@ namespace RiggedScale.Tests
             Assert.IsTrue(rc.ConfirmResult());
             if (rc.State == DealState.ActSettlement) Assert.IsTrue(rc.ContinueAfterSettlement());
             rc.bag.items.Clear();
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
         }
 
         /// <summary>빚의 두 배에는 못 미치는 돈을 들고 2막에 선 손님. 부서지거나 무너지거나 흔들리는 값은 빼고 본다.</summary>
@@ -344,7 +344,7 @@ namespace RiggedScale.Tests
             Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
             Assert.AreEqual(60, rc.TabG);
             rc.bag.items.Clear();
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             int pay = rc.Round.requiredBars * rc.Round.payoutPerBarG;
             DealResult r = Win(rc);
             Assert.AreEqual(pay, r.payoutG);
@@ -362,7 +362,7 @@ namespace RiggedScale.Tests
                 string why;
                 Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
                 int debt = rc.DebtG, due = rc.DueG;
-                rc.NextDeal();
+                S2.NextWithStock(rc);
                 S2.ForfeitToSettlement(rc, canPay ? 2000 : 0);
                 SettlementResult s = rc.Settlement;
                 Assert.AreEqual(60, s.tabG);
@@ -487,7 +487,7 @@ namespace RiggedScale.Tests
             rc.Tick(1f);
             Assert.IsTrue(Told(rc, "외상 30G"));
             Fits(rc, "외상이 있는 가게");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToPlacement(rc);
             rc.Tick(1f);
             Assert.IsTrue(Told(rc, "외상 30G"));
@@ -497,7 +497,7 @@ namespace RiggedScale.Tests
             {
                 rc = Broke(1, 0);
                 Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
-                rc.NextDeal();
+                S2.NextWithStock(rc);
                 S2.ForfeitToSettlement(rc, cash);
                 rc.Tick(3f);
                 Assert.IsTrue(Told(rc, cash > 0 ? "밀린 외상" : "빚에 얹힌 외상"));
@@ -536,7 +536,7 @@ namespace RiggedScale.Tests
             string why;
             Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
             rc.bag.items.Clear();
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Win(rc);
             Assert.IsTrue(Told(rc, "거래값에서 외상 60G를 떼였다"));
             Fits(rc, "외상을 떼인 결과");
@@ -550,9 +550,9 @@ namespace RiggedScale.Tests
             {
                 RunController rc = Plain();
                 rc.rules.slipsBefore = 0;
-                if (last) for (int i = 0; i < 3; i++) S2.ForfeitDeal(rc);
+                if (last)
+                    for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); Assert.IsTrue(S2.NextWithStock(rc)); }
                 else rc.DebugSetSuspicion(90);
-                if (last) rc.NextDeal();
                 S2.ToPlacement(rc);
                 S2.PlaceEmptyBars(rc);
                 DealResult r = S2.RingAndResolve(rc);
@@ -604,7 +604,7 @@ namespace RiggedScale.Tests
             string why;
             Assert.IsTrue(rc.TryBuy(S2.Lead, out why), why);
             int owed = rc.DueG;
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ForfeitToSettlement(rc, owed - 1);
             Assert.IsFalse(rc.Settlement.paid);
             Assert.AreEqual("빚과 외상 " + Hud.Num(owed) + "G를 다 갚지 못했다", rc.RunOverReason);

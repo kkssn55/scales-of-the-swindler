@@ -286,6 +286,40 @@ namespace RiggedScale.Tests
         }
 
         [UnityTest]
+        public IEnumerator EditingTheRearRowEnlargesThePanThenReturnsForInspection()
+        {
+            var game = FindOrCreate();
+            game.IgnoreFocus = true;
+            yield return null;
+            yield return WaitFor(() => game.Run.State == DealState.Placement, 10f, "배치");
+            var rc = game.Run;
+            float wide = Vector3.Distance(game.PanScreenPoint(1, 0), game.PanScreenPoint(1, 2));
+            Place(rc, PrototypeContent.FakeGold, 2, 0, false);
+            int uid = First(rc, PrototypeContent.FakeGold).uid;
+            game.BeginDrag(uid);
+            Assert.IsTrue(game.PanZoomed);
+            game.Drag.Rotate();
+            Assert.IsTrue(game.Drag.DropAt(1, 2, out _));
+            Place(rc, PrototypeContent.Lead, 0, 0, false);
+            Place(rc, PrototypeContent.Lead, 1, 0, false);
+            Place(rc, PrototypeContent.Cloth, 0, 0, false);
+            yield return WaitSeconds(.6f); // 놓은 소품이 접시에 내려앉고 확대가 끝난 뒤 누른다.
+            Assert.Greater(Vector3.Distance(game.PanScreenPoint(1, 0), game.PanScreenPoint(1, 2)), 2f * wide);
+            Assert.AreEqual(uid, game.PickAtScreenPoint(game.PanScreenPoint(1.5f, 2, ItemModels.ItemHeight)));
+            game.BeginDrag(uid);
+            Assert.IsTrue(game.Drag.FromPan);
+            Assert.IsTrue(game.Drag.DropAt(0, 2, out _));
+            yield return WaitSeconds(.4f);
+            Assert.AreEqual(uid, game.PickAtScreenPoint(game.PanScreenPoint(.5f, 2, ItemModels.ItemHeight)));
+            game.BeginDrag(uid);
+            Assert.IsTrue(game.Drag.DropAt(1, 2, out _));
+            Assert.IsTrue(rc.RingBell(out _));
+            Assert.IsFalse(game.PanZoomed);
+            yield return WaitSeconds(.35f);
+            Assert.Less(Vector3.Distance(game.PanScreenPoint(1, 0), game.PanScreenPoint(1, 2)), 1.5f * wide);
+        }
+
+        [UnityTest]
         public IEnumerator PreviewBeam_ShowsTheThreeSecondAngle_WhilePlacing()
         {
             PrototypeGame game = FindOrCreate();
@@ -721,6 +755,8 @@ namespace RiggedScale.Tests
             Assert.AreEqual(1, rc.bag.items.IndexOf(first));
 
             // 다음 정비가 시작되면 정리 단계, 확인하면 결과, 다시 확인하면 정비
+            Assert.IsFalse(rc.NextDeal());
+            Assert.IsTrue(rc.TryBuy(PrototypeContent.FakeGold, out _));
             Assert.IsTrue(rc.NextDeal());
             yield return WaitFor(() => rc.State == DealState.Placement, 10f, "다음 거래의 배치 단계");
             Assert.IsTrue(rc.Forfeit());
@@ -770,6 +806,7 @@ namespace RiggedScale.Tests
                 if (rc.State == DealState.Maintenance)
                 {
                     if (rc.MaintPhase != MaintenancePhase.Open) { rc.ConfirmSearch(); rc.ConfirmSearch(); }
+                    while (rc.MissingNextBars > 0) Assert.IsTrue(rc.TryBuy(PrototypeContent.FakeGold, out _));
                     Assert.IsTrue(rc.NextDeal());
                 }
             }
@@ -792,6 +829,7 @@ namespace RiggedScale.Tests
             rc = game.Run;
             Assert.AreEqual(3, rc.Cycle);
             rc.bag.items.Clear();
+            rc.bag.cashG = 1320;
             rc.DebugJumpToAct(4);
             for (int deal = 0; deal < 3; deal++)
             {
@@ -799,14 +837,31 @@ namespace RiggedScale.Tests
                 Assert.IsTrue(rc.Forfeit());
                 Assert.IsTrue(rc.ConfirmResult());
                 if (rc.MaintPhase != MaintenancePhase.Open) { rc.ConfirmSearch(); rc.ConfirmSearch(); }
+                // R18 장물상에서 실제로 사서 금괴에 심는다. R20에서 여덟 칸을 모두 쓴다.
+                if (deal == 1)
+                {
+                    int parts = 0;
+                    for (int i = 0; i < rc.fenceSlots.Count; i++)
+                    {
+                        var slot = rc.fenceSlots[i];
+                        if (slot.def.id != Stage2Items.C4 && slot.def.id != Stage2Items.LeadShot) continue;
+                        Assert.IsTrue(rc.TryBuyFence(i, out string why), why);
+                        Assert.IsTrue(rc.TryCombine(rc.bag.items[parts++].uid, rc.bag.items[6].uid, out why), why);
+                    }
+                    Assert.AreEqual(3, parts);
+                }
+                Assert.IsFalse(rc.NextDeal(), "금괴가 부족한 정비에서 출발했다");
+                while (rc.MissingNextBars > 0) Assert.IsTrue(rc.TryBuy(PrototypeContent.FakeGold, out _));
                 Assert.IsTrue(rc.NextDeal());
             }
             yield return WaitFor(() => rc.State == DealState.Placement, 10f, "R20의 배치 단계");
             rc.DebugSetSuspicion(40);
             string reason;
-            Assert.IsTrue(rc.TryPlace(rc.bag.Add(rc.FindDef(Stage2Items.C4)).uid, 0, 2, false, 1, out reason), reason);
-            Assert.IsTrue(rc.TryPlace(rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)).uid, 1, 2, false, 1, out reason), reason);
-            Assert.IsTrue(rc.TryPlace(rc.bag.Add(rc.FindDef(Stage2Items.LeadShot)).uid, 2, 2, false, 1, out reason), reason);
+            Assert.AreEqual(8, rc.bag.items.Count);
+            Assert.AreEqual(0, rc.bag.cashG);
+            Assert.AreEqual(0, rc.TabG);
+            for (int i = 0; i < 3; i++)
+                Assert.IsTrue(rc.TryPlace(rc.bag.items[i].uid, i, 0, false, 1, out reason), reason);
             yield return null;
             yield return null;
             Assert.IsTrue(rc.Detonate(out reason), reason);

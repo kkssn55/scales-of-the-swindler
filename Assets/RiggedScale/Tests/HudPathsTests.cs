@@ -51,7 +51,7 @@ namespace RiggedScale.Tests
             var rc = Game(3);
             rc.bag.items.Clear();
             rc.DebugJumpToAct(4);
-            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); Assert.IsTrue(rc.NextDeal()); }
+            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); Assert.IsTrue(S2.NextWithStock(rc)); }
             S2.ToPlacement(rc);
             S2.Place(rc, S2.Give(rc, Stage2Items.C4), "A3");
             S2.Place(rc, S2.Give(rc, Stage2Items.LeadShot), "B3");

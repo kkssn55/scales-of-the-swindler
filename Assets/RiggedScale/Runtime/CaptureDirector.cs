@@ -135,6 +135,17 @@ namespace RiggedScale
                 + game.PreviewBeamDeg.ToString("0.00") + "°, 띠 안 " + PreviewBeam.InBand(rc.PreviewNow, rc.ToleranceDeg));
             yield return Shot("04-placement-preview");
 
+            // 앞에 천과 납이 놓인 상태로 뒷줄의 가로 금괴를 다시 집는다.
+            game.BeginDrag(bar.uid);
+            if (!game.PanZoomed || !game.Drag.FromPan) Fail("뒷줄 확대 실패");
+            game.Drag.Carry();
+            yield return Settle(0.4f);
+            yield return Shot("92-rear-edit");
+            game.Drag.Cancel();
+            yield return Settle(0.3f);
+            if (game.PickAtScreenPoint(game.PanScreenPoint(1.5f, 2f, ItemModels.ItemHeight)) != bar.uid) Fail("뒷줄 금괴를 집지 못했다");
+            yield return Shot("93-rear-pan");
+
             // 5. 보스 검사, 도장, 성사
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
             yield return Until(() => rc.State != DealState.Countdown || rc.Phase != CountdownPhase.Inspection || rc.StateTime >= 0.45f);
@@ -180,7 +191,7 @@ namespace RiggedScale
             if (!introShot)
             {
                 // 첫 프레임이 길어 거래 소개를 놓쳤으면 둘째 거래의 소개를 찍는다
-                rc.NextDeal();
+                NextWithStock(rc);
                 yield return Until(() => rc.State != DealState.DealIntro || BossChoreography.WeightProgress(rc, 0) >= 0.5f);
                 yield return Shot("01-intro-boss-hand");
             }
@@ -301,7 +312,7 @@ namespace RiggedScale
                 rc.bag.cashG = 900;
                 rc.ConfirmResult();
                 yield return null;
-                if (rc.State == DealState.Maintenance) rc.NextDeal();
+                if (rc.State == DealState.Maintenance) NextWithStock(rc);
             }
             yield return Until(() => rc.State == DealState.ActSettlement || rc.State == DealState.RunOver);
             yield return Settle(5f);                                                // 장부가 한 줄씩 적히고 도장이 찍힌 뒤
@@ -371,7 +382,7 @@ namespace RiggedScale
             yield return Shot("24-search-notice");
 
             // 25~26. 다음 정비가 시작되면 정리 15초, 그리고 수색 결과
-            if (!rc.NextDeal()) Fail("다음 거래로 넘어가지 못했다");
+            NextWithStock(rc);
             yield return Until(() => rc.State == DealState.Placement);
             rc.Forfeit();
             yield return null;
@@ -677,7 +688,7 @@ namespace RiggedScale
                 rc.ConfirmResult();
                 yield return Until(() => rc.State == DealState.Maintenance);
                 SkipSearch(rc);
-                rc.NextDeal();
+                NextWithStock(rc);
             }
             yield return Settle(0.6f);
             yield return Shot("62-result-looked-down");
@@ -691,7 +702,7 @@ namespace RiggedScale
             if (rc.TabG <= 0) Fail("외상이 달리지 않았다");
             yield return Settle();
             yield return Shot("63-shop-on-tab");
-            rc.NextDeal();
+            NextWithStock(rc);
             yield return Until(() => rc.State == DealState.Placement);
             Put(rc, AnyBar(rc), 2, 0, false);
             yield return Settle();
@@ -725,8 +736,15 @@ namespace RiggedScale
                 yield return null;
                 if (rc.State != DealState.Maintenance) continue;
                 SkipSearch(rc);
-                rc.NextDeal();
+                NextWithStock(rc);
             }
+        }
+
+        static void NextWithStock(RunController rc)
+        {
+            int missing = rc.MissingNextBars;
+            for (int i = 0; i < missing; i++) GiveBar(rc, null);
+            if (!rc.NextDeal()) Fail("다음 거래에 필요한 금괴가 모자란다");
         }
 
         /// <summary>자연스럽게 걸린 수색이 있으면 넘긴다 (정리 → 결과 → 정비).</summary>

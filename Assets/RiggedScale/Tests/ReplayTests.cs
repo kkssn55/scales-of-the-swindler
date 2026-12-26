@@ -218,7 +218,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(c.ready);
             rc.ConfirmResult();
             TickUntil(rc, () => rc.State == DealState.Maintenance);
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             TickUntil(rc, () => rc.State == DealState.Placement);
             Assert.IsTrue(rc.Forfeit());
             TickUntil(rc, () => rc.Result != null && rc.Result.committed);

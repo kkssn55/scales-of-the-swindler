@@ -512,8 +512,12 @@ namespace RiggedScale.Core
             stateTimer = 0f;
         }
 
+        /// <summary>시간이 끝났을 때 필수 금괴가 모자랐다. 보충한 뒤에는 직접 출발한다.</summary>
+        public bool WaitingForStock { get { return ShopOpen && stateTimer >= rules.maintenanceSec; } }
+
         void TickMaintenance(float dt)
         {
+            if (WaitingForStock) return;
             stateTimer += dt;
             switch (MaintPhase)
             {
@@ -524,7 +528,12 @@ namespace RiggedScale.Core
                     if (stateTimer >= rules.searchResultSec) OpenMaintenance();
                     break;
                 default:
-                    if (stateTimer >= rules.maintenanceSec) { TakeCoinsLoot(); EndMaintenance(); }
+                    if (stateTimer >= rules.maintenanceSec)
+                    {
+                        stateTimer = rules.maintenanceSec;
+                        TakeCoinsLoot();
+                        EndMaintenance();
+                    }
                     break;
             }
         }

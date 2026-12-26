@@ -9,6 +9,14 @@ static class GameView
 {
     static readonly Vec3f White = V3.One;
 
+    // These shot setups skip intervening deals. Supply the order as part of the setup.
+    public static void NextWithStock(RunController rc)
+    {
+        int missing = rc.MissingNextBars;
+        for (int i = 0; i < missing; i++) rc.bag.Add(rc.FindDef(PrototypeContent.FakeGold));
+        if (!rc.NextDeal()) throw new InvalidOperationException("금괴 부족");
+    }
+
     public static float BeamDeg(RunController rc, Cascade gold, float sinceVerdict)
     {
         float theta = rc.CurrentThetaDeg;
@@ -184,14 +192,24 @@ static class GameView
     }
 
     /// <summary>게임의 카메라로 한 장.</summary>
-    public static void Shot(SceneDump s, RunController rc, string name, float clock, int w = 1280, int h = 720)
+    public static void Shot(SceneDump s, RunController rc, string name, float clock, int w = 1280, int h = 720, bool edit = false)
     {
         var rig = new NoirRig();
         LightPlan.Apply(rc, rig, clock);
         CameraPose pose = CameraPlan.At(rc);
         rig.Lens = CameraPlan.Lens(rc, pose);
         float fov = CountdownFx.FovDeg(HudLayout.FovDeg(w, h), CountdownFx.Level(rc));
-        s.Shot(name, w, h, pose.pos, pose.target, fov, rig, HudOff ? null : Screen(rc, clock, pose, fov, w, h));
+        if (edit)
+        {
+            pose = CameraPlan.EditPan(w, h);
+            rig.Lens = CameraPlan.LensAt(pose, 1f);
+            rig.Lens.y = 0.33f;
+            rig.Lens.z = 0.011f;
+            rig.Lens.w = 0.027f;
+            rig.Beam.x *= 0.58f;
+            fov = CameraPlan.EditFov(w, h);
+        }
+        s.Shot(name, w, h, pose.pos, pose.target, fov, rig, HudOff ? null : Screen(rc, clock, pose, fov, w, h, edit));
     }
 
     /// <summary>화면의 글과 단추를 빼고 장면만 그린다 (환경 변수 HUD=0).</summary>
@@ -200,12 +218,12 @@ static class GameView
     /// <summary>그 순간의 화면을 만들기 전에 손볼 것 (마우스 자리, 고른 소품 등).</summary>
     public static Action<HudView, Hud> Touch;
 
-    static HudList Screen(RunController rc, float clock, CameraPose pose, float fov, int w, int h)
+    static HudList Screen(RunController rc, float clock, CameraPose pose, float fov, int w, int h, bool edit)
     {
         float k = HudLayout.Scale(w, h);
         var v = new HudView
         {
-            rc = rc, meta = new MetaProgress(), drag = new DragSession(rc), w = w / k, h = h / k, clock = clock, project = p => pose.Screen(p, fov, w / k, h / k),
+            rc = rc, panZoom = edit, meta = new MetaProgress(), drag = new DragSession(rc), w = w / k, h = h / k, clock = clock, project = p => pose.Screen(p, fov, w / k, h / k),
             lockLevel = LockOn.Level(rc.PreviewNow, rc.ToleranceDeg, rc.VisibleBars, rc.Round.requiredBars), lockAt = clock - 0.6f,
             canReplay = rc.State == DealState.Maintenance, maintAt = clock - 5f,
         };
@@ -295,7 +313,7 @@ static class GameView
             RunController ready = make();
             Draw(s, ready, 12.3f, ready.SinceVerdict);
             string[] size = (Environment.GetEnvironmentVariable("SIZE") ?? "1280x720").Split('x');       // 창 크기: SIZE=1024x768
-            Shot(s, ready, "view", 12.3f, int.Parse(size[0]), int.Parse(size[1]));
+            Shot(s, ready, "view", 12.3f, int.Parse(size[0]), int.Parse(size[1]), what == "rear" || what == "rear_grid");
             Touch = null;
             return;
         }

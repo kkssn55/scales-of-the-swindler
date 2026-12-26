@@ -71,7 +71,7 @@ namespace RiggedScale.Balance
                     case DealState.Countdown: Wait(); break;
                     case DealState.Placement: Place(); break;
                     case DealState.CollapseJudge: Judge(); break;
-                    case DealState.Maintenance: Shop(); break;
+                    case DealState.Maintenance: if (!Shop()) return Finish(); break;
                     case DealState.ActSettlement:
                         Settle();
                         if (rc.State == DealState.ActSettlement) return Finish();
@@ -83,7 +83,7 @@ namespace RiggedScale.Balance
 
         RunLog Finish()
         {
-            string why = rc.RunCleared ? "완주" : rc.RunOverReason ?? rc.State.ToString();
+            string why = rc.ShopOpen && rc.MissingNextBars > 0 ? "금괴 부족" : rc.RunCleared ? "완주" : rc.RunOverReason ?? rc.State.ToString();
             log.end = why.StartsWith("의심", StringComparison.Ordinal) ? "의심 100%" : why.StartsWith("빚", StringComparison.Ordinal) ? "마지막 빚을 못 갚음"
                 : why.StartsWith("의무", StringComparison.Ordinal) ? "연체 세 번" : why;
             log.cleared = rc.RunCleared;
@@ -309,7 +309,7 @@ namespace RiggedScale.Balance
             if (best >= 0) rc.TryPickLoot(best, out _);
         }
 
-        void Shop()
+        bool Shop()
         {
             if (rc.MaintPhase == MaintenancePhase.Tidy)
             {
@@ -317,9 +317,9 @@ namespace RiggedScale.Balance
                     if (!it.data.countsAsBar && it.data.kind != ItemKind.Compressed && (it.Durability <= 1 || it.TraceTotal > 0)) rc.TryDiscard(it.uid);
                 Spend(style.readLoot + PlayerStyle.Click);
                 if (rc.MaintPhase == MaintenancePhase.Tidy) rc.ConfirmSearch();
-                return;
+                return true;
             }
-            if (rc.MaintPhase == MaintenancePhase.SearchResult) { Wait(); return; }
+            if (rc.MaintPhase == MaintenancePhase.SearchResult) { Wait(); return true; }
             int deal = rc.DealNumber + 1;
             log.fundsBeforeShop[deal] = rc.FundsG;
             if (rc.lootOffer.Count > 0 && Spend(style.readLoot + PlayerStyle.Click)) PickLoot();
@@ -340,12 +340,21 @@ namespace RiggedScale.Balance
                 log.deals[deal] = DealEnd.BagFull;
                 plan = null;
             }
+            // 배치를 포기했어도 주문 수량은 필요하다. 살 수 없을 때 같은 정비를 영원히 되풀이하지 않는다.
+            while (rc.ShopOpen && rc.MissingNextBars > 0)
+            {
+                if (!Spend(PlayerStyle.Click)) break;
+                if (BuyOne(Shell) || rc.TryStash(out _) || rc.TryCompress(out _)) continue;
+                var spare = rc.bag.items.FirstOrDefault(it => (!it.data.countsAsBar || rc.IsSealedNext(it)) && rc.CanDiscardItem(it.uid));
+                if (spare == null || !rc.TryDiscard(spare.uid)) return false;
+            }
             if (rc.TabG > 0) log.tabs++;
-            if (rc.State == DealState.Maintenance && Spend(PlayerStyle.Click)) { rc.NextDeal(); return; }
+            if (rc.State == DealState.Maintenance && Spend(PlayerStyle.Click)) return rc.NextDeal();
             // 60초가 다 되어 끌려 나갔다: 가방에 있는 것만으로 할 수 있는 거래를 한다
             log.lateShops++;
             plan = planner.Choose(rc, deal, null, 0f);
             log.deals[deal] = plan == null ? DealEnd.TooLate : DealEnd.NotReached;
+            return true;
         }
 
         bool Mend()

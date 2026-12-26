@@ -45,7 +45,7 @@ function translate(name) {
     fs.createReadStream(f).pipe(r);
   });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage();
   page.on('console', m => console.log('[page]', m.text()));
   page.on('pageerror', e => console.log('[error]', e.message));

@@ -140,7 +140,7 @@ namespace RiggedScale.Core.Tests
             Run(() => rc.State != DealState.CollapseJudge);
             for (int i = 0; i < 40; i++) Tick();
             if (rc.State != DealState.Maintenance) return;
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             Shoot(0f);
             for (int i = 0; i < 110; i++) Tick();
         }

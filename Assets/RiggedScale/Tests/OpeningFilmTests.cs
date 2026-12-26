@@ -22,7 +22,8 @@ namespace RiggedScale.Core.Tests
             {
                 foreach (var hit in hud.g.hits)
                 {
-                    if (!hit.on || act != hit.act || ((act == HudAct.Grab || act == HudAct.Loot) && hit.a != a)
+                    if (!hit.on || act != hit.act || (act == HudAct.Restock && hit.id != PrototypeContent.FakeGold)
+                        || ((act == HudAct.Grab || act == HudAct.Loot) && hit.a != a)
                         || (act == HudAct.PlaceCell && (hit.a != a || hit.b != b))) continue;
                     float x = hit.x + hit.w / 2, y = hit.y + hit.h / 2;
                     if (!hud.g.At(x, y).Same(hit)) continue;
@@ -33,8 +34,16 @@ namespace RiggedScale.Core.Tests
                     if (act == HudAct.Grab)
                     {
                         Assert.IsTrue(v.drag.Begin(hit.a));
+                        v.FocusHeldItem();
+                        Assert.IsTrue(v.panZoom);
                         v.drag.Carry();
                         return true;
+                    }
+                    if (act == HudAct.Restock)
+                    {
+                        Assert.AreEqual(3, rc.MissingNextBars);
+                        Assert.AreEqual(553, rc.bag.cashG);
+                        Assert.IsFalse(hud.g.hits.Exists(h => h.act == HudAct.NextDeal && h.on));
                     }
                     if (act == HudAct.Bell) bells++;
                     if (act == HudAct.Rewind) rewinds++;
@@ -59,7 +68,9 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(2, bells);
             Assert.AreEqual(1, rewinds);
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
-            Assert.AreEqual(553, rc.bag.cashG);
+            Assert.AreEqual(433, rc.bag.cashG);
+            Assert.AreEqual(0, rc.MissingNextBars);
+            Assert.IsTrue(hud.g.hits.Exists(h => h.act == HudAct.NextDeal && h.on));
             Assert.AreEqual(0, rc.Suspicion);
             Assert.That(frame, Is.InRange(30 * OpeningFilm.Fps, 40 * OpeningFilm.Fps));
         }

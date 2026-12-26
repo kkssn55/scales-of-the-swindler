@@ -108,7 +108,7 @@ static class EndMoments
             rc.DebugSetSuspicion(40);
             rc.ConfirmResult();
             if (last) return;
-            rc.NextDeal();
+            GameView.NextWithStock(rc);
         }
     }
 
@@ -155,7 +155,7 @@ static class EndMoments
         RunController rc = Run(3);
         rc.bag.items.Clear();
         rc.DebugJumpToAct(4);
-        for (int i = 0; i < 3; i++) { Forfeit(rc); rc.ConfirmResult(); rc.DebugSetSuspicion(10); rc.NextDeal(); }
+        for (int i = 0; i < 3; i++) { Forfeit(rc); rc.ConfirmResult(); rc.DebugSetSuspicion(10); GameView.NextWithStock(rc); }
         GameView.RunUntil(rc, () => rc.State == DealState.Placement);
         rc.bag.items.Clear();
         foreach (string id in new[] { Stage2Items.C4, Stage2Items.LeadShot, Stage2Items.LeadShot }) rc.bag.Add(rc.FindDef(id));

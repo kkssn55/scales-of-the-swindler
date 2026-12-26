@@ -21,7 +21,7 @@ namespace RiggedScale.Core.Tests
         {
             RunController rc = Campaign(seed);
             S2.ToMaintenance(rc);
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ToMaintenance(rc);
             return rc;
         }
@@ -152,10 +152,10 @@ namespace RiggedScale.Core.Tests
             Assert.IsFalse(rc.IntelOffered, "R1 뒤에는 첩보 상인이 없다");
             string reason;
             Assert.IsFalse(rc.TryBuyIntel(out reason));
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             Assert.IsFalse(rc.IntelOffered, "R2 뒤에도 없다");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             Assert.IsTrue(rc.IntelOffered, "R3 뒤");
             Assert.AreEqual(60, rc.IntelPriceG);
@@ -174,10 +174,10 @@ namespace RiggedScale.Core.Tests
         {
             RunController rc = S2.Solo(Stage2Content.Appraiser(), 11);
             S2.ForfeitDeal(rc);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ForfeitDeal(rc);
             Assert.IsTrue(rc.IntelOffered);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.IsFalse(rc.EnvIntelKnown, "사지 않았으면 이르다·늦다만 안다");
         }
 
@@ -199,20 +199,20 @@ namespace RiggedScale.Core.Tests
             RunController rc = Campaign();
             S2.ToMaintenance(rc);
             Assert.IsFalse(rc.CompressOffered, "R1 뒤");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             Assert.IsTrue(rc.CompressOffered, "R2 뒤");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             Assert.IsFalse(rc.CompressOffered, "R3 뒤");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ForfeitToSettlement(rc, 2000);
             rc.ContinueAfterSettlement();
             Assert.IsFalse(rc.CompressOffered, "정산 뒤");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             Assert.IsFalse(rc.CompressOffered, "R5 뒤");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             Assert.IsTrue(rc.CompressOffered, "R6 뒤: 장물아비, 첩보, 압축이 겹친다");
             Assert.IsTrue(rc.FenceOpen);
@@ -269,21 +269,22 @@ namespace RiggedScale.Core.Tests
         public void CompressedGold_PaysTheSettlement()
         {
             RunController rc = Campaign();
-            S2.ForfeitDeal(rc); rc.NextDeal();
+            S2.ForfeitDeal(rc); S2.NextWithStock(rc);
             S2.ForfeitDeal(rc);
             rc.bag.items.Clear();
             rc.bag.cashG = 1000;
             string reason;
             Assert.IsTrue(rc.TryCompress(out reason), reason);
-            rc.NextDeal();
-            S2.ForfeitDeal(rc); rc.NextDeal();
+            S2.NextWithStock(rc);
+            S2.ForfeitDeal(rc); S2.NextWithStock(rc);
             S2.ToPlacement(rc);
             rc.Forfeit();
             rc.ConfirmResult();
             SettlementResult s = rc.Settlement;
             Assert.IsTrue(s.paid, "현금 0G여도 금괴를 풀어 338G를 낸다");
             Assert.AreEqual(662, s.cashAfterG);
-            Assert.AreEqual(0, rc.bag.items.Count);
+            Assert.AreEqual(0, rc.bag.CompressedValueG);
+            Assert.AreEqual(5, rc.bag.items.Count, "정산에 쓰지 않은 주문용 틀은 남는다");
         }
 
         [Test]
@@ -339,10 +340,10 @@ namespace RiggedScale.Core.Tests
                 RunController rc = Campaign(seed, percent);
                 S2.ToMaintenance(rc);
                 Assert.IsFalse(rc.SearchNoticed, "첩보 상인이 없는 정비에는 예고도 없다");
-                rc.NextDeal();
+                S2.NextWithStock(rc);
                 S2.ToMaintenance(rc);
                 Assert.IsFalse(rc.SearchNoticed);
-                rc.NextDeal();
+                S2.NextWithStock(rc);
                 S2.ToMaintenance(rc);
                 if (rc.SearchNoticed) noticed++;
             }
@@ -353,8 +354,8 @@ namespace RiggedScale.Core.Tests
         static RunController ToTidy(out int line, uint seed = 1, bool buyIntel = true)
         {
             RunController rc = Campaign(seed, 100);
-            S2.ToMaintenance(rc); rc.NextDeal();
-            S2.ToMaintenance(rc); rc.NextDeal();
+            S2.ToMaintenance(rc); S2.NextWithStock(rc);
+            S2.ToMaintenance(rc); S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             Assert.IsTrue(rc.SearchNoticed);
             Assert.AreEqual(RunController.NoLine, rc.SearchNoticeLine, "첩보를 사기 전에는 줄을 모른다");
@@ -368,7 +369,7 @@ namespace RiggedScale.Core.Tests
                 Assert.AreEqual(line, rc.SearchNoticeLine);
             }
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase, "예고만 걸린 정비는 평소대로다");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             rc.DebugSetSuspicion(35);           // 마지막 포기까지 40. 수색의 −20이 0에 걸려 잘리지 않게
             S2.ForfeitToSettlement(rc, 700);
             Assert.IsTrue(rc.ContinueAfterSettlement());
@@ -577,15 +578,18 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Search_UnknownLine_StillRuns_AndNextDealSkipsTheWait()
+        public void Search_UnknownLine_StillRuns_AndCannotAdvanceWithAnEmptyOrder()
         {
             int line;
             RunController rc = ToTidy(out line, 1, buyIntel: false);
             Assert.AreEqual(RunController.NoLine, rc.TidyLine, "첩보를 안 샀으면 어느 줄인지 모른다");
             FillWithLead(rc);
-            Assert.IsTrue(rc.NextDeal(), "정리 중에 다음 거래를 누르면 그 자리에서 수색을 받고 넘어간다");
+            Assert.IsFalse(rc.NextDeal(), "수색은 하되 금괴 없이 넘어가지는 않는다");
             Assert.IsNotNull(rc.LastSearch);
             Assert.IsFalse(rc.LastSearch.lineWasKnown);
+            Assert.AreEqual(MaintenancePhase.SearchResult, rc.MaintPhase);
+            Assert.IsTrue(rc.ConfirmSearch());
+            Assert.IsTrue(S2.NextWithStock(rc));
             Assert.AreEqual(DealState.DealIntro, rc.State);
             Assert.AreEqual(1, rc.ActIndex);
         }

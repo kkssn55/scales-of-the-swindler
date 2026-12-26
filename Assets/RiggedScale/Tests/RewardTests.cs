@@ -145,12 +145,12 @@ namespace RiggedScale.Core.Tests
             RunController rc = WonR1();
             rc.ConfirmResult();
             Assert.AreEqual(1, rc.Streak);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             rc.Tick(3f);
             rc.Forfeit();
             rc.ConfirmResult();
             Assert.AreEqual(1, rc.Streak, "발을 뺀 것은 들킨 것이 아니다");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             rc.Tick(3f);
             for (int i = 0; i < rc.Round.requiredBars; i++)         // 가짜 금괴만 쌓는다: 가벼워서 들킨다
             {
@@ -185,7 +185,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(520 + extra, rc.bag.cashG);
             Assert.AreEqual(MaintAction.Loot, rc.LastMaintAction);
             Assert.IsFalse(rc.TryPickLoot(1, out why), "하나만 고른다");
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.AreEqual(0, rc.lootOffer.Count);
         }
 
@@ -252,13 +252,13 @@ namespace RiggedScale.Core.Tests
                 if (at < 0) continue;
                 string why;
                 Assert.IsTrue(rc.TryPickLoot(at, out why), why);
-                rc.NextDeal();
+                S2.NextWithStock(rc);
                 Assert.AreEqual(2, rc.RewindLeft);
                 Assert.AreEqual(2, rc.RewindsThisDeal);
                 rc.Tick(3f);
                 rc.Forfeit();
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
                 Assert.AreEqual(1, rc.RewindLeft, "다음 거래에만 준다");
                 return;
             }
@@ -460,7 +460,7 @@ namespace RiggedScale.Core.Tests
                 rc.Forfeit();
                 rc.DebugSetSuspicion(0);
                 rc.ConfirmResult();
-                rc.NextDeal();
+                S2.NextWithStock(rc);
             }
             Assert.IsTrue(rc.IsLastRoundOfAct && rc.IsLastAct);
             Assert.IsFalse(rc.HasNextDeal, "마지막 거래 뒤에는 없다");
@@ -495,7 +495,7 @@ namespace RiggedScale.Core.Tests
             rc.Tick(3f);
             rc.Forfeit();
             rc.ConfirmResult();
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             Assert.AreEqual(1.4f, rc.DealIntroSec);
             rc.Tick(1.41f);
             Assert.AreEqual(DealState.Placement, rc.State);

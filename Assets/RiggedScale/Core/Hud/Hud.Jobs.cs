@@ -19,7 +19,7 @@ namespace RiggedScale.Core
                 case JobKind.GraveRobber: y = GraveRobber(x, y) + 10f; break;
                 case JobKind.Arsonist: y = Arsonist(x, y) + 10f; break;
             }
-            if (w < JobNarrowW && rc.Job != JobKind.None) JobTimers(Edge, notesEnd + 6f, bottom);
+            if (!v.panZoom && w < JobNarrowW && rc.Job != JobKind.None) JobTimers(Edge, notesEnd + 6f, bottom);
             else JobTimers(x, y, bottom);
         }
 

@@ -55,7 +55,7 @@ namespace RiggedScale.Core
                 default:
                     if (v.meta.HighestCycle < 2 && !v.openAll) return "첫 열쇠는 전액 상환. 2회차에서 감찰관을 두 번 통과하고 빚을 모두 갚으세요.";
                     if (v.meta.HighestCycle < 3 && !v.openAll) return "2회차 감찰관 두 번 통과와 전액 상환으로 3회차를 여세요.";
-                    return "3회차 18번째 거래 뒤에 C4와 납탄 2개를 확보하고, 20번째 거래에서 기폭하세요.";
+                    return "3회차 18번째 거래 뒤 C4와 납탄 2개를 금괴에 심고, 마지막 접시에 올려 기폭하세요.";
             }
         }
 

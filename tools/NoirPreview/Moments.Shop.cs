@@ -131,7 +131,7 @@ static class ShopMoments
         {
             GameView.RunUntil(rc, () => rc.State == DealState.Placement || rc.State == DealState.Maintenance);
             if (rc.State == DealState.Maintenance && rc.RoundIndex == deal && rc.MaintPhase == MaintenancePhase.Open) break;
-            if (rc.State == DealState.Maintenance) { if (rc.MaintPhase == MaintenancePhase.Open) rc.NextDeal(); else rc.ConfirmSearch(); }
+            if (rc.State == DealState.Maintenance) { if (rc.MaintPhase == MaintenancePhase.Open) GameView.NextWithStock(rc); else rc.ConfirmSearch(); }
             else { rc.DebugSetSuspicion(0); rc.Forfeit(); rc.Tick(0.5f); rc.ConfirmResult(); }
         }
         rc.bag.cashG = 700;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using NUnit.Framework;
 using RiggedScale.Core;
+using RiggedScale.Core.Tests;
 
 namespace RiggedScale.Tests
 {
@@ -26,7 +27,7 @@ namespace RiggedScale.Tests
                 if (rc.State == DealState.Maintenance)
                 {
                     if (rc.RoundIndex == deal && rc.MaintPhase == MaintenancePhase.Open) { rc.Tick(1f); return rc; }
-                    if (rc.MaintPhase == MaintenancePhase.Open) rc.NextDeal(); else rc.ConfirmSearch();
+                    if (rc.MaintPhase == MaintenancePhase.Open) Assert.IsTrue(S2.NextWithStock(rc)); else rc.ConfirmSearch();
                 }
                 else if (rc.State == DealState.Placement) { rc.DebugSetSuspicion(0); rc.Forfeit(); }
                 else if (rc.State == DealState.CollapseJudge) rc.ConfirmResult();
@@ -145,6 +146,11 @@ namespace RiggedScale.Tests
             Assert.AreEqual(HudAct.None, HudCommands.Primary(v, enter), "모르고 전리품을 버리지 않는다");
             string why;
             Assert.IsTrue(rc.TryPickLoot(0, out why), why);
+            Assert.AreEqual(HudAct.None, HudCommands.Primary(v, enter), "금괴도 필요하다");
+            Assert.IsFalse(rc.CanBuy(PrototypeContent.FakeGold, out _), "전리품으로 가방이 찼다");
+            Assert.AreEqual("현금 빼돌리기", HudCommands.StockHelp(rc));
+            for (int i = 0; i < 3; i++) Assert.IsTrue(rc.TryStash(out _));
+            HudCommands.Restock(v, PrototypeContent.FakeGold);
             Assert.AreEqual(HudAct.NextDeal, HudCommands.Primary(v, enter));
         }
 
@@ -425,6 +431,8 @@ namespace RiggedScale.Tests
             v.maintAt = v.clock - 0.1f;
             hud.Build(v, 0.02f);                                    // 산 것이 튀는 순간에도 숫자가 멀쩡하다
             foreach (HudDraw d in hud.g.draws) Assert.IsFalse(float.IsNaN(d.x + d.y + d.w + d.h + d.zoom + d.top.a), d.text);
+            Assert.IsFalse(Find(hud, HudAct.NextDeal).on);
+            Click(v, hud, HudAct.Restock, PrototypeContent.FakeGold);
             Click(v, hud, HudAct.NextDeal);
             Assert.AreEqual(DealState.DealIntro, rc.State);
         }

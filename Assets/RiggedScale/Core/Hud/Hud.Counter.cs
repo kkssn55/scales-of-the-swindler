@@ -103,7 +103,16 @@ namespace RiggedScale.Core
             // turn is complete only point to the cell, even if the player
             // picked up the other identical bar first.
             string text;
-            if (!clue) text = cols + "×" + rows + "칸  ·  왼쪽 아래 모서리를 선택";
+            int originIndex = d.FromPan ? rc.layout.IndexOf(d.Uid) : -1;
+            Cell3 origin = originIndex >= 0 ? rc.layout.placed[originIndex].cell : default;
+            if (originIndex >= 0)
+            {
+                string at = ((char)('A' + origin.x)).ToString() + (origin.z == PlacedItem.HangLayer ? " 아래" : (origin.y + 1).ToString());
+                text = SupportsAnother(rc.layout.placed[originIndex])
+                    ? at + " 이동 시 위 금괴는 가방으로"
+                    : at + "에서 옮길 칸 선택  ·  " + cols + "×" + rows;
+            }
+            else if (!clue) text = cols + "×" + rows + "칸  ·  왼쪽 아래 모서리를 선택";
             else if (rotate) text = turnExample ? "돌리기를 눌러 가로로 눕히자." : "돌리기를 눌러 세로로 세우자.";
             else text = turnExample ? "가로 금괴를 B3에 놓자." : exampleText;
             g.Text(text, x + 18f, y + 85f, Fit(text, bw - 36f, 26f), Ivory);
@@ -122,6 +131,8 @@ namespace RiggedScale.Core
                     if (can && cell.z == 1) label += "  2층";
                     Button(bx, by, cw, 88f, label, here ? Look.Gold : Look.Plain, HudAct.PlaceCell,
                         can, why, col, row, size: 29f);
+                    if (originIndex >= 0 && origin.z != PlacedItem.HangLayer && col == origin.x && row == origin.y)
+                        g.Box(bx + 28f, by + 75f, cw - 56f, 4f, Gold, 2f);
                 }
             }
             bool action = item.CanRotate || item.HasDirection;

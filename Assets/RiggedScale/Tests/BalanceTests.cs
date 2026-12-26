@@ -85,7 +85,7 @@ namespace RiggedScale.Tests
             int due = rc.DueG;
             while (rc.State != DealState.ActSettlement)
             {
-                if (rc.State == DealState.Maintenance) rc.NextDeal();
+                if (rc.State == DealState.Maintenance) Assert.IsTrue(S2.NextWithStock(rc));
                 S2.ForfeitDeal(rc);
             }
             Assert.IsTrue(rc.Settlement.paid);
@@ -280,7 +280,7 @@ namespace RiggedScale.Tests
         {
             // 악마의 둘째 거래 뒤: 금괴·납 채우기, 납 심기, 수리, 금 압축, 빼돌리기, 봉인 뜯기가 한 줄에 선다
             RunController rc = Shop(4);
-            rc.NextDeal();
+            S2.NextWithStock(rc);
             S2.ToMaintenance(rc);
             rc.bag.items.Clear();
             Used(rc, BossMemory.BitIndex(ItemTag.IceHeat), 14);

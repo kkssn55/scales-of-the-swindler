@@ -20,6 +20,7 @@ namespace RiggedScale.Core.Tests
             rc.DebugJumpToAct(act);
             rc.DebugSetSuspicion(40);           // 넘어간 뒤에도 수색의 −20이 0에 걸리지 않을 만큼
             S2.ForfeitToSettlement(rc, 900);
+            rc.bag.items.Clear();    // 감찰관이 열어 볼 아홉 칸은 각 테스트에서 새로 채운다.
             rc.DebugSetSuspicion(40);
         }
 
@@ -83,7 +84,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(rc.ConfirmSearch());
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
             Assert.GreaterOrEqual(rc.fenceSlots.Count, 6, "정산 뒤의 장물아비 (밀수품 칸이 붙으면 7칸)");
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             Assert.AreEqual(2, rc.ActIndex);
         }
 
@@ -165,7 +166,7 @@ namespace RiggedScale.Core.Tests
             rc.DebugJumpToAct(1);
             S2.ForfeitDeal(rc);                         // R5 → 정비
             Assert.AreEqual(0, rc.InspectorKnownMask, "R5 뒤에는 예고가 없다");
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ForfeitDeal(rc);                         // R6 → 정비
             Assert.IsTrue(rc.IntelOffered);
             Assert.AreEqual(1, RunController.CountLines(rc.InspectorKnownMask), "예고는 한 줄");
@@ -177,7 +178,7 @@ namespace RiggedScale.Core.Tests
 
             // 그 두 줄이 정산 뒤 정리 화면에 그대로 나온다
             int known = rc.InspectorKnownMask;
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ForfeitToSettlement(rc, 900);
             rc.DebugSetSuspicion(40);
             Assert.IsTrue(rc.ContinueAfterSettlement());
@@ -212,10 +213,10 @@ namespace RiggedScale.Core.Tests
             rc.bag.items.Clear();
             rc.DebugJumpToAct(3);
             S2.ForfeitDeal(rc);                         // R13
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ForfeitDeal(rc);                         // R14: 첩보 상인이 없다
             Assert.IsFalse(rc.SearchNoticed);
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ForfeitDeal(rc);                         // R15: 첩보 상인. 다음 정비는 감찰관 자리다
             Assert.IsTrue(rc.IntelOffered);
             Assert.IsFalse(rc.SearchNoticed, "감찰관이 오는 자리에는 약식 수색 예고가 없다");
@@ -305,7 +306,7 @@ namespace RiggedScale.Core.Tests
             RunController rc = Run(cycle);
             rc.bag.items.Clear();
             rc.DebugJumpToAct(4);
-            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); Assert.IsTrue(rc.NextDeal()); }
+            for (int i = 0; i < 3; i++) { S2.ForfeitDeal(rc); Assert.IsTrue(S2.NextWithStock(rc)); }
             S2.ToPlacement(rc);
             rc.DebugSetSuspicion(40);
             Assert.IsTrue(rc.IsLastRoundOfAct);
@@ -324,7 +325,7 @@ namespace RiggedScale.Core.Tests
                 bool c4 = false;
                 foreach (FenceSlot slot in rc.fenceSlots) if (slot.def.id == Stage2Items.C4) c4 = true;
                 Assert.IsFalse(c4, "R17 뒤에는 장물아비가 없다");
-                Assert.IsTrue(rc.NextDeal());
+                Assert.IsTrue(S2.NextWithStock(rc));
                 S2.ForfeitDeal(rc);                     // R18: 장물아비
                 c4 = false;
                 foreach (FenceSlot slot in rc.fenceSlots)
@@ -340,9 +341,10 @@ namespace RiggedScale.Core.Tests
             {
                 RunController rc = Run(3, seed);
                 rc.bag.items.Clear();
-                rc.bag.cashG = 1000;
+                rc.bag.cashG = 1320;
                 rc.DebugJumpToAct(4);
                 S2.ForfeitDeal(rc);
+                for (int i = 0; i < 6; i++) Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
                 Assert.IsTrue(rc.NextDeal());
                 S2.ForfeitDeal(rc);
                 int cut = 0, parts = 0;
@@ -357,17 +359,23 @@ namespace RiggedScale.Core.Tests
                     Assert.AreEqual(slot.def.priceG, slot.priceG);
                     Assert.IsTrue(rc.TryBuyFence(i, out string why), why);
                     Assert.IsFalse(rc.TryBuyFence(i, out _));
+                    Assert.IsTrue(rc.TryCombine(rc.bag.items[parts - 1].uid, rc.bag.items[6].uid, out why), why);
                 }
                 Assert.AreEqual(3, parts, seed.ToString());
                 Assert.AreEqual(3, cut);
-                Assert.AreEqual(0, rc.bag.cashG);
-                Assert.AreEqual(0, rc.TabG);
-                Assert.AreEqual(3, rc.bag.items.Count);
+                Assert.AreEqual(80, rc.bag.cashG);
+                Assert.AreEqual(6, rc.bag.items.Count);
+                Assert.IsFalse(rc.NextDeal());
+                Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
                 Assert.IsTrue(rc.NextDeal());
                 S2.ForfeitDeal(rc);
+                Assert.IsFalse(rc.NextDeal());
+                Assert.IsTrue(rc.TryBuy(S2.FakeGold, out _));
+                Assert.AreEqual(0, rc.bag.cashG);
+                Assert.AreEqual(0, rc.TabG);
                 Assert.IsTrue(rc.NextDeal());
                 S2.ToPlacement(rc);
-                for (int i = 0; i < 3; i++) Assert.IsTrue(rc.TryPlace(rc.bag.items[i].uid, i, 2, false, 1, out _));
+                for (int i = 0; i < 3; i++) Assert.IsTrue(rc.TryPlace(rc.bag.items[i].uid, i, 0, false, 1, out _));
                 Assert.IsTrue(rc.Detonate(out _));
                 S2.TickUntil(rc, () => rc.EndingReached);
                 Assert.AreEqual(Fate.Free, rc.FinalFate);
@@ -524,16 +532,16 @@ namespace RiggedScale.Core.Tests
             var rc = new RunController(DemoContent.Items(), DemoContent.Campaign(), DemoContent.Rules(), 3, null);
             rc.StartRun();
             S2.ForfeitDeal(rc);                         // R1
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ForfeitDeal(rc);                         // R2: 장물아비. 압축은 없다
             Assert.AreEqual(6, rc.fenceSlots.Count);
             Assert.IsFalse(rc.CompressOffered);
             foreach (FenceSlot slot in rc.fenceSlots) Assert.IsFalse(slot.contraband);
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ForfeitDeal(rc);                         // R3: 첩보. 수색 예고는 없다
             Assert.IsTrue(rc.IntelOffered);
             Assert.IsFalse(rc.SearchNoticed);
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(S2.NextWithStock(rc));
             S2.ForfeitToSettlement(rc, 900);
             Assert.IsTrue(rc.Settlement.final);
             Assert.IsTrue(rc.Settlement.demoEnd);

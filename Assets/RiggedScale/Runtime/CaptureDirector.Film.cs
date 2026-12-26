@@ -159,7 +159,8 @@ namespace RiggedScale
         {
             foreach (var hit in hud.g.hits)
             {
-                if (hit.act != act || !hit.on || (act == HudAct.Grab && hit.a != a)
+                if (hit.act != act || !hit.on || (act == HudAct.Restock && hit.id != PrototypeContent.FakeGold)
+                    || (act == HudAct.Grab && hit.a != a)
                     || (act == HudAct.PlaceCell && (hit.a != a || hit.b != b)) || (act == HudAct.Loot && hit.a != a)) continue;
                 var at = new Vector2(hit.x + hit.w * 0.5f, hit.y + hit.h * 0.5f);
                 if (!hud.g.At(at.x, at.y).Same(hit)) continue;

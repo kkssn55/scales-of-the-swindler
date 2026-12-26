@@ -28,6 +28,7 @@ namespace RiggedScale.Core
                     if (v.route && hit.a >= 1 && hit.a <= 4) v.focusFate = (Fate)hit.a;
                     return true;
                 case HudAct.CloseRoute: v.route = false; return true;
+                case HudAct.PanView: v.TogglePanView(); return true;
                 case HudAct.PlaceCell:
                     if (v.drag == null || !v.drag.Carried) return true;
                     if (!v.drag.CanDropAt(hit.a, hit.b, out _, out why) || !v.drag.DropAt(hit.a, hit.b, out why))
@@ -94,7 +95,10 @@ namespace RiggedScale.Core
                 case HudAct.Loot: v.Refused(rc.TryPickLoot(hit.a, out why), why); return true;
                 case HudAct.Tab: v.tab = hit.a; v.page = hit.b; return true;
                 case HudAct.Search: rc.ConfirmSearch(); v.selected = 0; return true;
-                case HudAct.NextDeal: v.selected = 0; rc.NextDeal(); return true;
+                case HudAct.NextDeal:
+                    if (rc.NextDeal()) v.selected = 0;
+                    else if (rc.MissingNextBars > 0) v.Say(StockHint(rc), true);
+                    return true;
                 case HudAct.Continue: rc.ContinueAfterSettlement(); return true;
                 case HudAct.Cycle: v.nextCycle = hit.a; return true;
                 case HudAct.Job: v.nextJob = (JobKind)hit.a; return true;
@@ -126,6 +130,7 @@ namespace RiggedScale.Core
                     if (rc.StateTime < VerdictGuardSec) return HudAct.None;
                     // 전리품은 넘어가면 사라진다. 어느 글쇠로도 모르고 버릴 수 없다
                     if (rc.LootOpen) { v.Say("전리품부터 고른다. 1 · 2 · 3", false); return HudAct.None; }
+                    if (rc.MissingNextBars > 0) { v.Say(StockHint(rc), true); return HudAct.None; }
                     return HudAct.NextDeal;
                 case DealState.ActSettlement:
                     if (rc.StateTime < SettlementGuardSec) return HudAct.None;
@@ -189,6 +194,25 @@ namespace RiggedScale.Core
             }
         }
 
+        // 외상까지 다 쓴 경우 빈칸을 만들어도 살 수 없다. 같은 거래의 시작점으로 돌아갈 길을 둔다.
+        public static bool NeedsRetry(RunController rc)
+        {
+            if (!rc.ShopOpen || rc.LootOpen || rc.MissingNextBars == 0) return false;
+            ItemDef gold = rc.FindDef(PrototypeContent.FakeGold);
+            return gold != null && rc.FundsG + rc.TabLeftG < rc.PriceOf(gold);
+        }
+
+        public static string StockHelp(RunController rc)
+        {
+            if (rc.CanBuy(PrototypeContent.FakeGold, out _)) return "금괴 채우기";
+            if (NeedsRetry(rc)) return "구입 자금 부족";
+            if (rc.CanStash(out _)) return "현금 빼돌리기";
+            if (rc.CanCompress(out _)) return "금 압축";
+            return "가방 자리 비우기";
+        }
+
+        static string StockHint(RunController rc) { return "금괴 " + rc.MissingNextBars + "개 부족 · " + StockHelp(rc); }
+
         static int CountLoose(RunController rc, string id)
         {
             int n = 0;
@@ -202,9 +226,8 @@ namespace RiggedScale.Core
         public static int Missing(RunController rc, string id)
         {
             if (!rc.HasNextDeal) return 0;
-            int bars, hollows;
-            CountBars(rc, out bars, out hollows);
-            if (id == PrototypeContent.FakeGold) return Math.Max(0, rc.NextRound.requiredBars - bars);
+            if (id == PrototypeContent.FakeGold) return rc.MissingNextBars;
+            CountBars(rc, out _, out int hollows);
             if (id == PrototypeContent.Lead) return Math.Max(0, hollows - CountLoose(rc, id));
             return 0;
         }

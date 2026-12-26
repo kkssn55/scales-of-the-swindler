@@ -42,10 +42,10 @@ const readPlan = (name) =>
     .split(/\r?\n/);
 
 function decode(line) {
-  const [head, buttons, pan, bag, , note] = line.split('|');
+  const [head, buttons, pan, bag, cells, note] = line.split('|');
   if (!buttons || pan === undefined || bag === undefined) return;
   const names =
-    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen rawMs correctionMs touch'.split(
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen rawMs correctionMs touch zoom zoomMix lack waiting'.split(
       ' ',
     );
   const state = { line, head, note };
@@ -59,6 +59,7 @@ function decode(line) {
       .map((v) => v.split(','));
   state.pan = rows(pan).map((row) => row.map(Number));
   state.bag = bag;
+  state.cells = rows(cells ?? '').map((row) => row.map(Number));
   const controls = rows(buttons).filter(([, , , , on]) => on === '1');
   state.get = (act, a, b, id) =>
     controls.find(
@@ -141,7 +142,7 @@ async function scenario(name) {
     // Read the shelf after its cards have risen, the coin counter has settled
     // and the 0.9 s loot message is gone. Use game time, even on a slow GPU.
     if (state.screen === 'Maintenance' && state.phase === 'Open' &&
-        ['convert-gold', 'sealed', 'unsealed', 'last-stock', 'shop'].includes(label)) {
+        ['convert-gold', 'sealed', 'unsealed', 'last-stock', 'shop', 'stock-blocked', 'stock-ready'].includes(label)) {
       const from = state.time;
       if (from < 56000)
         await until((s) => s.time >= from + 1100 || s.screen !== 'Maintenance', 'clear shop view', 120000);
@@ -229,6 +230,53 @@ async function scenario(name) {
     if (state.selected) await press('Select', (s) => !s.selected, state.selected);
     await press('Select', (s) => s.selected === uid, uid);
   }
+  function rearPoint(col) {
+    const [a, b] = state.cells.slice(col + 6, col + 8);
+    const i = col === 1 ? 2 : 0; // Pick on the upper face of B3, drop on the floor of A3.
+    return [
+      canvas.x + (.5 * (a[i] + b[i]) * canvas.width) / state.w,
+      canvas.y + (.5 * (a[i + 1] + b[i + 1]) * canvas.height) / state.h,
+    ];
+  }
+  async function rearEdit() {
+    await until((s) => s.zoom === 1 && s.zoomMix === 1000 && s.cells.length === 9, 'close view of pan');
+    await photo('rear-pan');
+    const before = state.pan;
+    const spacing = state.cells[1][1] - state.cells[7][1];
+    assert(spacing > state.h * .19, 'the front and back rows must be distinct');
+    const point = rearPoint;
+    const moved = (s) => !s.dragged && s.pan.some(([uid,x,y]) => uid === 2 && x === 0 && y === 2);
+    trace([state.cycle, state.deal, state.frame, 'PickRear', 2, 'B3', ...point(1).map(Math.round)].join(' '));
+    if (phone) {
+      await page.touchscreen.tap(...point(1));
+      await until((s) => s.carrying && s.dragged === 2, 'tap rear gold', 120000);
+      await press('PanView', (s) => s.zoomMix === 0 && s.dragged === 2);
+      assert(state.cells[1][1] - state.cells[7][1] < spacing * .55, 'zoom-out returned to wide');
+      await press('PanView', (s) => s.zoomMix === 1000 && s.dragged === 2);
+      trace([state.cycle, state.deal, state.frame, 'DropRear', 2, 'A3', ...point(0).map(Math.round)].join(' '));
+      await page.touchscreen.tap(...point(0));
+    } else {
+      await page.mouse.move(...point(1));
+      await page.mouse.down();
+      await until((s) => s.dragged === 2, 'pick rear gold', 120000);
+      trace([state.cycle, state.deal, state.frame, 'DropRear', 2, 'A3', ...point(0).map(Math.round)].join(' '));
+      await page.mouse.move(...point(0), { steps: 4 });
+      await page.mouse.up();
+    }
+    inputs += 2;
+    await until(moved, 'move from B3 to A3 on the 3D pan', 120000);
+    await photo('rear-moved');
+    await press('Grab', (s) => s.dragged === 2 && s.carrying, 2);
+    await photo('rear-edit');
+    await press('PlaceCell', (s) => !s.dragged && s.pan.some(([uid,x,y]) => uid === 2 && x === 1 && y === 2), 1, 2);
+    assert.deepEqual(state.pan, before, 'the other bar must not move');
+    if (!phone) {
+      await page.keyboard.press('z');
+      await until((s) => !s.zoomMix && !s.zoom, 'Z restores wide view', 120000);
+      await press('PanView', (s) => s.zoomMix === 1000);
+    }
+    log('REAR B3 A3 B3 ' + state.head);
+  }
   async function command(line) {
     const [num, op, ...args] = line.trim().split(/ +/),
       [a, b, c, t] = args.map(Number);
@@ -238,6 +286,7 @@ async function scenario(name) {
     switch (op) {
       case 'Drop':
         await press('Grab', (s) => s.dragged === a && s.carrying, a);
+        assert.equal(state.zoom, 1, 'automatic focus on pick');
         if (name === 'guide' && state.deal === 1 && a === 1 && !state.rotated) {
           await press('TurnItem', (s) => s.rotated === 1);
           await photo('return-vertical');
@@ -287,9 +336,10 @@ async function scenario(name) {
       case 'Loot':
         await until((s) => s.get('Loot', a), 'loot');
         if (state.deal === 1) await photo('reward');
-        await press(op, (s) => s.get('NextDeal'), a);
+        await press(op, (s) => s.screen === 'Maintenance' && s.phase === 'Open' && !s.get('Loot', a), a);
         break;
       case 'NextDeal':
+        assert.equal(state.lack, 0, 'only depart with a complete order');
         if ([1, 17, 18].includes(state.deal)) await photo('shop');
         await press(op, (s, before) => s.deal !== before.deal || s.screen !== 'Maintenance');
         break;
@@ -391,30 +441,93 @@ async function scenario(name) {
       assert.equal(state.touch, phone ? 1 : 0, 'controls should match the input device');
       await press('Resume', (s) => s.screen === 'Placement');
       for (const step of ['1 2 0 0', '2 1 2 1']) await command('1 Drop ' + step);
+      await rearEdit();
       // Ring early as in the opening film. Catch the two-second rewind
       // window before attempting to take a screenshot on a slow device.
       await press('Bell', (s) => s.screen !== 'Placement');
       await until((s) => s.screen === 'CollapseJudge' && s.get('Rewind'), 'first collapse', 300000);
       assert.equal(state.outcome, 'Collapse');
+      assert.equal(state.zoom, 0);
       await press('Rewind', (s) => s.phase === 'RewindPlayback' || s.screen === 'Placement');
       await until((s) => s.screen === 'Placement' && s.time >= 350, 'return to the pan', 120000);
       assert.equal(state.rewind, 0);
       assert.equal(state.pan.length, 2);
       await photo('rewound');
-      for (const step of ['3 0 0 0', '4 1 0 0', '5 0 0 0']) await command('1 Drop ' + step);
+      for (const step of ['3 0 0 0', '4 1 0 0']) await command('1 Drop ' + step);
+      await photo('exposed');
+      await command('1 Drop 5 0 0 0');
+      const afterDrop = state.time;
+      await until((s) => s.time >= afterDrop + 650 && s.zoomMix === 1000, 'cloth settled on both weights', 120000);
+      await photo('concealed');
+      const covered = state.pan;
+      const xy = rearPoint(1);
+      trace([state.cycle, state.deal, state.frame, 'BehindCloth', 2, 'B3', ...xy.map(Math.round)].join(' '));
+      if (phone) await page.touchscreen.tap(...xy);
+      else await page.mouse.click(...xy, { delay: 36 });
+      inputs++;
+      await until((s) => s.carrying, 'select behind the cloth', 120000);
+      assert.equal(state.dragged, 2, 'cloth hem must not intercept B3');
+      await photo('behind-cloth');
+      await press('PutBack', (s) => !s.dragged);
+      await press('Grab', (s) => s.carrying && s.dragged === 3, 3);
+      await photo('under-cloth');
+      await press('PutBack', (s) => !s.dragged);
+      assert.deepEqual(state.pan, covered, 'cancelling must keep all five pieces in place');
+      if (engine === 'chromium') {
+        // Compare the same arrangement, including the two rear cells, at each
+        // actual graphics setting. Switching quality must leave the pan alone.
+        const setup = state.pan;
+        await press('PanView', (s) => s.zoom === 0 && s.zoomMix === 0);
+        for (const [mode, label] of [[1, 'high-board'], [2, 'low-board'], [0, 'auto-board']]) {
+          await press('Pause', (s) => s.screen === 'Pause');
+          await press('Picture', (s) => s.quality === mode);
+          await press('Resume', (s) => s.screen === 'Placement');
+          await photo(label);
+          assert.deepEqual(state.pan, setup);
+          assert.equal(state.hdr, 1);
+          if (mode === 1) assert(state.resolution >= 998);
+          log('BOARD ' + label + ' ' + state.head);
+        }
+        await press('PanView', (s) => s.zoomMix === 1000);
+      }
       await command('1 Bell');
       await command('1 Loot 0');
       assert.equal(state.outcome, 'Success');
       assert.equal(state.suspicion, 0);
       assert.equal(state.cash, 553);
-      await photo('shop');
+      await photo('stock-blocked');
+      assert.equal(state.lack, 3);
+      assert(!state.get('NextDeal'), 'short order should disable the control');
+      if (!phone) {
+        for (const key of ['Space', 'Enter']) {
+          const frame = state.frame;
+          await page.keyboard.press(key);
+          await until((s) => s.frame >= frame + 2, 'blocked ' + key, 120000);
+          assert.equal(state.screen, 'Maintenance');
+          assert.equal(state.deal, 1);
+        }
+      }
       assert(!state.get('Export'), 'no inaccessible file export in the browser');
       const shop = [state.bag, state.cash, state.suspicion, state.deal];
       await press('Replay', (s) => s.screen === 'Replay' && s.get('CloseReplay'));
       await photo('replay');
-      await press('CloseReplay', (s) => s.screen === 'Maintenance' && s.get('NextDeal'));
+      await press('CloseReplay', (s) => s.screen === 'Maintenance' && s.lack === 3);
       assert.deepEqual([state.bag, state.cash, state.suspicion, state.deal], shop, 'replay changed the shop');
       log('CLOSED replay ' + state.head);
+      if (engine === 'chromium' && !phone) {
+        await until((s) => s.waiting === 1 && s.lack === 3, 'missing gold after the shop deadline', 600000);
+        assert.equal(state.screen, 'Maintenance');
+        assert.equal(state.deal, 1);
+        assert.equal(state.cash, 553);
+        await photo('stock-wait');
+        log('WAITED ' + state.head);
+      }
+      await press('Restock', (s) => s.lack === 0 && s.get('NextDeal'), null, null, 'fake_gold');
+      assert.equal(state.cash, 433);
+      await photo('stock-ready');
+      assert.equal(state.screen, 'Maintenance');
+      assert.equal(state.deal, 1);
+      log('STOCKED ' + state.head);
       await command('1 NextDeal');
       await intro();
       const saved = [state.cycle, state.deal, state.cash, state.suspicion, state.bag];

@@ -116,6 +116,14 @@ namespace RiggedScale.Core.Tests
             Assert.IsTrue(rc.ConfirmResult());
         }
 
+        /// <summary>다른 규칙을 시험하기 위해 거래를 건너뛸 때도 다음 주문의 금괴를 갖춘다.</summary>
+        public static bool NextWithStock(RunController rc)
+        {
+            int missing = rc.MissingNextBars;
+            for (int i = 0; i < missing; i++) GiveBar(rc);
+            return rc.NextDeal();
+        }
+
         /// <summary>지금 액트의 남은 거래를 전부 포기하고 정산 화면까지 간다. 정산 전에 현금을 cashG로 맞춘다.</summary>
         public static void ForfeitToSettlement(RunController rc, int cashG)
         {
@@ -127,7 +135,7 @@ namespace RiggedScale.Core.Tests
                 if (last) rc.bag.cashG = cashG;
                 Assert.IsTrue(rc.ConfirmResult());
                 if (last) break;
-                Assert.IsTrue(rc.NextDeal());
+                Assert.IsTrue(NextWithStock(rc));
             }
             Assert.AreEqual(DealState.ActSettlement, rc.State);
         }
@@ -137,7 +145,7 @@ namespace RiggedScale.Core.Tests
         {
             Assert.IsTrue(rc.ContinueAfterSettlement());
             Assert.AreEqual(DealState.Maintenance, rc.State);
-            Assert.IsTrue(rc.NextDeal());
+            Assert.IsTrue(NextWithStock(rc));
             Assert.AreEqual(DealState.DealIntro, rc.State);
         }
 

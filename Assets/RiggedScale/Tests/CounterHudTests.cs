@@ -13,6 +13,87 @@ namespace RiggedScale.Core.Tests
         };
 
         [Test]
+        public void EditingKeepsTheHeldItemAndRespectsManualWideUntilTheNextPlacement()
+        {
+            var rc = S2.FullCampaign();
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            var v = new HudView { rc = rc, drag = new DragSession(rc) };
+            int uid = rc.bag.items[0].uid;
+            Assert.IsTrue(v.drag.Begin(uid));
+            v.FocusHeldItem();
+            v.drag.Carry();
+            Assert.IsTrue(v.panZoom);
+            foreach (int[] size in windows)
+            {
+                var bad = RiggedScale.Tests.HudLint.Look(rc, size, (view, h) =>
+                {
+                    view.drag = v.drag;
+                    view.FocusHeldItem();
+                }, 1f, out var hud, out _);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                Assert.IsTrue(hud.g.hits.Any(hit => hit.on && hit.act == HudAct.PanView));
+            }
+            HudCommands.Run(v, new HudHit { act = HudAct.PanView, on = true });
+            Assert.IsFalse(v.panZoom);
+            Assert.IsTrue(v.drag.Carried);
+            Assert.AreEqual(uid, v.drag.Uid);
+            v.drag.Rotate();
+            Assert.IsTrue(v.drag.DropAt(1, 2, out _));
+            Assert.IsTrue(v.drag.Begin(uid));
+            v.FocusHeldItem();
+            Assert.IsFalse(v.panZoom, "전체 보기를 고르면 매번 다시 확대하지 않는다");
+            Assert.IsTrue(v.drag.FromPan);
+            v.drag.Carry();
+            foreach (int[] size in windows)
+            {
+                var bad = RiggedScale.Tests.HudLint.Look(rc, size, (view, h) =>
+                {
+                    view.drag = v.drag;
+                    view.FocusHeldItem();
+                }, 1f, out var hud, out _);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                Assert.IsTrue(hud.g.draws.Any(t => t.text != null && t.text.Contains("B3에서 옮길 칸 선택")));
+            }
+            Assert.IsTrue(v.drag.DropAt(0, 2, out _));
+            v.ResetPanView();
+            Assert.IsTrue(v.drag.Begin(uid));
+            v.FocusHeldItem();
+            Assert.IsTrue(v.panZoom);
+            v.drag.Cancel();
+            Assert.AreEqual(0, rc.layout.placed[0].cell.x);
+            Assert.AreEqual(2, rc.layout.placed[0].cell.y);
+        }
+
+        [Test]
+        public void CrossingBarsShowBothSupportsAndExplainWhichItemGoesBack()
+        {
+            var rc = S2.FullCampaign();
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            var left = rc.bag.items[0];
+            var right = rc.bag.items[1];
+            var top = S2.GiveBar(rc);
+            S2.Place(rc, left, "A1");
+            S2.Place(rc, right, "B1");
+            S2.Place(rc, top, "A2", true);
+            var d = new DragSession(rc);
+            var v = new HudView { rc = rc, panZoom = true, drag = d };
+            var hud = new Hud();
+            hud.Build(v, 1f);
+            foreach (string label in new[] { "A1 1층", "B1 1층", "A2 2층" })
+                Assert.IsTrue(hud.g.draws.Any(t => t.text == label), label);
+            Assert.IsTrue(d.Begin(left.uid));
+            d.Carry();
+            hud.Build(v, 1f);
+            Assert.IsTrue(hud.g.draws.Any(t => t.text == "A1 이동 시 위 금괴는 가방으로"));
+            Assert.IsTrue(d.DropAt(2, 0, out _));
+            Assert.IsFalse(rc.layout.IsPlaced(top.uid));
+            Assert.IsTrue(rc.layout.IsPlaced(right.uid));
+            Assert.IsNotNull(rc.bag.Find(top.uid));
+        }
+
+        [Test]
         public void CoverShowsDebtAndCannotSpendTime()
         {
             var rc = S2.FullCampaign();
@@ -76,6 +157,8 @@ namespace RiggedScale.Core.Tests
                             1f, out Hud tips, out _);
                         Assert.IsEmpty(bad, string.Join("\n", bad));
                         var labels = tips.g.draws.Select(x => x.text).ToArray();
+                        Assert.IsTrue(labels.Any(x => x == "B3 수정" || x == "B3"));
+                        Assert.AreEqual(i == 4, labels.Contains("A1 덮개"));
                         Assert.AreEqual(i == 4, labels.Contains("평형이 맞았다. 종을 울리자."));
                         Assert.AreEqual(i == 4, labels.Any(x => x != null && x.Contains("3초를 버티면")));
                         Assert.AreEqual(i == 4 && !spendRewind, labels.Contains("흔들리면 되감기"));

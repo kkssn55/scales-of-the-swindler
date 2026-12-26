@@ -14,6 +14,20 @@ namespace RiggedScale.Core
         public float w = 1600f, h = 900f;               // 화면의 크기 (화면 단위)
         public float mouseX = -1f, mouseY = -1f;
         public bool mouseDown, touch;
+        public bool panZoom;
+        bool preferWide;
+
+        public void ResetPanView() { panZoom = preferWide = false; }
+        public void FocusHeldItem()
+        {
+            if (!preferWide && rc.State == DealState.Placement && drag != null && drag.Active) panZoom = true;
+        }
+        public void TogglePanView()
+        {
+            if (rc.State != DealState.Placement) return;
+            panZoom = !panZoom;
+            preferWide = !panZoom;
+        }
         public float pressX, pressY, pressClock = -1f;
         public float clock;                             // 멈추지 않는 시계 (초)
         public float? buttonClock;                      // 긴 프레임을 보정한 확인용 시계. 없으면 clock을 쓴다

@@ -350,5 +350,17 @@
 19 Bell
 19 Search
 19 Loot 0
+19 Stash
+19 Stash
+19 Stash
+19 Stash
+19 Buy fake_gold
+19 Buy fake_gold
+19 Buy fake_gold
+19 Buy fake_gold
+19 Buy fake_gold
+19 Buy fake_gold
+19 Buy fake_gold
+19 Buy fake_gold
 19 NextDeal
 20 Forfeit
