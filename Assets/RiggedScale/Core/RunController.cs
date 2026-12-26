@@ -276,7 +276,9 @@ namespace RiggedScale.Core
             Array.Clear(trail, 0, trail.Length);
             Suspicion = 0;
             DebtG = rules.startDebtG;
-            ActIndex = 0;
+            skippedFall = false;
+            ActIndex = Rush == null ? 0 : Rush.Stage;
+            if (Rush != null) Rush.Load(bag, this);
             RoundIndex = 0;
             Overdue = 0;
             CurseRustyAxis = CurseShakyHand = false;
@@ -297,6 +299,7 @@ namespace RiggedScale.Core
 
         void EnterDealIntro()
         {
+            ClearRaid();
             ClearHand();
             layout.Clear();
             Result = null;
@@ -469,11 +472,13 @@ namespace RiggedScale.Core
         {
             RecomputePreview();
             SetState(DealState.Placement);
+            ClearRaid();
+            if (Rush != null && !Rush.Initialized) ResetRushLayout();
         }
 
         public float PlacementLimitSec
         {
-            get { return debugShakyHand || CurseShakyHand ? rules.shakyHandLimitSec : Round.placementTimeLimitSec; }
+            get { return Rush != null ? 0f : debugShakyHand || CurseShakyHand ? rules.shakyHandLimitSec : Round.placementTimeLimitSec; }
         }
 
         public bool TryPlace(int uid, int col, int row, bool rotated, int walkDir, out string reason)
@@ -581,6 +586,11 @@ namespace RiggedScale.Core
                 reason = "보이는 금괴가 모자란다 (" + visible + "/" + Round.requiredBars + ")";
                 return false;
             }
+            if (Rush != null && layout.placed.Count < bag.items.Count)
+            {
+                reason = "남은 소품을 모두 올려야 해요";
+                return false;
+            }
             reason = null;
             return true;
         }
@@ -599,7 +609,7 @@ namespace RiggedScale.Core
             return true;
         }
 
-        void RecomputePreview()
+        internal void RecomputePreview()
         {
             PreviewNow = Preview.Compute(Round, layout, bag, rules, Mods, ToleranceDeg, previewModel, CountdownSteps * ScaleGeometry.Dt);
         }
@@ -632,6 +642,7 @@ namespace RiggedScale.Core
             rewindRequested = false;
             ClothStripped = false;
             Knocked = false;
+            PrepareRaid();
             Phase = CountdownPhase.Inspection;
             SetState(DealState.Countdown);
         }
@@ -761,6 +772,7 @@ namespace RiggedScale.Core
 
         float StepOnce()
         {
+            ResolveRaid();
             float th = activeSolver.Step(StepIndex);
             if (float.IsNaN(th) || float.IsInfinity(th))
             {
@@ -786,6 +798,11 @@ namespace RiggedScale.Core
 
         DealOutcome JudgeAfterCountdown()
         {
+            bool exposed = !boss.noExposure && model.CountExposed(ClothStripped) != 0;
+            // A suspicious nudge and actual evidence are different. A merchant
+            // who catches us hiding a weight will not hand over any gold.
+            if (Guard == Parry.Beaten && exposed) return DealOutcome.Voided;
+            if (Rush != null && (Guard == Parry.Beaten || exposed)) return DealOutcome.Voided;
             if (model.VisibleBarCount(ClothStripped) < Round.requiredBars) return DealOutcome.BarShortage;
             int start = boss.judgeMode == JudgeMode.StampWindow ? StampStartStep : 0;
             float limit = ToleranceDeg + 0.01f;             // 정확히 3.0°는 성사에 포함
@@ -898,10 +915,11 @@ namespace RiggedScale.Core
             if (r.countdownRan) CaptureReplay(r);
 
             bool failed = outcome == DealOutcome.Unlevel || outcome == DealOutcome.Collapse || outcome == DealOutcome.Voided;
-            rewindWindowOpen = failed && RewindLeft > 0 && hasSnapshot;
+            rewindWindowOpen = Rush == null && failed && RewindLeft > 0 && hasSnapshot;
             if (outcome == DealOutcome.Forfeit) commitAt = 0f;
             else commitAt = rewindWindowOpen ? rules.rewindWindowSec : rules.collapseShowSec;
             SetState(DealState.CollapseJudge);
+            if (Rush != null) Commit();
         }
 
         void TickJudge(float dt)
@@ -913,14 +931,16 @@ namespace RiggedScale.Core
                 return;
             }
             stateTimer += dt;
+            if (Rush != null) return;
             if (!Result.committed && stateTimer >= commitAt) Commit();
-            if (Result.committed && stateTimer >= commitAt + rules.resultAutoSec) AdvanceAfterResult();
+            if (Result.committed && ((DuelsEnabled && Result.busted) || stateTimer >= commitAt + rules.resultAutoSec))
+                AdvanceAfterResult();
         }
 
         /// <summary>결과 패널 확인. 아직 커밋 전이면 커밋하고 넘어간다.</summary>
         public bool ConfirmResult()
         {
-            if (State != DealState.CollapseJudge) return false;
+            if (Rush != null || State != DealState.CollapseJudge) return false;
             if (!Result.committed) Commit();
             AdvanceAfterResult();
             return true;
@@ -989,6 +1009,7 @@ namespace RiggedScale.Core
 
             // 4. 나머지 의심
             if (r.knocked && r.bellRung) added += KnockAddNow;
+            if (r.countdownRan) added += RaidPenalty;
             if (r.exposedCount > 0)
             {
                 // 광신도는 노출된 생물을 더 무겁게 본다
@@ -1002,6 +1023,10 @@ namespace RiggedScale.Core
                 case DealOutcome.Forfeit: added += boss.forfeitAdd; break;
                 case DealOutcome.Collapse: added += FailAddNow(true); break;
                 case DealOutcome.Voided:
+                    // Direct discovery has already charged the inspection and
+                    // every exposed prop. Do not add the generic failure again.
+                    if (Guard != Parry.Beaten || r.exposedCount == 0 || r.contrabandVoid) added += FailAddNow(false);
+                    break;
                 case DealOutcome.BarShortage:
                 case DealOutcome.Unlevel: added += FailAddNow(false); break;
             }
@@ -1092,6 +1117,7 @@ namespace RiggedScale.Core
             r.committed = true;
             trail[DealNumber - 1] = r.outcome;
             CommitRewards(r);
+            if (Rush != null) Rush.Settle(r, Guard);
             FinishReplay(r);
             layout.Clear();
             ResetJobPlan();         // 직군의 예약은 거래와 함께 끝난다

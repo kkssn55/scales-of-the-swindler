@@ -62,6 +62,11 @@ namespace RiggedScale
                 yield return RecordBosses(rc, pixels, bounds, next);
                 yield break;
             }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-duel") >= 0)
+            {
+                yield return RecordDuel(pixels, bounds, next);
+                yield break;
+            }
             // Conditions are observed AFTER drawing. Each press takes
             // effect through the ordinary pending input queue next frame.
             var film = new OpeningFilm();

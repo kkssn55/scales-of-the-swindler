@@ -97,6 +97,7 @@ namespace RiggedScale
 
             // 3. 실패와 붕괴 연출: 납 없이 금괴만 올리고 종을 친다
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
 
             // 51~52. 저울 시각: 3초 도중의 바늘과 눈금판, 흔들림 표시, 아래 게이지의 글. 같은 순간을 800×450 창에서도 찍는다
             // 금괴만 올리면 0.24초(24스텝) 만에 10°를 넘어 무너진다. 화면 시간에 맡기면 놓치므로 게임 시간을 멈추고 스텝을 직접 넘긴다
@@ -148,6 +149,7 @@ namespace RiggedScale
 
             // 5. 보스 검사, 도장, 성사
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State != DealState.Countdown || rc.Phase != CountdownPhase.Inspection || rc.StateTime >= 0.45f);
             yield return Shot("05-inspection");
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 265));
@@ -242,6 +244,7 @@ namespace RiggedScale
             rc.bag.cashG = 100;
             if (!rc.TryPlace(Bag.CashUid(0), 0, 2, false, 1, out why)) Fail("현금 자루를 놓지 못했다: " + why);
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 150));
             yield return Shot("10-basement-stethoscope");
             yield return Until(() => rc.Result != null && rc.Result.committed);
@@ -261,6 +264,7 @@ namespace RiggedScale
             yield return Settle();
             yield return Shot("12-ship-placement-boards");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 120));
             yield return Shot("13-ship-countdown");
             yield return Until(() => rc.Result != null && rc.Result.committed);
@@ -278,6 +282,7 @@ namespace RiggedScale
             yield return Settle();
             yield return Shot("14-zealot-placement-cloth");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 175));
             yield return Shot("15-holy-fire-cloth-burned");
             yield return Until(() => rc.Result != null && rc.Result.committed);
@@ -356,6 +361,7 @@ namespace RiggedScale
             yield return Settle();
             yield return Shot("21-stage2-items-placement");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 165));
             yield return Shot("22-stage2-items-smoke-cleared");
             yield return Until(() => rc.Result != null && rc.Result.committed);
@@ -453,6 +459,7 @@ namespace RiggedScale
             yield return Settle();
             yield return Shot("30-graverobber-plan");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 140));
             yield return Shot("31-graverobber-thrown");
             yield return Until(() => rc.Result != null && rc.Result.committed);
@@ -474,6 +481,7 @@ namespace RiggedScale
             yield return Settle();
             yield return Shot("32-arsonist-plan");
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.Result != null && rc.Result.committed);
             yield return null;
             yield return Shot("33-arsonist-result");
@@ -571,6 +579,7 @@ namespace RiggedScale
 
             // 40. 3초 카운트다운의 끝: 비네트가 조여 오고 시야각이 좁아졌다
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 285));
             game.HoldTime = true;
             yield return null;
@@ -593,6 +602,7 @@ namespace RiggedScale
 
             // 42. 도장 쾅: 히트스톱이 끝나고 0.3배속으로 무너지는 중, 카메라가 흔들린다
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.State == DealState.CollapseJudge && rc.StateTime >= 0.12f);
             game.HoldTime = true;
             yield return null;
@@ -654,6 +664,7 @@ namespace RiggedScale
             ItemInstance magnet = rc.bag.Add(rc.FindDef(PrototypeContent.Magnet));
             if (!rc.TryPlanThrow(magnet.uid, 0, 0, 1.0f, out why)) Fail("던지기를 예약하지 못했다: " + why);
             if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+            if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
             yield return Until(() => rc.Result != null && rc.Result.committed);
             if (rc.Result.outcome != DealOutcome.Success || !game.CanReplay) Fail("던져서 성사한 거래의 리플레이가 없다: " + rc.Result.outcome);
             string[] throwNames = { "57-replay-throw-flight", "58-replay-throw-landed", "59-replay-throw-stamp", "60-replay-throw-collapse", "61-replay-throw-money" };
@@ -682,6 +693,7 @@ namespace RiggedScale
                 rc.DebugSetSuspicion(deal * 12);
                 for (int i = 0; i < rc.Round.requiredBars; i++) Put(rc, AnyBar(rc), i < 3 ? 2 - i : 0, i < 3 ? 0 : 2, i == 3);
                 if (!rc.RingBell(out why)) Fail("종을 치지 못했다: " + why);
+                if (rc.HasRaid && !rc.TryDistract()) Fail("시선을 돌리지 못했다");
                 yield return Until(() => rc.Result != null && rc.Result.committed);
                 if (rc.Result.slipped != (deal == 2)) Fail("R" + (deal + 1) + "의 얕보임이 규칙과 다르다: " + rc.Result.outcome + ", 들킨 횟수 " + rc.Slips);
                 if (deal == 2) break;

@@ -39,14 +39,17 @@ namespace RiggedScale.Core
             }
             g.Straight();
             g.Text(resume ? (rc.ActIndex + 1) + "막  ·  " + rc.boss.displayName : "빚 " + Money(rc.DebtG) + ". 손에 든 건 가짜 금괴.",
-                x, y + 76f, 28f, GoldTop);
-            g.Text(resume ? "거래 " + rc.DealNumber + "  ·  남은 빚 " + Money(rc.DebtG) : "저울을 속여라. 딱 3초만.",
-                x, y + 121f, 32f, Ivory, HudAlign.Left, HudFont.Serif);
+                x, y + 51f, 26f, GoldTop);
+            g.Text(resume ? "거래 " + rc.DealNumber + "  ·  남은 빚 " + Money(rc.DebtG) : "저울을 맞추고, 놈의 눈을 속여라.",
+                x, y + 92f, 29f, Ivory, HudAlign.Left, HudFont.Serif);
             float bw = Math.Min(width - 38f, 426f);
-            Button(x, y + 186f, bw, 86f, resume ? "거래 이어하기" : "첫 거래 시작", Look.Gold, HudAct.Enter, size: 33f);
-            Button(x, y + 289f, 180f, 60f, v.muted ? "소리 켜기" : "소리 끄기", Look.Plain, HudAct.Mute, size: 23f);
-            Button(x + 192f, y + 289f, bw - 192f, 60f, v.PictureLabel, Look.Plain, HudAct.Picture, size: 23f);
-            g.Text("거래 시작 때 자동 저장", x + 1f, y + 378f, 19f, Muted);
+            bool rush = !v.demo && rc.acts.Length == 5;
+            if (rush) Button(x, y + 131f, bw, 82f, "한탕 승부   ·   5명", Look.Gold, HudAct.Rush, size: 32f);
+            Button(x, y + 225f, bw, 70f, resume ? "거래 이어하기" : rush ? "빚 갚기   ·   20거래" : "첫 거래 시작",
+                rush ? Look.Plain : Look.Gold, HudAct.Enter, size: 28f);
+            Button(x, y + 307f, 180f, 60f, v.muted ? "소리 켜기" : "소리 끄기", Look.Plain, HudAct.Mute, size: 23f);
+            Button(x + 192f, y + 307f, bw - 192f, 60f, v.PictureLabel, Look.Plain, HudAct.Picture, size: 23f);
+            g.Text(v.rushBest > 0 ? "한탕 최고 기록   " + Money(v.rushBest) : "빚 갚기는 매 거래 시작 때 자동 저장", x + 1f, y + 398f, 19f, Muted);
         }
     }
 }

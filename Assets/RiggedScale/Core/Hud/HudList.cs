@@ -76,6 +76,7 @@ namespace RiggedScale.Core
         /// <summary>누를 수 없지만 뒤의 것을 가린다 (판, 카드의 바탕).</summary>
         Block,
         CloseReplay, PanView, RetryDeal, Sleight, CoinBook, PickCoin, CloseCoins,
+        Rush, Raise, Bank, ResetRush, Assist, Again, Door, Distract, SkipFall,
     }
 
     /// <summary>누를 수 있는 자리.</summary>

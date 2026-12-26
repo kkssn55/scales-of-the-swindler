@@ -12,6 +12,7 @@ namespace RiggedScale.Core.Tests
             var rules = PrototypeContent.Rules();
             if (releaseTiming) rules.Quicken();
             var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), rules, 20261220u, null);
+            rc.DuelsEnabled = true;
             rc.StartRun();
             var v = new HudView { rc = rc, meta = new MetaProgress(), drag = new DragSession(rc),
                 atDoor = true, canReplay = true, landed = 1f, w = 1600f, h = 900f };
@@ -70,6 +71,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(1, rewinds);
             Assert.AreEqual(MaintenancePhase.Open, rc.MaintPhase);
             Assert.AreEqual(2, taps);
+            Assert.AreEqual(Parry.Safe, rc.Guard);
             Assert.AreEqual(30, rc.Result.sleightG);
             Assert.AreEqual(463, rc.bag.cashG);
             Assert.AreEqual(0, rc.MissingNextBars);

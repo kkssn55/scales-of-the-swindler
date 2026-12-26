@@ -60,6 +60,16 @@ namespace RiggedScale.Core
                 case HudAct.Forfeit: rc.Forfeit(); return true;
                 case HudAct.Detonate: v.Refused(rc.Detonate(out why), why); return true;
                 case HudAct.Rewind: rc.RequestRewind(); return true;
+                case HudAct.Distract:
+                    if (hit.on && !v.paused && !v.unfocused && !v.atDoor) rc.TryDistract();
+                    return true;
+                case HudAct.SkipFall: rc.SkipFall(); return true;
+                case HudAct.ResetRush:
+                case HudAct.Assist:
+                    if (v.drag != null && v.drag.Active) v.drag.Cancel();
+                    if (hit.act == HudAct.ResetRush) rc.ResetRushLayout();
+                    else if (rc.AssistRush()) v.panZoom = true;
+                    return true;
                 case HudAct.Sleight:
                     if (hit.on && !v.paused && !v.unfocused && !v.atDoor) rc.TrySleight();
                     return true;
@@ -129,6 +139,9 @@ namespace RiggedScale.Core
         {
             RunController rc = v.rc;
             if (v.atDoor) return HudAct.Enter;
+            if (rc.InFall) return HudAct.SkipFall;
+            if (rc.Rush != null && rc.Rush.Settled)
+                return rc.StateTime < .5f ? HudAct.None : rc.Rush.Lost ? HudAct.Again : rc.Rush.Cleared ? HudAct.Door : HudAct.Bank;
             if (v.coinBook) return HudAct.CloseCoins;
             if (v.route) return HudAct.CloseRoute;
             switch (rc.State)

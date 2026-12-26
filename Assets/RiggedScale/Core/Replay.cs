@@ -52,6 +52,7 @@ namespace RiggedScale.Core
         public bool stamped;                    // 도장이 찍혔는가 (3초를 끝까지 갔다)
         public float finalDeg;
         public bool clothStripped;
+        public int liftStep;
         public int payoutG, sleightG;
         public int cashBeforeG, cashAfterG;
         public int debtG;
@@ -371,9 +372,9 @@ namespace RiggedScale.Core
                 }
             }
 
-            // 3초가 시작하는 순간: 보스가 천을 잡아챈 거래면 천을 걷는 소리 (실제 플레이에서는 3초에 들어서는 프레임에 난다)
+            // 검사 또는 기습으로 천을 실제로 들춘 스텝에 맞춘다.
             if (clip.clothStripped && clip.steps > 0)
-                Add(mix, FxSynth.LowPass(sample(FxSound.ClothSwish), CountdownFx.LowPassHz), ReplayCut.TimeOfStep(clip, 0), SoundMix.Gain(FxSound.ClothSwish));
+                Add(mix, FxSynth.LowPass(sample(FxSound.ClothSwish), CountdownFx.LowPassHz), ReplayCut.TimeOfStep(clip, clip.liftStep), SoundMix.Gain(FxSound.ClothSwish));
 
             // 3초 구간: 심박, 그리고 빔이 허용 띠의 경계를 넘을 때의 삐걱 (실제 플레이에서는 심박 말고는 1 kHz 로우패스를 거친다)
             float[] beat = sample(FxSound.Heartbeat);

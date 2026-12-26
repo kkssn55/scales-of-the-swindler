@@ -50,7 +50,14 @@ namespace RiggedScale
                 .Append(',').Append(rc.MissingNextBars).Append(',').Append(rc.WaitingForStock ? 1 : 0)
                 .Append(',').Append(rc.StepIndex).Append(',').Append(rc.Hand).Append(',').Append(rc.InGold ? 1 : 0)
                 .Append(',').Append(rc.Result == null ? 0 : rc.Result.sleightG)
-                .Append(',').Append(view.meta.bossCoins).Append(',').Append(view.coinBook ? view.coinFocus : -1);
+                .Append(',').Append(view.meta.bossCoins).Append(',').Append(view.coinBook ? view.coinFocus : -1)
+                .Append(',').Append(rc.Threat).Append(',').Append(rc.Guard).Append(',').Append(rc.CounterNow ? 1 : 0)
+                .Append(',').Append(rc.StrikeStep).Append(',').Append(rc.ClothStripped ? 1 : 0)
+                .Append(',').Append(rc.Rush == null ? 0 : rc.Rush.Stage + 1)
+                .Append(',').Append(rc.Rush == null ? 0 : rc.Rush.Bank).Append(',').Append(rc.Rush == null ? 0 : rc.Rush.Pot)
+                .Append(',').Append(rc.Rush == null ? 0 : rc.Rush.Multiplier)
+                .Append(',').Append(rc.InFall ? rc.LossKind : Fall.None).Append(',').Append(view.rushBest)
+                .Append(',').Append(Mathf.RoundToInt(rc.CurrentThetaDeg * 1000f));
             s.Append('|');
             foreach (var hit in hud.g.hits)
             {

@@ -33,7 +33,7 @@ const profile = phone
           : 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36',
     }
   : {};
-const runs = run === 'all' ? ['guide', 'caught', 'default', 'campaign'] : run.split(',');
+const runs = run === 'all' ? ['rush', 'guide', 'caught', 'default', 'campaign'] : run.split(',');
 fs.mkdirSync(output, { recursive: true });
 const readPlan = (name) =>
   fs
@@ -45,7 +45,7 @@ function decode(line) {
   const [head, buttons, pan, bag, cells, note] = line.split('|');
   if (!buttons || pan === undefined || bag === undefined) return;
   const names =
-    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen rawMs correctionMs touch zoom zoomMix lack waiting beat hand inGold bonus coins coinFocus'.split(
+    'screen frame w h cycle deal phase outcome ending cash suspicion bars timer time rewind inspectors highest missing selected tab page dragged carrying rotated muted card quality step hdr focus map next reduced captions resolution samples seen rawMs correctionMs touch zoom zoomMix lack waiting beat hand inGold bonus coins coinFocus threat guard perfect strike lift rush bank pot multi fall best angle'.split(
       ' ',
     );
   const state = { line, head, note };
@@ -121,7 +121,7 @@ async function scenario(name) {
     if (!row) return;
     state = row;
     miss = Math.max(miss, row.missing);
-    const token = [row.cycle, row.deal, row.screen, row.phase, row.outcome, row.ending, row.map].join('/');
+    const token = [row.cycle, row.deal, row.screen, row.phase, row.outcome, row.ending, row.map, row.rush, row.guard, row.fall].join('/');
     if (token !== signature) {
       signature = token;
       trace(row.head);
@@ -308,6 +308,7 @@ async function scenario(name) {
       case 'Bell':
         if ([1, 17, 20].includes(state.deal)) await photo('balanced');
         await press(op, (s) => s.screen !== 'Placement');
+        if (state.get('Distract')) await parry();
         if (state.deal === 1) await photo('inspection');
         break;
       case 'Forfeit':
@@ -432,6 +433,109 @@ async function scenario(name) {
     await press('CloseCoins', (s) => s.coinFocus === -1);
     assert.deepEqual([state.screen, state.deal, state.cash, state.coins, state.seen, state.map, state.focus], before);
   }
+  async function parry(counter = false) {
+    if (counter) await until((s) => s.perfect || s.guard !== 'Waiting', 'counter window', 300000);
+    if (name === 'rush' && engine === 'chromium' && !phone && state.rush === 1) {
+      const frame = state.frame;
+      trace([state.cycle, state.deal, frame, 'Distract', 'F', state.beat].join(' '));
+      inputs++;
+      await page.keyboard.press('f', { delay: 45 });
+      await until((s) => s.frame > frame && s.guard !== 'Waiting', 'F guard', 120000);
+    } else await press('Distract', (s) => s.guard !== 'Waiting');
+    assert(['Safe', 'Counter'].includes(state.guard), state.head);
+    if (counter) assert.equal(state.guard, 'Counter', 'the highlighted counter must work');
+  }
+
+  async function quick() {
+    const original = [state.deal, state.cash, state.suspicion, state.bag, state.seen, state.highest];
+    await press('Rush', (s) => s.rush === 1);
+    let banked = 0, stake = 0;
+    for (const [i, lose] of [[1, true], [1, false], [2, false], [3, false], [4, false], [5, true], [5, false]]) {
+      await intro();
+      assert.equal(state.rush, i);
+      assert.equal(state.bank, banked);
+      assert.equal(state.pot, stake);
+      assert(!state.get('Bell'), 'incomplete setup must be blocked');
+      if (i === 1 && lose) {
+        await photo('rush-start');
+        await press('Assist', (s) => s.pan.length === 3);
+        await press('ResetRush', (s) => s.pan.length === 2);
+      }
+      for (let k = 0; k < 6 && !state.get('Bell'); k++)
+        await press('Assist', (s, old) => s.pan.length === old.pan.length + 1);
+      assert(state.get('Bell'), 'legal stock must unlock the bell');
+      await until((s) => s.zoomMix === 1000, 'close look');
+      await photo('rush-ready');
+      await press('Bell', (s) => s.screen === 'Countdown');
+      assert.equal(state.threat, ['Lift', 'Listen', 'Heel', 'Ember', 'Claw'][i - 1]);
+      if (lose) {
+        await photo('rush-inspect');
+        await until((s) => s.guard === 'Beaten', 'strike', 300000);
+        assert.equal(state.lift, i === 1 ? 1 : 0);
+        log('STRIKE ' + state.head);
+        await photo('rush-breach');
+        const cut = i === 1 ? 'Muzzle' : 'Abyss';
+        await until((s) => s.fall === cut && s.time >= 720, cut, 400000);
+        assert.equal(state.pot, 0);
+        assert.equal(state.bank, banked);
+        assert(!state.get('Again') && !state.get('Confirm'));
+        await photo('rush-' + cut);
+        if (i === 5) {
+          await until((s) => s.time > 1840, 'abyss pull', 120000);
+          await photo('rush-descent');
+          if (state.get('SkipFall')) await press('SkipFall', (s) => s.fall === 'None');
+        }
+        await until((s) => s.get('Again'), 'retry');
+        await photo('rush-defeat');
+        log('FALL ' + cut + ' ' + state.head);
+        await press('Again', (s) => s.screen !== 'CollapseJudge');
+        assert.equal(state.multi, 1);
+        stake = 0;
+        continue;
+      }
+      await parry(i === 1 || i === 4);
+      if (i <= 2) {
+        await sleight('One');
+        if (i === 2) {
+          assert.equal(state.guard, 'Waiting', 'taking gold on double stakes provokes a second look');
+          await parry(true);
+          log('RETURN ' + state.head);
+        }
+        await sleight('Double');
+      }
+      await photo('rush-defense');
+      await until((s) => s.screen === 'CollapseJudge' && s.time >= 990, 'payout', 500000);
+      assert.equal(state.outcome, 'Success');
+      assert.equal(state.fall, 'None');
+      assert.equal(state.lift, 0);
+      await photo('rush-win');
+      log('WIN ' + state.head);
+      if (i === 5) {
+        assert(state.bank > banked && state.bank === state.best);
+        await press('Door', (s) => s.screen === 'Cover');
+      } else if (i === 2) {
+        banked += state.pot;
+        stake = 0;
+        await press('Bank', (s) => s.rush === i + 1);
+        assert.equal(state.multi, 1);
+      } else {
+        const before = state.multi;
+        stake = state.pot;
+        await press('Raise', (s) => s.rush === i + 1);
+        assert.equal(state.multi, 2 * before);
+      }
+    }
+    const best = state.best;
+    assert(best > 0);
+    state = canvas = null;
+    await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+    await until((s) => s.screen === 'Cover', 'rush record reload', 300000);
+    assert.equal(state.best, best);
+    assert.deepEqual([state.deal, state.cash, state.suspicion, state.bag, state.seen, state.highest], original);
+    await photo('rush-best');
+    log('QUICK BEST ' + best);
+  }
+
   async function ending(expected) {
     await settle();
     await until((s) => s.ending !== 'None' && (s.get('Route') || s.map), 'end card', 160000);
@@ -455,7 +559,8 @@ async function scenario(name) {
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await until((s) => s.screen === 'Cover', 'opening', 300000);
-    if (name === 'guide') {
+    if (name === 'rush') await quick();
+    else if (name === 'guide') {
       await photo('cover-auto');
       await press('Picture', (s) => s.quality === 1 && s.step === 0);
       await until((s) => s.quality === 1 && s.step === 0 && s.resolution >= 998, 'pinned high quality');
@@ -610,6 +715,14 @@ async function scenario(name) {
       assert.equal(state.reduced, 1, 'motion preference');
       assert.equal(state.captions, 1, 'audio captions');
       await photo('restored');
+      // Leave a live campaign on the desk, visit a separate table and leave.
+      await press('Rush', (s) => s.rush === 1);
+      await intro();
+      await press('Pause', (s) => s.screen === 'Pause');
+      await press('Block', (s) => s.get('Door'), 7301, null, 'newrun');
+      await press('Door', (s) => s.screen === 'Cover');
+      assert.deepEqual([state.cycle, state.deal, state.cash, state.suspicion, state.bag], saved);
+      log('PRESERVED ' + state.head);
       await intro();
       await photo('after-restore');
       assert.equal(state.coins, stopAtOne ? 0 : 1, 'the boss coin must survive a reload');

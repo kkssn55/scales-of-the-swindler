@@ -28,6 +28,8 @@ namespace RiggedScale
         DealState fxState;
         CountdownPhase fxPhase;
         Sleight fxHand;
+        Parry fxGuard;
+        bool fxTell;
         int fxRound = -1;
         float fxTime = -1f;
         int fxStep;
@@ -232,6 +234,8 @@ namespace RiggedScale
         void OnDestroy()
         {
             // 식으로 만든 텍스처와 소리는 장면에 속하지 않으므로 직접 치운다. 빌려 쓴 카메라는 제자리로 돌린다
+            if (gunSound != null) Destroy(gunSound);
+            if (chainSound != null) Destroy(chainSound);
             if (vignetteTex != null) Destroy(vignetteTex);
             if (scanlineTex != null) Destroy(scanlineTex);
             if (fxClips != null)
@@ -503,6 +507,36 @@ namespace RiggedScale
                     break;
 
                 case DealState.Countdown:
+                    if (phase != CountdownPhase.RewindPlayback && rc.HasRaid)
+                    {
+                        if (entered && phase == CountdownPhase.Inspection)
+                        {
+                            fxGuard = Parry.Waiting;
+                            fxTell = false;
+                        }
+                        if (rc.Returning && rc.Guard == Parry.Waiting && fxGuard == Parry.Safe)
+                        {
+                            fxTell = false;
+                            PlayFx(FxSound.Warning);
+                        }
+                        if (rc.CounterNow && !fxTell) { PlayFx(FxSound.Snap); fxTell = true; }
+                        if (rc.Guard != fxGuard)
+                        {
+                            fxGuard = rc.Guard;
+                            if (rc.Defended)
+                            {
+                                PlayFx(rc.Guard == Parry.Counter ? FxSound.Gem : FxSound.Pick);
+                                if (!view.reduceMotion && rc.Guard == Parry.Counter)
+                                    puffs.Play(PuffKind.Glitter, panR.TransformPoint(new Vector3(ScaleGeometry.PanCenterX,
+                                        -ScaleGeometry.PanDrop + .055f, 0f)), Vector3.one * .1f, 0f, 1.5f);
+                            }
+                            else if (rc.Guard == Parry.Beaten)
+                            {
+                                PlayFx(FxSound.Knock);
+                                if (rc.LiftStep > 0) PlayFx(FxSound.ClothSwish);
+                            }
+                        }
+                    }
                     if (phase == CountdownPhase.Inspection)
                     {
                         if (entered) PlayFx(FxSound.Bell);
@@ -634,7 +668,12 @@ namespace RiggedScale
                 snatchCloth.transform.localRotation = Quaternion.Euler(0f, 24f, 8f);
             }
             if (snatchCloth.activeSelf != left.snatching) snatchCloth.SetActive(left.snatching);
-            if (left.snatching) snatchCloth.transform.localPosition = V(left.at) + new Vector3(0f, 0.045f, -0.045f);
+            if (left.snatching)
+            {
+                float lift = rc.LiftStep <= 0 ? 0 : V3.Step(0f, .21f, (rc.StepIndex - rc.LiftStep) * ScaleGeometry.Dt);
+                snatchCloth.transform.localPosition = V(left.at) + new Vector3(0f, .045f - .075f * lift, -.045f);
+                snatchCloth.transform.localRotation = Quaternion.Euler(-29f * lift, 24f + lift * 30f, 8f + lift * 18f);
+            }
         }
 
         // 내구도 1 경고의 외곽선: 소품마다 같은 모양의 자식 하나, 색은 모두 같아서 재질 하나를 같이 쓴다

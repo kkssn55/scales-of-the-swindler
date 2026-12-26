@@ -19,7 +19,7 @@ namespace RiggedScale.Core
         static readonly BossCoin[] coins =
         {
             new BossCoin(PrototypeContent.MoneylenderId, "고리대금업자", "복리의 고리", 73,
-                "내 이자가 어디 갔지?", "납 두 개를 붙여 놓고 천으로 가려라. 금괴는 보여야 한다."),
+                "내 이자가 어디 갔지?", "납을 천으로 가린 뒤 손이 닿기 전에 시선을 돌려라."),
             new BossCoin(Stage2Content.AppraiserId, "맹인 감정사", "은빛 소리굽쇠", 68,
                 "동전 소리가 하나 더 났는데.", "눈으로 보지 않아 금빛 칸이 넓다. 생물이 움직이면 소리로 들킨다."),
             new BossCoin(Stage2Content.CaptainId, "밀수선장", "가라앉은 닻", 79,

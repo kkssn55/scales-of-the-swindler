@@ -19,8 +19,12 @@ namespace RiggedScale.Core
             // 보스가 살피는 동안 물러난다: 3초에는 저울만 남는다
             float leave = rc.State != DealState.Countdown ? 0f : rc.Phase == CountdownPhase.Inspection ? V3.Step(0.3f, 0.75f, rc.StateTime) : 1f;
             float was = g.Alpha(come * (1f - leave));
-            BossPlate(Edge, Edge - 110f * (1f - come));
-            MoneyPlate(w - Edge, Edge - 110f * (1f - come), rc.bag.cashG);
+            if (rc.Rush != null) RushHeader(Edge - 110f * (1f - come));
+            else
+            {
+                BossPlate(Edge, Edge - 110f * (1f - come));
+                MoneyPlate(w - Edge, Edge - 110f * (1f - come), rc.bag.cashG);
+            }
             g.Alpha(was);
             WeightTags();
             if (intro) Intro();
@@ -155,17 +159,18 @@ namespace RiggedScale.Core
             float t = rc.StateTime, end = rc.DealIntroSec;
             RoundDef round = rc.Round;
             string ask = "금괴 *" + round.requiredBars + "개*, 받을 돈 *" + Money(round.requiredBars * round.payoutPerBarG) + "*";
+            if (rc.Rush != null) ask = "판돈 *×" + rc.Rush.Multiplier + "*   ·   " + RushThreat();
             float outA = 1f - V3.Step(end - 0.22f, end, t);
             if (rc.RoundIndex == 0)
             {
                 // 막이 오른다: 보스의 이름, 그리고 요구
                 float was = g.Alpha(V3.Step(0.25f, 0.55f, t) * outA);
                 float y = h * 0.80f, drift = 10f * (1f - V3.Step(0.25f, 1.1f, t));
-                g.Text((rc.acts.Length > 1 ? "제 " + (rc.ActIndex + 1) + " 막" : "거래"), w * 0.5f, y - 74f + drift, 22f, Muted, Muted, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.9f), 2f);
+                g.Text(rc.Rush != null ? "한탕 승부   " + (rc.ActIndex + 1) + " / 5" : (rc.acts.Length > 1 ? "제 " + (rc.ActIndex + 1) + " 막" : "거래"), w * 0.5f, y - 74f + drift, 22f, Muted, Muted, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.9f), 2f);
                 GoldText(rc.boss.displayName, w * 0.5f, y - 18f + drift, 84f, HudAlign.Center, HudFont.Serif, 5f);
                 g.Alpha(V3.Step(0.75f, 1f, t) * outA);
                 Caption(ask, w * 0.5f, y + 54f, 30f);
-                if (h >= 820f) Caption(BossLine(), w * 0.5f, y + 105f, 24f);
+                if (h >= 820f) Caption(rc.Rush != null ? "종을 친 뒤 *시선 돌리기*로 검사를 막아라" : BossLine(), w * 0.5f, y + 105f, 24f);
                 g.Alpha(was);
             }
             else
@@ -187,8 +192,9 @@ namespace RiggedScale.Core
             float t = rc.StateTime, come = V3.Step(0f, 0.28f, t), y = ShelfY + 170f * (1f - come);
             FirstTip();
             bool grid = v.drag != null && v.drag.Carried;
-            float notesEnd = grid ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t);
-            if (!grid) DeskTip(notesEnd + 6f);
+            float notesEnd = grid || rc.Rush != null ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t);
+            if (!grid && rc.Rush != null) RushHelp(notesEnd + 14f);
+            else if (!grid) DeskTip(notesEnd + 6f);
             float menuX = w - Edge - 330f - 128f;
             Button(menuX, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
             Button(menuX - 192f, Edge, 180f, 66f, v.panZoom ? "전체 보기" : "접시 확대",
@@ -370,6 +376,11 @@ namespace RiggedScale.Core
             for (int i = 0; i < rampage; i++) g.Ring(x + 14f + i * 15f, y + 14f, 5f, 5f, Red.Fade(pulse));
             string reason;
             float fy = y + 96f, fw = bw;
+            if (rc.Rush != null)
+            {
+                Button(x, fy, bw, 38f, "배치 초기화", Look.Quiet, HudAct.ResetRush, size: 18f);
+                return;
+            }
             int forfeit = ItemText.ForfeitCost(rc);
             if (rc.TrueEndingOn && rc.IsLastAct && rc.IsLastRoundOfAct)
             {
@@ -441,6 +452,7 @@ namespace RiggedScale.Core
 
         void Countdown()
         {
+            if (rc.HasRaid && rc.Phase != CountdownPhase.RewindPlayback) GuardBar();
             if (rc.Phase == CountdownPhase.Inspection) { Inspection(); return; }
             float cx = w * 0.5f + 262f, cy = 118f;
             if (rc.Phase == CountdownPhase.RewindPlayback)
@@ -504,7 +516,7 @@ namespace RiggedScale.Core
                     if (lit) g.Glow(x, y, 20f, 20f, Gold.Fade(i == v.tickCount - 1 ? Math.Max(0.3f, 1f - age * 4f) : 0.3f));
                 }
             }
-            Events(Edge + 6f, h - 74f);
+            Events(Edge + 6f, h - (rc.HasRaid ? 174f : 74f));
             SleightBar();
             RewindButton(w - Edge - 250f, h - 118f, 250f, !inside);
         }
@@ -513,8 +525,9 @@ namespace RiggedScale.Core
         void Inspection()
         {
             float t = rc.StateTime;
-            Caption("보스가 *살핀다*", w * 0.5f, h - 96f, 34f);
-            if (rc.RoundIndex == 0)
+            Caption(rc.HasRaid ? RaidLine() : "보스가 *살핀다*", w * 0.5f, h - 96f, rc.HasRaid ? 28f : 34f);
+            if (rc.Rush != null) Caption("검사를 놓치면 *판돈을 잃는다*", w * 0.5f, h - 48f, 23f);
+            else if (rc.RoundIndex == 0)
                 Caption("금빛 칸에서 " + (v.touch ? "*터치*" : "*E* 또는 *클릭*") + "  ·  성사하면 *+10G*", w * 0.5f, h - 48f, 23f);
             if (BossChoreography.Knocks(rc) && t > BossFx.KnockStartSec)
             {

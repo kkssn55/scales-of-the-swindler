@@ -99,6 +99,7 @@ namespace RiggedScale
 
         // 새 판은 시드를 한 걸음 옮긴다: 보스의 추와 상점, 사건이 달라진다. 처음 켠 게임의 첫 판만 언제나 같다
         const string SeedKey = "rigged-scale.seed";
+        const string RushKey = "rigged-scale.rush.best";
         bool fresh;                     // 사람이 켠 게임이다: 지난번에 하던 판 다음의 시드로 시작한다 (테스트와 스크린샷은 언제나 같은 시드)
 
         static int NextSeed(int seed) { return unchecked(seed * 1664525 + 1013904223); }
@@ -131,6 +132,7 @@ namespace RiggedScale
             string[] args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length; i++) if (args[i] == "-rs-demo") demo = true;
             meta = MetaProgress.FromText(PlayerPrefs.GetString(Profile(MetaKey), ""));
+            view.rushBest = PlayerPrefs.GetInt(Profile(RushKey), 0);
         }
 
         void SaveChanges(System.Action change)
@@ -150,7 +152,7 @@ namespace RiggedScale
         string dealStart = "";
         void Checkpoint()
         {
-            if (resolvingDeal) return;
+            if (resolvingDeal || rc.Rush != null) return;
             dealStart = rc.SaveDeal();
             if (!fresh || unlockAllCycles || dealStart.Length == 0) return;
             string data = dealStart;
@@ -164,6 +166,23 @@ namespace RiggedScale
         /// <summary>끝난 런을 회차 기록에 남긴다 (한 판에 한 번).</summary>
         void RecordRunIfOver()
         {
+            if (rc.Rush != null)
+            {
+                if (runRecorded || !rc.Rush.Settled) return;
+                runRecorded = true;
+                if (!fresh || unlockAllCycles || rc.Rush.Lost) return;
+                int coins = meta.bossCoins | (rc.BossCoins & BossCoin.FullMask);
+                bool best = rc.Rush.Cleared && rc.Rush.Total > view.rushBest;
+                if (!best && coins == meta.bossCoins) return;
+                meta.bossCoins = coins;
+                if (best) view.rushBest = rc.Rush.Total;
+                SaveChanges(() =>
+                {
+                    PlayerPrefs.SetString(Profile(MetaKey), meta.ToText());
+                    if (best) PlayerPrefs.SetInt(Profile(RushKey), view.rushBest);
+                });
+                return;
+            }
             // 새 수법과 가장 긴 기세는 거래마다 적는다: 판을 끝내지 않고 꺼도 장부에 남는다
             if (!unlockAllCycles && meta.Note(rc) && fresh)
                 SaveChanges(() => PlayerPrefs.SetString(Profile(MetaKey), meta.ToText()));
@@ -184,8 +203,11 @@ namespace RiggedScale
             });
         }
 
-        void StartRun(bool boot = false, bool retry = false)
+        void StartRun(bool boot = false, bool retry = false, RushRun rush = null)
         {
+            bool returning = boot && rc != null && rc.Rush != null;
+            view.note = "";
+            view.noteAt = -10f;
             ItemDef[] catalog;
             if (items != null && items.Length > 0)
             {
@@ -215,7 +237,7 @@ namespace RiggedScale
                 rules = DemoContent.Rules().Quicken();
             }
 
-            string data = retry ? dealStart : boot && fresh && !unlockAllCycles ? PlayerPrefs.GetString(Profile(DealKey), "") : "";
+            string data = rush != null ? "" : retry ? dealStart : boot && fresh && !unlockAllCycles ? PlayerPrefs.GetString(Profile(DealKey), "") : "";
             var loaded = RunController.ResumeDeal(data, catalog, acts, rules, usePhysX ? sim : null,
                 unlockAllCycles ? 3 : meta.HighestCycle, unlockAllCycles || meta.JobsUnlocked);
             // 첫 거래는 같은 시드로 재현한다. 그 뒤에는 이 거래의 기록을 읽을 수 있을 때만 교체한다.
@@ -236,14 +258,15 @@ namespace RiggedScale
                 job = loaded.Job;
             }
             rc = loaded ?? new RunController(catalog, acts, rules, (uint)seed, usePhysX ? sim : null);
+            rc.DuelsEnabled = !demo;
             drag = new DragSession(rc);
             view.rc = rc;
             view.drag = drag;
             rc.StateChanged += OnStateChanged;
             rc.Log += Debug.Log;
             int highest = unlockAllCycles ? 3 : meta.HighestCycle;
-            rc.SetCycle(demo ? 1 : System.Math.Max(1, System.Math.Min(cycle, highest)));
-            rc.SetJob(!demo && (unlockAllCycles || meta.JobsUnlocked) ? job : JobKind.None);
+            rc.SetCycle(demo || rush != null ? 1 : System.Math.Max(1, System.Math.Min(cycle, highest)));
+            rc.SetJob(rush == null && !demo && (unlockAllCycles || meta.JobsUnlocked) ? job : JobKind.None);
             runRecorded = false;
             endingBlastDone = false;
             ResetFxSounds();
@@ -259,7 +282,8 @@ namespace RiggedScale
             view.throwUid = 0;
             view.throwT = 0f;
             HudIcons.Begin(StartItems(catalog, rules), catalog);
-            if (loaded == null) rc.StartRun();
+            if (rush != null) rc.StartRush(rush);
+            else if (loaded == null) rc.StartRun();
             else
             {
                 resolvingDeal = true;
@@ -267,7 +291,7 @@ namespace RiggedScale
                 resolvingDeal = false;
                 view.Say(rc.DealNumber + "번째 거래부터 이어갑니다", false, rc.DealIntroSec + 1.2f);
             }
-            if (fresh && !unlockAllCycles) SaveChanges(() =>
+            if (fresh && !unlockAllCycles && rush == null && !returning) SaveChanges(() =>
             {
                 PlayerPrefs.SetInt(Profile(SeedKey), NextSeed(seed));
                 if (loaded == null) PlayerPrefs.DeleteKey(Profile(DealKey));
@@ -318,7 +342,7 @@ namespace RiggedScale
             float dt = pause.IsPaused || HoldTime || view.atDoor ? 0f : FrameSec();
             if (dt > 0f) rc.Tick(dt);
             RecordRunIfOver();
-            if (fresh && !demo && !view.routeSeen && rc.FinalFate != Fate.None && !view.mouseDown)
+            if (fresh && !demo && !view.routeSeen && !rc.InFall && rc.FinalFate != Fate.None && !view.mouseDown)
             {
                 endingReadTime += dt;
                 if (endingReadTime >= 5.5f)
@@ -328,6 +352,8 @@ namespace RiggedScale
             SyncView(dt);
             SyncPointer();
             SyncFx(dt);
+            SyncFall();
+            SyncPayoutArc();
             // 도장 직후: 0.08초 멈췄다가 0.5초 동안 0.3배속으로 무너진다 (2단계 명세 4.1)
             if (dt > 0f) debris.Step(dt * FxTimeScale);
         }

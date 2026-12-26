@@ -36,7 +36,7 @@ namespace RiggedScale.Core
 
         public bool paused, unfocused, atDoor;
         public bool route, routeSeen, reduceMotion, captions, coinBook;
-        public int coinFocus;
+        public int coinFocus, rushBest;
         public string heard = "";
         public float heardAt = -10f;
         public Fate focusFate;
@@ -132,6 +132,12 @@ namespace RiggedScale.Core
             if (rc == null) return;
             v.RefreshShopWarning();
             if (v.atDoor) { Cover(); TouchEcho(); return; }
+            if (rc.InFall)
+            {
+                FallFilm();
+                if (v.paused) PauseMenu();
+                return;
+            }
             if (!v.paused && (!v.route || rc.FinalFate == Fate.None)) v.coinBook = false;
             if (v.coinBook && !v.unfocused)
             {
@@ -151,7 +157,7 @@ namespace RiggedScale.Core
                 case DealState.DealIntro:
                 case DealState.Placement:
                 case DealState.Countdown: Deal(); break;
-                case DealState.CollapseJudge: Verdict(); break;
+                case DealState.CollapseJudge: if (rc.Rush != null) RushVerdict(); else Verdict(); break;
                 case DealState.Maintenance: if (rc.MaintPhase == MaintenancePhase.Open) Shop(); else SearchScreen(); break;
                 case DealState.ActSettlement: SettlementScreen(); break;
                 case DealState.RunOver: RunOverScreen(); break;

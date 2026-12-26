@@ -7,6 +7,12 @@ namespace RiggedScale.Core
         /// <summary>계산에 쓰는 스텝으로 금빛 칸과 바늘을 함께 그린다. 떼는 순간이 아니라 누른 순간에 판정한다.</summary>
         void SleightBar()
         {
+            if (rc.Rush != null && rc.Guard == Parry.Beaten)
+            {
+                if (rc.CanRewind)
+                    Caption(v.touch ? "오른쪽 *되감기*로 만회!" : "*R*로 되감아라!", w * .5f, h - 80f, 32f);
+                return;
+            }
             bool first = rc.Hand == Sleight.Waiting;
             if (first && !rc.CanSleight) return;  // 참여하지 않으면 저울과 도장에 집중할 수 있게 한다.
             bool missed = rc.Hand == Sleight.Missed || rc.Hand == Sleight.Dropped;
@@ -29,13 +35,15 @@ namespace RiggedScale.Core
             float x = cx - bw * 0.5f, y = cy - bh * 0.5f;
             var hit = new HudHit { x = x, y = y, w = bw, h = bh, act = HudAct.Sleight, on = rc.CanSleight, press = true };
             g.Hit(hit);
-            Ink trim = ready ? GoldTop : hot.Same(hit) ? Gold : Brass;
-            if (ready) g.Glow(cx, cy, bw * 0.68f, bh * 0.9f, Gold.Fade(0.25f));
+            bool waiting = rc.CanDistract;
+            Ink trim = ready && !waiting ? GoldTop : hot.Same(hit) ? Gold : Brass;
+            if (ready && !waiting) g.Glow(cx, cy, bw * 0.68f, bh * 0.9f, Gold.Fade(0.25f));
             g.Shadow(x, y + 4f, bw, bh, Black.Fade(0.65f), 14f, 12f);
-            g.Box(x, y, bw, bh, ready ? Ink.Hex(0x60360B) : PanelTop, PanelBottom, 12f, ready ? 3f : 1.5f, trim);
+            g.Box(x, y, bw, bh, ready && !waiting ? Ink.Hex(0x60360B) : PanelTop, PanelBottom, 12f, ready && !waiting ? 3f : 1.5f, trim);
             Coin(x + 33f, y + 30f, 18f);
             string call = first ? (ready ? "지금 슬쩍!   +10G" : "금빛 칸에서 슬쩍   +10G")
                 : (ready ? "지금 한 번 더!   30G" : "멈추면 10G   ·   한 번 더 30G");
+            if (waiting) call = first ? "위험 감수  +10G" : "금화 소리를 들었다!";
             g.Text(call, cx, y + 31f, 27f, ready ? GoldTop : Ivory, HudAlign.Center, HudFont.Black);
             if (!v.touch) KeyCap("E", x + bw - 46f, y + 19f, 30f, trim);
             else g.Text("탭", x + bw - 32f, y + 30f, 21f, trim, HudAlign.Center);
@@ -54,7 +62,7 @@ namespace RiggedScale.Core
             float needle = left + rc.StepIndex * per;
             g.Box(needle - 5f, barY - 17f, 10f, 34f, Black, 5f);
             g.Box(needle - 3f, barY - 16f, 6f, 32f, Ivory, 3f);
-            string risk = first ? (rc.QuietHand ? "노출 없음  ·  두 번째 칸이 넓다" : "소품 노출  ·  두 번째 칸이 좁다")
+            string risk = waiting ? (first ? "먼저 집으면 검사가 빨라진다" : "왼쪽 시선 돌리기로 다시 막기") : rc.WillLookBack ? "경고  ·  돈에 손대면 다시 본다" : first ? (rc.Guard == Parry.Counter ? "역공  ·  두 번째 칸이 더 넓다" : rc.QuietHand ? "노출 없음  ·  두 번째 칸이 넓다" : "소품 노출  ·  두 번째 칸이 좁다")
                 : "빗나가면 보너스 0G";
             g.Text(risk, cx, y + 96f, 19f, first ? Ivory : Ink.Hex(0xFFB897), HudAlign.Center);
         }

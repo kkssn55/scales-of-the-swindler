@@ -109,6 +109,7 @@ namespace RiggedScale.Tests
             string reason;
             int recycledBefore = game.Debris.RecycledCount;
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 30f, "판정");
             yield return null;
             // 붕괴 연출: 천과 납 두 개가 파편으로 떨어지고, 보스가 가져갈 금괴 두 개는 남는다
@@ -144,6 +145,60 @@ namespace RiggedScale.Tests
         }
 
         [UnityTest]
+        public IEnumerator FiveRivalsAndTwoFallsRunOnPhysX()
+        {
+            var game = FindOrCreate();
+            yield return null;
+            yield return null;
+            game.UsePhysX = true;
+            var table = new RushRun();
+            var rc = game.Run;
+            foreach (bool miss in new[] { true, false, false, false, false, true, false })
+            {
+                game.NewRun();
+                rc = game.Run;
+                rc.StartRush(table);
+                yield return WaitFor(() => rc.State == DealState.Placement, 14f, "한탕 승부 배치");
+                Assert.False(rc.CanRingBell(out _));
+                for (int i = 0; i < 6 && !rc.CanRingBell(out _); i++) Assert.True(rc.AssistRush());
+                Assert.True(rc.RingBell(out _));
+                if (miss)
+                {
+                    yield return WaitFor(() => rc.Guard == Parry.Beaten, 18f, "검사");
+                    if (table.Stage == 0) Assert.True(rc.ClothStripped);
+                }
+                else
+                {
+                    yield return WaitFor(() => rc.CounterNow, 18f, "역공");
+                    Assert.True(rc.TryDistract());
+                    Assert.AreEqual(Parry.Counter, rc.Guard);
+                }
+                yield return WaitFor(() => rc.State == DealState.CollapseJudge, 22f, "판정");
+                Assert.AreEqual(miss, table.Lost, "stage " + table.Stage + " " + rc.Result.outcome);
+                Assert.Greater(rc.Result.maxAbsDeg, .24f);
+                Assert.AreEqual(Fate.None, rc.FinalFate);
+                if (miss)
+                {
+                    Assert.True(rc.InFall);
+                    Assert.AreEqual(table.Stage == 0 ? Fall.Muzzle : Fall.Abyss, rc.LossKind);
+                    if (table.Stage == 0) Assert.AreEqual(2, rc.Result.exposedCount);
+                    yield return WaitFor(() => !rc.InFall, 18f, "패배 연출");
+                    Assert.IsNull(GameObject.Find("Debt collector"));
+                    Assert.IsNull(GameObject.Find("Shaft"));
+                }
+                else
+                {
+                    Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+                    Assert.AreEqual(0, rc.Result.exposedCount);
+                }
+                Debug.Log("[PlayMode] 한탕 승부 " + table.Stage + " " + rc.Guard + " " + rc.Result.maxAbsDeg + "°");
+                table = table.Next(true);
+            }
+            Assert.True(rc.Rush.Cleared);
+            Assert.IsNull(table);
+        }
+
+        [UnityTest]
         public IEnumerator SleightPaysOnceOnARealPhysicsTrade()
         {
             var game = FindOrCreate();
@@ -155,6 +210,7 @@ namespace RiggedScale.Tests
             PlaceR1(rc);
             string why;
             Assert.IsTrue(rc.RingBell(out why), why);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.InGold, 20f, "첫 번째 금빛 칸");
             int coins = game.FxPlayed(FxSound.Coin), gems = game.FxPlayed(FxSound.Gem);
             Assert.IsTrue(rc.TrySleight());
@@ -243,6 +299,7 @@ namespace RiggedScale.Tests
             PlaceR1(rc);
             string reason;
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge && rc.Result.committed, 30f, "판정");
             yield return null;
             float verdict = Painted(game);
@@ -346,6 +403,7 @@ namespace RiggedScale.Tests
             game.BeginDrag(uid);
             Assert.IsTrue(game.Drag.DropAt(1, 2, out _));
             Assert.IsTrue(rc.RingBell(out _));
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             Assert.IsFalse(game.PanZoomed);
             yield return WaitSeconds(.35f);
             Assert.Less(Vector3.Distance(game.PanScreenPoint(1, 0), game.PanScreenPoint(1, 2)), 1.5f * wide);
@@ -392,6 +450,7 @@ namespace RiggedScale.Tests
             // 종을 치면 사라진다
             string reason;
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return null;
             Assert.IsFalse(game.PreviewBeamVisible);
 
@@ -440,6 +499,7 @@ namespace RiggedScale.Tests
             // 금괴만 올린 3초는 24스텝(0.24초) 만에 10°를 넘어 무너지므로, 게임 시간을 멈추고 스텝 16(약 5°)까지 직접 넘긴다
             string reason;
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             game.HoldTime = true;
             for (int i = 0; i < 2000 && rc.State == DealState.Countdown && !(rc.Phase == CountdownPhase.Running && rc.StepIndex >= 16); i++)
                 rc.Tick(ScaleGeometry.Dt);
@@ -535,6 +595,7 @@ namespace RiggedScale.Tests
             // 납 없이 종을 친다: 빔이 허용 띠를 넘는 순간 삐걱 소리가 한 번 넘게 난다. 종을 친 프레임에 올리는 소리가 더 나지 않는다
             int creak = game.FxPlayed(FxSound.BeamCreak);
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 10f, "판정");
             yield return null;
             Assert.GreaterOrEqual(game.FxPlayed(FxSound.BeamCreak), creak + 1);
@@ -553,6 +614,7 @@ namespace RiggedScale.Tests
             yield return null;
             int creakBeforeGood = game.FxPlayed(FxSound.BeamCreak);
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 15f, "판정");
             Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
             Assert.AreEqual(creakBeforeGood, game.FxPlayed(FxSound.BeamCreak), "띠 안에 머문 3초에는 삐걱 소리가 없다");
@@ -619,6 +681,7 @@ namespace RiggedScale.Tests
             int recycledBefore = game.Debris.RecycledCount;
             string reason;
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 30f, "판정");
             yield return null;
 
@@ -655,6 +718,7 @@ namespace RiggedScale.Tests
             PlaceR1(rc);
             string reason;
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.Phase == CountdownPhase.Running && rc.StepIndex >= 60, 30f, "3초 진행");
 
             // 메뉴로 멈춤
@@ -751,6 +815,7 @@ namespace RiggedScale.Tests
             rc.bag.cashG = 100;                                  // A열의 현금 100G(0.2 kg)로 0.948 대 0.951을 맞춘다
             Assert.IsTrue(rc.TryPlace(Bag.CashUid(0), 0, 2, false, 1, out reason), reason);
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "판정과 커밋");
             DealResult r = rc.Result;
             Debug.Log("[PlayMode] 2단계 R5 PhysX: " + r.outcome + ", 전차 " + rc.Mods.envT0 + "초, 도장 구간 "
@@ -984,6 +1049,7 @@ namespace RiggedScale.Tests
                 yield return null;                       // 직군 패널을 한 번 그린다
 
                 Assert.IsTrue(rc.RingBell(out reason), reason);
+                if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
                 if (job == JobKind.GraveRobber)
                 {
                     yield return WaitFor(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 80), 20f, "착지 뒤");
@@ -1105,6 +1171,7 @@ namespace RiggedScale.Tests
 
             // 종을 누르면 폭주 소품이 있으니 낮은 경고음이 한 번 난다. 검사 중에 되감아 배치로 돌아온다
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return null;
             yield return null;
             Assert.AreEqual(1, game.FxPlayed(FxSound.Warning));
@@ -1136,6 +1203,7 @@ namespace RiggedScale.Tests
             Place(rc, PrototypeContent.Lead, 1, 0, false);
             int beatsBefore = game.FxPlayed(FxSound.Heartbeat);
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State != DealState.Countdown || (rc.Phase == CountdownPhase.Running && rc.StepIndex >= 200), 30f, "스텝 200");
             Assert.AreEqual(DealState.Countdown, rc.State);
             game.HoldTime = true;
@@ -1166,6 +1234,7 @@ namespace RiggedScale.Tests
             // 2. 도장 쾅: 0.08초 멈추고, 카메라가 흔들리고, 0.3배속으로 무너진다
             beatsBefore = game.FxPlayed(FxSound.Heartbeat);
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 30f, "판정");
             game.HoldTime = true;
             yield return null;
@@ -1217,6 +1286,7 @@ namespace RiggedScale.Tests
             Place(rc, PrototypeContent.Lead, 1, 0, false);
             string reason;
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "커밋");
             yield return null;
             Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
@@ -1403,6 +1473,7 @@ namespace RiggedScale.Tests
 
             // 3초를 돌린다: 화약이 1.0초에 터지고 오류 없이 판정까지 간다
             Assert.IsTrue(rc.RingBell(out reason), reason);
+            if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "판정과 커밋");
             DealResult r = rc.Result;
             Debug.Log("[PlayMode] 2단계 소품 장면: " + r.outcome + ", " + r.stepsRun + "스텝, 노출 " + r.exposedCount + "개 (밀수품 " + r.exposedContraband + "개)");

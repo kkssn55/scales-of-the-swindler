@@ -139,6 +139,62 @@ jobs:
           if-no-files-found: warn
           compression-level: 0
           retention-days: 2
+  duel-film:
+    if: github.event_name == 'workflow_dispatch' && inputs.player == 'StandaloneLinux64' && inputs.opening_film
+    name: Film · Seven live wagers
+    needs: player
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: RiggedScale-StandaloneLinux64
+          path: linux
+      - name: Record both failures, a real second inspection and all five wins
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          LP_NUM_THREADS: '3'
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1-mesa-dri libglu1-mesa fonts-nanum
+          mkdir -p opening
+          tar -xzf linux/RiggedScale.tar.gz -C linux
+          timeout 19800 xvfb-run -a -s "-screen 0 2048x1152x24" linux/RiggedScale.x86_64 \
+            -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
+            -rs-capture "$PWD/opening" -rs-film -rs-duel -logFile "$PWD/opening/player.log"
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("opening")
+          rows = [s.split("\t") for s in (root/"timeline.tsv").read_text().splitlines()]
+          assert rows[-1][1:] == ["shot", "complete"]
+          frames = int(rows[-1][0])
+          assert 24 * 30 <= frames <= 24 * 88
+          marks = [r[2] for r in rows if r[1] == 'shot']
+          assert marks.count('Again') == 2 and marks.count('Bell') == 7 and marks.count('Distract') == 6
+          assert {'collection-gun', 'collection-chain'} <= {r[2] for r in rows if r[1] == 'sound'}
+          rendered = [r for r in rows if r[1] == "frame"]
+          assert [int(r[0]) for r in rendered] == list(range(frames))
+          for shot in ('Muzzle', 'Abyss'):
+              assert sum(r[7] == shot for r in rendered) >= 80
+          # The intentional fade to black holds only a caption and a skip prompt.
+          for n, r in enumerate(rendered):
+              frame = (root/f"{n:04d}.jpg").read_bytes()
+              assert frame.startswith(b"\xff\xd8") and frame.endswith(b"\xff\xd9")
+              assert len(frame) > (12000 if r[7] != "None" else 30000), (n, len(frame))
+          quality = [s for s in (root/"player.log").read_text().splitlines() if "[필름 화질]" in s]
+          assert len(quality) == (frames+23)//24
+          assert all("1280x720  단계 0  MSAA 4" in s for s in quality)
+          print(frames, "frames at 24 fps", quality[-1])
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: Five-wagers-720p
+          path: opening
+          if-no-files-found: warn
+          compression-level: 0
+          retention-days: 2
   boss-film:
     if: github.event_name == 'workflow_dispatch' && inputs.player == 'StandaloneLinux64' && inputs.boss_film
     name: Film · Unity boss scenes

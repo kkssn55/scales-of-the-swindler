@@ -25,7 +25,7 @@ namespace RiggedScale.Core
         public int StampStartStep { get { return Job == JobKind.Watchmaker ? rules.watchStampStartStep : boss.stampWindowStartStep; } }
 
         /// <summary>도장 구간의 허용 각도. 시계공은 ±1.2°.</summary>
-        public float ToleranceDeg { get { return Job == JobKind.Watchmaker ? rules.watchToleranceDeg : boss.toleranceDeg; } }
+        public float ToleranceDeg { get { return Rush != null ? 4.5f : Job == JobKind.Watchmaker ? rules.watchToleranceDeg : boss.toleranceDeg; } }
 
         /// <summary>시각 설정의 단위 (초). 시계공은 0.1, 그 밖에는 0.5.</summary>
         public float TimerUnitSec { get { return Job == JobKind.Watchmaker ? rules.watchTimerUnitSec : 0.5f; } }

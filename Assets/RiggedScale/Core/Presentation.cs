@@ -178,6 +178,7 @@ namespace RiggedScale.Core
         public const float TakeStartSec = 0.4f;             // 성사: 0.4초에 금괴를 잡고 1.0초까지 가져간다
         public const float TakeEndSec = 1.0f;
         const float TakeReachSec = 0.08f;                   // 도장이 눌려 있는 동안 왼손이 접시로 떠난다
+        public const float LiftSec = .54f;
         const float WithdrawSec = 0.30f;                    // 접시에서, 또는 도장을 들고 제자리로 물러나는 시간
         /// <summary>추 하나의 시간 중 앞의 이만큼은 빈손이 추 자리로 돌아오는 데 쓴다. 추가 닿는 때(WeightLandSec)는 그대로다.</summary>
         public const float IntroReachFraction = 0.4f;
@@ -327,8 +328,35 @@ namespace RiggedScale.Core
         /// <summary>3초의 run초: 살피던 왼손이 물러난다. 천을 벗겼으면 그 천을 잡아채 더 빨리 물러난다.</summary>
         static Vec3f RunLeft(RunController rc, float run)
         {
-            bool cloth = rc.ClothStripped;
-            return Arc(InspectLeft(rc, rc.rules.inspectionSec), LeftRest, Smooth(run / (cloth ? BossFx.SnatchSec : WithdrawSec)), cloth ? 0.10f : 0.05f);
+            bool cloth = rc.ClothStripped && rc.LiftStep == 0;
+            Vec3f rest = Arc(InspectLeft(rc, rc.rules.inspectionSec), LeftRest, Smooth(run / (cloth ? BossFx.SnatchSec : WithdrawSec)), cloth ? 0.10f : 0.05f);
+            if (!rc.HasRaid || cloth) return rest;
+            float hit = rc.StrikeStep * ScaleGeometry.Dt;
+            float start = Math.Max(.15f, hit - .74f);
+            float turn = rc.Defended ? rc.GuardStep * ScaleGeometry.Dt : hit;
+            if (turn <= start || run <= start) return rest;
+            Vec3f aim = PlayerPanGrab;
+            int i = rc.layout.IndexOf(rc.TargetUid);
+            if (i >= 0)
+            {
+                PlacedItem p = rc.layout.placed[i];
+                int size = rc.Threat == Raid.Lift ? 2 : 1;
+                Vec3f cell = ScaleGeometry.PanLocalCenter(p.cell, size, size);
+                aim.x += cell.x;
+                aim.z += cell.z;
+            }
+            float reach = Smooth((Math.Min(run, turn) - start) / (hit - start));
+            // Pinch, lift above the rim, then sweep behind the post. A
+            // straight return buries the cloth in the centre of the beam.
+            if (rc.LiftStep > 0 && run >= turn)
+            {
+                float age = run - turn;
+                Vec3f pinched = V3.Add(aim, V3.Of(.048f, .121f, .145f));
+                if (age < .22f) return Arc(aim, pinched, Smooth(age / .22f), .026f);
+                return Arc(pinched, LeftRest, Smooth((age - .22f) / (LiftSec - .22f)), .048f);
+            }
+            float back = Smooth((run - turn) / .32f);
+            return Arc(rest, aim, reach * (1f - back), .09f);
         }
 
         /// <summary>오른손이 도장을 들고 와 도장 구간에 맞춰 종이 바로 위까지 내려오고, 3초가 끝나는 스텝에 내리찍는다.</summary>
@@ -445,9 +473,10 @@ namespace RiggedScale.Core
                     }
                     else if (rc.Phase == CountdownPhase.Running)
                     {
-                        float run = Math.Max(0f, t - rc.rules.inspectionSec);
+                        float run = rc.HasRaid ? rc.StepIndex * ScaleGeometry.Dt : Math.Max(0f, t - rc.rules.inspectionSec);
                         left.pos = RunLeft(rc, run);
-                        left.snatching = rc.ClothStripped && run < BossFx.SnatchSec;
+                        left.snatching = rc.ClothStripped && run - rc.LiftStep * ScaleGeometry.Dt <
+                            (rc.LiftStep > 0 ? LiftSec : BossFx.SnatchSec);
                         right.holdingStamp = true;
                         right.pos = RunRight(rc, run, rc.StepIndex);
                     }

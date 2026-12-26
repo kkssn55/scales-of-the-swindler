@@ -1,0 +1,173 @@
+using System;
+
+namespace RiggedScale.Core
+{
+    public enum Raid { None, Lift, Listen, Heel, Ember, Claw, Tap }
+    public enum Parry { Waiting, Safe, Counter, Beaten }
+    public enum Fall { None, Muzzle, Abyss }
+
+    // The hand, touch window and torque all use the solver's clock. No new random
+    // draws: rewinding a layout does not give a different tell or change the shop.
+    public sealed partial class RunController
+    {
+        public bool DuelsEnabled { get; set; }
+        public Raid Threat { get; private set; }
+        public Parry Guard { get; private set; }
+        public int StrikeStep { get; private set; }
+        public int GuardStep { get; private set; }
+        public int TargetUid { get; private set; }
+        public bool ReadTrick { get; private set; }
+        public bool SpottedHand { get; private set; }
+        public int LiftStep { get { return Threat == Raid.Lift && ClothStripped && traceSumAtBell < boss.traceUncoverAt ? StrikeStep : 0; } }
+        public bool Returning { get; private set; }
+        // The bosses heard a coin. Only a hurried, early diversion can be
+        // read, and only once per bell. A clean counter buys the full window.
+        public bool WillLookBack
+        {
+            get
+            {
+                return Guard == Parry.Safe && !Returning && Hand == Sleight.Waiting &&
+                    (ReadTrick || (Rush != null && Rush.Multiplier >= 2));
+            }
+        }
+        public bool HasRaid { get { return Threat != Raid.None; } }
+        public bool Defended { get { return Guard == Parry.Safe || Guard == Parry.Counter; } }
+        public int CounterStart { get { return Math.Max(8, StrikeStep - (Rush == null ? 45 : 58)); } }
+        public bool CanDistract
+        {
+            get
+            {
+                return HasRaid && State == DealState.Countdown && !rewindRequested && Guard == Parry.Waiting &&
+                    (Phase == CountdownPhase.Inspection || (Phase == CountdownPhase.Running && StepIndex <= StrikeStep));
+            }
+        }
+        public bool CounterNow { get { return CanDistract && StepIndex >= CounterStart; } }
+        public int RaidPenalty { get { return Guard != Parry.Beaten ? 0 : (ReadTrick ? 10 : 5); } }
+
+        void ClearRaid()
+        {
+            Threat = Raid.None;
+            Guard = Parry.Waiting;
+            Returning = ReadTrick = SpottedHand = false;
+            StrikeStep = GuardStep = TargetUid = 0;
+        }
+
+        void PrepareRaid()
+        {
+            ClearRaid();
+            // Evidence that already voids a deal is not a reaction challenge.
+            if (!DuelsEnabled || rules.demo || traceSumAtBell >= boss.traceVoidAt) return;
+            int depth = -2;
+            bool cloth = false;
+            for (int i = 0; i < layout.placed.Count; i++)
+            {
+                PlacedItem p = layout.placed[i];
+                if (p.onBossPan) continue;
+                ItemDef def = layout.DefOf(p.uid);
+                if (def != null && def.IsCover)
+                {
+                    cloth = true;
+                    TargetUid = p.uid;
+                    break;
+                }
+                if (p.cell.z > depth) { depth = p.cell.z; TargetUid = p.uid; }
+            }
+            bool lift = cloth && traceSumAtBell < boss.traceUncoverAt;
+            Threat = boss.noExposure ? Raid.Listen : lift ? Raid.Lift :
+                boss.id == Stage2Content.CaptainId ? Raid.Heel :
+                boss.id == Stage2Content.ZealotId ? Raid.Ember :
+                boss.id == Stage2Content.DevilId ? Raid.Claw : Raid.Tap;
+            ItemTag tags = cloth ? ItemTag.Conceal : layout.TagsOnScale();
+            ReadTrick = (tags & (memory.lastRoundTags | memory.inspectTags)) != 0 ||
+                (cloth && memory.dealsInRun[4] >= 2);
+            int haste = (ReadTrick ? 25 : 0) + Math.Min(18, Suspicion / 4) + Math.Min(10, traceSumAtBell * 3);
+            if (!cloth && depth > 0) haste += 6;
+            // A repeat customer remembers both covered goods and conspicuous stacks.
+            uint tell = unchecked((runSeed ^ (uint)DealNumber * 0x9E3779B9u) * 2654435761u);
+            int reach = (DealNumber == 1 ? 153 : 128 - ActIndex * 5 + (int)((tell >> 16) % 25)) - haste;
+            // A sightless inspector listens in the gap before the tram, or
+            // waits for its tail. The captain hits with the strongest tilt.
+            if (Threat == Raid.Listen && Mods.env == EnvKind.Basement)
+            {
+                int start = (int)(Mods.envT0 / ScaleGeometry.Dt + .5f);
+                if (reach >= start && reach < start + 100)
+                    reach = start < 90 ? start + 104 - haste / 3 : start - 9;
+            }
+            int full = ScaleGeometry.Steps;
+            StrikeStep = Math.Max(68, reach) * CountdownSteps / full;
+            if (Threat == Raid.Heel && Mods.env == EnvKind.Ship)
+            {
+                float best = -1f;
+                int first = Math.Max(65 * CountdownSteps / full, StrikeStep - 21 * CountdownSteps / full);
+                int last = StrikeStep + 21 * CountdownSteps / full;
+                for (int step = first; step <= last; step++)
+                {
+                    float tilt = Math.Abs(ScaleModel.FloorTiltRad(step * ScaleGeometry.Dt, Mods.envPhase));
+                    if (tilt <= best) continue;
+                    best = tilt;
+                    StrikeStep = step;
+                }
+            }
+            model.TouchPan = true;
+        }
+
+        public bool TryDistract()
+        {
+            if (!CanDistract) return false;
+            Guard = CounterNow ? Parry.Counter : Parry.Safe;
+            GuardStep = StepIndex;
+            return true;
+        }
+
+        void NoticeSleight()
+        {
+            if (WillLookBack && StepIndex <= CountdownSteps - 70)
+            {
+                Returning = SpottedHand = true;
+                Guard = Parry.Waiting;
+                StrikeStep = Math.Min(CountdownSteps - 10, StepIndex + (ReadTrick ? 79 : 93));
+                return;
+            }
+            if (!CanDistract || SpottedHand) return;
+            SpottedHand = true;
+            // The first reach for the money draws their eye. Never steal the
+            // player's last 0.35 s of reaction time or move a hit into the past.
+            StrikeStep = Math.Min(StrikeStep, Math.Max(StepIndex + 35, StrikeStep - 18));
+        }
+
+        void ResolveRaid()
+        {
+            if (!HasRaid || Guard != Parry.Waiting || StepIndex != StrikeStep) return;
+            Guard = Parry.Beaten;
+            GuardStep = StepIndex;
+            if (Threat == Raid.Lift && !CoverGone) ClothStripped = true;
+            QuietHand = false;
+            model.StrikeStep = StepIndex;
+            float speed = Threat == Raid.Listen ? .24f : Threat == Raid.Lift ? .38f :
+                Threat == Raid.Ember ? .29f : Threat == Raid.Claw ? .44f : .36f;
+            if (Threat == Raid.Heel && ScaleModel.FloorTiltRad(StepIndex * ScaleGeometry.Dt, Mods.envPhase) > 0f)
+                speed = -speed;
+            model.StrikeSpeed = speed * (ReadTrick ? 1.25f : 1f);
+        }
+
+        public const float FallDuration = 3.6f;
+        bool skippedFall;
+        public Fall LossKind
+        {
+            get
+            {
+                if (!DuelsEnabled) return Fall.None;
+                if (Rush != null ? !Rush.Lost : (FinalFate != Fate.Caught && FinalFate != Fate.Defaulted))
+                    return Fall.None;
+                return FinalFate == Fate.Defaulted || boss.id == Stage2Content.DevilId ? Fall.Abyss : Fall.Muzzle;
+            }
+        }
+        public bool InFall { get { return !skippedFall && LossKind != Fall.None && StateTime < FallDuration; } }
+        public bool SkipFall()
+        {
+            if (!InFall || StateTime < .3f) return false;
+            skippedFall = true;
+            return true;
+        }
+    }
+}

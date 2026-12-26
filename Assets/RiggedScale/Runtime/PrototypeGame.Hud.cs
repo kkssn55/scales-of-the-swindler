@@ -305,7 +305,14 @@ namespace RiggedScale
                     if (rc.CanSleight) Defer(() => Act(new HudHit { act = HudAct.Sleight, on = true }));
                     break;
                 case KeyCode.Backspace: Defer(() => rc.RequestRewind()); break;
-                case KeyCode.F: if (drag.Active) drag.FlipWalkDir(); break;
+                case KeyCode.F:
+                    if (drag.Active) drag.FlipWalkDir();
+                    else if (rc.CanDistract) Defer(() => Act(new HudHit { act = HudAct.Distract, on = true }));
+                    break;
+                case KeyCode.H:
+                    if (!drag.Active && rc.Rush != null && rc.State == DealState.Placement)
+                        Defer(() => Act(new HudHit { act = HudAct.Assist, on = true }));
+                    break;
                 case KeyCode.Space: Defer(() => Primary(false)); break;
                 case KeyCode.Return:
                 case KeyCode.KeypadEnter: Defer(() => Primary(true)); break;
@@ -329,7 +336,8 @@ namespace RiggedScale
         /// <summary>단추 하나를 실행한다.</summary>
         void Act(HudHit hit)
         {
-            if (hit.act == HudAct.Sleight && (replaying || pause.IsPaused)) return;
+            if ((hit.act == HudAct.Sleight || hit.act == HudAct.Distract) && (replaying || pause.IsPaused)) return;
+            if (rc.InFall && !pause.IsPaused && hit.act != HudAct.SkipFall && hit.act != HudAct.Pause) return;
             if (HudCommands.Run(view, hit))
             {
                 if (Clicks(hit.act)) PlayFx(FxSound.Remove);
@@ -338,6 +346,25 @@ namespace RiggedScale
             switch (hit.act)
             {
                 case HudAct.Enter: EnterCounter(); break;
+                case HudAct.Rush:
+                    if (demo || rc.acts.Length != 5 || (!view.atDoor && (rc.Rush == null || !rc.Rush.Cleared))) break;
+                    if (view.atDoor) EnterCounter();
+                    StartRun(rush: new RushRun());
+                    break;
+                case HudAct.Raise:
+                case HudAct.Bank:
+                case HudAct.Again:
+                    if (rc.Rush == null || !rc.Rush.Settled || rc.Rush.Lost != (hit.act == HudAct.Again)) break;
+                    var table = rc.Rush.Next(hit.act == HudAct.Raise);
+                    if (table != null)
+                    {
+                        StartRun(rush: table);
+                        Foley(hit.act == HudAct.Bank ? "cash_count" : hit.act == HudAct.Raise ? "coin_drop" : "paper_slide", .66f);
+                    }
+                    break;
+                case HudAct.Door:
+                    if (rc.Rush != null) StartRun(boot: true);
+                    break;
                 case HudAct.Picture: SetPicture((view.picture + 1) % 3, true); break;
                 case HudAct.Motion: view.reduceMotion = !view.reduceMotion; SaveAccessibility(); break;
                 case HudAct.Captions: view.captions = !view.captions; SaveAccessibility(); break;

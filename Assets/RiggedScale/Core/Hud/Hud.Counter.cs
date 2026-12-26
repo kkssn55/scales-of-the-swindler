@@ -16,7 +16,7 @@ namespace RiggedScale.Core
             exampleUid = exampleStep = 0;
             exampleReady = false;
             exampleText = null;
-            if (rc.DealNumber != 1 || rc.Job != JobKind.None || rc.Round.requiredBars != 2) return;
+            if (rc.Rush != null || rc.DealNumber != 1 || rc.Job != JobKind.None || rc.Round.requiredBars != 2) return;
             bool exposed = false;
             foreach (PlacedItem p in rc.layout.placed)
             {
@@ -26,7 +26,7 @@ namespace RiggedScale.Core
             if (!exposed && rc.CanRingBell(out _) && v.lockLevel >= LockOn.Locked)
             {
                 exampleReady = true;
-                exampleText = "평형이 맞았다. 종을 울리자.";
+                exampleText = !rc.DuelsEnabled ? "평형이 맞았다. 종을 울리자." : v.touch ? "종을 치면 시선 돌리기!" : "종을 치고 F로 시선 돌리기.";
                 return;
             }
             if (!AtStart(PrototypeContent.FakeGold, 2, 0, false, "금괴를 C1에 세우자.")) return;

@@ -54,6 +54,11 @@ namespace RiggedScale.Core
                 case 14: if (age >= 48) acted = tap(HudAct.Bell, 0, 0); break;
                 case 15:
                 case 16:
+                    if (Stage == 15 && rc.CanDistract && rc.StepIndex >= 78)
+                    {
+                        tap(HudAct.Distract, 0, 0);
+                        break;
+                    }
                     // The same two highlighted beats as a player's taps. No direct cash or state changes.
                     if (rc.InGold && rc.StepIndex >= (Stage == 15 ? 96 : 215)) acted = tap(HudAct.Sleight, 0, 0);
                     break;

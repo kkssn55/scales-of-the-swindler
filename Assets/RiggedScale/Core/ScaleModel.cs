@@ -75,6 +75,9 @@ namespace RiggedScale.Core
         readonly float[] zRow = new float[MaxPoints];
         readonly float[] curMass = new float[MaxPoints];
         readonly float[] curX = new float[MaxPoints];
+        internal bool TouchPan;
+        internal int StrikeStep;
+        internal float StrikeSpeed;
         readonly float[] meltLost = new float[MaxPoints];               // 이번 Evaluate에서 녹아 없어진 양 (스펀지가 읽는다)
 
         // 무게 변화
@@ -182,6 +185,9 @@ namespace RiggedScale.Core
         public void Build(RoundDef round, IList<PlacedItem> placed, Bag bag, RunRules rules,
             RampageRoll[] rolls, RoundMods mods)
         {
+            TouchPan = false;
+            StrikeStep = -1;
+            StrikeSpeed = 0;
             count = 0;
             coverCount = 0;
             smokeCount = 0;
@@ -768,6 +774,14 @@ namespace RiggedScale.Core
             c.TauExtra = -fm * (float)Math.Cos(thetaDeg * Deg2Rad);
             c.MassTotal = mt;
             c.KMag = kmag;
+            if (TouchPan)
+            {
+                // Finger test: accelerate, reverse, release. A missed parry
+                // adds a separate shove. PhysX and the analytic fallback share it.
+                float speed = step == 16 || step == 36 ? .16f : step == 26 ? -.32f : 0f;
+                if (step == StrikeStep) speed += StrikeSpeed;
+                impulse += c.Iz * speed;
+            }
             c.Impulse = impulse;
             return c;
         }

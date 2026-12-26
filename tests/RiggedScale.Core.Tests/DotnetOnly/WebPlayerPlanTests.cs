@@ -28,6 +28,7 @@ namespace RiggedScale.Tests
             uint seed = 20261220u;
             for (int i = 1; i < cycle; ++i) seed = unchecked(seed * 1664525u + 1013904223u);
             var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), PrototypeContent.Rules(), seed, null);
+            rc.DuelsEnabled = true;
             rc.SetCycle(cycle);
             rc.StartRun();
             var v = new HudView { rc = rc, meta = new MetaProgress(), drag = new DragSession(rc),
@@ -119,6 +120,11 @@ namespace RiggedScale.Tests
                     Frame(Rewards.SwiftSec + 1f);
                 switch (fields[1])
                 {
+                    case "Bell":
+                        Click(HudAct.Bell);
+                        Click(HudAct.Distract);
+                        Assert.AreEqual(Parry.Safe, rc.Guard);
+                        break;
                     case "Drop":
                         Click(HudAct.Grab, Arg(1));
                         if (v.drag.Rotated != (Arg(4) == 1)) Click(HudAct.TurnItem);
@@ -165,6 +171,7 @@ namespace RiggedScale.Tests
             Assert.AreEqual(deals, rc.DealNumber);
             v.meta.Note(rc);
             Assert.AreEqual(plan == "collector" ? BossCoin.FullMask : 0, v.meta.bossCoins);
+            Until(() => !rc.InFall);
             Click(HudAct.Route);
             if (plan == "collector")
             {

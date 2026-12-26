@@ -473,7 +473,8 @@ namespace RiggedScale
         void SyncItems(bool countdown, bool judge)
         {
             // 보스가 벗겼거나 탄 덮개는 보이지 않는다 (성화, 옆에서 폭주한 달군 쇳덩이)
-            bool stripped = rc.ClothStripped && (countdown || judge);
+            bool stripped = rc.ClothStripped && (countdown || judge) &&
+                (!countdown || rc.Phase != CountdownPhase.RewindPlayback || rc.PlaybackStep >= rc.LiftStep);
             // 3초 동안과 그 뒤 판정 화면에서는 기록된 프레임으로 위치와 숨김, 녹은 정도를 정한다 (얼음, 쥐)
             bool recorded = rc.recorder.Count > 0 && (rc.State == DealState.CollapseJudge || (countdown && rc.Phase != CountdownPhase.Inspection));
             int step = !recorded ? 0 : countdown && rc.Phase == CountdownPhase.RewindPlayback ? rc.PlaybackStep : rc.recorder.Count - 1;

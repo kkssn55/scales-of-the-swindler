@@ -33,10 +33,11 @@ namespace RiggedScale.Core
                     float beat = 0.5f + 0.5f * V3.Sin(v.clock * 9f);
                     g.Glow(x + bw * 0.5f, y + bh * 0.5f, bw * 0.62f, bh * 1.1f, Red.Fade(0.16f + 0.20f * beat));
                 }
-                Button(x, y, bw, bh, lost ? "정말 버리고 새 판" : "새 판", lost ? Look.Red : Look.Gold, HudAct.NewRun, size: 25f);
+                Button(x, y, bw, bh, rc.Rush != null ? "한탕 그만두기" : lost ? "정말 버리고 새 판" : "새 판",
+                    lost ? Look.Red : Look.Gold, rc.Rush != null ? HudAct.Door : HudAct.NewRun, size: 25f);
                 if (lost) g.Box(x + 12f, y + bh - 8f, (bw - 24f) * left, 3f, Ivory.Fade(0.85f), 1.5f);
             }
-            else Button(x, y, bw, bh, "새 판", Look.Plain, armHit.act, a: armHit.a, id: armHit.id, size: 25f);
+            else Button(x, y, bw, bh, rc.Rush != null ? "처음 화면" : "새 판", Look.Plain, armHit.act, a: armHit.a, id: armHit.id, size: 25f);
             string warn = !lost ? "다시 처음부터" : armed ? "한 번 더 누르면 지금 판이 사라진다" : "지금 판은 사라진다";
             g.Text(warn, x + bw * 0.5f, y + bh + 20f, 15f, armed && lost ? Ink.Hex(0xFFB3A0) : Muted, HudAlign.Center);
         }
@@ -123,6 +124,12 @@ namespace RiggedScale.Core
             TrickBook(rx, top, bookW);
 
             MenuRule(x + 36f, y + 596f, MenuW - 72f);
+            if (rc.Rush != null)
+            {
+                g.Text("한탕 승부를 끝내면 이번 판을 잃습니다.", lx, y + 668f, 24f, Muted);
+                NewRunButton(x + MenuW - 408f, y + 638f, 372f, 66f);
+                return;
+            }
             NewRunChoice(x + 36f + 320f, y + 614f);
             NewRunButton(x + MenuW - 36f - 372f, y + 638f, 372f, 66f);
         }
@@ -222,10 +229,10 @@ namespace RiggedScale.Core
         }
 
         static readonly string[] keyCaps = { "마우스", "우클릭", "R", "F", "Z", "E", "Space", "Enter" };
-        static readonly string[] keyNotes = { "끌어서 놓기", "취소", "돌리기, 3초와 판정에서는 되감기", "생물이 걷는 방향", "접시 확대 · 전체 보기", "금빛 칸에서 슬쩍", "종, 확인", "넘기기" };
+        static readonly string[] keyNotes = { "끌어서 놓기", "취소", "돌리기, 3초와 판정에서는 되감기", "시선 돌리기 · 운반 중 방향", "접시 확대 · 전체 보기", "금빛 칸에서 슬쩍", "종, 확인", "넘기기" };
 
-        static readonly string[] tapAction = { "배치", "확대", "회전", "회수", "슬쩍", "되감기" };
-        static readonly string[] tapHow = { "물건을 누르고 칸 선택", "집으면 확대 · 전체 보기로 복귀", "칸을 고르기 전 돌리기", "접시 위 물건 → 가방으로", "금빛 칸에서 막대 터치", "종을 친 뒤 배치로 복귀" };
+        static readonly string[] tapAction = { "배치", "확대", "회전", "회수", "승부", "되감기" };
+        static readonly string[] tapHow = { "물건을 누르고 칸 선택", "집으면 확대 · 전체 보기로 복귀", "칸을 고르기 전 돌리기", "접시 위 물건 → 가방으로", "왼쪽 시선 돌리기 · 금빛 슬쩍", "종을 친 뒤 배치로 복귀" };
 
         void MenuKeys(float x, float y, float bw)
         {

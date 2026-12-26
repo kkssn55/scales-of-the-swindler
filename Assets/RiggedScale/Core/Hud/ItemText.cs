@@ -318,6 +318,8 @@ namespace RiggedScale.Core
                 case DealOutcome.BarShortage:
                     return "금괴가 " + rc.Round.requiredBars + "개는 보여야 종을 칠 수 있다";
                 case DealOutcome.Voided:
+                    if (!r.contrabandVoid && rc.Guard == Parry.Beaten && r.exposedCount > 0)
+                        return rc.LiftStep > 0 ? "천을 들켰다. 종을 치자마자 시선을 돌려라" : "소품을 들켰다. 종을 치자마자 시선을 돌려라";
                     return r.contrabandVoid ? "밀수품이 보였다. 금괴 속에 숨겨라"
                         : "흔적이 " + rc.TraceSumAtBell + "이다. " + rc.boss.traceVoidAt + "부터는 바로 파기다";
                 case DealOutcome.Unlevel:

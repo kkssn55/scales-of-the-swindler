@@ -58,6 +58,7 @@ namespace RiggedScale.Core
             c.stamped = r.stepsRun >= CountdownSteps;
             c.finalDeg = r.finalDeg;
             c.clothStripped = ClothStripped;
+            c.liftStep = LiftStep;
 
             c.items.Clear();
             PlacedItem[] placed = snapshot.placed;
@@ -73,7 +74,7 @@ namespace RiggedScale.Core
                     collapses = !(r.outcome == DealOutcome.Success && model.IsBarVisible(placed[i].uid, ClothStripped)),
                     goneAtSec = float.MaxValue
                 };
-                if (def.IsCover) item.goneAtSec = ClothStripped ? 0f : model.CoverBurnTimeOf(placed[i].uid);
+                if (def.IsCover) item.goneAtSec = ClothStripped ? LiftStep * ScaleGeometry.Dt : model.CoverBurnTimeOf(placed[i].uid);
                 c.items.Add(item);
             }
 

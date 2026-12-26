@@ -41,7 +41,7 @@ namespace RiggedScale.Core
 
         public string SaveDeal()
         {
-            if (State != DealState.DealIntro || DealNumber <= 1 || Summary.deals != DealNumber - 1) return "";
+            if (Rush != null || State != DealState.DealIntro || DealNumber <= 1 || Summary.deals != DealNumber - 1) return "";
             using (var stream = new MemoryStream(1024))
             using (var w = new BinaryWriter(stream))
             {

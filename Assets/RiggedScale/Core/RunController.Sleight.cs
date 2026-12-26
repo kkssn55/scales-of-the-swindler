@@ -27,13 +27,13 @@ namespace RiggedScale.Core
 
         public int HandStart(bool second)
         {
-            int percent = second ? SecondBeat - (QuietHand ? 9 : 5) : 20;
+            int percent = second ? SecondBeat - (Guard == Parry.Counter ? 12 : QuietHand ? 9 : 5) : 20;
             return CountdownSteps * percent / 100;
         }
 
         public int HandEnd(bool second)
         {
-            int percent = second ? SecondBeat + (QuietHand ? 9 : 5) : 48;
+            int percent = second ? SecondBeat + (Guard == Parry.Counter ? 12 : QuietHand ? 9 : 5) : 48;
             return CountdownSteps * percent / 100; // 끝 스텝은 제외
         }
 
@@ -63,6 +63,7 @@ namespace RiggedScale.Core
         {
             if (!CanSleight) return false;
             bool hit = InGold;
+            NoticeSleight();
             Hand = Hand == Sleight.One ? (hit ? Sleight.Double : Sleight.Dropped) : (hit ? Sleight.One : Sleight.Missed);
             HandStep = StepIndex;
             return true;
