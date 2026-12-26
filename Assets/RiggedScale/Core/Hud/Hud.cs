@@ -19,6 +19,8 @@ namespace RiggedScale.Core
         public Func<Vec3f, Vec2f> project;
 
         public bool paused, unfocused, atDoor;
+        public int picture;
+        public string PictureLabel { get { return picture == 1 ? "화질  최고" : picture == 2 ? "화질  절전" : "화질  자동"; } }
         public bool demo, openAll;                      // openAll: 회차와 직군을 다 연다 (디버그)
         public int nextCycle = 1;                       // 새 판에서 고를 회차와 직군
         public JobKind nextJob;

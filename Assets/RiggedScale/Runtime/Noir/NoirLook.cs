@@ -89,6 +89,7 @@ namespace RiggedScale
             Step = SoftwareRenderer ? LowestStep : 0;
 
             Shader lit = Load("RsLit"), gem = Load("RsGem"), window = Load("RsWindow"), postShader = Load("RsPost");
+            Shader patina = Load("RsPatina");
             shadowShader = Load("RsShadow");
             Supported = lit != null && postShader != null && shadowShader != null
                 && SystemInfo.graphicsDeviceType != GraphicsDeviceType.Null
@@ -104,7 +105,7 @@ namespace RiggedScale
             for (int i = 0; i < skins.Length; i++)
             {
                 Skin skin = (Skin)i;
-                Shader own = skin == Skin.Gem ? gem : skin == Skin.Window ? window : lit;
+                Shader own = skin == Skin.Gem ? gem : skin == Skin.Window ? window : skin == Skin.Textured ? patina : lit;
                 if (own == null) Debug.LogWarning("[화면] " + skin + " 셰이더를 쓸 수 없어 보통 재질로 그린다");
                 skins[i] = new Material(own != null ? own : lit) { name = "rs " + skin };
                 if (skin < Skin.Gem) skins[i].SetFloat("_Kind", i);

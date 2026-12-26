@@ -3,6 +3,7 @@ Shader "RiggedScale/Basic"
 {
     Properties
     {
+        _MainTex ("Albedo", 2D) = "white" {}
         _Color ("Tint", Color) = (1, 1, 1, 1)
         _Dim ("Dim", Float) = 1
         _Glow ("Glow", Float) = 1
@@ -20,6 +21,7 @@ Shader "RiggedScale/Basic"
             #pragma fragment frag
             #include "UnityCG.cginc"
 
+            sampler2D _MainTex;
             fixed4 _Color;
             fixed4 _Wash;
             half _Dim;
@@ -30,6 +32,7 @@ Shader "RiggedScale/Basic"
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
                 fixed4 color : COLOR;
+                float2 uv : TEXCOORD0;
                 float4 mat : TEXCOORD1;
             };
 
@@ -37,12 +40,14 @@ Shader "RiggedScale/Basic"
             {
                 float4 pos : SV_POSITION;
                 fixed3 color : COLOR0;
+                float2 uv : TEXCOORD0;
             };
 
             v2f vert (appdata v)
             {
                 v2f o;
                 o.pos = UnityObjectToClipPos(v.vertex);
+                o.uv = v.uv;
                 float3 n = UnityObjectToWorldNormal(v.normal);
                 float3 world = mul(unity_ObjectToWorld, v.vertex).xyz;
                 float3 base = lerp(v.color.rgb, v.color.rgb * _Color.rgb, v.color.a);
@@ -53,7 +58,7 @@ Shader "RiggedScale/Basic"
                 return o;
             }
 
-            fixed4 frag (v2f i) : SV_Target { return fixed4(i.color, 1); }
+            fixed4 frag (v2f i) : SV_Target { return fixed4(i.color * tex2D(_MainTex, i.uv).rgb, 1); }
             ENDCG
         }
     }

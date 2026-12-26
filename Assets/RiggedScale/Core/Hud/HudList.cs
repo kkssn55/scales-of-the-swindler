@@ -72,7 +72,7 @@ namespace RiggedScale.Core
         // 막과 판
         Continue, NewRun, SameSeed, Cycle, Job,
         // 메뉴
-        Pause, Resume, Volume, Mute, Replay, Export, Debug, Enter, PlaceCell, TurnItem, ReturnItem, PutBack,
+        Pause, Resume, Volume, Mute, Replay, Export, Debug, Enter, Picture, PlaceCell, TurnItem, ReturnItem, PutBack,
         /// <summary>누를 수 없지만 뒤의 것을 가린다 (판, 카드의 바탕).</summary>
         Block,
     }

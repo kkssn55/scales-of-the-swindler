@@ -15,6 +15,7 @@ namespace RiggedScale
         ReplayClip replayClip;
         float replayTime;
         bool replaying, replayExporting;
+        bool replayAutoStep;
         int replayStep;                 // 내보내기 전의 화질
         int replayWarm;                 // 막 연 리플레이의 처음 프레임들
         readonly List<GameObject> replayItemViews = new List<GameObject>();
@@ -72,7 +73,7 @@ namespace RiggedScale
         {
             if (!replaying) return;
             replaying = false;
-            if (replayExporting) { look.SetStep(replayStep); look.AutoStep = true; }
+            if (replayExporting) { look.SetStep(replayStep); look.AutoStep = replayAutoStep; }
             replayExporting = false;
             for (int i = 0; i < replayItemViews.Count; i++) Destroy(replayItemViews[i]);
             replayItemViews.Clear();
@@ -115,8 +116,9 @@ namespace RiggedScale
             int written = 0;
             // 한 장씩 찍으므로 느려도 된다: 가장 좋은 화질로. 그래픽 카드 없이 CPU로 그리는 장치에서는 450장이 너무 오래 걸려 한 단계만 올린다
             replayStep = look.Step;
+            replayAutoStep = look.AutoStep;
             look.AutoStep = false;
-            look.SetStep(NoirLook.SoftwareRenderer ? NoirLook.LowestStep - 1 : 0);
+            look.SetStep(NoirLook.SoftwareRenderer && view.picture != 1 ? NoirLook.LowestStep - 1 : 0);
             if (!Wrote(() => Directory.CreateDirectory(dir))) yield break;
             for (int f = 0; f < ReplayCut.FrameCount; f += frameStep)
             {

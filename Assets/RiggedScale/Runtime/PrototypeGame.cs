@@ -283,6 +283,7 @@ namespace RiggedScale
         {
             // 일시정지: 스텝과 모든 타이머, 붕괴 연출을 멈춘다. timeScale은 건드리지 않는다.
             RunPending();
+            SyncDetails();
             // 리플레이를 보거나 내보내는 동안에는 게임이 멈춰 있고, 장면은 리플레이가 그린다
             if (replaying)
             {

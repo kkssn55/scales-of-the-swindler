@@ -10,12 +10,12 @@ from mathutils import Vector
 # Each source has one mesh, one albedo and no armature. Preserve its split
 # normals and UV islands. No glTF parser or Blender installation in the player.
 MODELS = {
-    '1940s_street_lamp': ('Street', 3600, 256),
-    'anthropomorphic_cat': ('Keeper', 4800, 512),
-    'brass_pendant_ceiling_lamp': ('Pendant', 3700, 256),
-    'dark_walnut_wooden_door': ('Walnut', 3300, 256),
-    'small_wooden_shelf': ('Shelf', 6500, 512),
-    'vintage_neon_ring': ('Ring', 4400, 256),
+    '1940s_street_lamp': ('Street', 5000),
+    'anthropomorphic_cat': ('Keeper', 5000),
+    'brass_pendant_ceiling_lamp': ('Pendant', 13000),
+    'dark_walnut_wooden_door': ('Walnut', 4000),
+    'small_wooden_shelf': ('Shelf', 19500),
+    'vintage_neon_ring': ('Ring', 13500),
 }
 
 
@@ -40,18 +40,31 @@ def pose(m):
     m.update()
 
 
-def pack(src, output, name, budget, size):
+def texture(tex, target, size):
+    # Leave the colour space of the glTF material intact. In particular the
+    # OpenGL tangent normals and the roughness/metal channels are linear data.
+    if tex.size[0] > size:
+        tex.scale(size, size)
+    tex.filepath_raw = str(target)
+    tex.file_format = 'JPEG'
+    tex.save()
+
+
+def pack(src, output, name, budget):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(src))
     obj, = [o for o in bpy.context.selected_objects if o.type == 'MESH']
     bpy.context.view_layer.objects.active = obj
     mat = obj.data.materials[0]
     main, = [node for node in mat.node_tree.nodes if node.type == 'BSDF_PRINCIPLED']
-    tex = main.inputs['Base Color'].links[0].from_node.image
-    tex.scale(size, size)
-    tex.filepath_raw = str(output / (name + 'Map.jpg'))
-    tex.file_format = 'JPEG'
-    tex.save()
+    texture(main.inputs['Base Color'].links[0].from_node.image, output / (name + 'Map.jpg'), 2048)
+    if main.inputs['Normal'].is_linked:
+        normal = main.inputs['Normal'].links[0].from_node.inputs['Color'].links[0].from_node.image
+        split = main.inputs['Roughness'].links[0].from_node
+        material = split.inputs[0].links[0].from_node.image
+        assert normal.colorspace_settings.name == material.colorspace_settings.name == 'Non-Color'
+        texture(normal, output / (name + 'Relief.jpg'), 1024)
+        texture(material, output / (name + 'Finish.jpg'), 1024)
     for v in obj.data.vertices:
         v.co = obj.matrix_world @ v.co
     obj.matrix_world.identity()
@@ -62,15 +75,25 @@ def pack(src, output, name, budget, size):
         v.co = (v.co - foot) / (hi.z - lo.z)
     if name == 'Keeper':
         pose(obj.data)
+        # The imported split normals belong to the T-pose. Recompute them
+        # before Unity builds tangent frames for the shoulders and wrists.
+        if obj.data.has_custom_normals:
+            bpy.ops.mesh.customdata_custom_splitnormals_clear()
     obj.data.update()
     obj.data.calc_loop_triangles()
     count = len(obj.data.loop_triangles)
+    # The full mesh is the desktop master. A second mesh is built only
+    # for the three high-density surfaces, for smaller WebGL installations.
+    write_mesh(obj.data, output, name, count)
     if count > budget:
         mod = obj.modifiers.new('Reduce', 'DECIMATE')
         mod.ratio = budget / count
         mod.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=mod.name)
-    mesh = obj.data
+        write_mesh(obj.data, output, name + 'Far', budget)
+
+
+def write_mesh(mesh, output, name, budget):
     mesh.calc_loop_triangles()
     vertices, indices = {}, []
     for tri in mesh.loop_triangles:
@@ -82,13 +105,13 @@ def pack(src, output, name, budget, size):
             # +X faces out in Blender. In Unity the counter faces -Z.
             key = struct.pack('<8f', y, z, -x, n.y, n.z, -n.x, u, t)
             indices.append(vertices.setdefault(key, len(vertices)))
-    assert len(vertices) < 65535 and 0 < len(indices) <= budget * 3
+    assert len(vertices) <= 300000 and 0 < len(indices) <= budget * 3
     with (output / (name + '.rsprop')).open('wb') as f:
-        f.write(struct.pack('<4sII', b'RSP1', len(vertices), len(indices)))
+        f.write(struct.pack('<4sII', b'RSP2', len(vertices), len(indices)))
         for key in vertices:
             f.write(key)
-        f.write(struct.pack('<%dH' % len(indices), *indices))
-    print('PROP', name, count, len(indices) // 3, len(vertices), size, flush=True)
+        f.write(struct.pack('<%dI' % len(indices), *indices))
+    print('PROP', name, budget, len(indices) // 3, len(vertices), flush=True)
 
 
 source = Path(sys.argv[sys.argv.index('--') + 1]).resolve()

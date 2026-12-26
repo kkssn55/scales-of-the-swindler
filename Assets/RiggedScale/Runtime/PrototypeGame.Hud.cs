@@ -301,6 +301,7 @@ namespace RiggedScale
             switch (hit.act)
             {
                 case HudAct.Enter: EnterCounter(); break;
+                case HudAct.Picture: SetPicture((view.picture + 1) % 3, true); break;
                 case HudAct.Grab: BeginDrag(hit.a); break;
                 case HudAct.NewRun:
                     cycle = view.nextCycle;

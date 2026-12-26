@@ -36,7 +36,8 @@ namespace RiggedScale.Core
             float bw = Math.Min(width - 38f, 426f);
             Button(x, y + 186f, bw, 86f, resume ? "거래 이어하기" : "첫 거래 시작", Look.Gold, HudAct.Enter, size: 33f);
             Button(x, y + 289f, 180f, 60f, v.muted ? "소리 켜기" : "소리 끄기", Look.Plain, HudAct.Mute, size: 23f);
-            g.Text("거래 시작 때 자동 저장", x + 201f, y + 319f, 19f, Muted);
+            Button(x + 192f, y + 289f, bw - 192f, 60f, v.PictureLabel, Look.Plain, HudAct.Picture, size: 23f);
+            g.Text("거래 시작 때 자동 저장", x + 1f, y + 378f, 19f, Muted);
         }
     }
 }

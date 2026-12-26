@@ -9,6 +9,31 @@ namespace RiggedScale
     {
         static readonly CameraPose Doorway = new CameraPose(new Vec3f(0.10f, 0.12f, -1.98f), new Vec3f(-0.34f, 0.085f, 0f));
         Renderer pendant;
+        readonly MeshFilter[] closeProps = new MeshFilter[3];
+        readonly Mesh[] originals = new Mesh[3], distant = new Mesh[3];
+        int detailedCount;
+        bool compactProps;
+        const string PictureKey = "RiggedScale.Picture";
+
+        // 0 follows the frame budget. A deliberate choice of maximum
+        // quality stays pinned even on a software-rendered video export.
+        void SetPicture(int mode, bool remember)
+        {
+            view.picture = Mathf.Clamp(mode, 0, 2);
+            look.AutoStep = view.picture == 0;
+            look.SetStep(view.picture == 1 ? 0 : NoirLook.SoftwareRenderer ? NoirLook.LowestStep : view.picture == 2 ? 2 : 0);
+            SyncDetails();
+            if (!remember) return;
+            SaveChanges(() => PlayerPrefs.SetInt(PictureKey, view.picture));
+        }
+
+        void SyncDetails()
+        {
+            if (compactProps == (look.Step >= 2)) return;
+            compactProps = look.Step >= 2;
+            for (int i = 0; i < detailedCount; i++)
+                closeProps[i].sharedMesh = compactProps ? distant[i] : originals[i];
+        }
         readonly MaterialPropertyBlock propTint = new MaterialPropertyBlock();
 
         Renderer Dress(string name, Transform parent, Vector3 position, float height, float yaw = 0f)
@@ -17,12 +42,33 @@ namespace RiggedScale
             Texture2D map = Resources.Load<Texture2D>("Showcase/" + name + "Map");
             if (mesh == null || map == null) return null;
             GameObject go = look.Make("Counter " + name, parent, mesh, Skin.Textured, false);
+            if (name == "Shelf" || name == "Pendant" || name == "Ring")
+            {
+                Mesh far = Resources.Load<Mesh>("Showcase/" + name + "Far");
+                if (far != null)
+                {
+                    closeProps[detailedCount] = go.GetComponent<MeshFilter>();
+                    originals[detailedCount] = mesh;
+                    distant[detailedCount++] = far;
+                }
+            }
             go.transform.localPosition = position;
             go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
             go.transform.localScale = Vector3.one * height;
             Renderer surface = go.GetComponent<Renderer>();
             propTint.Clear();
             propTint.SetTexture("_MainTex", map);
+            if (name != "Walnut" && look.Supported)
+            {
+                var relief = Resources.Load<Texture2D>("Showcase/" + name + "Relief");
+                var finish = Resources.Load<Texture2D>("Showcase/" + name + "Finish");
+                if (relief != null && finish != null)
+                {
+                    propTint.SetTexture("_Relief", relief);
+                    propTint.SetTexture("_Finish", finish);
+                    propTint.SetFloat("_Detail", 1f);
+                }
+            }
             surface.SetPropertyBlock(propTint);
             return surface;
         }
@@ -32,13 +78,14 @@ namespace RiggedScale
             Dress("Walnut", root, new Vector3(-1.32f, -0.87f, 1.46f), 1.86f, -8f);
             Dress("Street", root, new Vector3(-0.68f, -0.46f, 1.565f), 1.10f, -25f);
             Dress("Shelf", root, new Vector3(1.21f, -0.75f, 1.22f), 1.44f, 20f);
-            Dress("Keeper", root, new Vector3(0.73f, StageGeometry.TableY, 0.04f), 0.475f, 17f);
+            Dress("Keeper", root, new Vector3(0.622f, StageGeometry.TableY, 0.12f), 0.430f, 27f);
             // The hanging shop emblem replaces the old letter sign. Keep the
             // original sign and shade if an artist opens a stripped project.
             if (Dress("Ring", root, new Vector3(0.47f, 0.34f, 1.54f), 0.52f) != null)
                 root.Find("Neon")?.gameObject.SetActive(false);
             pendant = Dress("Pendant", lampView, Vector3.zero, 0.333f);
             if (pendant != null) lampRenderer.enabled = false;
+            SetPicture(fresh ? PlayerPrefs.GetInt(PictureKey, 0) : 0, false);
         }
 
         void LampGlow(float glow)
@@ -54,7 +101,7 @@ namespace RiggedScale
             // No ticking clock or spent inspector time while reading the cover.
             NoirRig rig = look.rig;
             rig.Set(LightPlan.Mood(rc.boss.id), view.clock);
-            rig.Point(4, new Vec3f(0.58f, 0.2f, -0.25f), new Vec3f(0.80f, 0.49f, 0.21f), 1.3f);
+            rig.Point(4, new Vec3f(0.49f, 0.18f, -0.25f), new Vec3f(0.68f, 0.36f, 0.19f), 1.1f);
             rig.Point(5, new Vec3f(0.56f, 0.53f, 1.04f), new Vec3f(0.06f, 0.48f, 0.63f), 1.05f);
             rig.Lens = new Vec4f(2.04f, 0.66f, 0.012f, 0.02f);
             LampGlow(1.2f);

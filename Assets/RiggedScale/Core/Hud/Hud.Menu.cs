@@ -103,7 +103,8 @@ namespace RiggedScale.Core
             float top = y + 148f, lx = x + 36f, rx = x + MenuW - 36f - bookW;
             Button(lx, top, leftW, 68f, "계속", Look.Gold, HudAct.Resume, key: "Esc", size: 30f);
             MenuSound(lx, top + 90f, leftW);
-            MenuKeys(lx, top + 190f, leftW);
+            MenuKeys(lx, top + 189f, leftW);
+            Button(lx, top + 382f, leftW, 48f, v.PictureLabel, Look.Plain, HudAct.Picture, size: 21f);
             TrickBook(rx, top, bookW);
 
             MenuRule(x + 36f, y + 596f, MenuW - 72f);
@@ -212,7 +213,7 @@ namespace RiggedScale.Core
         {
             for (int i = 0; i < keyCaps.Length; i++)
             {
-                float cy = y + 14f + i * 33f;
+                float cy = y + 14f + i * 26f;
                 KeyCap(keyCaps[i], x, cy - 11f, 68f, Gold);
                 g.Text(keyNotes[i], x + 84f, cy, Fit(keyNotes[i], bw - 84f, 17f), Ivory);
             }
