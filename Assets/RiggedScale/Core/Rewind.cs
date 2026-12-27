@@ -20,8 +20,8 @@ namespace RiggedScale.Core
     public sealed class RewindBuffer
     {
         public const int MaxItems = 48;     // 보스 추 9 + 나무판 2 + 플레이어 접시 18칸 + 밑걸이 추 + 속 아이템
-        readonly float[] thetaDeg = new float[ScaleGeometry.Steps];
-        readonly ItemFrame[] items = new ItemFrame[ScaleGeometry.Steps * MaxItems];
+        readonly float[] thetaDeg = new float[ScaleGeometry.MaxCountdownSteps];
+        readonly ItemFrame[] items = new ItemFrame[ScaleGeometry.MaxCountdownSteps * MaxItems];
         public int Count;                   // 기록된 스텝 수
         public int ItemCount;               // 스텝당 소품 수
 
@@ -29,7 +29,7 @@ namespace RiggedScale.Core
 
         public void Capture(int step, float theta, ScaleModel model)
         {
-            if (step < 0 || step >= ScaleGeometry.Steps) return;
+            if (step < 0 || step >= ScaleGeometry.MaxCountdownSteps) return;
             thetaDeg[step] = theta;
             int n = model.PointCount;
             ItemCount = n;

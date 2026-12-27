@@ -18,11 +18,11 @@ namespace RiggedScale.Core
         /// <summary>직군을 정한다. StartRun 전에 부른다.</summary>
         public void SetJob(JobKind job) { Job = job; }
 
-        /// <summary>카운트다운의 길이 (스텝). 시계공은 150, 그 밖에는 300.</summary>
-        public int CountdownSteps { get { return Job == JobKind.Watchmaker ? rules.watchSteps : ScaleGeometry.Steps; } }
+        /// <summary>카운트다운의 길이 (스텝). 시계공은 150. 일반 거래는 300이며 보스 조건은 270 또는 330이다.</summary>
+        public int CountdownSteps { get { return Job == JobKind.Watchmaker ? rules.watchSteps : Terms.Steps; } }
 
         /// <summary>도장 구간이 시작하는 스텝. 시계공은 100.</summary>
-        public int StampStartStep { get { return Job == JobKind.Watchmaker ? rules.watchStampStartStep : boss.stampWindowStartStep; } }
+        public int StampStartStep { get { return Job == JobKind.Watchmaker ? rules.watchStampStartStep : Math.Max(0, boss.stampWindowStartStep + CountdownSteps - ScaleGeometry.Steps); } }
 
         /// <summary>도장 구간의 허용 각도. 시계공은 ±1.2°.</summary>
         public float ToleranceDeg { get { return Rush != null ? 4.5f : Job == JobKind.Watchmaker ? rules.watchToleranceDeg : boss.toleranceDeg; } }

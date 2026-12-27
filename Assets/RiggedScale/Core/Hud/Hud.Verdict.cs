@@ -92,6 +92,7 @@ namespace RiggedScale.Core
             {
                 float was = g.Alpha(V3.Step(0.55f, 0.8f, t));
                 string line = "가장 기운 순간 " + F2(Math.Abs(r.worstDeg)) + "°" + (r.swindledKg > 0.05f ? "  ·  속인 무게 " + F1(r.swindledKg) + "kg" : "");
+                if (rc.Terms.RewardPercent != 100) line = "보스 조건   " + BossClause() + "    ·    " + line;
                 g.Text(line, x + 4f, y + 146f, 20f, Ivory, Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
                 g.Alpha(was);
             }
@@ -194,6 +195,8 @@ namespace RiggedScale.Core
             if (rc.Guard == Parry.Beaten && r.countdownRan)
                 to.Add((rc.LiftStep > 0 ? "천을 들켰다" : rc.Returning ? "금화 소리에 돌아봤다" : "검사를 놓쳤다") +
                     "  ·  기본 의심 +" + rc.RaidPenalty);
+            if (rc.Terms.Action.Kind == BossActionKind.SuspicionPressure) to.Add(BossClause());
+            if ((r.tags & rc.Terms.WatchedTag) != 0) to.Add(ItemText.TagName(rc.Terms.WatchedTag) + " 감시 적중   ·   의심 +10 포함");
             if (r.tabPaidG > 0) to.Add("거래값에서 외상 " + Money(r.tabPaidG) + "를 떼였다");
             if (r.counterNewlyActive) to.Add("보스가 눈치챘다: 다음부터 " + ItemText.Counter(rc.boss.counter.kind));
             if (r.newSealedTags != ItemTag.None) to.Add("다음부터 봉인: " + ItemText.Tags(r.newSealedTags));

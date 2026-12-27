@@ -274,6 +274,7 @@ namespace RiggedScale.Core
             }
             memory.ResetRun();
             bossHistory = default;
+            ResetBossRules();
             Array.Clear(trail, 0, trail.Length);
             Suspicion = 0;
             DebtG = rules.startDebtG;
@@ -300,6 +301,7 @@ namespace RiggedScale.Core
 
         void EnterDealIntro()
         {
+            BeginBossDeal();
             bossObservation = default;
             ClearRaid();
             ClearHand();
@@ -1063,8 +1065,7 @@ namespace RiggedScale.Core
                 r.rewindPenalty = true;
                 added += boss.rewindAdd;
             }
-            if (boss.suspicionMulPercent != 100 && added > 0)
-                added = Money.CeilPercent(added, boss.suspicionMulPercent);
+            added = Terms.SuspicionAdded(added, boss.suspicionMulPercent, r.tags);
 
             // 5. 보스 기억: 액트 누적 3회가 된 태그는 다음 거래부터 카운터, 봉인 또는 검사 강화
             CounterDef cd = boss.counter;

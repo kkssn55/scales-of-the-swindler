@@ -1,0 +1,71 @@
+using System.Linq;
+using NUnit.Framework;
+using RiggedScale.Tests;
+using static RiggedScale.Core.Tests.BossAIStateTests;
+
+namespace RiggedScale.Core.Tests
+{
+    public class BossAIHudTests
+    {
+        [TestCase(568, 320)]
+        [TestCase(800, 600)]
+        [TestCase(844, 390)]
+        [TestCase(1280, 720)]
+        public void DealIntroAndReceiptAgreeWithTheNewStake(int w, int h)
+        {
+            var rc = Fresh();
+            for (int i = 1; i <= 3; i++)
+            {
+                S2.ForfeitDeal(rc);
+                if (i == 3) Assert.True(rc.TryOfferBossAction(3, new BossAction(BossActionKind.RaiseStake, 2), out _));
+                Next(rc);
+            }
+            rc.Tick(.9f);
+            var bad = HudLint.Look(rc, new[] { w, h }, (v, hud) =>
+            {
+                v.touch = w < 1000;
+                v.spoken = Dialogue.Find("lender_intro_last");
+            }, 1f, out var intro, out _);
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            Assert.True(intro.g.draws.Any(d => d.text == "보스의 조건"));
+            Assert.True(intro.g.draws.Any(d => d.text != null && d.text.Contains("550G → 660G")));
+            S2.ToPlacement(rc);
+            rc.Tick(.8f);
+            HudLint.Look(rc, new[] { w, h }, null, 1f, out var board, out _);
+            Assert.True(board.g.draws.Any(d => d.text == "660G"));
+            var r = Resolve(rc);
+            Assert.AreEqual(660, r.payoutG);
+            HudLint.Look(rc, new[] { w, h }, (v, hud) => v.landed = 1, 1f, out var result, out _);
+            Assert.True(result.g.draws.Any(d => d.text == "+660G"));
+            Assert.True(result.g.draws.Any(d => d.text != null && d.text.Contains("판돈 +20%")));
+        }
+
+        [TestCase(BossActionKind.ExtendCountdown, "3.3초")]
+        [TestCase(BossActionKind.ShortenCountdown, "2.7초")]
+        [TestCase(BossActionKind.SuspicionPressure, "×1.3")]
+        [TestCase(BossActionKind.LowerStake, "-10%")]
+        public void PersistentWatchAndAnotherOfferFitTogether(BossActionKind kind, string expected)
+        {
+            var rc = Fresh();
+            rc.DebugJumpToAct(1);
+            Resolve(rc, S2.Ice);
+            Assert.True(rc.TryOfferBossAction(5, new BossAction(BossActionKind.WatchTag), out _));
+            Next(rc);
+            S2.ForfeitDeal(rc);
+            Assert.True(rc.TryOfferBossAction(6, new BossAction(kind), out _));
+            Next(rc);
+            rc.Tick(.8f);
+            foreach (var size in HudLint.Sizes)
+            {
+                var bad = HudLint.Look(rc, size, (v, hud) =>
+                {
+                    v.touch = true;
+                    v.spoken = Dialogue.Find("appraiser_intro_third");
+                }, 1f, out var intro, out _);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                Assert.True(intro.g.draws.Any(d => d.text != null && d.text.Contains("의심 +10")));
+                Assert.True(intro.g.draws.Any(d => d.text != null && d.text.Contains(expected)));
+            }
+        }
+    }
+}

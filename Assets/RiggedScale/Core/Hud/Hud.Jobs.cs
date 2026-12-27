@@ -35,7 +35,7 @@ namespace RiggedScale.Core
 
         // ───── 시계공 ─────
 
-        readonly float[] watchCurve = new float[ScaleGeometry.Steps];
+        readonly float[] watchCurve = new float[ScaleGeometry.MaxCountdownSteps];
 
         /// <summary>1.5초 동안 저울이 어떻게 흔들리는가. 초록 띠가 허용, 밝은 자리가 도장 구간이다.</summary>
         float Watchmaker(float x, float y)

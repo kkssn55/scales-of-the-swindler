@@ -63,8 +63,10 @@ namespace RiggedScale.Core
                 for (int i = 0; i < Summary.deals; i++) w.Write((byte)trail[i]);
                 w.Write(bag.cashG); w.Write(bag.NextUid); w.Write(bag.items.Count);
                 foreach (var item in bag.items) WriteItem(w, item);
-                w.Write(0x424f5301);  // Optional tail. Legacy RS1 saves have no history.
+                w.Write(0x424f5302);  // Optional tail. Legacy RS1 saves have no history.
                 bossHistory.Write(w);
+                bossLimits.Write(w, Terms);
+                w.Write(endBossWatch);
                 byte[] body = stream.ToArray();
                 return SavePrefix + Checksum(body).ToString("X8") + "." + Convert.ToBase64String(body);
             }
@@ -108,8 +110,15 @@ namespace RiggedScale.Core
                     rc.ReadDeal(r);
                     if (stream.Position < stream.Length)
                     {
-                        if (r.ReadInt32() != 0x424f5301) return null;
+                        int version = r.ReadInt32();
+                        if (version != 0x424f5301 && version != 0x424f5302) return null;
                         rc.bossHistory.Read(r, rc.DealNumber - 1);
+                        if (version == 0x424f5302)
+                        {
+                            rc.Terms = rc.bossLimits.Read(r, rc);
+                            rc.endBossWatch = ReadFlag(r);
+                            rc.restoredBossTerms = true;
+                        }
                     }
                     if (stream.Position != stream.Length) return null;
                     rc.EnterDealIntro();
@@ -121,6 +130,13 @@ namespace RiggedScale.Core
             catch (ArgumentException) { return null; }
             catch (FormatException) { return null; }
             catch (OverflowException) { return null; }
+        }
+
+        static bool ReadFlag(BinaryReader r)
+        {
+            byte value = r.ReadByte();
+            if (value > 1) throw new InvalidDataException();
+            return value != 0;
         }
 
         static int Read(BinaryReader r, int max = 100000000, int min = 0)

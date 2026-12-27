@@ -212,7 +212,7 @@ namespace RiggedScale.Core
             if (r.outcome != DealOutcome.Success) return;
             r.sleightG = PocketG;
             r.newBossCoin = r.sleightG == DoubleG && (BossCoin.Mask(boss.id) & ~BossCoins) != 0;
-            r.payoutDueG = Round.requiredBars * Round.payoutPerBarG + r.sleightG;
+            r.payoutDueG = PromisedGold + r.sleightG;
             r.combos = Combos.Find(layout, bag);
             r.newCombos = r.combos & ~KnownCombos;
             if (r.newCombos != Combo.None) r.feats |= DealFeat.NewCombo;

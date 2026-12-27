@@ -5,6 +5,7 @@ namespace RiggedScale.Core
     {
         public const float G = 9.81f;
         public const float Dt = 0.01f;
+        public const int MaxCountdownSteps = 330;           // Includes a boss extension. Base physics remains 300 steps.
         public const int Steps = 300;                      // 3.00초
 
         public const float BeamLength = 0.72f;

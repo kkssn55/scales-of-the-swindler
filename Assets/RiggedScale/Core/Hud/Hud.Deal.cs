@@ -158,7 +158,8 @@ namespace RiggedScale.Core
         {
             float t = rc.StateTime, end = rc.DealIntroSec;
             RoundDef round = rc.Round;
-            string ask = "금괴 *" + round.requiredBars + "개*, 받을 돈 *" + Money(round.requiredBars * round.payoutPerBarG) + "*";
+            BossOffer();
+            string ask = "금괴 *" + round.requiredBars + "개*, 받을 돈 *" + Money(rc.PromisedGold) + "*";
             if (rc.Rush != null) ask = "판돈 *×" + rc.Rush.Multiplier + "*   ·   " + RushThreat();
             float outA = 1f - V3.Step(end - 0.22f, end, t);
             if (rc.RoundIndex == 0)
@@ -261,6 +262,12 @@ namespace RiggedScale.Core
             int special = 0;
             if (counter.Length > 0) { notes.Add(ItemText.Counter(rc.ActiveCounter) + "  " + counter); special++; }
             if (env.Length > 0) { notes.Add(env); special++; }
+            if (rc.Terms.Changed)
+            {
+                string clause = BossClause();
+                if (clause.Length > 0) { notes.Add("보스 조건   " + clause); special++; }
+                if (rc.Terms.WatchedTag != ItemTag.None) { notes.Add(WatchClause()); special++; }
+            }
             ItemText.BossNotes(rc, notes);
             if (rc.CashDiscardedG > 0) notes.Insert(0, "가방이 넘쳐 " + Money(rc.CashDiscardedG) + "를 버렸다");
             for (int i = 0; i < notes.Count; i++)
@@ -311,7 +318,7 @@ namespace RiggedScale.Core
             g.Straight();
             Ink told = p.unstable ? Red : locked ? Gold : Ivory;
             string then = p.unstable ? "자석 때문에 못 버틴다" : Math.Abs(p.theta30) >= rc.boss.collapseDeg ? (p.theta30 > 0f ? "보스 쪽으로 쓰러진다" : "내 쪽으로 쓰러진다")
-                : (rc.CountdownSteps < 300 ? F1(rc.CountdownSteps * ScaleGeometry.Dt) : "3") + "초 뒤 " + GaugeText.Readout(p.theta30) + (p.magnetUncertain ? " ?" : "");
+                : (rc.CountdownSteps != ScaleGeometry.Steps ? F1(rc.CountdownSteps * ScaleGeometry.Dt) : "3") + "초 뒤 " + GaugeText.Readout(p.theta30) + (p.magnetUncertain ? " ?" : "");
             if (rc.layout.placed.Count > 0) g.Text(then, cx, y - 25f, 18f, told, told, HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 1f);
             g.Alpha(was);
             if (level >= 2 && !p.unstable) LockWord(level, since);
@@ -368,7 +375,7 @@ namespace RiggedScale.Core
                 bool on = i < have;
                 g.Box(bx, by, bw, bh, on ? Ink.Hex(0xFFDC7A) : Black.Fade(0.5f), on ? Ink.Hex(0xC98420) : Black.Fade(0.35f), 3f, 1.2f, on ? Ink.Hex(0xFFF0B0) : BrassDim);
             }
-            g.Text(Money(need * rc.Round.payoutPerBarG), x + aw * 0.5f, y + ShelfH - 14f, 15f, ok ? Gold : Muted, HudAlign.Center);
+            g.Text(Money(rc.PromisedGold), x + aw * 0.5f, y + ShelfH - 14f, 15f, ok ? Gold : Muted, HudAlign.Center);
         }
 
         /// <summary>거래 종. 맞물리면 금빛으로 뛴다. 위에는 빠른 손의 남은 시간, 밑에는 포기.</summary>
@@ -505,7 +512,9 @@ namespace RiggedScale.Core
                 // 3, 2, 1: 초가 바뀔 때마다 튀어나온다
                 float t = 1f - sec;
                 g.Bend(1f + 0.35f * (1f - V3.Step(0f, 0.22f, t)), 0f, cx, cy);
-                g.Text(((int)Math.Ceiling(left)).ToString(), cx, cy, 96f, Ivory, Ink.Hex(0xE8D3A8), HudAlign.Center, HudFont.Black, 6f, Black.Fade(0.92f), 4f);
+                bool changedTime = steps == 270 || steps == 330;
+                string time = changedTime ? F1((float)Math.Ceiling((steps - step) / 10.0) * .1f) : ((int)Math.Ceiling(left)).ToString();
+                g.Text(time, cx, cy, changedTime ? 54f : 96f, Ivory, Ink.Hex(0xE8D3A8), HudAlign.Center, HudFont.Black, 6f, Black.Fade(0.92f), 4f);
                 g.Straight();
                 float close = V3.Step(0.8f, 1.6f, theta / Math.Max(0.1f, tol));
                 g.Text(GaugeText.Readout(rc.CurrentThetaDeg), cx, cy + r + 20f, 18f, Ink.Mix(Green, Red, close), Ink.Mix(Green, Red, close), HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);

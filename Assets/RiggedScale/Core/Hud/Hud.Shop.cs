@@ -293,7 +293,7 @@ namespace RiggedScale.Core
                 bool on = i < bars;
                 g.Box(x0 + (i % per) * (bw + 5f), y0 + (i / per) * (bh + 4f), bw, bh, on ? Ink.Hex(0xFFDC7A) : Black.Fade(0.5f), on ? Ink.Hex(0xC98420) : Black.Fade(0.35f), 3f, 1.2f, on ? Ink.Hex(0xFFF0B0) : Red.Fade(0.7f));
             }
-            g.Text("받을 돈 " + Money(need * round.payoutPerBarG), cx, y + ShelfH - 14f, 15f, Gold, HudAlign.Center);
+            g.Text("받을 돈 " + Money(rc.NextPromisedGold), cx, y + ShelfH - 14f, 15f, Gold, HudAlign.Center);
         }
 
         /// <summary>오른쪽 아래: 다음 거래로. 고리는 남은 정비 시간이다. 그냥 가면 잃는 것을 붉게 적는다.</summary>

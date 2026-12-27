@@ -171,7 +171,7 @@ namespace RiggedScale.Core
         {
             if (Rush != null || DealNumber > 20 || BossVocabulary.Boss(boss.id) == null) return;
             int delta = DebtG - (bossHistory.Observed == 0 ? rules.startDebtG : bossHistory.PreviousDebt);
-            bossHistory.Record(this, Round.requiredBars * Round.payoutPerBarG);
+            bossHistory.Record(this, TargetGold);
             bossObservation = new BossState(this, bossHistory, replaySuspicionBefore, delta);
         }
 

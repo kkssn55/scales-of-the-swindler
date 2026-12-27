@@ -37,13 +37,13 @@ namespace RiggedScale.Core
         public BossWeight[] weights = new BossWeight[0];
         public float placementSec;              // 배치에 걸린 시간
         public int steps;                       // 실제로 진행한 스텝 수
-        public int countdownSteps;              // 끝까지 가면 몇 스텝인가 (300, 시계공 150)
+        public int countdownSteps;              // 끝까지 가면 몇 스텝인가 (270~330, 시계공 150)
         public int stampStartStep;
         public float toleranceDeg = 3f;         // 허용 띠 (시계공 1.2°). 삐걱 소리를 내는 경계이고, 눈금판의 초록 띠다
         public float collapseDeg = 10f;         // 그 거래의 보스가 무너뜨리는 각도 (눈금판의 붉은 구역이 시작하는 곳)
         public float swingLimitDeg;             // 흔들림 한도가 있는 보스면 그 각도 (밀수선장 6°), 없으면 0
-        public readonly float[] thetaDeg = new float[ScaleGeometry.Steps];
-        public readonly ItemFrame[] frames = new ItemFrame[ScaleGeometry.Steps * RewindBuffer.MaxItems];
+        public readonly float[] thetaDeg = new float[ScaleGeometry.MaxCountdownSteps];
+        public readonly ItemFrame[] frames = new ItemFrame[ScaleGeometry.MaxCountdownSteps * RewindBuffer.MaxItems];
         public readonly int[] pointUid = new int[RewindBuffer.MaxItems];
         public readonly bool[] pointDrawn = new bool[RewindBuffer.MaxItems];    // 플레이어 접시의 겉 소품인가 (보스 추, 나무판, 속 아이템은 아니다)
         public int pointCount;
