@@ -268,7 +268,7 @@ namespace RiggedScale.Core
                 if (clause.Length > 0) { notes.Add("보스 조건   " + clause); special++; }
                 if (rc.Terms.WatchedTag != ItemTag.None) { notes.Add(WatchClause()); special++; }
             }
-            ItemText.BossNotes(rc, notes);
+            ItemText.BossNotes(rc, notes, pressureShown: rc.Terms.Action.Kind == BossActionKind.SuspicionPressure);
             if (rc.CashDiscardedG > 0) notes.Insert(0, "가방이 넘쳐 " + Money(rc.CashDiscardedG) + "를 버렸다");
             for (int i = 0; i < notes.Count; i++)
             {
@@ -552,7 +552,7 @@ namespace RiggedScale.Core
             if (BossChoreography.Knocks(rc) && t > BossFx.KnockStartSec)
             {
                 g.Bend(RewardShow.Pop(t - BossFx.KnockStartSec), 0f, w * 0.5f, h - 168f);
-                g.Text("두드린다!  의심 +" + Raised(rc.KnockAddNow, rc.boss.suspicionMulPercent), w * 0.5f, h - 168f, 40f, Ink.Hex(0xFFB0A0), Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
+                g.Text("두드린다!  의심 +" + ItemText.Added(rc, rc.KnockAddNow), w * 0.5f, h - 168f, 40f, Ink.Hex(0xFFB0A0), Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
                 g.Straight();
             }
             RewindButton(w - Edge - 250f, h - 118f, 250f, false);

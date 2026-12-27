@@ -40,6 +40,40 @@ namespace RiggedScale.Core.Tests
             Assert.True(result.g.draws.Any(d => d.text != null && d.text.Contains("판돈 +20%")));
         }
 
+        [TestCase(1, 13, "1.3")]
+        [TestCase(4, 18, "1.8")]
+        public void PressureHelpKnockAndForfeitUseTheSameMultiplierAsTheJudge(int act, int cost, string multiplier)
+        {
+            var rc = Fresh();
+            rc.DebugJumpToAct(act);
+            S2.ForfeitDeal(rc);
+            Assert.True(rc.TryOfferBossAction(rc.DealNumber, new BossAction(BossActionKind.SuspicionPressure), out _));
+            Next(rc);
+            rc.boss.forfeitAdd = 10;
+            var notes = new System.Collections.Generic.List<string>();
+            ItemText.BossNotes(rc, notes);
+            Assert.Contains("의심이 " + multiplier + "배로 오른다", notes);
+            notes.Clear();
+            Hud.AboutBoss(rc.boss, rc.rules, notes, rc);
+            Assert.Contains("의심이 " + multiplier + "배로 오른다", notes);
+            notes.Clear();
+            Hud.AboutBoss(new BossDef(), rc.rules, notes, rc);
+            Assert.False(notes.Any(n => n.Contains("배로 오른다")));
+            rc.Tick(.8f);
+            S2.ToPlacement(rc);
+            rc.Tick(1f);
+            var bad = HudLint.Look(rc, new[] { 1280, 720 }, null, 1f, out var board, out _);
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            Assert.AreEqual(1, board.g.draws.Count(d => d.text != null && d.text.Contains("의심 증가량") && d.text.Contains("×" + multiplier)));
+            Assert.False(board.g.draws.Any(d => d.text != null && d.text.Contains("배로 오른다")));
+            Assert.AreEqual(Money.CeilPercent(rc.KnockAddNow, cost * 10), ItemText.Added(rc, rc.KnockAddNow));
+            Assert.AreEqual(cost, ItemText.ForfeitCost(rc));
+            S2.ForfeitDeal(rc);
+            Assert.AreEqual(cost, rc.Result.suspicionAdded);
+            Next(rc);
+            Assert.AreEqual(rc.boss.suspicionMulPercent, rc.SuspicionPercent);
+        }
+
         [TestCase(BossActionKind.ExtendCountdown, "3.3초")]
         [TestCase(BossActionKind.ShortenCountdown, "2.7초")]
         [TestCase(BossActionKind.SuspicionPressure, "×1.3")]

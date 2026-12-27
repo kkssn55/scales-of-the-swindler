@@ -190,7 +190,7 @@ namespace RiggedScale.Core
         /// <summary>아직 만나지 않은 보스가 어떤 자인가. 만난 뒤에는 ItemText.BossNotes가 자세히 적는다. rc가 있으면 지금 얕보이는 만큼으로 적는다.</summary>
         public static void AboutBoss(BossDef b, RunRules rules, List<string> to, RunController rc = null)
         {
-            int percent = b.suspicionMulPercent;
+            int percent = rc != null && rc.boss == b ? rc.SuspicionPercent : b.suspicionMulPercent;
             if (b.env == EnvKind.Basement) to.Add("지하실이다. 전차가 지나가면 저울이 떨린다");
             if (b.env == EnvKind.Ship) to.Add("밀수선이다. 파도에 바닥이 기운다");
             if (b.noExposure) to.Add("앞을 못 본다. 노출은 안 따진다");

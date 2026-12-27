@@ -16,7 +16,7 @@ namespace RiggedScale.Core
                         Money(baseG) + " → " + Money(rc.TargetGold);
                 case BossActionKind.ShortenCountdown: return "제한 시간   3.0초 → 2.7초";
                 case BossActionKind.ExtendCountdown: return "제한 시간   3.0초 → 3.3초   ·   보상 -5%";
-                case BossActionKind.SuspicionPressure: return "의심 증가량   ×" + F1(t.SuspicionPercent(rc.boss.suspicionMulPercent) * 0.01f);
+                case BossActionKind.SuspicionPressure: return "의심 증가량   ×" + F1(rc.SuspicionPercent * 0.01f);
                 case BossActionKind.Mercy: return "한 번의 자비   ·   의심 -10";
                 default: return "";
             }

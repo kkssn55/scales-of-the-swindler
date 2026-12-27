@@ -8,6 +8,7 @@ namespace RiggedScale.Core
         int activeTermsDeal;
 
         public BossTerms Terms { get; private set; }
+        public int SuspicionPercent => Terms.SuspicionPercent(boss.suspicionMulPercent);
         public int TargetGold => Terms.Target(Round);
         public int PromisedGold => Terms.Reward(Round);
         public int NextPromisedGold => scheduledTerms.Reward(NextRound);

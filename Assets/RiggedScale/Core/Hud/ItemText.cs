@@ -205,7 +205,7 @@ namespace RiggedScale.Core
         }
 
         /// <summary>이 거래 내내 걸려 있는 보스의 규칙. 한 줄씩 to의 뒤에 덧붙인다 (비우지 않는다).</summary>
-        public static void BossNotes(RunController rc, List<string> to)
+        public static void BossNotes(RunController rc, List<string> to, bool pressureShown = false)
         {
             BossDef b = rc.boss;
             RoundMods m = rc.Mods;
@@ -222,7 +222,7 @@ namespace RiggedScale.Core
             if (b.voidOnExposedContraband) to.Add("밀수품이 보이면 바로 파기한다");
             if (m.coverBurnStep >= 0 && m.meltRateMul != 1f) to.Add("성화에 얼음이 " + Num(m.meltRateMul) + "배 빨리 녹는다");
             if (m.ghostRevealed) to.Add("성화에 유령 추가 훤히 보인다");
-            if (b.suspicionMulPercent != 100) to.Add("의심이 " + Num(b.suspicionMulPercent / 100f) + "배로 오른다");
+            if (!pressureShown && rc.SuspicionPercent != 100) to.Add("의심이 " + Num(rc.SuspicionPercent / 100f) + "배로 오른다");
             if (b.rewindAdd > 0) to.Add("되감기를 쓰면 의심 +" + Added(rc, b.rewindAdd));
             if (b.lv1SuspicionAdd > Hud.UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Added(rc, rc.RepeatAddNow(b)));
             to.Add(FailNote(rc));
@@ -247,17 +247,16 @@ namespace RiggedScale.Core
             return Tags((ItemTag)((1 << TagKinds) - 1) & ~tags) + " 말고 전부";
         }
 
-        /// <summary>지금 포기하면 오르는 의심. 되감기를 쓴 거래면 그 값도 같이 오르고, 악마 앞에서는 1.5배다.</summary>
+        /// <summary>지금 포기하면 오르는 의심. 되감기와 현재 거래의 배율을 반영한다. 종을 치지 않으므로 감시 태그는 제외한다.</summary>
         public static int ForfeitCost(RunController rc)
         {
             return Added(rc, rc.boss.forfeitAdd + (rc.RewindLeft < rc.RewindsThisDeal ? rc.boss.rewindAdd : 0));
         }
 
-        /// <summary>이 보스 앞에서 실제로 오르는 의심 (악마는 1.5배, 올림).</summary>
-        static int Added(RunController rc, int add)
+        /// <summary>한 항목의 의심 예고. 태그 감시는 판정 시 합계에 한 번만 더한다.</summary>
+        public static int Added(RunController rc, int add)
         {
-            int percent = rc.boss.suspicionMulPercent;
-            return percent == 100 ? add : Money.CeilPercent(add, percent);
+            return rc.Terms.SuspicionAdded(add, rc.boss.suspicionMulPercent, ItemTag.None);
         }
 
         // ───────────── 환경 ─────────────
