@@ -110,6 +110,62 @@ class Recordings(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Unexpected link'):
             voice.build(self.rows, self.cast, aliases, self.out, True, 1)
 
+    def test_cannot_reuse_a_recording_for_two_different_lines(self):
+        self.wav(self.short)
+        self.wav(self.bark)
+        with self.assertRaisesRegex(ValueError, 'Same recording'):
+            self.pack([self.short, self.bark])
+        self.assertFalse(self.out.exists())
+
+    def test_valid_vorbis_delivery_does_not_get_another_lossy_encode(self):
+        self.wav(self.short)
+        self.pack([self.short])
+        first = self.out / self.short['file']
+        self.assertEqual((24000, 1), voice.recording_format(first))
+        second = self.temp / 'repacked'
+        with redirect_stdout(io.StringIO()):
+            voice.build([self.short], self.cast, self.out, second, True, 1)
+        other = second / self.short['file']
+        args = ['-f', 's16le', 'pipe:1']
+        self.assertEqual(voice.media(first, args), voice.media(other, args))
+
+    def test_audition_and_browser_handoff_share_no_private_mapping(self):
+        picks = voice.samples(self.rows, self.approved)
+        self.assertEqual(len(picks), 18)
+        reviewed = self.temp / 'room'
+        voice.review(self.rows, self.approved, reviewed, voice.digest(voice.SOURCE.read_bytes()))
+        html = (reviewed / 'Listening-Room.html').read_text(encoding='utf8')
+        self.assertNotIn('voice_id', html)
+        self.assertNotIn(self.approved['lender']['voice_id'], html)
+        self.assertIn(self.short['line_id'], html)
+        self.assertNotIn('/*CATALOG*/null', html)
+        voice.requests(picks, self.approved, 'sonic-3', self.out)
+        self.assertEqual(18, len((self.out / 'navi.jsonl').read_text(encoding='utf8').splitlines()))
+
+    def test_live_metadata_contains_only_public_fields(self):
+        from argparse import Namespace
+        class Defaults:
+            model = 'sonic-3'
+            build = 'qa-ko'
+        spec = voice.reaction_spec(voice.SPEAKERS)
+        cast = voice.cast_hash(self.approved)
+        for bad in ['http://voice.invalid/v1/voice', 'https://user@voice.invalid/v1/voice',
+                    'https://127.0.0.1/v1/voice', 'https://voice-.invalid/v1/voice',
+                    'https://voice.invalid/v1/voice?key=unexpected']:
+            args = Namespace(model=Defaults.model, build=Defaults.build, out=self.out, endpoint=bad)
+            with self.assertRaisesRegex(ValueError, 'Use https'):
+                voice.private_profile(spec, self.approved, cast, args)
+        args.endpoint = 'https://voice.invalid/v1/voice'
+        with redirect_stdout(io.StringIO()):
+            voice.private_profile(spec, self.approved, cast, args)
+        profile = json.loads((self.out / 'VoiceLive.json').read_text(encoding='utf8'))
+        self.assertEqual(list(profile), ['endpoint', 'build', 'revision', 'cast', 'templates'])
+        self.assertEqual(profile['cast'], cast)
+        self.assertEqual(profile['templates'], spec['revision'])
+        self.assertNotIn('voice_id', json.dumps(profile))
+        worker = json.loads((self.out / 'worker-profile.json').read_text(encoding='utf8'))
+        self.assertEqual(worker['speakers']['lender']['voice_id'], self.approved['lender']['voice_id'])
+
     def test_qa_never_ships(self):
         self.wav(self.short)
         with patch.object(voice, 'ROOT', self.temp):

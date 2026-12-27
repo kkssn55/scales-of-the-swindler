@@ -2,3 +2,4 @@
 /Voice/*.tsv text eol=lf
 /Voice/*.json text eol=lf
 /Assets/RiggedScale/Core/Voice/*.Generated.cs text eol=lf
+/tools/voice-worker/src/*.generated.mjs text eol=lf

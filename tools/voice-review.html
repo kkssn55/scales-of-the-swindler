@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>사기꾼의 저울 · 목소리 심사실</title>
+<style>
+:root{color-scheme:dark;--ink:#151415;--ivory:#f7eddc;--dim:#c4b59e;--gold:#f2c579;--rule:#58473b;--fill:#231e1a;--red:#ffac93;--ok:#9ed9bb}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at 80% 0%,#402a23,transparent 70vh),var(--ink);color:var(--ivory);font:16px/1.6 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1140px;margin:0 auto;padding:28px clamp(14px,3.8vw,46px) 62px}
+.title,.tools,header,.source,.pick,.rowtop{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{border-top:2px solid var(--gold);border-bottom:1px solid var(--rule);padding:22px 0 18px}
+b.brand{display:block;font:700 15px/1.6 Georgia,"Batang",serif;color:var(--gold);letter-spacing:.15em}
+h1,h2{font-family:Georgia,"Batang",serif;line-height:1.3;margin:0;letter-spacing:-.035em}
+h1{font-size:clamp(29px,4vw,42px)}h2{font-size:clamp(26px,3vw,35px)}
+p{margin:0}small,.hint,footer{color:var(--dim);font-size:14px}
+button,label.file{color:var(--ivory);font:inherit;line-height:1.3;background:#231f1b;border:1px solid #795f45;border-radius:6px;padding:11px 15px;cursor:pointer;min-height:43px}
+label.file{display:inline-flex;align-items:center;position:relative}
+label.file input{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer}
+label.file:focus-within,button:focus-visible,input:focus-visible{outline:3px solid var(--ivory);outline-offset:3px}
+button:hover:not(:disabled),label.file:hover{border-color:var(--gold);color:var(--gold)}
+button:disabled{opacity:.5;cursor:auto}
+button.active,button.selected,button.active:hover:not(:disabled),button.selected:hover:not(:disabled){background:var(--gold);color:#26170f;border-color:var(--gold);font-weight:700}
+button.red{color:var(--red);border-color:#bb705f}
+.controls{padding:19px 0 23px}.tools{justify-content:flex-start;gap:8px}.tools #export{margin-left:auto}
+.source{justify-content:flex-start;gap:9px;margin:10px 0}.source span{font-variant-numeric:tabular-nums}
+.notes{margin-top:10px}.wide{display:grid;grid-template-columns:218px 1fr;gap:clamp(14px,3vw,38px)}
+nav{display:flex;flex-direction:column;gap:4px;align-self:start;position:sticky;top:10px}
+nav button{display:flex;align-items:center;gap:9px;justify-content:space-between;min-height:51px;background:transparent;border-color:transparent;border-bottom:1px solid var(--rule);text-align:left}
+nav .count{font-size:13px;white-space:nowrap}
+section{min-width:0}article{padding:20px 0 22px;border-bottom:1px solid var(--rule)}
+.box{border-radius:8px;border:1px solid var(--rule);background:linear-gradient(107deg,#30241b,#211c19);padding:20px}
+.box .hint{padding-top:6px}.pick{margin-top:15px;justify-content:flex-start;gap:8px}
+.rowtop{gap:8px;color:var(--gold);font-size:14px}
+code{word-break:break-all;font-size:12px;color:var(--dim)}
+.line{font:500 clamp(19px,2.25vw,23px)/1.65 Georgia,"Batang",serif;margin:9px 0 15px}
+.listen{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.take{border:1px solid var(--rule);border-radius:6px;background:#1f1c1a;padding:12px}
+.take div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.take .play{min-width:94px}
+.take button{min-height:40px;padding:8px 12px;font-size:15px}
+.take output{display:block;padding-top:7px;font-size:14px;color:var(--dim)}
+.take .bad,#message.bad{color:var(--red)}.take .heard{color:var(--ok)}
+#message{display:block;margin-top:9px;min-height:23px;font-size:14px;color:var(--gold)}
+#meter{font-size:15px;color:var(--gold);font-variant-numeric:tabular-nums}
+footer{margin-top:28px;border-top:1px solid var(--rule);padding-top:14px}
+@media(max-width:780px){
+ .wide{grid-template-columns:1fr}nav{position:static;display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+ nav button{display:block;padding:7px 3px;min-height:62px;text-align:center;font-size:14px}
+ .count{display:block;margin-top:4px}.tools #export{margin-left:0}.controls{padding:14px 0}
+ .tools{gap:7px}button,label.file{padding:10px 12px}.box{padding:14px}.source{font-size:14px}
+}
+@media(max-width:520px){.listen{grid-template-columns:1fr}.take{padding:10px}.title{gap:8px}.rowtop{align-items:flex-start}main{padding-top:15px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div><b class="brand">사기꾼의 저울</b><h1>목소리 심사실</h1></div>
+<p id="meter" aria-live="polite"></p>
+</header>
+<div class="controls">
+<p>나비가 전달한 후보 폴더를 각각 선택하세요. 한 목소리로 일반 대사와 감탄사를 모두 들어 본 뒤 화자별로 선택합니다.</p>
+<div class="source">
+<label class="file">A 폴더 열기<input type="file" id="pickA" webkitdirectory multiple></label><span id="numA">대기 중</span>
+<label class="file">B 폴더 열기<input type="file" id="pickB" webkitdirectory multiple></label><span id="numB">대기 중</span>
+</div>
+<div class="tools"><button id="aud" class="active">오디션 18줄</button><button id="all">전체 212줄</button><button id="next">다음 미청취 대사</button><button id="export">검수표 저장</button></div>
+<p class="hint notes">WAV와 OGG 파일명으로 대사를 찾습니다. 소리는 이 기기에서만 재생합니다. 창을 닫거나 후보를 교체하기 전에 검수표를 저장하세요.</p>
+<output aria-live="polite" id="message"></output>
+</div>
+<div class="wide"><nav id="nav" aria-label="화자 선택"></nav><section aria-labelledby="role">
+<div class="box"><div class="title"><h2 id="role"></h2><small id="direction"></small></div>
+<p id="reading"></p><p class="hint" id="audition"></p>
+<div class="pick"><button id="chooseA">A 선택</button><button id="chooseB">B 선택</button><button id="clear">보류</button><span id="decision" class="hint"></span></div>
+</div><div id="lines"></div>
+</section></div>
+<footer>검수표는 청취·재녹음 표시와 후보 선택 기록입니다. 화자 등록 번호와 음원 파일은 별도 전달합니다. 길이와 파일 무결성은 팩 변환 도구에서 다시 확인하세요.</footer>
+</main>
+<script>
+'use strict';
+const book=/*CATALOG*/null;
+const el=id=>document.getElementById(id);
+const names=Object.keys(book.actors), samples=new Set(book.samples), byId=new Map(book.lines.map(x=>[x.line_id,x]));
+const roles={intro:'등장',judge:'판정',inspect:'검사',search:'수색',shop:'정비',ending:'정산·결말',tutorial:'안내',bark:'감탄사'};
+const slots=['A','B'], files={A:new Map(),B:new Map()}, heard=new Set(), retake=new Set(), invalid=new Map(), decision={};
+let actor=names[0], full=false, playing=null;
+function make(tag,text,cls){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
+function say(t,bad=false){el('message').textContent=t;el('message').className=bad?'bad':''}
+function end(){
+ if(!playing)return;
+ const old=playing;playing=null;
+ old.audio.pause();old.audio.removeAttribute('src');old.audio.load();URL.revokeObjectURL(old.url);old.button.textContent=old.slot+' 재생';
+}
+function listen(row,s,button,status){
+ const key=s+'-'+row.line_id, f=files[s].get(row.line_id);
+ if(!f)return;
+ const was=playing?.key===key;
+ end();if(was)return;
+ const url=URL.createObjectURL(f), audio=new Audio(url);
+ playing={key,slot:s,button,audio,url};
+ button.textContent=s+' 정지';
+ function failed(){if(playing?.audio!==audio)return;end();status.textContent='재생 실패 · WAV 확인';status.className='bad'}
+ audio.onerror=failed;
+ audio.onended=()=>{
+   if(playing?.audio!==audio)return;
+   const ms=Math.ceil(audio.duration*1000-1e-6), limit=Number(row.max_ms)||20000;
+   end();heard.add(key);
+   if(!Number.isFinite(ms)||ms<70||ms>limit){
+     invalid.set(key,Number.isFinite(ms)?'길이 확인 · '+ms+'ms':'길이 확인 필요');
+     retake.add(key);
+     if(samples.has(row.line_id)&&decision[actor]===s)delete decision[actor];
+     render();
+   }
+   else{status.textContent='청취 완료 · '+ms+'ms';status.className='heard';refresh()}
+ };
+ audio.play().catch(failed);
+}
+function eligible(s){
+ return book.samples.filter(k=>byId.get(k).speaker===actor).every(k=>heard.has(s+'-'+k)&&!retake.has(s+'-'+k));
+}
+function refresh(){
+ const count=Object.keys(decision).length;
+ el('meter').textContent='화자 선택 '+count+' / 9　·　청취 '+heard.size+'건　·　재녹음 '+retake.size+'건';
+ for(const s of slots){
+  const b=el('choose'+s);b.disabled=!eligible(s);b.className=decision[actor]===s?'selected':'';
+  b.setAttribute('aria-pressed',String(b.className==='selected'));
+ }
+ el('decision').textContent=decision[actor]?'현재 '+decision[actor]+' 후보':'두 샘플을 끝까지 들으면 선택할 수 있습니다.';
+ for(const who of names){
+  const rows=book.lines.filter(x=>x.speaker===who&&(full||samples.has(x.line_id)));
+  const done=rows.filter(x=>slots.some(s=>heard.has(s+'-'+x.line_id))).length;
+  el('stats-'+who).textContent=(decision[who]||'–')+' · '+done+'/'+rows.length;
+ }
+}
+function render(){
+ end();
+ const nav=el('nav'),container=el('lines');
+ nav.replaceChildren();container.replaceChildren();
+ for(const k of names){
+    const b=make('button',book.actors[k].name,k===actor?'active':'');
+    const small=make('span','','count');small.id='stats-'+k;b.append(small);
+    b.setAttribute('aria-pressed',String(k===actor));
+    b.onclick=()=>{actor=k;render()};nav.append(b);
+ }
+ const profile=book.actors[actor];
+ el('role').textContent=profile.name;el('direction').textContent=profile.casting;
+ el('reading').textContent=profile.direction;el('audition').textContent=profile.audition;
+ el('all').className=full?'active':'';el('aud').className=full?'':'active';
+ for(const row of book.lines.filter(x=>x.speaker===actor&&(full||samples.has(x.line_id)))){
+    const card=make('article');card.id='line-'+row.line_id;
+    const top=make('div',undefined,'rowtop');
+    top.append(make('span',roles[row.category]+'　·　'+(row.max_ms!=='0'?row.max_ms+'ms 이내':'20초 이내')),make('code',row.line_id));
+    const takes=make('div',undefined,'listen');
+    for(const s of slots){
+      const key=s+'-'+row.line_id,file=files[s].get(row.line_id);
+      const take=make('div',undefined,'take'),action=make('div');
+      const play=make('button',s+' 재생','play'), again=make('button',retake.has(key)?'재녹음 해제':'재녹음 표시',retake.has(key)?'red':'');
+      const status=make('output',file?heard.has(key)?'청취 완료':'준비됨':files[s].has(row.line_id)?'이름 중복':'파일 없음',
+         !file&&files[s].size?'bad':heard.has(key)?'heard':'');
+      play.disabled=again.disabled=!file;
+      if(invalid.has(key)){
+        again.disabled=true;again.textContent='교체 필요';
+        status.textContent=invalid.get(key);status.className='bad';
+      }
+      play.onclick=()=>listen(row,s,play,status);
+      again.onclick=()=>{
+        if(retake.has(key))retake.delete(key);
+        else {retake.add(key);if(samples.has(row.line_id)&&decision[actor]===s)delete decision[actor]}
+        render();
+      };
+      action.append(play,again);take.append(action,status);takes.append(take);
+    }
+    card.append(top,make('p',row.text,'line'),takes);container.append(card);
+ }
+ refresh();
+}
+for(const s of slots){
+ el('pick'+s).onchange=e=>{
+  const found=new Map();
+  for(const f of e.target.files){
+   if(!/\.(wav|ogg)$/.test(f.name)||f.size>16777216||f.size<=0)continue;
+   const k=f.name.slice(0,-4);
+   if(!byId.has(k))continue;
+   const rel=f.webkitRelativePath||'',expected=byId.get(k).file.slice(0,-4);
+   if(rel&&!rel.slice(0,-4).endsWith('/'+expected)&&!rel.slice(0,-4).endsWith('/'+expected.slice(3)))continue;
+   found.set(k,found.has(k)?null:f);
+  }
+  if(!found.size){say('이 작품의 대사 파일을 찾지 못했습니다. ko 폴더나 상위 폴더를 선택하세요.',true);return}
+  for(const set of [heard,retake])for(const id of set)if(id.startsWith(s+'-'))set.delete(id);
+  for(const id of invalid.keys())if(id.startsWith(s+'-'))invalid.delete(id);
+  for(const who of names)if(decision[who]===s)delete decision[who];
+  files[s]=found;
+  const ok=[...found.values()].filter(Boolean).length, duplicates=found.size-ok;
+  const aud=book.samples.filter(k=>found.get(k)).length;
+  el('num'+s).textContent=ok+'개 · 샘플 '+aud+'/18';
+  say(duplicates?'이름이 중복된 '+duplicates+'개 대사를 제외했습니다. 후보별로 폴더를 나눠 주세요.':s+' 후보를 불러왔습니다.',!!duplicates);
+  render();
+ };
+ el('choose'+s).onclick=()=>{if(eligible(s)){decision[actor]=s;refresh()}};
+}
+el('clear').onclick=()=>{delete decision[actor];refresh()};
+el('all').onclick=()=>{full=true;render()};
+el('aud').onclick=()=>{full=false;render()};
+el('next').onclick=()=>{
+ const list=book.lines.filter(r=>full||samples.has(r.line_id));
+ const row=list.find(r=>slots.some(s=>files[s].get(r.line_id)&&!heard.has(s+'-'+r.line_id)));
+ if(!row){say('불러온 대사 중 미청취 항목이 없습니다.');return}
+ actor=row.speaker;render();const a=el('line-'+row.line_id);a.scrollIntoView({block:'center'});
+ const slot=slots.findIndex(s=>files[s].get(row.line_id)&&!heard.has(s+'-'+row.line_id));
+ a.querySelectorAll('.play')[slot].focus({preventScroll:true});
+};
+el('export').onclick=()=>{
+ const log={catalog:book.hash,chosen:decision,played:[...heard],retake:[...retake],durationErrors:Object.fromEntries(invalid),
+   outstanding:Object.fromEntries(slots.map(s=>[s,book.lines.filter(r=>!files[s].get(r.line_id)||!heard.has(s+'-'+r.line_id)).map(r=>r.line_id)]))};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(log,null,2)],{type:'application/json'}));
+ const a=make('a');a.href=url;a.download='voice-review-ko.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+};
+window.addEventListener('pagehide',end);
+render();
+</script>
+</body>
+</html>

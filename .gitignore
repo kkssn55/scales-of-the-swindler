@@ -59,3 +59,13 @@ sysinfo.txt
 **/.wrangler/
 **/node_modules/
 /tools/**/__pycache__/
+/tools/voice-worker/wrangler.toml
+**/worker-profile.json
+**/VoiceLive.json
+**/navi.jsonl
+**/.env
+**/.env.local
+/Voice/**/*.wav
+/Voice/**/*.ogg
+/Voice/*.zip
+/Voice/recordings/

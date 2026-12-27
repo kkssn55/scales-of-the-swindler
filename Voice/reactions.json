@@ -1,0 +1,32 @@
+{
+  "language": "ko",
+  "provider": {"api_version":"2026-08-14","models":["sonic-3", "sonic-3.5", "sonic-3.6"]},
+  "ranges": {
+    "amount": [0, 99999],
+    "debt": [0, 99999],
+    "deal": [1, 20],
+    "bars": [1, 20],
+    "suspicion": [0, 100],
+    "rewinds": [1, 9],
+    "tricks": [1, 5]
+  },
+  "templates": [
+    {"template_id":"boss1_judge_success_amount","speaker":"lender","event":"success","text":"거래값 {amount}골드. 빚은 아직 {debt}골드야."},
+    {"template_id":"boss2_judge_success_amount","speaker":"appraiser","event":"success","text":"금 {bars}덩이에 {amount}골드. 소리로 세어 보게."},
+    {"template_id":"boss3_judge_success_amount","speaker":"captain","event":"success","text":"{deal}번째 거래다. {amount}골드, 받아."},
+    {"template_id":"boss4_judge_success_amount","speaker":"zealot","event":"success","text":"불꽃이 {amount}골드를 허락했다!"},
+    {"template_id":"boss5_judge_success_amount","speaker":"devil","event":"success","text":"{amount}골드를 주마. 빚은 {debt}골드 남았단다."},
+    {"template_id":"boss1_judge_suspicion","speaker":"lender","event":"watch","text":"의심이 {suspicion}퍼센트야. 자네 손, 이리 줘 봐."},
+    {"template_id":"boss2_judge_suspicion","speaker":"appraiser","event":"watch","text":"{suspicion}퍼센트라. 의심도 소리가 나는군."},
+    {"template_id":"boss3_judge_suspicion","speaker":"captain","event":"watch","text":"의심 {suspicion}퍼센트. 다음엔 짐도 뒤진다."},
+    {"template_id":"boss4_judge_suspicion","speaker":"zealot","event":"watch","text":"의심이 {suspicion}퍼센트까지 타올랐다!"},
+    {"template_id":"boss5_judge_suspicion","speaker":"devil","event":"watch","text":"의심이 {suspicion}퍼센트. 문이 좁아지지 않니?"},
+    {"template_id":"boss1_judge_rewind","speaker":"lender","event":"rewound","text":"시계를 {rewinds}번 돌렸지? 이자는 그대로야."},
+    {"template_id":"boss2_judge_rewind","speaker":"appraiser","event":"rewound","text":"초침이 {rewinds}번 거꾸로 갔네. 다 들었지."},
+    {"template_id":"boss3_judge_rewind","speaker":"captain","event":"rewound","text":"시간을 {rewinds}번 돌려도 배는 한 번만 떠."},
+    {"template_id":"boss4_judge_rewind","speaker":"zealot","event":"rewound","text":"{rewinds}번의 되감기! 불씨까지 되살렸구나."},
+    {"template_id":"boss5_judge_rewind","speaker":"devil","event":"rewound","text":"시간을 {rewinds}번 돌렸구나. 그 값도 적어 둘게."},
+    {"template_id":"boss5_judge_tricks","speaker":"devil","event":"tricks","text":"수법이 {tricks}가지나 섞였어. 내 눈도 즐겁구나."},
+    {"template_id":"ledger_paid_balance","speaker":"narrator","event":"settled","text":"{deal}번째 거래가 끝났습니다. 남은 빚은 {debt}골드입니다."}
+  ]
+}

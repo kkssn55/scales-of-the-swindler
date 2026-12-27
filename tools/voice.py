@@ -12,6 +12,8 @@ import math
 import re
 import subprocess
 import sys
+from voice_reactions import generate_reactions, private_profile, read as reaction_spec
+from voice_review import review, samples
 
 ROOT = Path(__file__).resolve().parents[1]
 VOICE = ROOT / 'Voice'
@@ -42,7 +44,9 @@ def json_text(value):
 
 def cast_hash(cast):
     # Keep a stable identifier across OSes, independent of JSON formatting, key order or casting notes.
-    parts = [[k, cast[k]['voice_id'], float(cast[k]['speed']), cast[k].get('emotion', '')]
+    def speed(n):
+        return int(n) if int(n) == n else float(n)
+    parts = [[k, cast[k]['voice_id'], speed(cast[k]['speed']), cast[k].get('emotion', '')]
              for k in SPEAKERS]
     return digest(json.dumps(parts, separators=(',', ':')).encode())
 
@@ -54,6 +58,7 @@ def profiles(path, approved=False):
         require(set(v) == {'name', 'voice_id', 'speed', 'casting', 'direction', 'audition'} or
                 set(v) == {'name', 'voice_id', 'speed', 'casting', 'direction', 'audition', 'emotion'}, k)
         require(type(v['speed']) in (int, float) and .6 <= v['speed'] <= 1.5, k)
+        require(round(v['speed'], 3) == v['speed'], 'Limit speed to three decimals')
         require(v['name'] and isinstance(v['name'], str), k)
         require('emotion' not in v or (isinstance(v['emotion'], str) and re.fullmatch('[a-z_]{1,40}', v['emotion'])), k)
         for attr in ['casting', 'direction', 'audition']:
@@ -111,7 +116,8 @@ def generate(rows, cast, write):
 
 def requests(rows, cast, model, out):
     """A local hand-off file only. Navi runs the provider step."""
-    require(re.fullmatch('sonic-[a-z0-9.-]+', model), 'Specify the approved Sonic model')
+    provider = reaction_spec(SPEAKERS)['provider']
+    require(model in provider['models'], 'Specify the approved Sonic model')
     require(not out.exists(), 'Choose an unused private output directory')
     require(not out.is_relative_to(ROOT / 'Assets'), 'Private requests must live outside Assets')
     require(not out.is_relative_to(ROOT) or out.is_relative_to(VOICE / 'private'),
@@ -122,22 +128,38 @@ def requests(rows, cast, model, out):
             v = cast[d['speaker']]
             config = {k: v[k] for k in ('speed', 'emotion') if k in v}
             body = dict(model_id=model, language=d['language'], transcript=d['text'],
-                        voice=dict(mode='id', id=v['voice_id']), generation_config=config,
+                        voice=dict(id=v['voice_id']), generation_config=config,
                         output_format=dict(container='wav', encoding='pcm_s16le', sample_rate=RATE))
             print(json.dumps(dict(line_id=d['line_id'], file=d['file'][:-4] + '.wav',
                                   max_ms=int(d['max_ms']) or NORMAL_LIMIT, body=body),
                              ensure_ascii=False), file=dst)
     # This same mapping is used by the optional Worker. It never goes in the game.
     (out / 'speakers.json').write_text(json_text(cast), encoding='utf-8')
-    (out / 'batch.json').write_text(json_text(dict(model=model, language='ko',
+    (out / 'batch.json').write_text(json_text(dict(model=model, language='ko', api_version=provider['api_version'],
         cast=cast_hash(cast), catalog=digest(SOURCE.read_bytes()), count=len(rows))), encoding='utf-8')
 
 
-def media(src, args):
+def recording_format(src):
+    # A renamed Ogg Opus, multiple tracks or a WAV containing compressed audio is not a delivery master.
+    require(0 < src.stat().st_size <= 16 * 1024**2, 'File size: ' + src.name)
+    run = subprocess.run(['ffprobe', '-v', 'error', '-protocol_whitelist', 'file', '-f', src.suffix[1:],
+                          '-show_entries', 'stream=codec_type,codec_name,sample_rate,channels',
+                          '-of', 'json', str(src)], capture_output=True, timeout=45)
+    require(run.returncode == 0, 'Probe failed: ' + src.name)
+    streams = json.loads(run.stdout)['streams']
+    require(len(streams) == 1 and streams[0]['codec_type'] == 'audio', 'Expected one audio track: ' + src.name)
+    track = streams[0]
+    codec = track['codec_name']
+    require(codec == 'vorbis' if src.suffix == '.ogg' else codec.startswith('pcm_'),
+            'Expected OGG Vorbis or PCM WAV: ' + src.name)
+    return int(track['sample_rate']), track['channels']
+
+
+def media(src, args, copy_packets=False):
     cmd = ['ffmpeg', '-nostdin', '-loglevel', 'error', '-xerror', '-threads', '1', '-filter_threads', '1',
            '-protocol_whitelist', 'file,pipe', '-f', src.suffix[1:], '-i', str(src),
-           '-map', '0:a:0', '-t', '21', '-vn', '-sn', '-dn', '-map_metadata', '-1',
-           '-ar', str(RATE), '-ac', '1'] + args
+           '-map', '0:a:0', '-t', '21', '-vn', '-sn', '-dn', '-map_metadata', '-1']
+    cmd += (['-c:a', 'copy'] if copy_packets else ['-ar', str(RATE), '-ac', '1']) + args
     run = subprocess.run(cmd, capture_output=True, timeout=45)
     require(run.returncode == 0, f'Audio decode failed for {src.name}: {run.stderr[:140]!r}')
     return run.stdout
@@ -187,12 +209,17 @@ def build(rows, cast, src, out, qa, jobs):
             f = inputs[d['file'][:-4]]
             target = dest / d['file']
             listen(f, d)
-            media(f, ['-c:a', 'libvorbis', '-q:a', '5', '-f', 'ogg', str(target)])
+            fmt = recording_format(f)
+            # Keep already compliant Vorbis packets intact, strip tags and never time-stretch short lines.
+            copy = f.suffix == '.ogg' and fmt == (RATE, 1)
+            encoding = [] if copy else ['-c:a', 'libvorbis', '-q:a', '5']
+            media(f, encoding + ['-f', 'ogg', str(target)], copy_packets=copy)
             ms, peak = listen(target, d)
             return dict(id=d['line_id'], file=d['file'], ms=ms, peak=peak,
                         sha256=digest(target.read_bytes()), original_sha256=digest(f.read_bytes()))
         with ThreadPoolExecutor(max_workers=jobs) as w:
             entries = list(w.map(one, rows))
+        reject_reused_recordings(entries)
         report = dict(schema=1, lang='ko', source='qa' if qa else 'navi', rate=RATE,
                       catalog=digest(SOURCE.read_bytes()), cast=cast_hash(cast),
                       count=len(entries), entries=entries)
@@ -200,6 +227,13 @@ def build(rows, cast, src, out, qa, jobs):
         require(not out.exists(), 'Destination changed')
         dest.rename(out)
     print('Decoded', len(entries), 'clips, total', sum(m['ms'] for m in entries), 'ms,', report['source'])
+
+
+def reject_reused_recordings(entries):
+    assigned = {}
+    for entry in entries:
+        prev = assigned.setdefault(entry['original_sha256'], entry['id'])
+        require(prev == entry['id'], f"Same recording for {prev} and {entry['id']}")
 
 
 def inspect_pack(rows, cast, path, qa, jobs):
@@ -215,6 +249,7 @@ def inspect_pack(rows, cast, path, qa, jobs):
             and report['catalog'] == digest(SOURCE.read_bytes()) and report['count'] == len(rows)
             and report['lang'] == 'ko' and report['rate'] == RATE and report['cast'] == cast_hash(cast), 'Pack type, table or casting mismatch')
     require(len(report['entries']) == len(rows), 'Incomplete pack')
+    reject_reused_recordings(report['entries'])
     require({p.relative_to(path).as_posix() for p in path.rglob('*.ogg')} ==
             {d['file'] for d in rows}, 'Wrong file set')
     def read(pair):
@@ -223,7 +258,8 @@ def inspect_pack(rows, cast, path, qa, jobs):
         require(0 < src.stat().st_size <= 16 * 1024**2 and record['id'] == d['line_id']
                 and record['file'] == d['file'] and re.fullmatch('[a-f0-9]{64}', record['original_sha256'])
                 and digest(src.read_bytes()) == record['sha256'], 'Bad voice: ' + d['line_id'])
-        require(listen(src, d) == (record['ms'], record['peak']), 'Wrong metadata: ' + d['line_id'])
+        require(recording_format(src) == (RATE, 1) and listen(src, d) == (record['ms'], record['peak']),
+                'Wrong metadata: ' + d['line_id'])
     with ThreadPoolExecutor(max_workers=jobs) as w:
         list(w.map(read, zip(rows, report['entries'])))
     print('Pack verified:', report['source'], report['count'])
@@ -231,11 +267,14 @@ def inspect_pack(rows, cast, path, qa, jobs):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command', choices=['generate', 'check', 'batch', 'pack', 'verify'])
+    p.add_argument('command', choices=['generate', 'check', 'batch', 'pack', 'verify', 'live-config', 'review'])
     p.add_argument('--cast', type=Path, default=VOICE / 'speakers.json')
     p.add_argument('--source', type=Path)
     p.add_argument('--out', type=Path)
     p.add_argument('--model')
+    p.add_argument('--audition', action='store_true', help='Prepare only the 18 audition scripts in batch mode')
+    p.add_argument('--endpoint')
+    p.add_argument('--build')
     p.add_argument('--jobs', type=int, choices=range(1, 9), default=2)
     p.add_argument('--qa', action='store_true', help='Test-only audio outside the Unity project')
     args = p.parse_args()
@@ -243,13 +282,22 @@ def main():
     public = profiles(VOICE / 'speakers.json')
     require(all(v['voice_id'] is None for v in public.values()), 'Use a private copy for approved speakers')
     require(not args.qa or args.command in ('pack', 'verify'), 'Invalid test operation')
-    cast = profiles(args.cast, not args.qa and args.command in ('batch', 'pack', 'verify'))
+    cast = profiles(args.cast, not args.qa and args.command in ('batch', 'pack', 'verify', 'live-config'))
     require(all(v['name'] == public[k]['name'] for k, v in cast.items()), 'Speaker names differ')
     generate(rows, public, args.command == 'generate')
+    picks = samples(rows, public)
+    require(not args.audition or args.command == 'batch', 'Use --audition only with batch')
+    spec = generate_reactions(SPEAKERS, args.command == 'generate')
     print('Korean:', len(rows), 'lines,', sum(len(r['text']) for r in rows), 'characters')
-    if args.command == 'batch':
+    if args.command == 'review':
+        require(args.out and not args.out.resolve().is_relative_to(ROOT / 'Assets'), 'Use a new directory outside Assets')
+        review(rows, public, args.out.resolve(), digest(SOURCE.read_bytes()))
+    elif args.command == 'live-config':
+        private_profile(spec, cast, cast_hash(cast), args)
+    elif args.command == 'batch':
         require(args.out and args.model, '--out and --model required')
-        requests(rows, cast, args.model, args.out.resolve())
+        requests(picks if args.audition else rows, cast, args.model, args.out.resolve())
+        print('Prepared', len(picks if args.audition else rows), 'local scripts. No provider contacted.')
     elif args.command == 'pack':
         require(args.source and args.out, '--source and --out required')
         build(rows, cast, args.source.resolve(), args.out.resolve(), args.qa, args.jobs)

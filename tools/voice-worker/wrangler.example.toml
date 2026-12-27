@@ -1,0 +1,28 @@
+# Inert example only. Use a separate private configuration if hosting has been authorized.
+name = "riggedscale-voice"
+main = "src/index.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+LIVE_ENABLED = "0"
+OVERAGE_DISABLED = "0"
+MONTHLY_CHARACTERS = "1000000"
+ALLOWED_BUILDS = ""
+ALLOWED_PLATFORMS = "windows,linux,macos,webgl,android,ios"
+ALLOWED_ORIGINS = ""
+
+# Secret bindings CARTESIA_API_KEY and VOICE_PROFILE exist on the Worker only.
+# Bind an existing private KV namespace named VOICE_KV in the deployment environment.
+# [[kv_namespaces]]
+# binding = "VOICE_KV"
+# id = "<existing namespace id>"
+
+[[durable_objects.bindings]]
+name = "VOICE_LIMIT"
+class_name = "VoiceLimit"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["VoiceLimit"]

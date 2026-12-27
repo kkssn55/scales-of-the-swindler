@@ -24,6 +24,11 @@ jobs:
           fi
           python3 tools/voice.py check
           python3 tools/test_voice.py -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify numeric dialogue, caching and spend limits without a provider
+        run: node --test tools/voice-worker/test/*.test.mjs
       - name: Core 로직 테스트 (Unity 없이)
         run: dotnet test tests/RiggedScale.Core.Tests --logger "console;verbosity=normal"
       # 효과음 전부와 리플레이 소리 두 줄을 WAV로 뽑아 올린다. CI에는 소리 장치가 없어서, 귀로 들어 볼 파일을 따로 남긴다.
