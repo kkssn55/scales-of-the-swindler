@@ -16,6 +16,11 @@ on:
           - StandaloneLinux64
           - StandaloneWindows64
           - WebGL
+          - film-parts
+      film_artifact:
+        description: 'film-parts 전용 · 이 브랜치의 촬영 원본 아티팩트 ID. 재촬영 없이 ZIP을 3개로 나눕니다.'
+        type: string
+        required: false
       opening_film:
         description: '첫 거래 1080p와 다섯 손님 한탕 승부 720p를 각각 24fps로 기록합니다. 원본은 이틀 보관합니다'
         type: boolean
@@ -41,6 +46,54 @@ permissions:
   contents: read
 
 jobs:
+  film-parts:
+    # Transport only. Do not rebuild, run or extract the contents of the archive.
+    if: github.event_name == 'workflow_dispatch' && inputs.player == 'film-parts'
+    name: Film · Split an existing capture for download
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+    steps:
+      - name: Verify origin, split the ZIP and check the joined bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ inputs.film_artifact }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT" =~ ^[1-9][0-9]{0,17}$ ]] || { echo "Enter the film artifact ID."; exit 1; }
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/$ARTIFACT"
+          gh api "$api" > source.json
+          jq -e --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY_ID" '
+            (.expired == false) and (.size_in_bytes > 0 and .size_in_bytes <= 900000000) and
+            (.workflow_run.head_branch == $branch) and
+            ((.workflow_run.head_repository_id | tostring) == $repo) and
+            (.name == "First-trade-1080p" or .name == "Five-wagers-720p" or .name == "Boss-reel")
+          ' source.json
+          sha=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | .[7:]' source.json)
+          gh api "$api/zip" > capture.zip
+          echo "$sha  capture.zip" | sha256sum --check -
+          split -n 3 --numeric-suffixes=1 -a 2 capture.zip capture-
+          cat capture-01 capture-02 capture-03 | cmp - capture.zip
+          echo "Extract all three parts, join capture-01 through capture-03 in order, then verify SHA-256: $sha" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: capture-01
+          path: capture-01
+          compression-level: 0
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: capture-02
+          path: capture-02
+          compression-level: 0
+          retention-days: 2
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: capture-03
+          path: capture-03
+          compression-level: 0
+          retention-days: 2
   player:
     concurrency:
       group: unity-personal-${{ github.repository }}
