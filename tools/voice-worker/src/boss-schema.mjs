@@ -84,6 +84,14 @@ function numberWord(t) {
   return sum + digit;
 }
 
+// A number can precede its subject in Korean. Restrict each claim to its own clause
+// so that a debt change cannot reinterpret a preceding suspicion total (or vice versa).
+const tagMentions = Object.freeze({
+  magnet:/자석|자성/u, ice:/얼음|열기/u, hollow:/속을 판|속을 파|파낸|빈 금괴|속 빈/u,
+  living:/동물|생물/u, conceal:/은폐|천을|덮개/u,
+});
+const clauseBreak = /[,.!?…]/u;
+
 export function truthfulNumbers(line, state) {
   const amounts = new Set([state.debt_g, Math.abs(state.debt_delta_last)]);
   const suspicion = new Set([state.suspicion, Math.abs(state.suspicion_delta_last)]);
@@ -94,14 +102,17 @@ export function truthfulNumbers(line, state) {
   // Reject misleading thousand separators, decimals and signs rather than partially accepting them.
   if (/\d[\s,.]+\d|[-+]\s*\d/u.test(line)) return false;
   const match = /\d+|(?:열\s*)?(?:하나|한|두|둘|세|셋|네|넷|다섯|여섯|일곱|여덟|아홉|스무|스물|열)(?=\s*(?:번|판|개|회|연속|골드|점|푼|닢|배|초|번째))|[영일이삼사오육칠팔구십백천만]+(?=\s*(?:번|판|개|회|연속|골드|점|푼|닢|퍼센트|배|초|번째|G|%))/gu;
-  for (const m of line.matchAll(match)) {
+  const mentions = [...line.matchAll(match)];
+  for (const [i,m] of mentions.entries()) {
     const n = /^[0-9]/.test(m[0]) ? Number(m[0]) : numberWord(m[0].replace(/\s/g, ''));
-    const left = line.slice(Math.max(0, m.index - 15), m.index);
-    const right = line.slice(m.index + m[0].length);
+    const prev = mentions[i-1];
+    const left = line.slice(prev ? prev.index + prev[0].length : 0, m.index).split(clauseBreak).at(-1);
+    const right = line.slice(m.index + m[0].length, mentions[i+1]?.index).split(clauseBreak, 1)[0];
     // 이번(엔), 이 판 and 네 판돈 are demonstratives, not the numbers 2 or 4.
     if ((m[0] === '이' && /^(?:번(?!째)|\s+판)/u.test(right)) ||
         (m[0] === '네' && /^\s*판돈/u.test(right))) continue;
     if (!allowed.has(n) || /^\s*(?:초|배(?!짱|신|경|우|달|상|치))/u.test(right)) return false;
+    if (/^[0-9]/.test(m[0]) && /^\s*(?:십|백|천|만|억|조)\s*(?:골드|G|닢|푼|원|점|퍼센트|%)/u.test(right)) return false;
     if (/^\s*(골드|G|닢|푼)/.test(right) || /빚[은이는가을도 ]*$/.test(left)) {
       if (/(?:줄|늘|갚|변)/.test(right)) {
         if (n !== Math.abs(state.debt_delta_last) || (/줄|갚/.test(right) && state.debt_delta_last > 0) ||
@@ -112,15 +123,16 @@ export function truthfulNumbers(line, state) {
         if (n !== Math.abs(state.suspicion_delta_last) || (/줄|떨어/.test(right) && state.suspicion_delta_last > 0) ||
             (/늘|올랐|오르/.test(right) && state.suspicion_delta_last < 0)) return false;
       } else if (n !== state.suspicion) return false;
-    } else if (/연속\s*$/.test(left) || /^\s*연속/.test(right)) {
+    } else if (/되감[기아을었를는도만 ]*$/.test(left) || /^\s*(?:번|회)(?:이나|나|을|만|씩)?\s*되감/u.test(right)) {
+      if (n !== state.rewind_uses_run) return false;
+    } else if (/연속\s*$/.test(left) || /^\s*(?:(?:번|회|판)\s*)?연속/.test(right)) {
       if (!streak.has(n) || (/붕괴|무너/.test(left + right) && state.streak_collapse !== n) ||
           (/성공|성사/.test(left + right) && state.streak_success !== n)) return false;
-    } else if (/되감[기아을었 ]*$/.test(left)) {
-      if (n !== state.rewind_uses_run) return false;
     } else if (/^\s*(번|회)/.test(right)) {
-      const map = { magnet:'자석|자성', ice:'얼음|열기', hollow:'속을|속이|파내', living:'동물|생물', conceal:'은폐|천을|덮개' };
-      for (const [tag, pattern] of Object.entries(map)) {
-        if (new RegExp(pattern).test(left) && state.tag_uses_act[tag] !== n) return false;
+      // Prefer an explicit preceding tag. Otherwise handle e.g. "세 번이나 자석을".
+      const words = Object.values(tagMentions).some(re => re.test(left)) ? left : right;
+      for (const [tag,re] of Object.entries(tagMentions)) {
+        if (re.test(words) && (state.tag_uses_act[tag] ?? 0) !== n) return false;
       }
     }
   }

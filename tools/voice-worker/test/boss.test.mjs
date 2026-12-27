@@ -120,6 +120,20 @@ test('output must be one STOP candidate with closed schema and a short, bounded 
   assert.equal((await run(t).send(s,()=>{throw Error('private');})).status,502);
 });
 
+test('Korean counts bind to their subject even when another field contains the same number',async t=>{
+  for (const line of ['두 번이나 자석을 썼군.', '되감기를 한 번 썼군.', '두 번 연속 성사라니.',
+    '자석을 2번, 얼음을 1번 쓰다니.', '의심은 45퍼센트야. 빚이 120골드 줄었군.',
+    '빚은 640골드군. 의심이 15% 올랐지.', '한 번 쓴 얼음은 어디 갔지?'])
+    assert.ok(safeLine(line,s),line);
+  for (const line of ['세 번이나 자석을 썼군.', '되감기를 2회 썼군.', '세 번 연속 성사라니.',
+    '2번이나 되감다니.', '두 번 쓴 얼음이군.', '자석 2번, 얼음 2번이군.', '빚은 640만 골드군.']) {
+    assert.ok(!safeLine(line,s),line);
+    const r=await run(t,voiceBindings).send(s,response('raise_stake',1,line),talking);
+    assert.equal(r.headers.get('X-RS-Cue'),null);
+    await checkReply(r,'raise_stake',1,true);
+  }
+});
+
 test('unsafe, duplicate, inconsistent or ungrounded lines are discarded independently from the legal action',async t=>{
   for(const line of ['빚은 640골드지.','빚이 120골드 줄었군.','의심이 45퍼센트군.','자석을 두 번 썼지.',
     '자석을 2번 썼군.','되감기 1회.','얼음은 한 번.','두 연속 성사라니.','이번엔 내 차례야.','이번 판은 내가 정하지.'])
