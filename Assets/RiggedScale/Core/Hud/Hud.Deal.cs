@@ -188,18 +188,28 @@ namespace RiggedScale.Core
 
         // ───── 배치 ─────
 
+        // 일반 시점의 눈금판은 화면 가운데에서 좌우 약 100 단위를 차지한다.
+        // 가로 폭이 부족하면 확대 단추만 반대쪽에 둔다. 확대 중에도 같은 자리를 유지한다.
+        const float DialMargin = 112f;
+        float PlacementMenuX { get { return w - Edge - 330f - 128f; } }
+        bool SplitControls { get { return PlacementMenuX - 192f < w * .5f + DialMargin; } }
+
         void Placement()
         {
             float t = rc.StateTime, come = V3.Step(0f, 0.28f, t), y = ShelfY + 170f * (1f - come);
             FirstTip();
             bool grid = v.drag != null && v.drag.Carried;
             float notesEnd = grid || rc.Rush != null ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t);
-            if (!grid && rc.Rush != null) RushHelp(notesEnd + 14f);
-            else if (!grid) DeskTip(notesEnd + 6f);
-            float menuX = w - Edge - 330f - 128f;
+            // 좁은 창에서 첫 안내와 추천 버튼이 손님의 눈과 시가를 가리지 않게 한다.
+            float belowFace = w < 1440f ? 278f : 0f;
+            if (!grid && rc.Rush != null) RushHelp(Math.Max(notesEnd + 14f, belowFace));
+            else if (!grid) DeskTip(Math.Max(notesEnd + 6f, belowFace));
+            float menuX = PlacementMenuX;
             Button(menuX, Edge, 116f, 66f, "메뉴", Look.Plain, HudAct.Pause, size: 24f);
-            Button(menuX - 192f, Edge, 180f, 66f, v.panZoom ? "전체 보기" : "접시 확대",
-                Look.Plain, HudAct.PanView, key: "Z", size: 23f);
+            float zoomX = SplitControls ? Edge + PlateW + 12f : menuX - 192f;
+            float zoomW = SplitControls ? Math.Min(180f, Math.Max(78f, w * .5f - DialMargin - zoomX)) : 180f;
+            string zoom = zoomW < 148f ? (v.panZoom ? "전체" : "확대") : (v.panZoom ? "전체 보기" : "접시 확대");
+            Button(zoomX, Edge, zoomW, 66f, zoom, Look.Plain, HudAct.PanView, key: "Z", size: 23f);
             float left = Edge, right = w - Edge;
             const float askW = 176f, bellW = 224f;
             Ask(left, y, askW);
@@ -439,7 +449,7 @@ namespace RiggedScale.Core
         void LimitClock(float left, float total)
         {
             left = Math.Max(0f, left);
-            float cx = v.panZoom ? w - Edge - 714f : w * 0.5f;
+            float cx = v.panZoom && !SplitControls ? w - Edge - 714f : w * 0.5f;
             float cy = v.panZoom ? Edge + 42f : 206f, k = left / Math.Max(0.1f, total), beat = 1f - (left - (float)Math.Floor(left));
             Ink c = Ink.Mix(Red, Gold, k);
             g.Ring(cx, cy, 42f, 42f, Black.Fade(0.6f));

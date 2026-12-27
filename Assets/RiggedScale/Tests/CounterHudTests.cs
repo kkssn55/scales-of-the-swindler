@@ -12,6 +12,86 @@ namespace RiggedScale.Core.Tests
             new[] { 800, 450 }, new[] { 1024, 768 }, new[] { 1920, 1080 }
         };
 
+        [TestCase(800, 600, true)]
+        [TestCase(1024, 768, false)]
+        [TestCase(1280, 1024, false)]
+        [TestCase(1280, 800, true)]
+        [TestCase(1280, 720, false)]
+        [TestCase(844, 390, true)]
+        public void PlacementControlsLeaveTheEntireDialVisible(int width, int height, bool touch)
+        {
+            var rc = S2.FullCampaign();
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            var bad = RiggedScale.Tests.HudLint.Look(rc, new[] { width, height }, (v, h) => v.touch = touch,
+                1f, out var hud, out var view);
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            var zoom = hud.g.hits.Single(hit => hit.on && hit.act == HudAct.PanView);
+            var menu = hud.g.hits.Single(hit => hit.on && hit.act == HudAct.Pause);
+            Assert.GreaterOrEqual(zoom.w, 76f);
+            Assert.Less(zoom.x + zoom.w, menu.x);
+            foreach (var button in new[] { zoom, menu })
+            {
+                for (int i = -15; i <= 15; i++)
+                {
+                    var tick = ScaleDial.Point(i, ScaleDial.OuterRadius);
+                    var at = view.project(new Vec3f(tick.x, tick.y, ScaleDial.DialZ));
+                    Assert.True(button.x + button.w < at.x - 5f || button.x > at.x + 5f,
+                        button.act + " covers dial at " + i + " degrees");
+                }
+            }
+            if (width * 9 >= height * 16)
+            {
+                Assert.AreEqual(view.w - 666f, zoom.x, .01f);
+                Assert.AreEqual(180f, zoom.w);
+            }
+            view.panZoom = true;
+            hud.Build(view, .1f);
+            var back = hud.g.hits.Single(hit => hit.on && hit.act == HudAct.PanView);
+            Assert.AreEqual(zoom.x, back.x);
+            Assert.AreEqual(zoom.w, back.w);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void NarrowWindowKeepsTheFirstHintBelowTheLendersFace(bool rush)
+        {
+            var rc = S2.FullCampaign();
+            if (rush) rc.StartRush(new RushRun());
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            var bad = RiggedScale.Tests.HudLint.Look(rc, new[] { 800, 600 }, (v, h) => v.touch = true,
+                1f, out var hud, out _);
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            var hint = hud.g.draws.First(t => t.text != null && t.text.StartsWith(rush ? "남은 소품" : "1/5"));
+            Assert.GreaterOrEqual(hint.y - hint.h, 270f);
+            if (rush)
+            {
+                var assist = hud.g.hits.Single(hit => hit.on && hit.act == HudAct.Assist);
+                Assert.Less(assist.y + assist.h, 470f, "leave room for the weights");
+            }
+        }
+
+        [Test]
+        public void ShakyHandClockDoesNotCoverTheZoomButtonOnATablet()
+        {
+            var rc = S2.Campaign();
+            for (int i = 0; i < 2; ++i)
+            {
+                S2.ForfeitToSettlement(rc, 0);
+                S2.NextAct(rc);
+                S2.ToPlacement(rc);
+            }
+            Assert.Greater(rc.PlacementLimitSec, 0f);
+            rc.Tick(.6f); // Let the bag finish sliding up before checking hit boxes.
+            var bad = RiggedScale.Tests.HudLint.Look(rc, new[] { 1024, 768 }, (v, h) => v.panZoom = true,
+                1f, out var hud, out _);
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            var timer = hud.g.draws.First(t => t.kind == HudKind.Ring && t.w == 42f);
+            foreach (var button in hud.g.hits.Where(hit => hit.act == HudAct.PanView || hit.act == HudAct.Pause))
+                Assert.True(timer.x + timer.w < button.x || timer.x - timer.w > button.x + button.w);
+        }
+
         [Test]
         public void EditingKeepsTheHeldItemAndRespectsManualWideUntilTheNextPlacement()
         {
