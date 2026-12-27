@@ -167,6 +167,27 @@ class Recordings(unittest.TestCase):
         worker = json.loads((self.out / 'worker-profile.json').read_text(encoding='utf8'))
         self.assertEqual(worker['speakers']['lender']['voice_id'], self.approved['lender']['voice_id'])
 
+    def test_sweep_requires_every_verdict_voice_not_just_an_ending(self):
+        lines = ['VOICE|pack|qa|installed|' + voice.digest(voice.SOURCE.read_bytes())]
+        for deal in range(1, 21):
+            boss = voice.SPEAKERS[(deal - 1) // 4]
+            for phase, cue in [('DealIntro', boss + '_intro_first'),
+                               ('CollapseJudge', boss + '_judge_success')]:
+                serial = len(lines)
+                row = f'{serial}|{deal}|{phase}|Running|{serial}|{cue}'
+                lines.extend([f'VOICE|caption|{row}', f'VOICE|play|{row}|installed|24000|24000|True'])
+            lines.append(f'RS|CollapseJudge,{serial},1600,900,1,{deal},Open,Success,None,0,0,0,Running,0,0,0,0,0')
+        serial = len(lines)
+        row = f'{serial}|20|ActSettlement|Running|{serial}|narrator_ending_paid'
+        lines.extend([f'VOICE|caption|{row}', f'VOICE|play|{row}|installed|24000|24000|True',
+                      f'RS|ActSettlement,{serial},1600,900,1,20,Open,Success,Paid,0,0,0,Running,0,0,0,0,0'])
+        self.assertEqual(check_play(lines, sweep=True)[0]['play_count'], 41)
+        with self.assertRaisesRegex(ValueError, 'all 20 judge'):
+            check_play([s for s in lines if not (s.startswith('VOICE|play') and
+                        '|20|CollapseJudge|' in s)], sweep=True)
+        with self.assertRaisesRegex(ValueError, 'twenty successes'):
+            check_play([s.replace('20,Open,Success,', '20,Open,Forfeit,') for s in lines], sweep=True)
+
     def test_log_checker_catches_bell_races_and_rejects_mock_jury_evidence(self):
         header = 'VOICE|pack|qa|installed|' + voice.digest(voice.SOURCE.read_bytes())
         caption = 'VOICE|caption|1|1|Placement|Inspection|1|narrator_tutorial_ready'

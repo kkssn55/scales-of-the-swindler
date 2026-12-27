@@ -9,7 +9,7 @@ import sys
 from voice import SOURCE, SPEAKERS, catalog, digest, require
 
 
-def verify(lines, full=False, jury=False):
+def verify(lines, full=False, jury=False, sweep=False):
     cues = {x['line_id']: x for x in catalog()}
     captions, plays, current = {}, {}, None
     starts, states, outcomes, endings = {}, {}, {}, set()
@@ -81,7 +81,7 @@ def verify(lines, full=False, jury=False):
         state = states.get(int(p[2]))
         if p[4] == 'Placement' and ((p[2], p[3]) in bells or (state and state[0] == 'Countdown')):
             failed.append(p[7] + ' played on the bell frame ' + p[2])
-    if full or jury:
+    if full or jury or sweep:
         require(states and min(states.values(), key=lambda s: s[1])[1] == 1, 'Need -rs-observe from the beginning')
         require(set(starts) == set(range(1, 21)), 'Expected all 20 introductions')
         require(set(outcomes) == set(range(1, 21)), 'Expected all 20 judgment screens')
@@ -91,6 +91,13 @@ def verify(lines, full=False, jury=False):
             for category in ('intro', 'judge'):
                 require(any(cues[p[7]]['speaker'] == boss and cues[p[7]]['category'] == category
                             for p in plays.values()), f'Missing {boss} {category} playback')
+    if sweep:
+        require(endings == {'Paid'} and all(value == 'Success' for value in outcomes.values()),
+                'Sweep needs twenty successes and a paid ending')
+        for category in ('intro', 'judge'):
+            spoken = {int(p[3]) for p in plays.values() if cues[p[7]]['category'] == category and
+                      cues[p[7]]['speaker'] == SPEAKERS[(int(p[3]) - 1) // 4]}
+            require(spoken == set(range(1, 21)), f'Expected the right boss to play at all 20 {category} cues')
     require(not failed, ', '.join(failed))
     summary = dict(pack=pack, caption_count=len(captions), play_count=len(plays),
                    intro_count=len(starts), outcomes=outcomes, endings=sorted(endings), numeric=live,
@@ -110,10 +117,11 @@ def main():
     parser.add_argument('log', type=Path)
     parser.add_argument('--full', action='store_true', help='Require 20 deals, the five bosses and a final outcome')
     parser.add_argument('--jury', action='store_true', help='Require a full offline run with approved Resources audio')
+    parser.add_argument('--sweep', action='store_true', help='Require all 20 successful judgments, intros, verdict voices and a paid ending')
     parser.add_argument('--csv', type=Path)
     args = parser.parse_args()
     with args.log.open(encoding='utf-8-sig', errors='replace') as f:
-        summary, table = verify(f, args.full, args.jury)
+        summary, table = verify(f, args.full, args.jury, args.sweep)
     if args.csv:
         with args.csv.open('x', encoding='utf-8-sig', newline='') as f:
             csv.writer(f).writerows(table)

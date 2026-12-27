@@ -14,12 +14,13 @@ namespace RiggedScale.Tests
         [TestCase("caught", 1, Fate.Caught, 2)]
         [TestCase("default", 1, Fate.Defaulted, 12)]
         [TestCase("path1", 1, Fate.Paid, 20)]
+        [TestCase("voice-sweep", 1, Fate.Paid, 20)]
         [TestCase("collector", 1, Fate.Paid, 20)]
         [TestCase("path2", 2, Fate.Paid, 20)]
         [TestCase("path3", 3, Fate.Free, 20)]
         public void VisibleButtonsReachTheEnding(string plan, int cycle, Fate expected, int deals)
         {
-            foreach (int width in new[] { 1600, 1948 })
+            foreach (int width in plan == "voice-sweep" ? new[] { 1600, 1948, 1200 } : new[] { 1600, 1948 })
                 Follow(plan, width, cycle, expected, deals);
         }
 
@@ -40,6 +41,7 @@ namespace RiggedScale.Tests
             var calls = new System.Collections.Generic.HashSet<int>();
             var openings = new System.Collections.Generic.HashSet<int>();
             int serial = -1;
+            var verdicts = new System.Collections.Generic.HashSet<int>();
             string lastEnding = null;
 
             void Frame(float dt = .04f)
@@ -54,6 +56,13 @@ namespace RiggedScale.Tests
                     v.spokenText = null;
                     if (v.spoken?.Category == "intro") openings.Add(rc.DealNumber);
                     if (v.spoken?.Category == "ending") lastEnding = v.spoken.Id;
+                    if (plan == "voice-sweep" && v.spoken?.Category == "judge")
+                    {
+                        Assert.AreEqual(DealState.CollapseJudge, rc.State, action);
+                        Assert.AreEqual(DealOutcome.Success, rc.Result.outcome, action);
+                        Assert.AreEqual(Dialogue.Rival(rc), v.spoken.Speaker, action);
+                        Assert.True(verdicts.Add(rc.DealNumber), action);
+                    }
                 }
                 if (v.spoken != null)
                 {
@@ -144,7 +153,13 @@ namespace RiggedScale.Tests
             }
 
             string folder = Path.Combine(TestContext.CurrentContext.TestDirectory, "plans");
-            foreach (var line in File.ReadLines(Path.Combine(folder, plan + ".txt")))
+            // The normal paid path concedes deal 20. Exercise the devil's successful final
+            // verdict too, without granting inventory, changing the seed or forcing a result.
+            var commands = plan == "voice-sweep"
+                ? File.ReadLines(Path.Combine(folder, "path1.txt")).TakeWhile(s => !s.StartsWith("18 Loot ", StringComparison.Ordinal))
+                    .Concat(File.ReadLines(Path.Combine(folder, "voice-finish.txt")))
+                : File.ReadLines(Path.Combine(folder, plan + ".txt"));
+            foreach (var line in commands)
             {
                 action = line;
                 string[] fields = line.Split(' ');
@@ -220,6 +235,11 @@ namespace RiggedScale.Tests
             Until(() => !rc.InFall);
             Assert.AreEqual(deals, openings.Count, plan + " missing deal introduction");
             Assert.NotNull(lastEnding, plan + " ending");
+            if (plan == "voice-sweep")
+            {
+                Assert.AreEqual(20, verdicts.Count, "Require a successful voice cue at every judgment");
+                Assert.AreEqual("narrator_ending_paid", lastEnding);
+            }
             if (width == 1948 && deals == 20)
                 Assert.Greater(calls.Count, 4, plan + " should speak verdicts as well as settlements");
             if (expected == Fate.Free) Assert.AreEqual("narrator_ending_free", lastEnding);
