@@ -66,7 +66,9 @@ node --test tools/voice-worker/test/*.test.mjs
 dotnet test tests/RiggedScale.Core.Tests -c Release
 ```
 
-### 실기 검수
+### 실제 플레이 로그와 화면 검수
+
+실행 파일에 `-rs-voice-log -rs-observe -logFile voice-run.log`를 추가하고 매번 다른 로그 파일을 쓴다. 제출용 전체 판은 `python3 tools/check_voice_play.py voice-run.log --jury --csv trade-voices.csv`로 대조한다. 개발용 파일 시험은 `--jury` 대신 `--full`로, 한 장면 점검은 두 옵션 없이 실행한다. 숫자 반응을 켠 시험은 `--jury`와 분리한다. 자막을 띄운 뒤 재생을 취소한 항목은 CSV에 재생 프레임이 비어 있다. 로그 검사는 앱의 판단을 검증한다. 별도의 네트워크 차단과 실제 출력 녹화도 필요하다.
 
 1. 깨끗한 프로필의 심사 빌드를 네트워크 차단 상태에서 처음부터 실행한다. 전 구간에서 `-rs-voice-log`로 자막·재생 이벤트를 기록하고 실제 앱 소리도 별도로 녹음한다. `VOICE|pack|navi|resources`를 먼저 확인한다. `VOICE|play`는 AudioSource 시작 보고다. 스피커 출력과 발음은 녹화·청취로 대조한다.
 2. 1막의 첫 배치, 뒷칸, 천을 들추는 검사, 3초 중 감탄사와 심박, 방어·되감기, 전리품·정비·수색을 확인한다. 5막 20거래와 엔딩까지 한 번 이상 완주한다. 오프라인으로는 `VOICE|live`가 없어야 한다.

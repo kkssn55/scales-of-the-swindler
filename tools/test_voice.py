@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import voice
+from check_voice_play import verify as check_play
 
 
 class Recordings(unittest.TestCase):
@@ -165,6 +166,24 @@ class Recordings(unittest.TestCase):
         self.assertNotIn('voice_id', json.dumps(profile))
         worker = json.loads((self.out / 'worker-profile.json').read_text(encoding='utf8'))
         self.assertEqual(worker['speakers']['lender']['voice_id'], self.approved['lender']['voice_id'])
+
+    def test_log_checker_catches_bell_races_and_rejects_mock_jury_evidence(self):
+        header = 'VOICE|pack|qa|installed|' + voice.digest(voice.SOURCE.read_bytes())
+        caption = 'VOICE|caption|1|1|Placement|Inspection|1|narrator_tutorial_ready'
+        play = 'VOICE|play|2|1|Placement|Inspection|1|narrator_tutorial_ready|installed|48000|24000|True'
+        bell = 'VOICE|caption|2|1|Countdown|Inspection|3|lender_inspect_cloth'
+        trace = [header, caption, play]
+        self.assertEqual(check_play(trace)[0]['play_count'], 1)
+        for rows in [trace + [bell], [header, play], trace + [play], trace + [
+                'VOICE|live|2|1|start-origin|2501|1'], [header, caption, play.replace('True', 'False')]]:
+            with self.assertRaises(ValueError):
+                check_play(rows)
+        with self.assertRaisesRegex(ValueError, 'Jury'):
+            check_play(trace, jury=True)
+        safe = [header, caption, bell, 'VOICE|play|3|1|Countdown|Inspection|3|lender_inspect_cloth|installed|18720|24000|True']
+        self.assertEqual(check_play(safe)[0]['play_count'], 1)
+        with self.assertRaisesRegex(ValueError, 'Duration'):
+            check_play(safe[:-1] + [safe[-1].replace('18720', '18721')])
 
     def test_qa_never_ships(self):
         self.wav(self.short)
