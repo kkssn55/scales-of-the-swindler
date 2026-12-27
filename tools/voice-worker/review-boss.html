@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>사기꾼의 저울 · 보스 판단 검수</title>
+<style>
+:root{color-scheme:dark;--back:#101616;--paper:#182121;--line:#344241;--muted:#b2c0bb;--ink:#f4f1e6;--brass:#f2c878;--green:#87dbbc;--red:#ffac90}
+*{box-sizing:border-box}body{margin:0 auto;max-width:1320px;background:var(--back);color:var(--ink);font:15px/1.6 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;padding:26px 32px 32px}h1,h2,p{margin:0}h1{font:700 clamp(25px,3vw,36px)/1.45 serif;letter-spacing:-.035em}h2{font-size:19px;line-height:1.5}
+header,.info,.stack,.filters,.toolbar,.foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header,.info,.toolbar,.foot{justify-content:space-between}.kicker{letter-spacing:.18em;font-size:12px;font-weight:700;color:var(--brass)}.mode{color:var(--brass);border:1px solid #736347;border-radius:6px;padding:5px 11px;font-size:14px}.hint{color:var(--muted);font-size:14px}.notice{font-size:14px;padding:11px 15px;margin:16px 0;border-left:3px solid var(--brass);background:#24251f;color:#ebdfc7}
+.filters{margin:20px 0 14px;gap:8px}button,select,textarea{font:inherit;line-height:1.45;border:1px solid #4b5b58;background:#1a2524;color:var(--ink);border-radius:7px;padding:9px 12px;cursor:pointer;min-height:42px}button:hover,select:hover{border-color:var(--green)}button:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--green);outline-offset:2px}button:disabled{opacity:.45;cursor:default}button[aria-pressed=true],.save{background:var(--brass);color:#30230f;border-color:var(--brass);font-weight:700}.gap{flex:1}.cols{display:grid;grid-template-columns:minmax(265px, .9fr) minmax(440px,2fr);gap:18px;align-items:start}.container{background:var(--paper);border:1px solid var(--line);border-radius:10px;min-width:0;overflow:hidden}.info{padding:13px 16px;border-bottom:1px solid var(--line)}.items{max-height:640px;overflow:auto;padding:0 8px}.row{width:100%;border:1px solid transparent;background:none;text-align:left;border-radius:7px;padding:10px;margin:4px 0;display:block}.row span{display:block}.row small{font-size:13px;color:var(--muted)}.row[aria-current=true]{background:#283935;border-color:#659883}.row .flag,.flag{color:var(--red)}.row .chosen{color:var(--green)}article{padding:18px 22px}.num,pre,code{font-family:ui-monospace,monospace;font-variant-numeric:tabular-nums}code{font-size:13px;overflow-wrap:anywhere}.num{font-size:12px;color:var(--brass)}.facts,.meters,.ruling{display:grid;gap:8px;margin:16px 0;grid-template-columns:repeat(4,1fr)}.fact,.ruling{background:#101918;padding:10px 12px;border-radius:7px}.fact b{display:block;font-size:19px;line-height:1.5}.fact small{color:var(--muted)}.meters{grid-template-columns:repeat(3,1fr);gap:20px}.meters label span{float:right;color:var(--green)}meter{display:block;appearance:none;width:100%;height:7px;margin-top:8px;background:var(--line);border-radius:4px}meter::-webkit-meter-bar{background:var(--line);border:0}meter::-webkit-meter-optimum-value{background:var(--green);border-radius:4px}.ruling{grid-template-columns:1fr auto;gap:4px 20px;align-items:center;padding:14px 16px;border-left:3px solid var(--green)}.ruling strong{font-size:19px;color:var(--green)}.speech{font:600 21px/1.6 serif;overflow-wrap:anywhere;margin:5px 0 8px;grid-column:1/-1}.ruling .hint{grid-column:1/-1;overflow-wrap:anywhere}.subtle{font-size:13px;color:var(--muted)}summary{cursor:pointer;color:var(--muted);padding:4px 0}pre{max-height:245px;overflow:auto;font-size:13px;background:#0d1514;color:#adddcc;border-radius:6px;padding:10px 14px}textarea{width:100%;display:block;resize:vertical;cursor:text;margin-top:9px;min-height:70px;overflow-wrap:anywhere}.foot{padding-top:16px}.toolbar{padding:13px 16px;border-top:1px solid var(--line)}.stack{gap:8px}.annotate{border-top:1px solid var(--line);padding-top:14px;margin-top:12px}#empty{padding:26px}#state{overflow-wrap:anywhere}.count{font-weight:600;color:var(--green)}select{max-width:100%}
+@media(max-width:800px){body{padding:18px 14px}.cols{grid-template-columns:1fr}.items{max-height:176px}.facts{grid-template-columns:repeat(2,1fr)}.gap{display:none}article{padding:15px}.ruling{display:block}.ruling strong,.ruling code{display:block}.ruling .hint{margin:6px 0}.meters{gap:10px}.filters button,select{font-size:14px}.toolbar,.info{padding:10px 14px}.header{gap:6px}.stack{gap:5px}.hint{font-size:13px}.speech{font-size:19px}.meters label{font-size:13px}}
+@media(max-width:385px){.meters{grid-template-columns:1fr}.toolbar{gap:5px}.toolbar button{font-size:13px}button{padding:9px}}
+</style>
+<header><div><div class="kicker">사기꾼의 저울　/　컴:온 AI 부문</div><h1>보스 판단 검수</h1></div><strong class="mode" id="mode"></strong></header>
+<p class="notice" id="notice"></p>
+<div class="filters" role="group" aria-label="보스 선택" id="filters">
+<span class="gap"></span>
+<select aria-label="조건 유형" id="filter"><option value="all">모든 제안</option><option value="file">파일 폴백</option><option value="stake">판돈</option><option value="time">시간</option><option value="pressure">의심과 감시</option><option value="none">변경 없음</option><option value="pending">미검수</option></select>
+</div>
+<main class="cols">
+<section class="container"><div class="info"><strong>상태 표본</strong><span id="total" class="hint"></span></div><div id="rows" class="items"></div></section>
+<section class="container" id="sheet">
+<div class="info"><div><div class="num" id="id"></div><h2 id="title"></h2></div><span id="status" class="hint"></span></div>
+<article>
+<div id="state" class="hint"></div>
+<div class="facts" id="facts"></div>
+<p id="tags"></p>
+<div id="meters" class="meters"></div>
+<div class="ruling"><strong id="action"></strong><code id="wire"></code><p class="speech" id="quote"></p><p id="source" class="hint"></p><p id="reason" class="hint"></p></div>
+<details><summary>거래 상태 17개 필드 보기</summary><pre id="json"></pre></details>
+<div class="annotate">
+<div class="toolbar" style="padding:0;border:0"><strong>검수 메모</strong><select id="grade" aria-label="검수 결과"><option value="">미검수</option><option>통과</option><option>대사 재검토</option><option>행동 재검토</option><option>폴백 확인</option></select></div>
+<textarea maxlength="800" id="note" rows="2" aria-label="검수 메모" placeholder="수치나 말투, 행동과 대사의 일치 여부를 기록하세요."></textarea>
+</div>
+</article>
+<div class="toolbar"><button id="prev">이전 항목</button><span class="hint" id="position" aria-live="polite"></span><button id="next">다음 항목</button></div>
+</section><section id="empty" class="container" hidden>선택한 조건에 맞는 표본이 없습니다.</section>
+</main>
+<div class="foot"><div><div class="count" id="count"></div><div class="hint">메모는 이 탭에서만 유지됩니다. 닫기 전에 저장하세요. 외부 전송은 없습니다.</div></div><button class="save" id="export">검수 메모 저장</button></div>
+<script id="report" type="application/json">__SCALES_BOSS_REVIEW__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),{summary,rows}=JSON.parse($('report').textContent);
+const mock=summary.mode==='offline_protocol_only';
+const names=['고리대금업자','맹인 감정사','밀수선장','광신도','악마'];
+const tags={magnet:'자석',ice:'얼음과 열',hollow:'속이 빈 물건',living:'생물',conceal:'덮개',none:'없음'};
+const result={success:'성사',collapse:'불성사',narrow_success:'아슬아슬한 성사',caught:'적발'};
+const emotions={calm:'차분함',mocking:'조롱',threatening:'협박',furious:'격노',pleased:'만족',suspicious:'의심'};
+let act=0,selection=[],index=0,active;
+const notes=new Map(),read=id=>notes.get(id)||{grade:'',note:''};
+const label=(id,s)=>$(id).textContent=s;
+label('mode',mock?'오프라인 검증 · 외부 호출 0회':'비공개 프록시 · 운영 로그 확인 필요');
+label('notice',mock?'모델 응답은 기존 녹음 대본의 첫 문장과 고정 행동으로 대체했습니다. 이 표에서는 상태 전달, 상한, 자막 폴백을 검토할 수 있습니다. 실제 Gemini 대사 품질과 음성은 검수 전입니다.':'비공개 프록시의 응답입니다. 사용 모델과 비용은 운영 로그에서 확인하세요. 제안은 게임에서 한 번 더 검사되고 음성은 이 표에 포함되지 않습니다.');
+function action(r){
+ const v=r.magnitude*10;
+ return {raise_stake:'판돈 +'+v+'%',lower_stake:'판돈 −'+v+'%',watch_tag:tags[r.state.dominant_tag]+' 감시 · 의심 +10',
+  mercy:'자비 · 의심 −10',shorten_countdown:'시간 2.7초',extend_countdown:'시간 3.3초 · 보상 −5%',
+  suspicion_pressure:r.state.act===5&&r.state.deals_left_act>0?'의심 가중 · 최대 1.8배':'의심 증가량 1.3배',none:'조건 변경 없음'}[r.action]||'응답 없음';
+}
+const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
+const tagList=s=>Object.entries(s.tag_uses_act).map(([k,n])=>tags[k]+' '+n+'회').join(' · ')||'기록 없음';
+function matches(r) {
+ if(act&&r.state.act!==act)return false;
+ switch($('filter').value) {
+  case 'file':return r.file_fallback;
+  case 'pending':return !read(r.id).grade;
+  case 'stake':return r.action.endsWith('_stake');
+  case 'time':return r.action.endsWith('_countdown');
+  case 'pressure':return ['mercy','watch_tag','suspicion_pressure'].includes(r.action);
+  case 'none':return r.action==='none';
+  default:return true;
+ }
+}
+function drawList(){
+ const list=$('rows');list.replaceChildren();
+ selection.forEach((r,i)=>{
+  const b=make('button',null,'row');
+  b.append(make('small',r.id+' · '+names[r.state.act-1]),make('span',r.title),
+    make('small',(read(r.id).grade?read(r.id).grade+' · ':'')+action(r)+(r.file_fallback?' · 파일':''),r.file_fallback?'flag':read(r.id).grade?'chosen':''));
+  b.onclick=()=>show(i);list.append(b);
+ });
+ label('total',selection.length+' / '+rows.length+'건');
+}
+function show(i,scroll=true){
+ index=i;active=selection[index];
+ $('sheet').hidden=!active;$('empty').hidden=!!active;
+ if(!active)return;
+ Array.from($('rows').children).forEach((n,j)=>{n.setAttribute('aria-current',String(i===j));if(scroll&&i===j){
+  const p=$('rows'),a=n.getBoundingClientRect(),b=p.getBoundingClientRect();
+  if(a.top<b.top||a.bottom>b.bottom)p.scrollTop+=a.top-b.top-6;
+ }});
+ const r=active,s=r.state;
+ label('id',r.id+'　·　'+s.act+'막 '+r.deal+'번째 거래');
+ label('title',names[s.act-1]+' · '+r.title);
+ label('status',r.status===200?(r.file_fallback?'대사 폐기 · 파일 폴백':'응답 통과'):r.status?'HTTP '+r.status:'미수신');
+ $('status').className=r.file_fallback?'flag':'hint';
+ label('state',result[s.last_outcome]+'　·　되감기 '+s.rewind_uses_run+'회　·　반격 '+(s.counter_active?'발동':'없음')+'　·　남은 거래 '+s.deals_left_act+'건');
+ $('facts').replaceChildren();
+ const delta=x=>(x>0?'+':'')+x;
+ for(const [k,v,d] of [['남은 빚',s.debt_g+'G','변동 '+delta(s.debt_delta_last)+'G'],['의심',s.suspicion+'%','변동 '+delta(s.suspicion_delta_last)+'%p'],['연속 성사',s.streak_success+'건','현재 기록'],['연속 붕괴',s.streak_collapse+'건','물리 붕괴']]){
+   const n=make('div',null,'fact');n.append(make('small',k),make('b',v),make('small',d));$('facts').append(n);
+ }
+ label('tags','사용 수법　'+tagList(s)+'　/　최빈 수법　'+tags[s.dominant_tag]);
+ $('meters').replaceChildren();
+ for(const [key,labelText] of [['greed','탐욕'],['caution','신중함'],['variety','다양성']]){
+  const n=make('label',labelText),v=s.player_style[key],m=make('meter');m.value=v;m.min=0;m.max=1;
+  n.append(make('span',Math.round(v*1000)/10+'%'),m);$('meters').append(n);
+ }
+ label('action',action(r));label('wire',r.action?r.action+' × '+r.magnitude:'');
+ label('quote',r.file_fallback?'기본 판정 대사로 돌아갑니다.':r.line_ko?'“'+r.line_ko+'”':'검수할 대사가 없습니다.');
+ label('source',mock?'출처　녹음 대본 발췌 · '+r.source_line:'출처　프록시 응답 · 음성 미포함');
+ label('reason',r.emotion?'감정　'+emotions[r.emotion]+'　/　내부 사유　'+r.reason_tag:'응답을 확인하세요.');
+ label('json',JSON.stringify(s,null,2));
+ $('grade').value=read(r.id).grade;$('note').value=read(r.id).note;
+ $('prev').disabled=i===0;$('next').disabled=i===selection.length-1;
+ label('position',(i+1)+' / '+selection.length);
+}
+function refresh(){
+ for(const b of $('filters').querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.value===act));
+ selection=rows.filter(matches);drawList();show(0);$('rows').scrollTop=0;
+}
+['전체',...names].forEach((name,i)=>{const b=make('button',name);b.value=i;b.onclick=()=>{act=i;refresh()};$('filters').insertBefore(b,$('filters').querySelector('.gap'))});
+function count(){label('count','검수 표시 '+[...notes.values()].filter(n=>n.grade).length+' / '+rows.length+'건')}
+function remember(){if(!active)return;notes.set(active.id,{grade:$('grade').value,note:$('note').value});count()}
+$('filter').onchange=refresh;$('prev').onclick=()=>show(index-1);$('next').onclick=()=>show(index+1);
+$('note').oninput=remember;$('grade').onchange=()=>{remember();if($('filter').value==='pending'){refresh()}else{drawList();show(index)}};
+$('export').onclick=()=>{
+ const a=make('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({mode:summary.mode,notes:rows.map(r=>({id:r.id,...read(r.id)}))},null,2)],{type:'application/json'}));
+ a.download='Boss-review-notes.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+};
+refresh();count();
+</script>
+</html>

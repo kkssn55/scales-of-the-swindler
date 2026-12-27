@@ -121,6 +121,9 @@ export function saveReview(path, result) {
   const csv=[keys,...rows.map(row=>keys.map(k=>row[k]))].map(r=>r.map(cell).join(',')).join('\r\n');
   writeFileSync(join(path,'Review-50.csv'),'\ufeff'+csv+'\r\n');
   writeFileSync(join(path,'Review-50.json'),JSON.stringify({summary,rows},null,2)+'\n');
+  const shell=readFileSync(new URL('./review-boss.html',import.meta.url),'utf8');
+  const data=JSON.stringify({summary,rows}).replaceAll('<','\\u003c').replaceAll('>','\\u003e').replaceAll('&','\\u0026');
+  writeFileSync(join(path,'Review-50.html'),shell.replace('__SCALES_BOSS_REVIEW__',()=>data));
   writeFileSync(join(path,'States-50.jsonl'),rows.map(r=>JSON.stringify(r.state)).join('\n')+'\n');
 }
 

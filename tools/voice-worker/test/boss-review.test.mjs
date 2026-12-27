@@ -43,6 +43,10 @@ test('50 prompts use the Worker and ledger without a live provider, including a 
   assert.equal(csv.trim().split('\r\n').length,51);
   const json=readFileSync(join(dir,'Review-50.json'),'utf8');
   assert.deepEqual(JSON.parse(json),{summary,rows});
+  const html=readFileSync(join(dir,'Review-50.html'),'utf8');
+  assert.deepEqual(JSON.parse(html.split('type="application/json">')[1].split('</script>')[0]),{summary,rows});
+  assert.ok(!html.includes('__SCALES_BOSS_REVIEW__')&&!html.includes('https://'));
+  assert.match(html,/default-src 'none'/);
   for(const key of ['systemInstruction','no-network','x-goog-api-key','X-RS-Device','GEMINI_API_KEY'])
     assert.ok(!json.includes(key)&&!csv.includes(key));
   assert.ok(readFileSync(join(dir,'States-50.jsonl'),'utf8').trim().split('\n').every(line=>readState(line)));
