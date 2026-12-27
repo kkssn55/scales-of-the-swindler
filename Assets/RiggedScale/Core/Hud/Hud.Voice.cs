@@ -26,8 +26,8 @@ namespace RiggedScale.Core
                 v.liveAvailable, v.liveAvailable ? "" : "이 빌드에서는 파일 음성과 자막만 사용합니다", size: 28f);
             g.Text("목소리를 꺼도 대사 자막은 표시됩니다.", cx, y + 425f, 24f, Ivory, HudAlign.Center);
             string detail = !v.liveAvailable ? "이 빌드는 오프라인으로 동작합니다." : !setting.Online ?
-                "실시간을 켜면 거래 결과의 수치만 서버에 보냅니다." :
-                "거래 결과만 음성으로 받습니다. 연결이 늦어도 게임은 계속됩니다.";
+                "서버에 거래 수치와 임의 설치 번호, 빌드와 기기 종류를 보냅니다." :
+                "실시간을 끄면 전송 없이 파일 음성과 자막만 사용합니다.";
             g.Text(detail, cx, y + 463f, 22f, Muted, HudAlign.Center);
             Button(cx - 185f, y + 505f, 370f, 76f, "메뉴로", Look.Gold, HudAct.VoicePanel, key: "Esc", size: 28f);
         }
@@ -73,11 +73,19 @@ namespace RiggedScale.Core
             bool shop = rc.ShopOpen && !rc.LootOpen;
             bool board = rc.State == DealState.Placement;
             bool duel = rc.State == DealState.Countdown;
+            bool ledger = rc.State == DealState.ActSettlement;
             float size = shortCall ? 30f : v.touch ? 28f : 26f;
             float name = HudFonts.Width(HudFont.Sans, line.Name, 22f) + 36f;
             float max = Math.Min(w - 60f, shop ? Math.Max(575f, w * .49f) : board ? 910f : 1120f);
             if (v.panZoom && board) max = Math.Min(max, w - 432f);
             float pad = 20f;
+            if (ledger)
+            {
+                // The two panels, stamp and Continue button animate in separately. Keep the
+                // caption still in the margin reserved above the ledger, from the first frame.
+                max = w - 36f;
+                size = Math.Min(size, (max - name - 2f * pad - 3f) / HudFonts.Width(HudFont.Sans, text, 1f));
+            }
             float width = Math.Min(max, HudFonts.Width(HudFont.Sans, text, size) + name + 2f * pad + 2f);
             if (width < name + 120f) width = name + 120f;
             WrapDialogue(text, size, width - 2f * pad - name);
@@ -86,15 +94,15 @@ namespace RiggedScale.Core
             float height = Math.Max(54f, phraseCount * dy + 18f);
             float middle = shop ? 18f + width * .5f :
                 board && v.panZoom ? (w + 360f) * .5f :
-                duel ? w * .36f : w * .5f;
-            float top = rc.State == DealState.DealIntro ? h - height - 18f :
-                board ? h - 199f - height : duel ? 172f :
+                duel ? w * .185f : w * .5f;
+            float top = ledger ? 8f : rc.State == DealState.DealIntro ? h - height - 18f :
+                board ? h - 199f - height : duel ? h - 209f - height :
                 shop ? 129f : rc.State == DealState.CollapseJudge ? 22f : h - height - 21f;
             float cx = Math.Max(16f, Math.Min(w - width - 16f, middle - width * .5f));
             float x = cx, y = top;
             float best = float.MaxValue;
             // Prefer the same anchor on consecutive frames. Try free bands before any occupied one.
-            for (int side = 0; side < 3 && best > 0f; side++)
+            for (int side = 0; !ledger && side < 3 && best > 0f; side++)
             {
                 float testX = side == 0 ? cx : side == 1 ? 18f : w - 18f - width;
                 for (int i = -1; i <= 12; i++)

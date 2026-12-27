@@ -16,6 +16,13 @@ namespace RiggedScale
         int voiceSerial = -1;
         float voiceDip = 1f;
         UnityWebRequest pendingFile;
+        VoiceLine queuedLine;
+        AudioClip queuedClip;
+        string queuedSource;
+        int queuedSerial;
+        bool queuedTemporary;
+        double queuedStart = -1;
+        string packCast;
 
         public VoiceLine CurrentLine => director.Current;
         public bool Speaking => dialogueSource != null && dialogueSource.isPlaying;
@@ -25,7 +32,7 @@ namespace RiggedScale
         sealed class PackHeader
         {
             public int schema = 0, count = 0;
-            public string source = "", lang = "", catalog = "";
+            public string source = "", lang = "", catalog = "", cast = "";
             public bool Matches()
             {
                 bool valid = source == "navi";
@@ -62,6 +69,7 @@ namespace RiggedScale
 #endif
                 var pack = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<PackHeader>(json);
                 view.voiceReady = pack != null && pack.Matches();
+                packCast = view.voiceReady ? pack.cast : null;
                 if (logVoice) Debug.Log("VOICE|pack|" + (view.voiceReady ? pack.source : "subtitles") +
                     "|" + (localPack ? "installed" : "resources") + "|" + Dialogue.CatalogHash);
             }
@@ -111,6 +119,7 @@ namespace RiggedScale
 
         void ReleaseDialogue()
         {
+            ClearQueue();
             if (pendingFile != null)
             {
                 pendingFile.Abort();
@@ -170,12 +179,12 @@ namespace RiggedScale
                         rc.State + "|" + rc.Phase + "|" + voiceSerial + "|" + view.spoken.Id);
                     if (VoicePermitted(voiceSerial))
                     {
-                        bool handled = false;
-                        TryReaction(view.spoken, voiceSerial, ref handled);
-                        if (!handled && view.voiceReady) StartCoroutine(PlayRecording(view.spoken, voiceSerial));
+                        if (!TryReaction(view.spoken, voiceSerial) && view.voiceReady)
+                            StartCoroutine(PlayRecording(view.spoken, voiceSerial));
                     }
                 }
             }
+            TickReaction();
             dialogueSource.volume = view.voice.Gain;
             // Preserve the dedicated heartbeat/rewind bus, 1 kHz filter and the stamp's silence.
             float target = Speaking && view.voice.Gain > 0f ? .68f : 1f;
@@ -191,7 +200,7 @@ namespace RiggedScale
                 ResourceRequest task = Resources.LoadAsync<AudioClip>(line.Resource);
                 yield return task;
                 if (!VoicePermitted(serial)) yield break;
-                PlayVoice(line, serial, task.asset as AudioClip, false, "resources");
+                QueueVoice(line, serial, task.asset as AudioClip, false, "resources");
                 yield break;
             }
 #if UNITY_STANDALONE || UNITY_EDITOR
@@ -204,9 +213,59 @@ namespace RiggedScale
                 if (pendingFile == task) pendingFile = null;
                 if (!VoicePermitted(serial) || task.result != UnityWebRequest.Result.Success) yield break;
                 var clip = DownloadHandlerAudioClip.GetContent(task);
-                PlayVoice(line, serial, clip, true, "installed");
+                QueueVoice(line, serial, clip, true, "installed");
             }
 #endif
+        }
+
+        // Unity may resume a file/web coroutine before Update processes the bell, a rewind or a pause.
+        // Do not let even a single mixer buffer of stale dialogue enter the countdown.
+        void QueueVoice(VoiceLine line, int serial, AudioClip clip, bool temporary, string source, double started = -1)
+        {
+            if (clip == null) return;
+            if (!VoicePermitted(serial))
+            {
+                if (temporary) Destroy(clip);
+                return;
+            }
+            ClearQueue();
+            queuedClip = clip;
+            queuedLine = line;
+            queuedSerial = serial;
+            queuedSource = source;
+            queuedTemporary = temporary;
+            queuedStart = started;
+        }
+
+        void ClearQueue()
+        {
+            if (queuedTemporary && queuedClip != null) Destroy(queuedClip);
+            queuedClip = null;
+            queuedLine = null;
+            queuedSource = null;
+            queuedTemporary = false;
+            queuedStart = -1;
+        }
+
+        void LateUpdate()
+        {
+            PlayQueuedVoice();
+            SaveReaction();
+        }
+
+        void PlayQueuedVoice()
+        {
+            if (queuedClip == null) return;
+            if (queuedStart >= 0 && !Reaction.OnTime(VoiceNow - queuedStart))
+            {
+                LiveLog("late", queuedStart);
+                ClearQueue();
+                return;
+            }
+            var clip = queuedClip;
+            queuedClip = null;
+            PlayVoice(queuedLine, queuedSerial, clip, queuedTemporary, queuedSource);
+            ClearQueue();
         }
 
         void PlayVoice(VoiceLine line, int serial, AudioClip clip, bool temporary, string source)
@@ -222,13 +281,11 @@ namespace RiggedScale
             dialogueSource.clip = clip;
             director.Extend(serial, clip.length + .10f);
             dialogueSource.Play();
+            if (queuedStart >= 0) LiveLog("start-" + source, queuedStart);
             if (logVoice) Debug.Log("VOICE|play|" + Time.frameCount + "|" + rc.DealNumber + "|" + rc.State +
                 "|" + rc.Phase + "|" + serial + "|" + line.Id + "|" + source + "|" + clip.samples + "|" +
                 clip.frequency + "|" + dialogueSource.isPlaying);
         }
 
-        partial void ConfigureReactions();
-        partial void TryReaction(VoiceLine line, int serial, ref bool handled);
-        partial void StopReaction();
     }
 }

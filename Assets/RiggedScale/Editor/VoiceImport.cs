@@ -34,6 +34,7 @@ namespace RiggedScale.EditorTools
     {
         public int callbackOrder => 0;
         const string Pack = VoiceImport.Folder;
+        const string Profile = "Assets/RiggedScale/Resources/VoiceLive.json";
 
         [Serializable]
         sealed class Entry
@@ -53,9 +54,9 @@ namespace RiggedScale.EditorTools
         public void OnPreprocessBuild(BuildReport report)
         {
             bool required = Environment.GetEnvironmentVariable("RIGGEDSCALE_VOICE_REQUIRED") == "1";
-            if (Directory.Exists("Assets/StreamingAssets/Voice"))
+            if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json"))
                 throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
-            if (!Directory.Exists(Pack) && !required)
+            if (!Directory.Exists(Pack) && !required && !File.Exists(Profile))
             {
                 Debug.Log("Voice build check: no recordings installed. Korean subtitles remain available.");
                 return;
@@ -66,13 +67,30 @@ namespace RiggedScale.EditorTools
         [MenuItem("Rigged Scale/Verify Korean voice pack")]
         public static void Verify()
         {
-            if (!File.Exists(Pack + "manifest.json")) throw new BuildFailedException("Missing Korean voice manifest.");
+            if (!File.Exists(Pack + "manifest.json") || new FileInfo(Pack + "manifest.json").Length >= 512 * 1024)
+                throw new BuildFailedException("Missing or invalid Korean voice manifest.");
+            foreach (string file in Directory.GetFiles(Pack, "*", SearchOption.AllDirectories))
+            {
+                string rel = file.Replace('\\', '/');
+                if (rel != Pack + "manifest.json" && !rel.EndsWith(".meta", StringComparison.Ordinal) &&
+                    !rel.EndsWith(".ogg", StringComparison.Ordinal))
+                    throw new BuildFailedException("Unexpected file in the Korean recording directory.");
+            }
             var pack = JsonUtility.FromJson<Manifest>(File.ReadAllText(Pack + "manifest.json"));
             if (pack == null || pack.schema != 1 || pack.source != "navi" || pack.lang != "ko" ||
-                pack.rate != 24000 || pack.catalog != Dialogue.CatalogHash || string.IsNullOrEmpty(pack.cast) ||
+                pack.rate != 24000 || pack.catalog != Dialogue.CatalogHash || !ReactionCache.Hex(pack.cast, 64) ||
                 pack.count != Dialogue.Count || pack.entries == null || pack.entries.Length != pack.count ||
                 Directory.GetFiles(Pack, "*.ogg", SearchOption.AllDirectories).Length != pack.count)
                 throw new BuildFailedException("Missing, test-only or stale Korean voice pack.");
+            if (File.Exists(Profile))
+            {
+                if (new FileInfo(Profile).Length > 2048)
+                    throw new BuildFailedException("Use the generated public VoiceLive.json only.");
+                string config = File.ReadAllText(Profile);
+                var live = JsonUtility.FromJson<ReactionConfig>(config);
+                if (live == null || !live.Matches(config, pack.cast))
+                    throw new BuildFailedException("Unexpected fields, stale template or wrong cast in VoiceLive.json.");
+            }
             using (var hash = SHA256.Create())
             for (int i = 0; i < pack.count; i++)
             {

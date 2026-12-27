@@ -35,12 +35,53 @@ namespace RiggedScale.Tests
                 canReplay = true, landed = 1f, w = width, h = 900f };
             var hud = new Hud();
             string action = plan;
+            var voices = new VoiceDirector();
+            var reactions = new ReactionGate();
+            var calls = new System.Collections.Generic.HashSet<int>();
+            var openings = new System.Collections.Generic.HashSet<int>();
+            int serial = -1;
+            string lastEnding = null;
 
             void Frame(float dt = .04f)
             {
                 v.clock += dt;
                 rc.Tick(dt);
+                voices.Tick(v, dt);
+                if (voices.Serial != serial)
+                {
+                    serial = voices.Serial;
+                    v.spoken = voices.Current;
+                    v.spokenText = null;
+                    if (v.spoken?.Category == "intro") openings.Add(rc.DealNumber);
+                    if (v.spoken?.Category == "ending") lastEnding = v.spoken.Id;
+                }
+                if (v.spoken != null)
+                {
+                    if (!v.spoken.Allowed(rc.State, rc.Phase))
+                        Assert.Fail(action + " leaked " + v.spoken.Id + " into " + rc.State + "/" + rc.Phase);
+                    if (width == 1948 && reactions.TryClaim(rc, v.spoken, out var reaction))
+                    {
+                        Assert.True(calls.Add(rc.DealNumber), action);
+                        Assert.True(rc.State == DealState.ActSettlement ||
+                            rc.State == DealState.CollapseJudge && rc.Result.committed);
+                        Assert.AreEqual(v.spoken.Speaker, reaction.Speaker);
+                        v.spokenText = reaction.Caption;
+                    }
+                }
                 hud.Build(v, dt);
+                if (v.spoken != null && !v.route && !v.coinBook)
+                {
+                    int name = hud.g.draws.FindLastIndex(x => x.kind == HudKind.Text && x.text == v.spoken.Name);
+                    if (name < 1) Assert.Fail(action + " missing caption " + v.spoken.Id);
+                    var band = hud.g.draws[name - 1];
+                    foreach (var hit in hud.g.hits)
+                    {
+                        if (!hit.on || hit.act == HudAct.Block || hit.act == HudAct.None) continue;
+                        float x = hit.x + .5f * hit.w, y = hit.y + .5f * hit.h;
+                        if (x > band.x && x < band.x + band.w && y > band.y && y < band.y + band.h)
+                            Assert.Fail(action + " caption " + v.spoken.Id + " covered " + hit.act + " in " + rc.State);
+                    }
+                }
             }
 
             void Until(Func<bool> ready)
@@ -80,6 +121,7 @@ namespace RiggedScale.Tests
                 {
                     Assert.IsTrue(hit.press || release.Same(hit), action);
                     Assert.IsTrue(HudCommands.Run(v, hit), action);
+                    voices.Action(act);
                 }
                 Frame(.08f);
             }
@@ -91,6 +133,10 @@ namespace RiggedScale.Tests
                 if (rc.State == DealState.Countdown) Until(() => rc.State != DealState.Countdown);
                 if (rc.State == DealState.CollapseJudge)
                 {
+                    // Exercise both a quick confirm (no request out of scene) and a natural
+                    // commit (numeric reactions allowed after the rewind window closes).
+                    if (width == 1948)
+                        Until(() => rc.State != DealState.CollapseJudge || rc.Result.committed);
                     Until(() => rc.State != DealState.CollapseJudge || Find(HudAct.Confirm).on);
                     if (rc.State == DealState.CollapseJudge) Click(HudAct.Confirm);
                 }
@@ -172,7 +218,14 @@ namespace RiggedScale.Tests
             v.meta.Note(rc);
             Assert.AreEqual(plan == "collector" ? BossCoin.FullMask : 0, v.meta.bossCoins);
             Until(() => !rc.InFall);
+            Assert.AreEqual(deals, openings.Count, plan + " missing deal introduction");
+            Assert.NotNull(lastEnding, plan + " ending");
+            if (width == 1948 && deals == 20)
+                Assert.Greater(calls.Count, 4, plan + " should speak verdicts as well as settlements");
+            if (expected == Fate.Free) Assert.AreEqual("narrator_ending_free", lastEnding);
+            TestContext.Out.WriteLine($"{plan} width={width} openings={openings.Count} live={calls.Count} end={lastEnding}");
             Click(HudAct.Route);
+            Assert.Null(voices.Current, "ledger must silence speech");
             if (plan == "collector")
             {
                 Click(HudAct.CoinBook);
