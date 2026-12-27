@@ -273,6 +273,7 @@ namespace RiggedScale.Core
                 if (d != null) bag.Add(d);
             }
             memory.ResetRun();
+            bossHistory = default;
             Array.Clear(trail, 0, trail.Length);
             Suspicion = 0;
             DebtG = rules.startDebtG;
@@ -299,6 +300,7 @@ namespace RiggedScale.Core
 
         void EnterDealIntro()
         {
+            bossObservation = default;
             ClearRaid();
             ClearHand();
             layout.Clear();
@@ -1117,6 +1119,7 @@ namespace RiggedScale.Core
             r.committed = true;
             trail[DealNumber - 1] = r.outcome;
             CommitRewards(r);
+            RecordBossState();
             if (Rush != null) Rush.Settle(r, Guard);
             FinishReplay(r);
             layout.Clear();

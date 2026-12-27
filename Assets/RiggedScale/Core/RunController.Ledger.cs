@@ -63,6 +63,8 @@ namespace RiggedScale.Core
                 for (int i = 0; i < Summary.deals; i++) w.Write((byte)trail[i]);
                 w.Write(bag.cashG); w.Write(bag.NextUid); w.Write(bag.items.Count);
                 foreach (var item in bag.items) WriteItem(w, item);
+                w.Write(0x424f5301);  // Optional tail. Legacy RS1 saves have no history.
+                bossHistory.Write(w);
                 byte[] body = stream.ToArray();
                 return SavePrefix + Checksum(body).ToString("X8") + "." + Convert.ToBase64String(body);
             }
@@ -104,6 +106,11 @@ namespace RiggedScale.Core
                     rc.SetJob((JobKind)Read(r, jobsUnlocked && !rules.demo ? (int)JobKind.Arsonist : 0));
                     rc.StartRun();
                     rc.ReadDeal(r);
+                    if (stream.Position < stream.Length)
+                    {
+                        if (r.ReadInt32() != 0x424f5301) return null;
+                        rc.bossHistory.Read(r, rc.DealNumber - 1);
+                    }
                     if (stream.Position != stream.Length) return null;
                     rc.EnterDealIntro();
                     return rc;
