@@ -26,7 +26,7 @@ let calls = 0;
 const mf = new Miniflare({
   host:'127.0.0.1', port:0, cf:false, liveReload:false,
   modulesRoot:files,
-  modules:['index.mjs','budget.mjs','reactions.generated.mjs'].map(name => ({
+  modules:['index.mjs','budget.mjs','reactions.generated.mjs','boss-ledger.mjs','boss-model.mjs','boss-schema.mjs'].map(name => ({
     type:'ESModule', path:join(files, name)
   })),
   compatibilityDate:'2026-01-01',

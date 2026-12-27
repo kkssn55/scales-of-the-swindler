@@ -1,3 +1,5 @@
+import { bossOperation } from './boss-ledger.mjs';
+
 // Single named SQLite Durable Object. KV is an audio cache, never a budget counter.
 // All authorization decisions happen before a provider call. Never refund on an uncertain response.
 export function monthlyCap(env) {
@@ -35,6 +37,9 @@ export class VoiceLimit {
     const add = (key, value, until) => sql.exec(
       'INSERT INTO usage (k,n,expiry) VALUES (?,?,?) ON CONFLICT(k) DO UPDATE SET n = n + excluded.n',
       key, value, until);
+    if (typeof data.op === 'string' && data.op.startsWith('boss-')) {
+      return bossOperation(this.storage, this.env, data, now, day, nextMonth, get, add);
+    }
     if (data.op === 'gate' && validHash(data.ip) && validHash(data.device)) {
       const ip = 'i' + minute + data.ip;
       const device = 'd' + day + data.device;

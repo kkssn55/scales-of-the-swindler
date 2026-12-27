@@ -1,3 +1,5 @@
+import { speakers, readState, decision } from './boss-schema.mjs';
+import { prompt, bossModel } from './boss-model.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
 export { VoiceLimit } from './budget.mjs';
@@ -9,7 +11,7 @@ const templates = new Map(spec.templates.map((x) => [x.template_id, x]));
 const formats = new Set(['audio/pcm', 'audio/raw', 'application/octet-stream', 'audio/s16le', 'audio/x-raw']);
 const platforms = new Set(['windows', 'linux', 'macos', 'android', 'ios', 'webgl']);
 const list = (env) => String(env || '').split(',').map((x) => x.trim()).filter(Boolean);
-const csvHeaders = 'Content-Type, X-RS-Build, X-RS-Platform, X-RS-Device, X-RS-Revision, X-RS-Language';
+const csvHeaders = 'Content-Type, X-RS-Build, X-RS-Platform, X-RS-Device, X-RS-Revision, X-RS-Language, X-RS-Cue';
 const object = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 const exact = (o, names) => object(o) && Object.keys(o).length === names.length &&
   names.every((k) => Object.hasOwn(o, k));
@@ -97,13 +99,13 @@ function pcm(data) {
   return false;
 }
 
-async function generate(env, profile, line, transport) {
+async function generate(env, profile, line, transport, timeout = 5500) {
   const actor = profile.speakers[line.actor];
   const config = { speed: actor.speed };
   if (actor.emotion) config.emotion = actor.emotion;
   const controller = new AbortController();
   // Slow responses can populate the client's cache, but cannot start playback after 2.5s.
-  const timer = setTimeout(() => controller.abort(), 5500);
+  const timer = setTimeout(() => controller.abort(), timeout);
   try {
     const upstream = await transport('https://api.cartesia.ai/tts/bytes', {
       method: 'POST', redirect: 'manual', signal: controller.signal,
@@ -128,12 +130,16 @@ async function generate(env, profile, line, transport) {
   }
 }
 
-async function authorize(env, payload) {
+async function callLedger(env, payload) {
   // One object for the entire account allocation, never keyed by client, build or edge location.
   const name = env.VOICE_LIMIT.idFromName('ko-account-v1');
-  const res = await env.VOICE_LIMIT.get(name).fetch('https://limits.internal/', {
+  return env.VOICE_LIMIT.get(name).fetch('https://limits.internal/', {
     method: 'POST', body: JSON.stringify(payload),
   });
+}
+
+async function authorize(env, payload) {
+  const res = await callLedger(env, payload);
   return res.status === 204 ? 204 : res.status === 429 ? 429 : 503;
 }
 
@@ -143,12 +149,14 @@ export async function handle(request, env, ctx, transport) {
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' });
   const error = (status) => new Response(null, { status, headers });
   try {
-    if (url.protocol !== 'https:' || url.pathname !== '/v1/voice' || url.search || url.hash) return error(404);
+    const clip = url.pathname === '/v1/boss/voice';
+    const boss = clip || url.pathname === '/v1/boss';
+    if (url.protocol !== 'https:' || (!boss && url.pathname !== '/v1/voice') || url.search || url.hash) return error(404);
     const origin = request.headers.get('Origin');
     if (origin !== null) {
       if (!origin.startsWith('https://') || !list(env.ALLOWED_ORIGINS).includes(origin)) return error(403);
       headers.set('Access-Control-Allow-Origin', origin);
-      headers.set('Access-Control-Expose-Headers', 'X-RS-Cache, X-RS-Revision');
+      headers.set('Access-Control-Expose-Headers', 'X-RS-Cache, X-RS-Revision, X-RS-Cue, X-RS-Fallback');
     }
     if (request.method === 'OPTIONS' && origin) {
       headers.set('Access-Control-Allow-Methods', 'POST');
@@ -157,7 +165,9 @@ export async function handle(request, env, ctx, transport) {
       return error(204);
     }
     if (request.method !== 'POST') return error(405);
-    if (env.LIVE_ENABLED !== '1' || !monthlyCap(env) || !env.VOICE_LIMIT || !env.VOICE_KV) return error(503);
+    if (!monthlyCap(env) || !env.VOICE_LIMIT) return error(503);
+    if (boss ? env.BOSS_ENABLED !== '1' || env.BOSS_CREDITS_ONLY !== '1' :
+      env.LIVE_ENABLED !== '1' || !env.VOICE_KV) return error(503);
     if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || ''))
       return error(415);
     const build = request.headers.get('X-RS-Build');
@@ -168,6 +178,7 @@ export async function handle(request, env, ctx, transport) {
     const ip = request.headers.get('CF-Connecting-IP');
     const device = request.headers.get('X-RS-Device');
     if (!ip || ip.length > 64 || !/^[0-9a-f:.]+$/i.test(ip) || !/^[0-9a-f]{32}$/.test(device || '')) return error(403);
+    if (boss) return await handleBoss(request, env, ctx, transport, headers, error, ip, device, clip);
     let line;
     try {
       const bytes = await bounded(request, limits.body);
@@ -206,6 +217,102 @@ export async function handle(request, env, ctx, transport) {
     // Avoid echoing upstream messages, payloads, headers, addresses or account details.
     return error(503);
   }
+}
+
+
+// Each returned cue is opaque, installation-bound, single-use and expires in 3s. A client cannot
+// pick a transcript, a speaker or an emotion. Synthesis is separate so a slow TTS never delays the ruling.
+const moods = {
+  calm:['calm', .98], mocking:['sarcastic', 1.03], threatening:['serious', .96],
+  furious:['angry', 1.06], pleased:['content', 1.01], suspicious:['skeptical', .98],
+};
+const nonce = () => crypto.randomUUID().replace(/-/g, '');
+const canVoice = env => env.BOSS_TTS_ENABLED === '1' && env.LIVE_ENABLED === '1' &&
+  env.OVERAGE_DISABLED === '1' && !!env.VOICE_KV && typeof env.CARTESIA_API_KEY === 'string' &&
+  !!env.CARTESIA_API_KEY.trim();
+const limitStatus = response => [400, 404, 409, 429].includes(response.status) ? response.status : 503;
+
+async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip) {
+  const start = Date.now();
+  const revision = request.headers.get('X-RS-Revision');
+  const installation = await sha('install\n' + device);
+  if (wantsClip) {
+    const cue = request.headers.get('X-RS-Cue');
+    if (!canVoice(env) || !/^[a-f0-9]{32}$/.test(cue || '') || (request.body !== null &&
+        (await bounded(request, 1))?.byteLength !== 0)) return error(400);
+    const profile = await configure(env.VOICE_PROFILE);
+    if (!profile || revision !== profile.revision) return error(403);
+    const gate = await authorize(env, {op:'gate', ip:await sha('ip\n' + ip), device:installation});
+    if (gate !== 204) return error(gate);
+    const claim = await callLedger(env, {op:'boss-audio', device:installation, cue});
+    if (claim.status !== 200) return error(limitStatus(claim));
+    const line = await claim.json();
+    if (line.revision !== revision || !speakers.includes(line.actor) ||
+        !Object.hasOwn(moods, line.emotion) || !line.text || line.text.length > 60) return error(403);
+    const [emotion, factor] = moods[line.emotion];
+    const original = profile.speakers[line.actor];
+    profile.speakers[line.actor] = {...original, emotion,
+      speed:Math.max(.6, Math.min(1.5, Math.round(original.speed * factor * 1000) / 1000))};
+    const key = await sha('boss-tts-v1\n' + JSON.stringify([revision, line.actor, line.emotion, line.text]));
+    const saved = await env.VOICE_KV.get(key, 'arrayBuffer');
+    let data = saved && new Uint8Array(saved);
+    const hit = pcm(data) && data.byteLength <= 192000;
+    if (!hit) {
+      const charge = await authorize(env, {op:'charge', characters:line.text.length});
+      if (charge !== 204) return error(charge);
+      data = await generate(env, profile, line, transport, 2100);
+      if (!data || data.byteLength > 192000) return error(502);
+      ctx.waitUntil(Promise.resolve().then(() => env.VOICE_KV.put(
+        key, data.slice().buffer, {expirationTtl:30 * 86400})).catch(() => {}));
+    }
+    headers.set('Content-Type', 'application/octet-stream');
+    headers.set('X-RS-Revision', revision);
+    headers.set('X-RS-Cache', hit ? 'hit' : 'miss');
+    return new Response(data, {status:200, headers});
+  }
+  let state;
+  try {
+    const bytes = await bounded(request, 1536);
+    if (!bytes) return error(413);
+    state = readState(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+  } catch { return error(400); }
+  if (!state) return error(400);
+  if (!bossModel.ready(env)) return error(503);
+  const address = await sha('ip\n' + ip);
+  const gate = await authorize(env, {op:'gate', ip:address, device:installation});
+  if (gate !== 204) return error(gate);
+  const id = nonce();
+  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation});
+  if (reserve.status !== 200) return error(limitStatus(reserve));
+  const session = await reserve.json();
+  const remaining = Math.min(2250, 2350 - (Date.now() - start));
+  if (remaining <= 0) return error(504);
+  const controller = new AbortController();
+  let timer, raw;
+  try {
+    raw = await Promise.race([
+      bossModel.generate(env, prompt(state, session), transport, bounded, controller.signal),
+      new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, remaining); }),
+    ]);
+  } catch { return error(502); }
+  finally { clearTimeout(timer); }
+  if (controller.signal.aborted || Date.now() - start > 2400) return error(504);
+  const reply = decision(raw, state, session.recent);
+  if (!reply) return error(502);
+  let cue;
+  if (reply.line_ko && revision && canVoice(env)) {
+    const profile = await configure(env.VOICE_PROFILE);
+    if (profile && profile.revision === revision) cue = nonce();
+  }
+  const accepted = await callLedger(env, {op:'boss-accept', device:installation, id, state, reply,
+    actor:speakers[state.act - 1], cue, revision:cue ? revision : undefined});
+  if (accepted.status !== 200) return error(limitStatus(accepted));
+  const result = await accepted.json();
+  if (Date.now() - start > 2500) return error(504);
+  headers.set('Content-Type', 'application/json; charset=utf-8');
+  if (!result.line_ko) headers.set('X-RS-Fallback', 'file');
+  else if (cue) headers.set('X-RS-Cue', cue);
+  return new Response(JSON.stringify(result), {status:200, headers});
 }
 
 export default { fetch: (request, env, ctx) => handle(request, env, ctx, fetch) };

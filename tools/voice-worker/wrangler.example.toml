@@ -7,6 +7,14 @@ preview_urls = false
 
 [vars]
 LIVE_ENABLED = "0"
+# Boss interaction is independently disabled. Server secret binding GEMINI_API_KEY is not stored here.
+BOSS_ENABLED = "0"
+BOSS_CREDITS_ONLY = "0"
+BOSS_TTS_ENABLED = "0"
+BOSS_MODEL = "gemini-2.5-flash-lite"
+BOSS_DAILY_CALLS = "0"
+BOSS_MONTHLY_CALLS = "0"
+BOSS_MONTHLY_MICRO_USD = "0"
 OVERAGE_DISABLED = "0"
 MONTHLY_CHARACTERS = "1000000"
 ALLOWED_BUILDS = ""

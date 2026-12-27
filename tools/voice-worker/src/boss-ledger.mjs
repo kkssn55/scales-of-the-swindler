@@ -1,0 +1,115 @@
+import { actions } from './boss-schema.mjs';
+
+// Model budget and last two accepted lines live in the same SQLite Durable Object as the voice gate.
+// No raw IP, installation ID, game state, credentials or recordings are persisted here.
+const positive = (value, cap) => typeof value === 'string' && /^[1-9][0-9]{0,7}$/.test(value) &&
+  Number(value) <= cap ? Number(value) : 0;
+export const accountLimits = env => ({
+  daily:positive(env.BOSS_DAILY_CALLS, 10000),
+  monthly:positive(env.BOSS_MONTHLY_CALLS, 100000),
+  budget:positive(env.BOSS_MONTHLY_MICRO_USD, 10000000),
+});
+// A conservative reservation, never a refund. At the design's stated rates a prompt capped at 8192
+// bytes and 512 output tokens is at most 2816 micro-USD under a one-input-token-per-byte assumption.
+// This local allowance does not verify actual credit balances or replace provider billing controls.
+export const reserveMicroUsd = 3000;
+
+function available(s, h) {
+  const remaining = Math.min(2, 3 - h.raises);
+  const allowed = actions.filter(type => {
+    if (type === 'none') return true;
+    if (s.deal_index <= 2 || s.deal_index >= 20 || s.suspicion >= 100) return false;
+    if (type === 'raise_stake') return remaining > 0;
+    if (type === 'shorten_countdown') return !h.shortened;
+    if (type === 'extend_countdown') return !h.extended;
+    if (type === 'mercy') return !h.mercy && s.streak_collapse >= 2;
+    if (type === 'watch_tag') return !h.watch && s.dominant_tag !== 'none' && s.deals_left_act > 0;
+    return true;
+  });
+  return {recent:h.recent, previous:h.previous, remaining, allowed};
+}
+
+const json = data => new Response(JSON.stringify(data), {headers:{'Content-Type':'application/json'}});
+const reject = status => new Response(null, {status});
+const digest = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+const token = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
+
+export function bossOperation(storage, env, data, now, day, month, get, add) {
+  const caps = accountLimits(env);
+  if (env.BOSS_ENABLED !== '1' || env.BOSS_CREDITS_ONLY !== '1' ||
+      !caps.daily || !caps.monthly || !caps.budget) return reject(503);
+  if (!digest(data.device)) return reject(400);
+  const sql = storage.sql;
+  return storage.transactionSync(() => {
+    sql.exec('CREATE TABLE IF NOT EXISTS boss_cache (k TEXT PRIMARY KEY, value TEXT NOT NULL, expiry INTEGER NOT NULL)');
+    sql.exec('CREATE INDEX IF NOT EXISTS boss_expiry ON boss_cache(expiry)');
+    sql.exec('DELETE FROM boss_cache WHERE k IN (SELECT k FROM boss_cache WHERE expiry <= ? ORDER BY expiry LIMIT 64)', now);
+    const read = key => {
+      const entry = sql.exec('SELECT value FROM boss_cache WHERE k = ? AND expiry > ?', key, now).toArray()[0];
+      return entry ? JSON.parse(entry.value) : null;
+    };
+    const write = (key, value, until) => sql.exec(
+      'INSERT INTO boss_cache (k,value,expiry) VALUES (?,?,?) ON CONFLICT(k) DO UPDATE SET value=excluded.value, expiry=excluded.expiry',
+      key, JSON.stringify(value), until);
+    if (data.op === 'boss-audio') {
+      if (!token(data.cue)) return reject(400);
+      const k = 'clip:' + data.device + ':' + data.cue;
+      const clip = read(k);
+      if (!clip) return reject(404);
+      sql.exec('DELETE FROM boss_cache WHERE k = ?', k);
+      return json(clip);
+    }
+
+    const state = data.state;
+    if (!token(data.id) || !state || !Number.isInteger(state.run_seed_bucket)) return reject(400);
+    const key = 'run:' + data.device + ':' + state.run_seed_bucket;
+    const old = read(key);
+    const h = !old || (state.deal_index === 1 && old.last > 1 && data.op === 'boss-reserve')
+      ? {last:0, calls:0, recent:[], previous:'none', raises:0} : old;
+    if (data.op === 'boss-reserve') {
+      if (state.deal_index <= h.last || h.calls >= 20) return reject(409);
+      if (get('bd' + day) >= caps.daily || get('bm' + month) >= caps.monthly ||
+          get('cost' + month) + reserveMicroUsd > caps.budget) return reject(429);
+      add('bd' + day, 1, day);
+      add('bm' + month, 1, month);
+      add('cost' + month, reserveMicroUsd, month);
+      const receiving = state.act + (state.deals_left_act === 0 ? 1 : 0);
+      if (receiving !== h.act) { h.act = receiving; h.raises = 0; h.watch = false; }
+      h.last = state.deal_index;
+      h.calls++;
+      h.pending = data.id;
+      h.until = now + 2500;
+      write(key, h, now + 86400000);
+      return json(available(state, h));
+    }
+    if (data.op !== 'boss-accept' || !data.reply) return reject(400);
+    if (h.pending !== data.id || state.deal_index !== h.last || now > h.until) return reject(409);
+    const opt = available(state, h);
+    const reply = data.reply;
+    const action = reply.action;
+    if (!opt.allowed.includes(action.type)) {
+      reply.action = {type:'none', magnitude:0};
+      reply.line_ko = '';
+    } else if (action.type === 'raise_stake' && action.magnitude > opt.remaining) {
+      action.magnitude = opt.remaining;
+      reply.line_ko = '';
+    }
+    switch (reply.action.type) {
+      case 'raise_stake': h.raises += reply.action.magnitude; break;
+      case 'shorten_countdown': h.shortened = true; break;
+      case 'extend_countdown': h.extended = true; break;
+      case 'watch_tag': h.watch = true; break;
+      case 'mercy': h.mercy = true; break;
+    }
+    h.previous = reply.action.type;
+    delete h.pending;
+    delete h.until;
+    if (reply.line_ko) h.recent = [...h.recent, reply.line_ko].slice(-2);
+    write(key, h, now + 86400000);
+    if (reply.line_ko && token(data.cue)) {
+      write('clip:' + data.device + ':' + data.cue,
+        {actor:data.actor, text:reply.line_ko, emotion:reply.emotion, revision:data.revision}, now + 3000);
+    }
+    return json(reply);
+  });
+}
