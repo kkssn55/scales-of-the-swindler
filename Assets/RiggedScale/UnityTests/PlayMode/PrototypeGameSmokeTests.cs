@@ -97,6 +97,16 @@ namespace RiggedScale.Tests
             Assert.IsNotNull(game.Simulator);
             game.UsePhysX = physx;
 
+            // No recordings or sound device are required on CI. Never put voice on the
+            // 1 kHz low-pass bus, and keep a real line available for a subtitle-only player.
+            var dialogue = Child(game, "Korean dialogue").GetComponent<AudioSource>();
+            Assert.IsNotNull(dialogue);
+            Assert.IsFalse(dialogue.playOnAwake);
+            Assert.AreEqual(0f, dialogue.spatialBlend);
+            Assert.IsNull(dialogue.GetComponent<AudioLowPassFilter>());
+            Assert.AreNotSame(dialogue, Child(game, "Fx Heartbeat").GetComponent<AudioSource>());
+            Assert.AreNotSame(dialogue, Child(game, "Fx Sounds").GetComponent<AudioSource>());
+
             yield return WaitFor(() => rc.State == DealState.Placement, 10f, "배치 단계");
             // 명세 1.6의 R1 기준 해
             Place(rc, PrototypeContent.Cloth, 0, 0, false);
@@ -112,6 +122,10 @@ namespace RiggedScale.Tests
             if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 30f, "판정");
             yield return null;
+            Assert.IsNotNull(game.CurrentLine, "판정 자막 누락");
+            Assert.AreEqual("judge", game.CurrentLine.Category);
+            Assert.AreEqual("lender", game.CurrentLine.Speaker);
+            Assert.That(game.VoiceMix, Is.InRange(0f, 1f));
             // 붕괴 연출: 천과 납 두 개가 파편으로 떨어지고, 보스가 가져갈 금괴 두 개는 남는다
             Assert.AreEqual(3, game.Debris.ActiveCount + game.Debris.RecycledCount - recycledBefore, "성사 때 떨어지는 파편 수");
             yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "커밋");
