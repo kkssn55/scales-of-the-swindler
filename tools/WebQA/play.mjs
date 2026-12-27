@@ -816,11 +816,49 @@ async function scenario(name) {
   }
 }
 
+// Rotate an isolated, interrupted load. A centered, overflowing flex column
+// can put the title and the upper part of the table above scroll position 0.
+async function portrait() {
+  const page = await browser.newPage({ ...profile, viewport });
+  try {
+    await page.route('**/Build/WebGL.loader.js', (request) => request.abort('failed'));
+    await page.goto(url);
+    await page.locator('#retry').waitFor({ state: 'visible' });
+    for (const [width, height] of [[320, 320], [360, 400], [768, 800], [844, 390], [320, 568]]) {
+      await page.setViewportSize({ width, height });
+      const label = width + 'x' + height;
+      const frame = await page.evaluate(async () => {
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        window.scrollTo(0, 0);
+        const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
+        const button = rect('#retry');
+        const table = rect('#unity-canvas');
+        return {
+          top: rect('#stage').top,
+          title: rect('#cover h1').top,
+          retry: document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2)?.id,
+          bottom: button.bottom,
+          aspect: table.width / table.height,
+        };
+      });
+      assert(frame.top >= -0.5 && frame.title >= 0, label + ' clipped the start of the table');
+      assert.equal(frame.retry, 'retry', label + ' blocked the retry control');
+      assert(frame.bottom <= height + 0.5, label + ' clipped the retry control');
+      if (width <= height) assert(Math.abs(frame.aspect - 1.6) < 0.01, label + ' distorted the table');
+    }
+    console.log('PASS portrait rotation and retry');
+  } finally {
+    await page.close();
+  }
+}
+
+if (phone && run === 'all') runs.unshift('portrait');
 let failures = 0;
 try {
   for (const name of runs) {
     try {
-      await scenario(name);
+      if (name === 'portrait') await portrait();
+      else await scenario(name);
     } catch (error) {
       failures++;
       console.error(name, error);
