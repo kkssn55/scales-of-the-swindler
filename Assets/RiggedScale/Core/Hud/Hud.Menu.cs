@@ -231,7 +231,7 @@ namespace RiggedScale.Core
         }
 
         static readonly string[] keyCaps = { "마우스", "우클릭", "R", "F", "Z", "E", "Space", "Enter" };
-        static readonly string[] keyNotes = { "끌어서 놓기", "취소", "돌리기, 3초와 판정에서는 되감기", "시선 돌리기 · 운반 중 방향", "접시 확대 · 전체 보기", "금빛 칸에서 슬쩍", "종, 확인", "넘기기" };
+        static readonly string[] keyNotes = { "끌어서 놓기", "취소", "돌리기, 계량·판정 중 되감기", "시선 돌리기 · 운반 중 방향", "접시 확대 · 전체 보기", "금빛 칸에서 슬쩍", "종, 확인", "넘기기" };
 
         static readonly string[] tapAction = { "배치", "확대", "회전", "회수", "승부", "되감기" };
         static readonly string[] tapHow = { "물건을 누르고 칸 선택", "집으면 확대 · 전체 보기로 복귀", "칸을 고르기 전 돌리기", "접시 위 물건 → 가방으로", "왼쪽 시선 돌리기 · 금빛 슬쩍", "종을 친 뒤 배치로 복귀" };

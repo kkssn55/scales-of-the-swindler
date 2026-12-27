@@ -213,7 +213,11 @@ namespace RiggedScale.Core
             if (r.rewindPenalty) to.Add("악마는 되감은 것을 안다");
             if (r.coverBurned) to.Add("성화에 천이 탔다");
             if (r.thrown) to.Add("던진 소품은 돌아오지 않는다");
-            if (r.burned && !r.suspicionReset) to.Add("3초를 못 채워 의심은 타지 않았다");
+            if (r.burned && !r.suspicionReset)
+            {
+                string limit = rc.CountdownSteps == ScaleGeometry.Steps ? "3" : F1(rc.CountdownSteps * ScaleGeometry.Dt);
+                to.Add(limit + "초를 못 채워 의심은 타지 않았다");
+            }
             if (r.acidCorroded > 0) to.Add("새어 나온 염산이 소품 " + r.acidCorroded + "개를 삭였다");
             // 이 거래의 의심을 풀이한 줄들 뒤에 온다. 막이 끝나면 다음 보스는 다른 값을 매기므로 약속하지 않는다
             if (r.slipped && !r.busted && !rc.IsLastRoundOfAct) to.Add("얕보였다: 다음에 들키면 의심이 덜 오른다");

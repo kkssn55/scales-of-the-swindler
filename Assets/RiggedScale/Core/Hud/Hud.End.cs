@@ -155,7 +155,11 @@ namespace RiggedScale.Core
             g.Glow(x + 170f, y + 88f, 260f, 70f, Gold.Fade(0.12f));
             GoldText(next.displayName, x + 28f, y + 88f, 60f, HudAlign.Left, HudFont.Serif, 0f);
             RoundDef first = next.rounds[0];
-            g.Text("첫 거래: 금괴 " + first.requiredBars + "개, 하나에 " + Money(first.payoutPerBarG), x + 30f, y + 142f, 20f, Ivory);
+            int expected = rc.NextPromisedGold;
+            string firstDeal = expected == first.requiredBars * first.payoutPerBarG
+                ? "첫 거래: 금괴 " + first.requiredBars + "개, 하나에 " + Money(first.payoutPerBarG)
+                : "첫 거래   금괴 " + first.requiredBars + "개   ·   보스 조건 적용 " + Money(expected);
+            g.Text(firstDeal, x + 30f, y + 142f, Fit(firstDeal, pw - 60f, 20f), Ivory);
             g.Box(x + 28f, y + 168f, pw - 56f, 1f, Brass.Fade(0.6f));
             const float dueH = 74f;
             float room = top - 184f - dueH, gap = Math.Min(54f, room / Math.Max(1, endNotes.Count)), ly = y + 176f + gap * 0.5f, size = gap > 46f ? 24f : 21f;

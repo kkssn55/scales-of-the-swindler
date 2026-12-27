@@ -40,6 +40,31 @@ namespace RiggedScale.Core.Tests
             Assert.True(result.g.draws.Any(d => d.text != null && d.text.Contains("판돈 +20%")));
         }
 
+        [TestCase(BossActionKind.RaiseStake, 120)]
+        [TestCase(BossActionKind.LowerStake, 80)]
+        [TestCase(BossActionKind.ExtendCountdown, 95)]
+        public void ChangedRewardIsVisibleAcrossTheActBoundary(BossActionKind action, int percent)
+        {
+            var rc = Fresh();
+            S2.ForfeitToSettlement(rc, 3000);
+            var first = rc.acts[1].rounds[0];
+            int expected = Money.CeilPercent(first.requiredBars * first.payoutPerBarG, percent);
+            Assert.True(rc.TryOfferBossAction(4, new BossAction(action, 2), out _));
+            Assert.AreEqual(expected, rc.NextPromisedGold);
+            rc.Tick(2.5f);
+            foreach (var size in HudLint.Sizes)
+            {
+                var bad = HudLint.Look(rc, size, null, 1f, out var receipt, out _);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                Assert.True(receipt.g.draws.Any(d => d.text != null && d.text.Contains("보스 조건 적용 " + Hud.Money(expected))));
+            }
+            Assert.True(rc.ContinueAfterSettlement());
+            Assert.AreEqual(expected, rc.NextPromisedGold);
+            Next(rc);
+            Assert.AreEqual(expected, rc.PromisedGold);
+            Assert.AreEqual(expected, Resolve(rc).payoutG);
+        }
+
         [TestCase(1, 13, "1.3")]
         [TestCase(4, 18, "1.8")]
         public void PressureHelpKnockAndForfeitUseTheSameMultiplierAsTheJudge(int act, int cost, string multiplier)
