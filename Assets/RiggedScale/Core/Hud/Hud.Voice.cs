@@ -21,12 +21,15 @@ namespace RiggedScale.Core
                     setting.Level == i ? Look.Gold : Look.Plain, HudAct.VoiceLevel, a: i, size: 27f);
             Button(x, y + 300f, 382f, 83f, setting.Muted ? "목소리   끔" : "목소리   켬",
                 setting.Muted ? Look.Plain : Look.Gold, HudAct.VoiceMute, size: 28f);
-            Button(x + 406f, y + 300f, 382f, 83f, setting.Online && v.liveAvailable ? "실시간   켬" : "실시간   끔",
-                setting.Online && v.liveAvailable ? Look.Gold : Look.Plain, HudAct.VoiceOnline,
-                v.liveAvailable, v.liveAvailable ? "" : "이 빌드에서는 파일 음성과 자막만 사용합니다", size: 28f);
+            bool connected = v.liveAvailable || v.bossAvailable;
+            string feature = v.bossAvailable ? "보스 AI" : "실시간";
+            Button(x + 406f, y + 300f, 382f, 83f, feature + (setting.Online && connected ? "   켬" : "   끔"),
+                setting.Online && connected ? Look.Gold : Look.Plain, HudAct.VoiceOnline,
+                connected, connected ? "" : "이 빌드에서는 파일 음성과 자막만 사용합니다", size: 28f);
             g.Text("목소리를 꺼도 대사 자막은 표시됩니다.", cx, y + 425f, 24f, Ivory, HudAlign.Center);
-            string detail = !v.liveAvailable ? "이 빌드는 오프라인으로 동작합니다." : !setting.Online ?
+            string detail = !connected ? "이 빌드는 오프라인으로 동작합니다." : !setting.Online ?
                 "서버에 거래 수치와 임의 설치 번호, 빌드와 기기 종류를 보냅니다." :
+                v.bossAvailable ? "보스가 다음 거래 조건을 바꿉니다. 끄면 실시간 전송도 멈춥니다." :
                 "실시간을 끄면 전송 없이 파일 음성과 자막만 사용합니다.";
             g.Text(detail, cx, y + 463f, 22f, Muted, HudAlign.Center);
             Button(cx - 185f, y + 505f, 370f, 76f, "메뉴로", Look.Gold, HudAct.VoicePanel, key: "Esc", size: 28f);

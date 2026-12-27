@@ -35,6 +35,7 @@ namespace RiggedScale.EditorTools
         public int callbackOrder => 0;
         const string Pack = VoiceImport.Folder;
         const string Profile = "Assets/RiggedScale/Resources/VoiceLive.json";
+        const string BossProfile = "Assets/RiggedScale/Resources/BossLive.json";
 
         [Serializable]
         sealed class Entry
@@ -57,7 +58,20 @@ namespace RiggedScale.EditorTools
 #if RIGGEDSCALE_VOICE_QA
             if (required) throw new BuildFailedException("Remove the QA voice define for a jury build.");
 #endif
-            if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json"))
+#if RIGGEDSCALE_BOSS_QA
+            throw new BuildFailedException("Remove the private boss probe define before building.");
+#endif
+            if (File.Exists(BossProfile))
+            {
+                if (new FileInfo(BossProfile).Length > 1024)
+                    throw new BuildFailedException("BossLive.json accepts only an HTTPS endpoint and a public build id.");
+                string text = File.ReadAllText(BossProfile);
+                var config = JsonUtility.FromJson<BossConfig>(text);
+                if (config == null || !config.Matches(text))
+                    throw new BuildFailedException("Unexpected or private fields in BossLive.json.");
+            }
+            if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
+                File.Exists("Assets/StreamingAssets/BossLive.json"))
                 throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
             if (!Directory.Exists(Pack) && !required && !File.Exists(Profile))
             {

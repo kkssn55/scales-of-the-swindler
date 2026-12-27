@@ -62,6 +62,8 @@ sysinfo.txt
 /tools/voice-worker/wrangler.toml
 **/worker-profile.json
 **/VoiceLive.json
+**/BossLive.json
+**/BossLive.json.meta
 **/navi.jsonl
 **/.env
 **/.env.local

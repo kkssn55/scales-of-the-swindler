@@ -37,7 +37,7 @@ namespace RiggedScale.Core
         public bool paused, unfocused, atDoor;
         public bool route, routeSeen, reduceMotion, captions, coinBook;
         public VoiceSettings voice = new VoiceSettings();
-        public bool voicePanel, voiceReady, liveAvailable;
+        public bool voicePanel, voiceReady, liveAvailable, bossAvailable;
         public VoiceLine spoken;
         public string spokenText;
         public int coinFocus, rushBest;

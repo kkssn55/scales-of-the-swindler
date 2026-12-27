@@ -80,6 +80,7 @@ namespace RiggedScale
                 if (logVoice) Debug.Log("VOICE|pack|subtitles|" + e.GetType().Name);
             }
             ConfigureReactions();
+            ConfigureBoss();
         }
 
         bool VoiceControl(HudHit hit)
@@ -99,12 +100,21 @@ namespace RiggedScale
                     view.voice.ToggleMute();
                     break;
                 case HudAct.VoiceOnline:
-                    if (!view.voicePanel || !view.liveAvailable) return false;
+                    if (!view.voicePanel || !(view.liveAvailable || view.bossAvailable)) return false;
                     view.voice.ToggleOnline();
+                    if (view.bossAvailable && !view.voice.Online)
+                    {
+                        StopBoss();
+                        rc.CancelFutureBossOffers();
+                    }
                     break;
                 default: return false;
             }
-            if (fresh) SaveChanges(() => PlayerPrefs.SetInt(VoiceKey, view.voice.Packed));
+            if (fresh) SaveChanges(() =>
+            {
+                PlayerPrefs.SetInt(VoiceKey, view.voice.Packed);
+                if (view.bossAvailable) PlayerPrefs.SetInt(BossPreference, view.voice.Online ? 1 : 0);
+            });
             if (!view.voice.Online || view.voice.Gain == 0f) StopReaction();
             if (logVoice) Debug.Log("VOICE|options|" + view.voice.Packed);
             return true;
@@ -137,6 +147,8 @@ namespace RiggedScale
         void EndVoices()
         {
             director.Cancel();
+            StopBoss();
+            bossFileSerial = -1;
             StopReaction();
             ReleaseDialogue();
             view.spoken = null;
@@ -158,6 +170,7 @@ namespace RiggedScale
                     voicePaused = true;
                 }
                 StopReaction();
+                StopBoss();
                 return;
             }
             if (voicePaused)
@@ -172,19 +185,28 @@ namespace RiggedScale
                 StopReaction();
                 ReleaseDialogue();
                 voiceSerial = director.Serial;
+                bossFileSerial = -1;
                 view.spoken = director.Current;
                 view.spokenText = null;
                 if (view.spoken != null)
                 {
                     if (logVoice) Debug.Log("VOICE|caption|" + Time.frameCount + "|" + rc.DealNumber + "|" +
                         rc.State + "|" + rc.Phase + "|" + voiceSerial + "|" + view.spoken.Id);
-                    if (VoicePermitted(voiceSerial))
+                    if (BossEnabled && view.spoken.Category == "judge" && rc.State == DealState.CollapseJudge)
                     {
-                        if (!TryReaction(view.spoken, voiceSerial) && view.voiceReady)
+                        // The existing sentence is already visible. Defer only the recording until
+                        // the player can no longer rewind, even when the master volume is muted.
+                        bossFileSerial = voiceSerial;
+                        director.Extend(voiceSerial, 5.1f);
+                    }
+                    else if (VoicePermitted(voiceSerial))
+                    {
+                        if ((BossEnabled || !TryReaction(view.spoken, voiceSerial)) && view.voiceReady)
                             StartCoroutine(PlayRecording(view.spoken, voiceSerial));
                     }
                 }
             }
+            TickBoss();
             TickReaction();
             dialogueSource.volume = view.voice.Gain;
             // Preserve the dedicated heartbeat/rewind bus, 1 kHz filter and the stamp's silence.
