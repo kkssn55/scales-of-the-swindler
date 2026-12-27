@@ -28,6 +28,11 @@ namespace RiggedScale.Core
         const string Tutor = "narrator_tutorial_";
         const string End = "narrator_ending_";
 
+        // The ledger has already committed the outcome. Only the automatic map reveal may wait.
+        // The longest accepted line is 20 s. A stuck audio device must never hide the map forever.
+        public static bool AutoRouteDue(float readSeconds, bool speaking) =>
+            readSeconds >= 5.5f && (!speaking || readSeconds >= 26f);
+
         public void Cancel()
         {
             if (Current == null) return;

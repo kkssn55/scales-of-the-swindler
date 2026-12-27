@@ -194,14 +194,14 @@ namespace RiggedScale
             foreach (var src in tuned) if (src != null) src.volume = voiceDip;
         }
 
-        IEnumerator PlayRecording(VoiceLine line, int serial)
+        IEnumerator PlayRecording(VoiceLine line, int serial, double started = -1)
         {
             if (!localPack)
             {
                 ResourceRequest task = Resources.LoadAsync<AudioClip>(line.Resource);
                 yield return task;
                 if (!VoicePermitted(serial)) yield break;
-                QueueVoice(line, serial, task.asset as AudioClip, false, "resources");
+                QueueVoice(line, serial, task.asset as AudioClip, false, "resources", started);
                 yield break;
             }
 #if UNITY_STANDALONE || UNITY_EDITOR
@@ -214,7 +214,7 @@ namespace RiggedScale
                 if (pendingFile == task) pendingFile = null;
                 if (!VoicePermitted(serial) || task.result != UnityWebRequest.Result.Success) yield break;
                 var clip = DownloadHandlerAudioClip.GetContent(task);
-                QueueVoice(line, serial, clip, true, "installed");
+                QueueVoice(line, serial, clip, true, "installed", started);
             }
 #endif
         }
@@ -277,6 +277,8 @@ namespace RiggedScale
                 if (temporary) Destroy(clip);
                 return;
             }
+            if (queuedStart >= 0 && (source == "installed" || source == "resources"))
+                view.spokenText = null; // Match the audible recording, not the unavailable numeric response.
             ownsVoiceClip = temporary;
             dialogueSource.volume = view.voice.Gain;
             dialogueSource.clip = clip;

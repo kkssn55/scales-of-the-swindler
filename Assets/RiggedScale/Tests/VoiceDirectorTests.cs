@@ -188,6 +188,18 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void LetTheLastVoiceFinishBeforeAutoRevealWithoutBlockingTheMap()
+        {
+            Assert.False(VoiceDirector.AutoRouteDue(5.49f, false));
+            Assert.True(VoiceDirector.AutoRouteDue(5.5f, false), "Silent runs keep the original reveal.");
+            Assert.False(VoiceDirector.AutoRouteDue(5.5f, true), "A 7.68s repayment cannot be cut at 5.5s.");
+            Assert.False(VoiceDirector.AutoRouteDue(7.67f, true));
+            Assert.True(VoiceDirector.AutoRouteDue(7.68f, false));
+            Assert.False(VoiceDirector.AutoRouteDue(25.5f, true));
+            Assert.True(VoiceDirector.AutoRouteDue(26f, true), "An audio driver reporting forever cannot stall the map.");
+        }
+
+        [Test]
         public void OfflineIsDefaultAndOldSavesStillLoad()
         {
             var p = VoiceSettings.Read(0);

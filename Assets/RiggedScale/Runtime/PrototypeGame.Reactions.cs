@@ -111,8 +111,10 @@ namespace RiggedScale
             LiveLog(reason, reactionStart);
             if (temporaryFailure) retryAfter = VoiceNow + 60;
             if (!VoicePermitted(voiceSerial) || !Reaction.OnTime(VoiceNow - reactionStart)) return;
-            view.spokenText = null;
-            if (view.voiceReady) StartCoroutine(PlayRecording(view.spoken, voiceSerial));
+            // File I/O is asynchronous too. Preserve the numeric caption unless the replacement
+            // actually starts inside the original deadline. Ordinary offline cues have no deadline.
+            if (view.voiceReady)
+                StartCoroutine(PlayRecording(view.spoken, voiceSerial, view.spokenText == null ? -1 : reactionStart));
         }
 
         void TickReaction()

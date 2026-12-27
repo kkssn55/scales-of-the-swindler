@@ -354,7 +354,7 @@ namespace RiggedScale
             if (fresh && !demo && !view.routeSeen && !rc.InFall && rc.FinalFate != Fate.None && !view.mouseDown)
             {
                 endingReadTime += dt;
-                if (endingReadTime >= 5.5f)
+                if (dt > 0f && VoiceDirector.AutoRouteDue(endingReadTime, Speaking || voicePaused))
                     HudCommands.Run(view, new HudHit { act = HudAct.Route, on = true });
             }
             stageClock += dt;
