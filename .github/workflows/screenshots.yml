@@ -17,8 +17,9 @@ on:
           - StandaloneWindows64
           - WebGL
           - film-parts
+          - film-check
       film_artifact:
-        description: 'film-parts 전용 · 이 브랜치의 촬영 원본 아티팩트 ID. 재촬영 없이 ZIP을 3개로 나눕니다.'
+        description: 'film-parts로 분할하거나 film-check로 한탕을 재검사할 이 브랜치의 촬영 원본 ID'
         type: string
         required: false
       opening_film:
@@ -47,18 +48,26 @@ permissions:
 
 jobs:
   film-parts:
-    # Transport only. Do not rebuild, run or extract the contents of the archive.
-    if: github.event_name == 'workflow_dispatch' && inputs.player == 'film-parts'
-    name: Film · Split an existing capture for download
+    # No Unity seat needed. Never extract or execute anything from the archive.
+    if: github.event_name == 'workflow_dispatch' && (inputs.player == 'film-parts' || inputs.player == 'film-check')
+    name: Film · Verify or split an existing capture
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       actions: read
+      contents: read
     steps:
-      - name: Verify origin, split the ZIP and check the joined bytes
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.player == 'film-check'
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/check_wagers.py
+          sparse-checkout-cone-mode: false
+      - name: Verify origin and digest before checking or splitting the film
         env:
           GH_TOKEN: ${{ github.token }}
           ARTIFACT: ${{ inputs.film_artifact }}
+          CHECK_ONLY: ${{ inputs.player == 'film-check' }}
         run: |
           set -euo pipefail
           [[ "$ARTIFACT" =~ ^[1-9][0-9]{0,17}$ ]] || { echo "Enter the film artifact ID."; exit 1; }
@@ -73,22 +82,32 @@ jobs:
           sha=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$")) | .[7:]' source.json)
           gh api "$api/zip" > capture.zip
           echo "$sha  capture.zip" | sha256sum --check -
+          if [[ "$CHECK_ONLY" == true ]]; then
+            jq -e '.name == "Five-wagers-720p"' source.json
+            unset GH_TOKEN
+            python3 -I tools/check_wagers.py capture.zip | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "Verified artifact $ARTIFACT at SHA-256 $sha" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           split -n 3 --numeric-suffixes=1 -a 2 capture.zip capture-
           cat capture-01 capture-02 capture-03 | cmp - capture.zip
           echo "Extract all three parts, join capture-01 through capture-03 in order, then verify SHA-256: $sha" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.player == 'film-parts'
         with:
           name: capture-01
           path: capture-01
           compression-level: 0
           retention-days: 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.player == 'film-parts'
         with:
           name: capture-02
           path: capture-02
           compression-level: 0
           retention-days: 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: inputs.player == 'film-parts'
         with:
           name: capture-03
           path: capture-03
@@ -199,6 +218,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/check_wagers.py
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: RiggedScale-StandaloneLinux64
@@ -216,35 +240,7 @@ jobs:
           timeout 19800 xvfb-run -a -s "-screen 0 2048x1152x24" linux/RiggedScale.x86_64 \
             -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -force-glcore \
             -rs-capture "$PWD/opening" -rs-film -rs-duel -logFile "$PWD/opening/player.log"
-          python3 - <<'PY'
-          from pathlib import Path
-          root = Path("opening")
-          rows = [s.split("\t") for s in (root/"timeline.tsv").read_text().splitlines()]
-          assert rows[-1][1:] == ["shot", "complete"]
-          frames = int(rows[-1][0])
-          assert 24 * 30 <= frames <= 24 * 60
-          marks = [r[2] for r in rows if r[1] == 'shot']
-          assert marks.count('Again') == 2 and marks.count('Bell') == 7 and marks.count('Distract') == 6
-          assert {'collection-gun', 'collection-chain'} <= {r[2] for r in rows if r[1] == 'sound'}
-          rendered = [r for r in rows if r[1] == "frame"]
-          assert [int(r[0]) for r in rendered] == list(range(frames))
-          mix = [r for r in rows if r[1] == "mix"]
-          assert [int(r[0]) for r in mix] == list(range(frames))
-          assert all(a[3] == b[6] for a, b in zip(rendered, mix))
-          assert any(int(r[11]) > 0 for r in mix), "no cloth lifted"
-          assert any(int(r[12]) > 0 for r in mix), "no second inspection"
-          for shot in ('Muzzle', 'Abyss'):
-              assert sum(r[7] == shot for r in rendered) >= 80
-          # The intentional fade to black holds only a caption and a skip prompt.
-          for n, r in enumerate(rendered):
-              frame = (root/f"{n:04d}.jpg").read_bytes()
-              assert frame.startswith(b"\xff\xd8") and frame.endswith(b"\xff\xd9")
-              assert len(frame) > (12000 if r[7] != "None" else 30000), (n, len(frame))
-          quality = [s for s in (root/"player.log").read_text().splitlines() if "[필름 화질]" in s]
-          assert len(quality) == (frames+23)//24
-          assert all("1280x720  단계 0  MSAA 4" in s for s in quality)
-          print(frames, "frames at 24 fps", quality[-1])
-          PY
+          python3 -I tools/check_wagers.py opening
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
