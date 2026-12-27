@@ -1,0 +1,4 @@
+# Keep catalogue hashes and generated comparison stable on Windows too.
+/Voice/*.tsv text eol=lf
+/Voice/*.json text eol=lf
+/Assets/RiggedScale/Core/Voice/*.Generated.cs text eol=lf

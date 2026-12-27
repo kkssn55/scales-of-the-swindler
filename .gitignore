@@ -43,3 +43,19 @@ sysinfo.txt
 /tools/**/bin/
 /tools/**/obj/
 /sound-dump/
+
+# Private recording handoff, local caches and deployment settings
+/Assets/RiggedScale/Resources/Voice/
+/Assets/RiggedScale/Resources/Voice.meta
+/Assets/RiggedScale/Resources/VoiceLive.json*
+/Assets/StreamingAssets/Voice/
+/Assets/StreamingAssets/Voice.meta
+/Voice/private/
+/Voice/approved*.json
+/Voice/*.wav
+/Voice/*.ogg
+/Voice/ko/
+**/.dev.vars*
+**/.wrangler/
+**/node_modules/
+/tools/**/__pycache__/

@@ -16,6 +16,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - name: Check Korean dialogue and the offline voice packer
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          python3 tools/voice.py check
+          python3 tools/test_voice.py -v
       - name: Core 로직 테스트 (Unity 없이)
         run: dotnet test tests/RiggedScale.Core.Tests --logger "console;verbosity=normal"
       # 효과음 전부와 리플레이 소리 두 줄을 WAV로 뽑아 올린다. CI에는 소리 장치가 없어서, 귀로 들어 볼 파일을 따로 남긴다.
