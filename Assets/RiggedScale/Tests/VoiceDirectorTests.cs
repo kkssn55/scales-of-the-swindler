@@ -31,6 +31,9 @@ namespace RiggedScale.Core.Tests
                 foreach (char c in line.Name + line.Text)
                     Assert.True(HudFonts.Has(HudFont.Sans, c), line.Id + " " + c);
             }
+            Assert.False(Dialogue.HasAssignedCast(null));
+            Assert.False(Dialogue.HasAssignedCast(Dialogue.UnassignedCastHash));
+            Assert.True(Dialogue.HasAssignedCast(new string('a', 64)));
             Assert.AreEqual(212, keys.Count);
             Assert.AreEqual(7252, chars);
             Assert.AreEqual(9, cast.Count);

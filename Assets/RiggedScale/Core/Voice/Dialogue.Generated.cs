@@ -4,6 +4,7 @@ namespace RiggedScale.Core
     public static partial class Dialogue
     {
         public const string CatalogHash = "3a242f7cc955d120c16655626355c2a91ebd6c62a199df28cf64df40ff5c942d";
+        public const string UnassignedCastHash = "8e820ece9069936e3027c496015bc761ff2c4ee36bf5f7947115b8d3c3015f19";
         static VoiceLine[] Rows() => new VoiceLine[]
         {
             new VoiceLine("lender_intro_first", "lender", "고리대금업자", "intro", "금 두 덩이에 이 킬로. 자네 손이 떨리는데, 내가 종을 쳐 줄까?", 0),

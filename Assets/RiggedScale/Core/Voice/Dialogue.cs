@@ -41,6 +41,8 @@ namespace RiggedScale.Core
         static readonly Dictionary<string, VoiceLine> byId = Index();
         static readonly string[] rivals = { "lender", "appraiser", "captain", "zealot", "devil" };
         public static int Count => lines.Length;
+        public static bool HasAssignedCast(string cast) =>
+            ReactionCache.Hex(cast, 64) && cast != UnassignedCastHash;
         public static VoiceLine At(int index) => lines[index];
         public static VoiceLine Find(string id) => id != null && byId.TryGetValue(id, out VoiceLine line) ? line : null;
         public static string Rival(RunController run)

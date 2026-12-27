@@ -54,6 +54,9 @@ namespace RiggedScale.EditorTools
         public void OnPreprocessBuild(BuildReport report)
         {
             bool required = Environment.GetEnvironmentVariable("RIGGEDSCALE_VOICE_REQUIRED") == "1";
+#if RIGGEDSCALE_VOICE_QA
+            if (required) throw new BuildFailedException("Remove the QA voice define for a jury build.");
+#endif
             if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json"))
                 throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
             if (!Directory.Exists(Pack) && !required && !File.Exists(Profile))
@@ -78,7 +81,7 @@ namespace RiggedScale.EditorTools
             }
             var pack = JsonUtility.FromJson<Manifest>(File.ReadAllText(Pack + "manifest.json"));
             if (pack == null || pack.schema != 1 || pack.source != "navi" || pack.lang != "ko" ||
-                pack.rate != 24000 || pack.catalog != Dialogue.CatalogHash || !ReactionCache.Hex(pack.cast, 64) ||
+                pack.rate != 24000 || pack.catalog != Dialogue.CatalogHash || !Dialogue.HasAssignedCast(pack.cast) ||
                 pack.count != Dialogue.Count || pack.entries == null || pack.entries.Length != pack.count ||
                 Directory.GetFiles(Pack, "*.ogg", SearchOption.AllDirectories).Length != pack.count)
                 throw new BuildFailedException("Missing, test-only or stale Korean voice pack.");

@@ -31,20 +31,21 @@ namespace RiggedScale
         [Serializable]
         sealed class PackHeader
         {
-            public int schema = 0, count = 0;
+            public int schema = 0, count = 0, rate = 0;
             public string source = "", lang = "", catalog = "", cast = "";
             public bool Matches()
             {
-                bool valid = source == "navi";
+                bool valid = source == "navi" && Dialogue.HasAssignedCast(cast);
 #if RIGGEDSCALE_VOICE_QA
                 valid |= source == "qa";
 #endif
-                return valid && schema == 1 && count == Dialogue.Count && lang == "ko" && catalog == Dialogue.CatalogHash;
+                return valid && schema == 1 && rate == 24000 && count == Dialogue.Count && lang == "ko" && catalog == Dialogue.CatalogHash;
             }
         }
 
         void BuildVoices()
         {
+            localPack = false;
             dialogueSource = Source("Korean dialogue");
             dialogueSource.priority = 32;
             view.voice = VoiceSettings.Read(fresh ? PlayerPrefs.GetInt(VoiceKey, 0) : 0);
