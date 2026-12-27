@@ -77,6 +77,7 @@ namespace RiggedScale.Core
         Block,
         CloseReplay, PanView, RetryDeal, Sleight, CoinBook, PickCoin, CloseCoins,
         Rush, Raise, Bank, ResetRush, Assist, Again, Door, Distract, SkipFall,
+        VoicePanel, VoiceLevel, VoiceMute, VoiceOnline,
     }
 
     /// <summary>누를 수 있는 자리.</summary>

@@ -276,6 +276,8 @@ namespace RiggedScale
             rc.SetJob(rush == null && !demo && (unlockAllCycles || meta.JobsUnlocked) ? job : JobKind.None);
             runRecorded = false;
             endingBlastDone = false;
+            EndVoices();
+            view.voicePanel = false;
             ResetFxSounds();
             view.atDoor = boot && (fresh || CaptureDirector.Film) && !unlockAllCycles;
             if (view.atDoor && look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(2);
@@ -358,6 +360,7 @@ namespace RiggedScale
             stageClock += dt;
             SyncView(dt);
             SyncPointer();
+            SyncVoices(dt);
             SyncFx(dt);
             SyncFall();
             SyncPayoutArc();

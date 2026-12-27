@@ -280,6 +280,11 @@ namespace RiggedScale
                 else if (key == KeyCode.M) Defer(() => SetSound(SoundVolume, !SoundMuted));
                 return;
             }
+            if (view.voicePanel)
+            {
+                if (key == KeyCode.Escape || key == KeyCode.P) Defer(() => view.voicePanel = false);
+                return;
+            }
             if (view.coinBook)
             {
                 if (key == KeyCode.Escape || key == KeyCode.Space || key == KeyCode.Return || key == KeyCode.KeypadEnter || key == KeyCode.P)
@@ -340,10 +345,12 @@ namespace RiggedScale
         /// <summary>단추 하나를 실행한다.</summary>
         void Act(HudHit hit)
         {
+            if (VoiceControl(hit) || view.voicePanel) return;
             if ((hit.act == HudAct.Sleight || hit.act == HudAct.Distract) && (replaying || pause.IsPaused)) return;
             if (rc.InFall && !pause.IsPaused && hit.act != HudAct.SkipFall && hit.act != HudAct.Pause) return;
             if (HudCommands.Run(view, hit))
             {
+                director.Action(hit.act);
                 if (Clicks(hit.act)) PlayFx(FxSound.Remove);
                 return;
             }
@@ -446,6 +453,7 @@ namespace RiggedScale
         {
             // 메뉴를 열 때 드래그 중이면 취소한다 (명세 2.2)
             if (drag.Active) CancelDrag();
+            view.voicePanel = false;
             pause.ToggleUser();
             SaveSoundIfChanged();
         }

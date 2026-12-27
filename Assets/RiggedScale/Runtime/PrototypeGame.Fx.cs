@@ -180,6 +180,7 @@ namespace RiggedScale
             rainSource = Background("Fx Rain", FxSound.Rain);
             roomSource = Background("Fx Room", FxSound.Room);
             BeginCounterAudio();
+            BuildVoices();
 
             // 비네트: 느와르 셰이더를 못 쓰는 장치에서만 그린다 (쓰면 RsPost가 렌즈에 입힌다). 가운데는 투명하고 모서리로 갈수록 검다
             const int n = 64;
@@ -233,6 +234,7 @@ namespace RiggedScale
 
         void OnDestroy()
         {
+            EndVoices();
             // 식으로 만든 텍스처와 소리는 장면에 속하지 않으므로 직접 치운다. 빌려 쓴 카메라는 제자리로 돌린다
             if (gunSound != null) Destroy(gunSound);
             if (chainSound != null) Destroy(chainSound);
@@ -624,8 +626,8 @@ namespace RiggedScale
             for (int i = 0; i < tuned.Length; i++) if (tuned[i].mute != silent) tuned[i].mute = silent;
             // 배경 소리는 3초 동안 물러나고, 도장 구간의 정적에서는 완전히 멎는다
             float hush = silent ? 0f : 1f - 0.75f * CountdownFx.Level(rc);
-            rainSource.volume = SoundMix.Gain(FxSound.Rain) * hush;
-            roomSource.volume = SoundMix.Gain(FxSound.Room) * hush;
+            rainSource.volume = SoundMix.Gain(FxSound.Rain) * hush * voiceDip;
+            roomSource.volume = SoundMix.Gain(FxSound.Room) * hush * voiceDip;
 
             RoomSounds(entered, hush);
             fxSeen = true;

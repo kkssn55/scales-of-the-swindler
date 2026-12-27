@@ -178,6 +178,7 @@ namespace RiggedScale
             if (replaying || rc == null || !rc.LastReplay.ready) return false;
             replayClip = rc.LastReplay;
             replayTime = 0f;
+            EndVoices();
             replaying = true;
             replayExporting = exporting;
             if (drag.Active) { drag.Cancel(); EndGhost(); }

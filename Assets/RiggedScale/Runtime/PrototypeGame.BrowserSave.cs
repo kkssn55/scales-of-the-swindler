@@ -25,6 +25,7 @@ namespace RiggedScale
                 best = PlayerPrefs.GetInt(Profile(RushKey), 0),
                 picture = PlayerPrefs.GetInt(PictureKey, 0),
                 accessibility = PlayerPrefs.GetInt(AccessibilityKey, 0),
+                voice = PlayerPrefs.GetInt(VoiceKey, 0),
                 meta = PlayerPrefs.GetString(Profile(MetaKey), ""),
                 sound = PlayerPrefs.GetString(SoundKey, ""),
                 deal = PlayerPrefs.GetString(Profile(DealKey), "")
@@ -46,6 +47,7 @@ namespace RiggedScale
             PlayerPrefs.SetInt(Profile(RushKey), copy.best);
             PlayerPrefs.SetInt(PictureKey, copy.picture);
             PlayerPrefs.SetInt(AccessibilityKey, copy.accessibility);
+            if (VoiceSettings.Valid(copy.voice)) PlayerPrefs.SetInt(VoiceKey, copy.voice);
             PlayerPrefs.SetString(Profile(MetaKey), copy.meta);
             PlayerPrefs.SetString(SoundKey, copy.sound);
             if (copy.deal.Length == 0) PlayerPrefs.DeleteKey(Profile(DealKey));

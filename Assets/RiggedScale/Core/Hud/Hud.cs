@@ -36,6 +36,10 @@ namespace RiggedScale.Core
 
         public bool paused, unfocused, atDoor;
         public bool route, routeSeen, reduceMotion, captions, coinBook;
+        public VoiceSettings voice = new VoiceSettings();
+        public bool voicePanel, voiceReady, liveAvailable;
+        public VoiceLine spoken;
+        public string spokenText;
         public int coinFocus, rushBest;
         public string heard = "";
         public float heardAt = -10f;
@@ -164,6 +168,7 @@ namespace RiggedScale.Core
                 case DealState.TrueEnding: EndingScreen(); break;
             }
             Note();
+            if (!v.paused && v.spoken != null) DialogueCaption();
             if (v.debug) DebugPanel();
             if (v.paused) PauseMenu();
             TouchEcho();

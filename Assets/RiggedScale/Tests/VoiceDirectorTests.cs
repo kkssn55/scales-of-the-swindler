@@ -1,0 +1,246 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using RiggedScale.Core;
+using RiggedScale.Tests;
+
+namespace RiggedScale.Core.Tests
+{
+    public class VoiceDirectorTests
+    {
+        [Test]
+        public void AllRecordingsHaveStableNamesAndReadableCaptions()
+        {
+            var keys = new HashSet<string>();
+            var cast = new HashSet<string>();
+            int chars = 0, barks = 0, inspection = 0;
+            for (int i = 0; i < Dialogue.Count; i++)
+            {
+                var line = Dialogue.At(i);
+                Assert.True(keys.Add(line.Id));
+                Assert.AreSame(line, Dialogue.Find(line.Id));
+                Assert.AreEqual("Voice/ko/" + line.Speaker + "/" + line.Id, line.Resource);
+                chars += line.Text.Length;
+                cast.Add(line.Name);
+                if (line.Category == "inspect") inspection++;
+                if (line.Category == "bark") barks++;
+                Assert.AreEqual(line.Category == "bark", line.Allowed(DealState.Countdown, CountdownPhase.Running));
+                Assert.AreEqual(line.Category == "inspect", line.Allowed(DealState.Countdown, CountdownPhase.Inspection));
+                Assert.False(line.Allowed(DealState.Countdown, CountdownPhase.RewindPlayback));
+                foreach (char c in line.Name + line.Text)
+                    Assert.True(HudFonts.Has(HudFont.Sans, c), line.Id + " " + c);
+            }
+            Assert.AreEqual(212, keys.Count);
+            Assert.AreEqual(7252, chars);
+            Assert.AreEqual(9, cast.Count);
+            Assert.AreEqual(40, barks);
+            Assert.AreEqual(20, inspection);
+            Assert.Null(Dialogue.Find("../anything"));
+        }
+
+        [TestCase("devil_bark_safe", 1000)]
+        [TestCase("lender_inspect_cloth", 780)]
+        [TestCase("narrator_tutorial_welcome", 20000)]
+        public void TrimBySamplesNotRoundedSeconds(string id, int ms)
+        {
+            var line = Dialogue.Find(id);
+            Assert.True(line.Fits(48 * ms, 48000));
+            Assert.False(line.Fits(48 * ms + 1, 48000));
+            Assert.False(line.Fits(int.MaxValue, 44100));
+            Assert.False(line.Fits(100, 0));
+        }
+
+        [TestCase(0, "lender")]
+        [TestCase(1, "appraiser")]
+        [TestCase(2, "captain")]
+        [TestCase(3, "zealot")]
+        [TestCase(4, "devil")]
+        public void IntroDoesNotRestartOnRedrawOrPause(int index, string who)
+        {
+            var rc = S2.FullCampaign();
+            rc.DebugJumpToAct(index);
+            var v = new HudView { rc = rc, atDoor = true };
+            var d = new VoiceDirector();
+            d.Tick(v, 0);
+            Assert.Null(d.Current);
+            v.atDoor = false;
+            string before = rc.SaveDeal();
+            d.Tick(v, .01f);
+            Assert.AreEqual(who + "_intro_first", d.Current.Id);
+            int serial = d.Serial;
+            v.paused = true;
+            d.Tick(v, 30f);
+            v.paused = false;
+            d.Tick(v, .05f);
+            Assert.AreEqual(serial, d.Serial);
+            Assert.AreEqual(before, rc.SaveDeal());
+            S2.ToPlacement(rc);
+            d.Tick(v, .1f);
+            Assert.AreEqual(serial, d.Serial);
+            Assert.AreEqual(DealState.Placement, rc.State);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void RealBellCancelsIntroAndPreservesTheDuel(bool defend)
+        {
+            var rc = S2.FullCampaign();
+            rc.StartRush(new RushRun());
+            var v = new HudView { rc = rc };
+            var d = new VoiceDirector();
+            d.Tick(v, .1f);
+            int first = d.Serial;
+            S2.ToPlacement(rc);
+            while (rc.layout.placed.Count < rc.bag.items.Count) Assert.True(rc.AssistRush());
+            Assert.True(rc.RingBell(out _));
+            d.Tick(v, 0);
+            Assert.AreEqual("lender_inspect_cloth", d.Current.Id);
+            d.Extend(first, 99f);
+            Assert.LessOrEqual(d.Remaining, .781f);
+            if (defend) Assert.True(rc.TryDistract());
+            bool bark = false;
+            for (int i = 0; i < 500 && rc.State == DealState.Countdown; i++)
+            {
+                rc.Tick(.02f);
+                d.Tick(v, .02f);
+                if (rc.State != DealState.Countdown || d.Current == null) continue;
+                Assert.True(d.Current.Allowed(rc.State, rc.Phase));
+                Assert.LessOrEqual(d.Current.LimitMs, 1000);
+                if (rc.Phase == CountdownPhase.Running) bark = true;
+            }
+            Assert.True(bark);
+            Assert.AreEqual(DealState.CollapseJudge, rc.State);
+            if (defend)
+            {
+                Assert.AreEqual(DealOutcome.Success, rc.Result.outcome);
+                Assert.AreEqual("lender_judge_success", d.Current.Id);
+            }
+            else
+            {
+                Assert.True(rc.InFall);
+                Assert.Null(d.Current);
+                rc.Tick(4f);
+                d.Tick(v, .1f);
+                Assert.AreEqual("narrator_ending_rushlose", d.Current.Id);
+            }
+        }
+
+        [Test]
+        public void TheVerdictCanFinishOverLootButNeverOverAnotherDeal()
+        {
+            var rc = S2.FullCampaign();
+            var v = new HudView { rc = rc };
+            var d = new VoiceDirector();
+            S2.ToPlacement(rc);
+            S2.PlaceEmptyBars(rc);
+            rc.boss.collapseDeg = rc.boss.toleranceDeg = 1000f;
+            Assert.AreEqual(DealOutcome.Success, S2.RingAndResolve(rc).outcome);
+            d.Tick(v, 0f);
+            int nr = d.Serial;
+            d.Extend(nr, 4.4f);
+            Assert.True(rc.ConfirmResult());
+            Assert.True(rc.ShopOpen);
+            d.Tick(v, .1f);
+            Assert.AreEqual(nr, d.Serial);
+            Assert.AreEqual("judge", d.Current.Category);
+            Assert.True(S2.NextWithStock(rc));
+            d.Tick(v, .05f);
+            Assert.AreEqual("lender_intro_second", d.Current.Id);
+            Assert.AreNotEqual(nr, d.Serial);
+        }
+
+        [TestCase(2, "inspector_search_arrest")]
+        [TestCase(3, "narrator_ending_arrested")]
+        public void ArrestDoesNotWaitForANonexistentSearchResult(int cycle, string id)
+        {
+            var rc = new RunController(Stage2Items.All(), Stage2Content.Campaign(), S2.Rules(), 1, null);
+            rc.SetCycle(cycle);
+            rc.StartRun();
+            rc.bag.items.Clear();
+            rc.DebugJumpToAct(1);
+            S2.ForfeitToSettlement(rc, 900);
+            rc.bag.items.Clear();
+            var d = new VoiceDirector();
+            var v = new HudView { rc = rc };
+            d.Tick(v, .1f);
+            Assert.AreEqual("narrator_ending_act2", d.Current.Id);
+            for (int i = 0; i < 9; i++) S2.Give(rc, S2.Lead).trace = 1;
+            Assert.True(rc.ContinueAfterSettlement());
+            d.Tick(v, .1f);
+            Assert.AreEqual("inspector_search_tidy", d.Current.Id);
+            Assert.True(rc.ConfirmSearch());
+            Assert.AreEqual(DealState.RunOver, rc.State);
+            d.Tick(v, .1f);
+            if (rc.InFall)
+            {
+                Assert.Null(d.Current);
+                rc.Tick(RunController.FallDuration + .1f);
+                d.Tick(v, .1f);
+            }
+            Assert.AreEqual(id, d.Current.Id);
+            v.route = true;
+            d.Tick(v, .1f);
+            Assert.Null(d.Current);
+        }
+
+        [Test]
+        public void OfflineIsDefaultAndOldSavesStillLoad()
+        {
+            var p = VoiceSettings.Read(0);
+            Assert.False(p.Online);
+            Assert.AreEqual(1f, p.Gain);
+            var old = new BrowserSave { revision = 28, sound = "", deal = "", meta = "" };
+            Assert.True(BrowserSave.TryReadNewer(old.ToText(), 0, out var c));
+            Assert.AreEqual(0, c.voice);
+            p.ToggleOnline();
+            p.ToggleMute();
+            p.SetLevel(2);
+            old.voice = p.Packed;
+            Assert.True(BrowserSave.TryReadNewer(old.ToText(), 27, out c));
+            var recovered = VoiceSettings.Read(c.voice);
+            Assert.True(recovered.Online);
+            Assert.True(recovered.Muted);
+            Assert.AreEqual(0f, recovered.Gain);
+            recovered.ToggleMute();
+            Assert.AreEqual(.5f, recovered.Gain);
+            old.voice = 8;
+            Assert.False(BrowserSave.TryReadNewer(old.ToText(), 27, out _));
+            Assert.False(VoiceSettings.Read(8).Online);
+        }
+
+        [TestCase(568, 320)]
+        [TestCase(800, 600)]
+        [TestCase(844, 390)]
+        [TestCase(1280, 720)]
+        public void VoiceControlsAndFullCaptionStayInBounds(int width, int height)
+        {
+            var rc = S2.FullCampaign();
+            S2.ToPlacement(rc);
+            rc.Tick(.6f); // Inspect the resting shelf, not its off-screen animation origin.
+            var bad = HudLint.Look(rc, new[] { width, height },
+                (v, h) => { v.touch = true; v.paused = true; v.voicePanel = true; },
+                1f, out var hud, out var view);
+            Assert.IsEmpty(bad, string.Join("\n", bad));
+            Assert.AreEqual(5, hud.g.hits.Count(x => x.act == HudAct.VoiceLevel && x.on));
+            Assert.False(hud.g.hits.Single(x => x.act == HudAct.VoiceOnline).on);
+            view.paused = view.voicePanel = false;
+            view.panZoom = true;
+            hud.Build(view, 0f);
+            int hits = hud.g.hits.Count;
+            for (int i = 0; i < Dialogue.Count; i++)
+            {
+                var line = Dialogue.At(i);
+                view.spoken = line;
+                hud.Build(view, 0f);
+                Assert.AreEqual(hits, hud.g.hits.Count);
+                int speaker = hud.g.draws.FindLastIndex(d => d.kind == HudKind.Text && d.text == line.Name);
+                Assert.GreaterOrEqual(speaker, 0);
+                var rows = hud.g.draws.Skip(speaker + 1).Where(x => x.kind == HudKind.Text).ToArray();
+                Assert.AreEqual(line.Text.Replace(" ", ""), string.Concat(rows.Select(x => x.text)).Replace(" ", ""), line.Id);
+                foreach (var r in rows)
+                    Assert.True(r.x >= 0 && r.x + r.w <= view.w && r.y >= r.h * .65f && r.y <= view.h, line.Id);
+            }
+        }
+    }
+}

@@ -1,0 +1,234 @@
+using System;
+using System.Collections;
+using System.IO;
+using RiggedScale.Core;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace RiggedScale
+{
+    public sealed partial class PrototypeGame
+    {
+        public const string VoiceKey = "RiggedScale.Voice.ko.1";
+        readonly VoiceDirector director = new VoiceDirector();
+        AudioSource dialogueSource;
+        bool voicePaused, localPack, logVoice, ownsVoiceClip;
+        int voiceSerial = -1;
+        float voiceDip = 1f;
+        UnityWebRequest pendingFile;
+
+        public VoiceLine CurrentLine => director.Current;
+        public bool Speaking => dialogueSource != null && dialogueSource.isPlaying;
+        public float VoiceMix => voiceDip;
+
+        [Serializable]
+        sealed class PackHeader
+        {
+            public int schema = 0, count = 0;
+            public string source = "", lang = "", catalog = "";
+            public bool Matches()
+            {
+                bool valid = source == "navi";
+#if RIGGEDSCALE_VOICE_QA
+                valid |= source == "qa";
+#endif
+                return valid && schema == 1 && count == Dialogue.Count && lang == "ko" && catalog == Dialogue.CatalogHash;
+            }
+        }
+
+        void BuildVoices()
+        {
+            dialogueSource = Source("Korean dialogue");
+            dialogueSource.priority = 32;
+            view.voice = VoiceSettings.Read(fresh ? PlayerPrefs.GetInt(VoiceKey, 0) : 0);
+            logVoice = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-voice-log") >= 0;
+            try
+            {
+                var manifest = Resources.Load<TextAsset>("Voice/manifest");
+                string json = manifest != null ? manifest.text : null;
+#if UNITY_STANDALONE || UNITY_EDITOR
+                // A private desktop installation may receive recordings after the executable is built.
+                // Never use an HTTP fallback or a filename supplied by a server.
+                if (manifest == null)
+                {
+                    string path = Path.Combine(Application.streamingAssetsPath, "Voice", "manifest.json");
+                    var file = new FileInfo(path);
+                    if (file.Exists && file.Length < 512 * 1024)
+                    {
+                        json = File.ReadAllText(path);
+                        localPack = true;
+                    }
+                }
+#endif
+                var pack = string.IsNullOrEmpty(json) ? null : JsonUtility.FromJson<PackHeader>(json);
+                view.voiceReady = pack != null && pack.Matches();
+                if (logVoice) Debug.Log("VOICE|pack|" + (view.voiceReady ? pack.source : "subtitles") +
+                    "|" + (localPack ? "installed" : "resources") + "|" + Dialogue.CatalogHash);
+            }
+            catch (Exception e)
+            {
+                view.voiceReady = false;
+                if (logVoice) Debug.Log("VOICE|pack|subtitles|" + e.GetType().Name);
+            }
+            ConfigureReactions();
+        }
+
+        bool VoiceControl(HudHit hit)
+        {
+            if (!pause.IsPaused || !hit.on) return false;
+            switch (hit.act)
+            {
+                case HudAct.VoicePanel:
+                    view.voicePanel = !view.voicePanel;
+                    return true;
+                case HudAct.VoiceLevel:
+                    if (!view.voicePanel) return false;
+                    view.voice.SetLevel(hit.a);
+                    break;
+                case HudAct.VoiceMute:
+                    if (!view.voicePanel) return false;
+                    view.voice.ToggleMute();
+                    break;
+                case HudAct.VoiceOnline:
+                    if (!view.voicePanel || !view.liveAvailable) return false;
+                    view.voice.ToggleOnline();
+                    break;
+                default: return false;
+            }
+            if (fresh) SaveChanges(() => PlayerPrefs.SetInt(VoiceKey, view.voice.Packed));
+            if (!view.voice.Online || view.voice.Gain == 0f) StopReaction();
+            if (logVoice) Debug.Log("VOICE|options|" + view.voice.Packed);
+            return true;
+        }
+
+        bool VoicePermitted(int serial)
+        {
+            return this != null && isActiveAndEnabled && voiceSerial == serial && director.Serial == serial
+                && director.Current != null && !view.atDoor && !replaying && !pause.IsPaused && !view.route &&
+                !view.coinBook && !rc.InFall && view.voice.Gain > 0f && sound.Effective > 0f &&
+                director.Current.Allowed(rc.State, rc.Phase);
+        }
+
+        void ReleaseDialogue()
+        {
+            if (pendingFile != null)
+            {
+                pendingFile.Abort();
+                pendingFile = null;
+            }
+            if (dialogueSource == null) return;
+            dialogueSource.Stop();
+            var clip = dialogueSource.clip;
+            dialogueSource.clip = null;
+            if (ownsVoiceClip && clip != null) Destroy(clip);
+            ownsVoiceClip = voicePaused = false;
+        }
+
+        void EndVoices()
+        {
+            director.Cancel();
+            StopReaction();
+            ReleaseDialogue();
+            view.spoken = null;
+            view.spokenText = null;
+            voiceSerial = -1;
+            voiceDip = 1f;
+            if (worldSource != null) worldSource.volume = 1f;
+            foreach (var src in tuned) if (src != null) src.volume = 1f;
+        }
+
+        void SyncVoices(float dt)
+        {
+            if (dialogueSource == null) return;
+            if (pause.IsPaused)
+            {
+                if (!voicePaused && Speaking)
+                {
+                    dialogueSource.Pause();
+                    voicePaused = true;
+                }
+                StopReaction();
+                return;
+            }
+            if (voicePaused)
+            {
+                voicePaused = false;
+                if (VoicePermitted(voiceSerial)) dialogueSource.UnPause();
+                else ReleaseDialogue();
+            }
+            director.Tick(view, dt);
+            if (director.Serial != voiceSerial)
+            {
+                StopReaction();
+                ReleaseDialogue();
+                voiceSerial = director.Serial;
+                view.spoken = director.Current;
+                view.spokenText = null;
+                if (view.spoken != null)
+                {
+                    if (logVoice) Debug.Log("VOICE|caption|" + Time.frameCount + "|" + rc.DealNumber + "|" +
+                        rc.State + "|" + rc.Phase + "|" + voiceSerial + "|" + view.spoken.Id);
+                    if (VoicePermitted(voiceSerial))
+                    {
+                        bool handled = false;
+                        TryReaction(view.spoken, voiceSerial, ref handled);
+                        if (!handled && view.voiceReady) StartCoroutine(PlayRecording(view.spoken, voiceSerial));
+                    }
+                }
+            }
+            dialogueSource.volume = view.voice.Gain;
+            // Preserve the dedicated heartbeat/rewind bus, 1 kHz filter and the stamp's silence.
+            float target = Speaking && view.voice.Gain > 0f ? .68f : 1f;
+            voiceDip = Mathf.MoveTowards(voiceDip, target, Mathf.Min(.1f, Time.unscaledDeltaTime) * (target < 1f ? 4f : 1.6f));
+            worldSource.volume = voiceDip;
+            foreach (var src in tuned) if (src != null) src.volume = voiceDip;
+        }
+
+        IEnumerator PlayRecording(VoiceLine line, int serial)
+        {
+            if (!localPack)
+            {
+                ResourceRequest task = Resources.LoadAsync<AudioClip>(line.Resource);
+                yield return task;
+                if (!VoicePermitted(serial)) yield break;
+                PlayVoice(line, serial, task.asset as AudioClip, false, "resources");
+                yield break;
+            }
+#if UNITY_STANDALONE || UNITY_EDITOR
+            string file = Path.Combine(Application.streamingAssetsPath, line.Resource + ".ogg");
+            if (!File.Exists(file) || !VoicePermitted(serial)) yield break;
+            using (var task = UnityWebRequestMultimedia.GetAudioClip(new Uri(file).AbsoluteUri, AudioType.OGGVORBIS))
+            {
+                pendingFile = task;
+                yield return task.SendWebRequest();
+                if (pendingFile == task) pendingFile = null;
+                if (!VoicePermitted(serial) || task.result != UnityWebRequest.Result.Success) yield break;
+                var clip = DownloadHandlerAudioClip.GetContent(task);
+                PlayVoice(line, serial, clip, true, "installed");
+            }
+#endif
+        }
+
+        void PlayVoice(VoiceLine line, int serial, AudioClip clip, bool temporary, string source)
+        {
+            if (clip == null) return;
+            if (!VoicePermitted(serial) || !line.Fits(clip.samples, clip.frequency))
+            {
+                if (temporary) Destroy(clip);
+                return;
+            }
+            ownsVoiceClip = temporary;
+            dialogueSource.volume = view.voice.Gain;
+            dialogueSource.clip = clip;
+            director.Extend(serial, clip.length + .10f);
+            dialogueSource.Play();
+            if (logVoice) Debug.Log("VOICE|play|" + Time.frameCount + "|" + rc.DealNumber + "|" + rc.State +
+                "|" + rc.Phase + "|" + serial + "|" + line.Id + "|" + source + "|" + clip.samples + "|" +
+                clip.frequency + "|" + dialogueSource.isPlaying);
+        }
+
+        partial void ConfigureReactions();
+        partial void TryReaction(VoiceLine line, int serial, ref bool handled);
+        partial void StopReaction();
+    }
+}

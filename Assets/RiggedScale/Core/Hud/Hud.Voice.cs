@@ -1,0 +1,135 @@
+using System;
+
+namespace RiggedScale.Core
+{
+    public sealed partial class Hud
+    {
+        void VoiceMenu()
+        {
+            g.Box(0, 0, w, h, Black.Fade(.85f));
+            float cx = w * .5f, y = h * .5f - 311f;
+            float x = cx - 394f;
+            MenuPlaque(cx - 456f, y, 912f, 622f);
+            GoldText("대사 음성", cx, y + 66f, 48f, HudAlign.Center, HudFont.Serif, 0f);
+            MenuRule(x, y + 114f, 788f);
+            var setting = v.voice;
+            g.Text("목소리 크기", x, y + 163f, 28f, Ivory);
+            g.Text(v.muted || v.volume <= 0f ? "전체 소리 꺼짐" : v.voiceReady ? "파일 음성" : "자막 전용",
+                x + 788f, y + 163f, 23f, Gold, HudAlign.Right);
+            for (int i = 0; i <= VoiceSettings.Steps; i++)
+                Button(x + i * 160f, y + 199f, 148f, 74f, (25 * i) + "%",
+                    setting.Level == i ? Look.Gold : Look.Plain, HudAct.VoiceLevel, a: i, size: 27f);
+            Button(x, y + 300f, 382f, 83f, setting.Muted ? "목소리   끔" : "목소리   켬",
+                setting.Muted ? Look.Plain : Look.Gold, HudAct.VoiceMute, size: 28f);
+            Button(x + 406f, y + 300f, 382f, 83f, setting.Online && v.liveAvailable ? "실시간   켬" : "실시간   끔",
+                setting.Online && v.liveAvailable ? Look.Gold : Look.Plain, HudAct.VoiceOnline,
+                v.liveAvailable, v.liveAvailable ? "" : "이 빌드에서는 파일 음성과 자막만 사용합니다", size: 28f);
+            g.Text("목소리를 꺼도 대사 자막은 표시됩니다.", cx, y + 425f, 24f, Ivory, HudAlign.Center);
+            string detail = !v.liveAvailable ? "이 빌드는 오프라인으로 동작합니다." : !setting.Online ?
+                "실시간을 켜면 거래 결과의 수치만 서버에 보냅니다." :
+                "거래 결과만 음성으로 받습니다. 연결이 늦어도 게임은 계속됩니다.";
+            g.Text(detail, cx, y + 463f, 22f, Muted, HudAlign.Center);
+            Button(cx - 185f, y + 505f, 370f, 76f, "메뉴로", Look.Gold, HudAct.VoicePanel, key: "Esc", size: 28f);
+        }
+
+        // Captions are presentation only. They never add a hit region or move gameplay controls.
+        readonly string[] phrases = new string[5];
+        string phraseSource;
+        float phraseWidth, phraseSize;
+        int phraseCount;
+        void WrapDialogue(string text, float size, float width)
+        {
+            if (phraseSource == text && phraseWidth == width && phraseSize == size) return;
+            phraseSource = text;
+            phraseSize = size;
+            phraseWidth = width;
+            phraseCount = 0;
+            int start = 0;
+            while (start < text.Length && phraseCount < phrases.Length)
+            {
+                int end = start, gap = -1;
+                float used = 0f;
+                while (end < text.Length)
+                {
+                    float advance = HudFonts.Advance(HudFont.Sans, text[end]) * size / 1000f;
+                    if (used + advance > width && end > start) break;
+                    used += advance;
+                    if (text[end] == ' ') gap = end;
+                    end++;
+                }
+                if (end < text.Length && gap > start) end = gap;
+                phrases[phraseCount++] = text.Substring(start, end - start);
+                start = end;
+                while (start < text.Length && text[start] == ' ') start++;
+            }
+        }
+
+        void DialogueCaption()
+        {
+            VoiceLine line = v.spoken;
+            string text = v.spokenText ?? line.Text;
+            if (string.IsNullOrEmpty(text)) return;
+            bool shortCall = line.LimitMs > 0;
+            bool shop = rc.ShopOpen && !rc.LootOpen;
+            bool board = rc.State == DealState.Placement;
+            bool duel = rc.State == DealState.Countdown;
+            float size = shortCall ? 30f : v.touch ? 28f : 26f;
+            float name = HudFonts.Width(HudFont.Sans, line.Name, 22f) + 36f;
+            float max = Math.Min(w - 60f, shop ? Math.Max(575f, w * .49f) : board ? 910f : 1120f);
+            if (v.panZoom && board) max = Math.Min(max, w - 432f);
+            float pad = 20f;
+            float width = Math.Min(max, HudFonts.Width(HudFont.Sans, text, size) + name + 2f * pad + 2f);
+            if (width < name + 120f) width = name + 120f;
+            WrapDialogue(text, size, width - 2f * pad - name);
+            if (phraseCount == 0) return;
+            float dy = size * 1.23f;
+            float height = Math.Max(54f, phraseCount * dy + 18f);
+            float middle = shop ? 18f + width * .5f :
+                board && v.panZoom ? (w + 360f) * .5f :
+                duel ? w * .36f : w * .5f;
+            float top = rc.State == DealState.DealIntro ? h - height - 18f :
+                board ? h - 199f - height : duel ? 172f :
+                shop ? 129f : rc.State == DealState.CollapseJudge ? 22f : h - height - 21f;
+            float cx = Math.Max(16f, Math.Min(w - width - 16f, middle - width * .5f));
+            float x = cx, y = top;
+            float best = float.MaxValue;
+            // Prefer the same anchor on consecutive frames. Try free bands before any occupied one.
+            for (int side = 0; side < 3 && best > 0f; side++)
+            {
+                float testX = side == 0 ? cx : side == 1 ? 18f : w - 18f - width;
+                for (int i = -1; i <= 12; i++)
+                {
+                    float testY = i < 0 ? top : 14f + (h - height - 28f) * i / 12f;
+                    if (testY < 8f || testY + height > h - 8f) continue;
+                    float cost = Math.Abs(testX - cx) * .7f + Math.Abs(testY - top);
+                    if (cost >= best) continue;
+                    foreach (var hit in g.hits)
+                    {
+                        if (hit.act == HudAct.Block || hit.act == HudAct.None) continue;
+                        if (Overlap(testX, testY, width, height, hit.x, hit.y, hit.w, hit.h)) cost += 100000f;
+                    }
+                    if (cost >= best) continue;
+                    foreach (var d in g.draws)
+                        if (d.kind == HudKind.Text && Overlap(testX, testY, width, height, d.x, d.y - d.h, d.w, d.h * 1.3f))
+                            cost += 2500f;
+                    if (cost >= best) continue;
+                    best = cost;
+                    x = testX;
+                    y = testY;
+                    if (cost == 0) break;
+                }
+            }
+            g.Box(x, y, width, height, Ink.Hex(0x120E10, .94f), Ink.Hex(0x160E11, .96f), 10f, 1.5f, BrassDim);
+            float center = y + height * .5f;
+            g.Text(line.Name, x + pad, center, 22f, shortCall ? GoldTop : Gold);
+            g.Box(x + pad + name - 17f, y + 13f, 2f, height - 26f, BrassDim);
+            float row = center - (phraseCount - 1) * dy * .5f;
+            for (int i = 0; i < phraseCount; i++) g.Text(phrases[i], x + name + pad, row + dy * i, size, Ivory);
+        }
+
+        static bool Overlap(float x, float y, float width, float height, float l, float t, float sw, float sh)
+        {
+            return x < l + sw && x + width > l && y < t + sh && y + height > t;
+        }
+    }
+}

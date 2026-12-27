@@ -100,6 +100,7 @@ namespace RiggedScale.Core
             // 뒤의 것은 아무것도 눌리지 않는다
             g.Hit(new HudHit { x = 0f, y = 0f, w = w, h = h, act = HudAct.Block, a = 7300, on = false });
             if (v.unfocused) { Unfocused(); return; }
+            if (v.voicePanel) { VoiceMenu(); return; }
             g.Box(0f, 0f, w, h, Black.Fade(0.73f), Black.Fade(0.82f), 0f, 0f, default(Ink));
 
             float x = (w - MenuW) * 0.5f, y = (h - MenuH) * 0.5f, cx = w * 0.5f;
@@ -107,6 +108,7 @@ namespace RiggedScale.Core
             MenuPlaque(x, y, MenuW, MenuH);
             GoldText("사기꾼의 저울", cx, y + 52f, 60f, HudAlign.Center, HudFont.Serif, 0f);
             if (!v.demo) CoinBookButton(x + 36f, y + 20f);
+            Button(x + MenuW - 244f, y + 23f, 208f, 62f, "대사 음성", Look.Plain, HudAct.VoicePanel, size: 25f);
             StateLine(cx, y + 104f);
             MenuRule(x + 36f, y + 130f, MenuW - 72f);
 
