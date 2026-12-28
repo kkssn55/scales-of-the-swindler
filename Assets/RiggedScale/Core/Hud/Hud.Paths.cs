@@ -33,8 +33,22 @@ namespace RiggedScale.Core
             switch (fate)
             {
                 case Fate.Paid: return seen ? "악마가 장부에서 내 이름에 두 줄을 그었다." : "다섯 번째 장부에 마지막 금화를 올려라.";
-                case Fate.Defaulted: return seen ? "아침이 왔다. 문에는 내 이름 대신 붉은 딱지가 붙었다." : "이자까지 치를 현금이 바닥나면 가게도 내 것이 아니다.";
-                case Fate.Caught: return seen ? "종이 울리기도 전에 수갑 소리가 났다." : "속임수가 들키면 저울보다 먼저 의심이 기운다.";
+                case Fate.Defaulted:
+                    if (!seen) return "이자까지 치를 현금이 바닥나면 가게도 내 것이 아니다.";
+                    if (rc.FinalFate == fate && rc.LossKind == Fall.Abyss)
+                        return "가게 문엔 압류 딱지가 붙고 내 발목엔 사슬이 감겼다.";
+                    return "아침이 왔다. 문에는 내 이름 대신 붉은 딱지가 붙었다.";
+                case Fate.Caught:
+                    if (!seen) return "속임수가 들키면 저울보다 먼저 의심이 기운다.";
+                    // History stores the unlocked fate, but only this run knows how it happened.
+                    if (rc.FinalFate == fate)
+                    {
+                        if (rc.Arrested) return "감찰관이 내 손목에 수갑을 채웠다.";
+                        if (rc.LastSearch?.busted == true) return "가방이 열리자 내 수법이 바닥에 쏟아졌다.";
+                        if (rc.LossKind == Fall.Abyss) return "악마가 내 발목에 사슬을 걸었다.";
+                        if (rc.LossKind == Fall.Muzzle) return "마지막 흥정은 한 발의 총성으로 끝났다.";
+                    }
+                    return "내 수법이 들킨 날, 가게의 불이 꺼졌다.";
                 default: return seen ? "한 장도 남기지 않았다. 이제 그 누구도 빚진 자가 아니다." : "빚을 다 갚아도 저 장부에는 다른 이름이 남는다.";
             }
         }
@@ -51,7 +65,10 @@ namespace RiggedScale.Core
                     return "3회차의 마지막 거래에서는 종을 치기 전에 장부를 없앨 수 있습니다.";
                 case Fate.Defaulted:
                     return "의무 상환을 " + rc.rules.overdueRunOverAt + "번 놓치거나 마지막 빚을 남기면 압류됩니다. 외상도 함께 계산하세요.";
-                case Fate.Caught: return "의심 100% 또는 체포로 끝납니다. 납은 빈 금괴에 심고 드러난 흔적은 천으로 가리세요.";
+                case Fate.Caught:
+                    if (rc.FinalFate == fate && (rc.Arrested || rc.LastSearch?.busted == true))
+                        return "수색 전엔 자리를 바꾸거나 물건을 버릴 수 있습니다. 흔적이 남은 물건부터 살피세요.";
+                    return "의심 100% 또는 체포로 끝납니다. 같은 수법을 피하세요. 손님이 천을 들출 수 있습니다.";
                 default:
                     if (v.meta.HighestCycle < 2 && !v.openAll) return "첫 열쇠는 전액 상환. 2회차에서 감찰관을 두 번 통과하고 빚을 모두 갚으세요.";
                     if (v.meta.HighestCycle < 3 && !v.openAll) return "2회차 감찰관 두 번 통과와 전액 상환으로 3회차를 여세요.";

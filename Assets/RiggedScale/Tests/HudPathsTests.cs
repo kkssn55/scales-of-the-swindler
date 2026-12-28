@@ -45,6 +45,109 @@ namespace RiggedScale.Tests
             Assert.AreEqual(DealOutcome.None, rc.PastDeal(2));
         }
 
+        static string RouteCopy(RunController rc, Fate focus, bool remembered = false)
+        {
+            rc.Tick(RunController.FallDuration + .1f);
+            HudLint.Look(rc, new[] { 640, 360 }, null, 12f, out var hud, out var v);
+            if (remembered) v.meta.NoteFate(focus);
+            Assert.True(HudCommands.Run(v, new HudHit { act = HudAct.Route }));
+            Assert.True(HudCommands.Run(v, new HudHit { act = HudAct.InspectFate, a = (int)focus }));
+            hud.Build(v, .016f);
+            Assert.IsEmpty(HudLint.Check(hud.g, v.w, v.h));
+            var text = new System.Text.StringBuilder();
+            foreach (var d in hud.g.draws) if (d.kind == HudKind.Text) text.AppendLine(d.text);
+            return text.ToString();
+        }
+
+        [TestCase(0, Fall.Muzzle, "총성")]
+        [TestCase(4, Fall.Abyss, "사슬")]
+        public void CaughtCopyMatchesTheFilmAndDoesNotClaimAnArrest(int act, Fall film, string clue)
+        {
+            var rc = Game(1);
+            rc.DuelsEnabled = true;
+            if (act > 0) rc.DebugJumpToAct(act);
+            S2.ToPlacement(rc);
+            rc.DebugSetSuspicion(99);
+            S2.ForfeitDeal(rc);
+            Assert.AreEqual(Fate.Caught, rc.FinalFate);
+            Assert.AreEqual(film, rc.LossKind);
+            var text = RouteCopy(rc, Fate.Caught);
+            StringAssert.Contains(clue, text);
+            StringAssert.DoesNotContain("수갑", text);
+            StringAssert.DoesNotContain("종이 울리기도 전에", text);
+            StringAssert.Contains("천", text);
+            StringAssert.DoesNotContain("천으로 가리세요", text);
+        }
+
+        [Test]
+        public void CaughtCopyReservesHandcuffsForAnActualArrest()
+        {
+            var rc = Game(2);
+            rc.bag.items.Clear();
+            rc.DebugJumpToAct(1);
+            S2.ForfeitToSettlement(rc, 900);
+            rc.bag.items.Clear();
+            for (int i = 0; i < 9; i++) S2.Give(rc, S2.Lead).trace = 1;
+            Assert.True(rc.ContinueAfterSettlement());
+            Assert.True(rc.ConfirmSearch());
+            Assert.True(rc.Arrested);
+            var text = RouteCopy(rc, Fate.Caught);
+            StringAssert.Contains("감찰관", text);
+            StringAssert.Contains("수갑", text);
+            StringAssert.DoesNotContain("총성", text);
+            StringAssert.DoesNotContain("종이 울리기도 전에", text);
+        }
+
+        [Test]
+        public void AnOrdinarySearchRaisesSuspicionWithoutAnInspectorArrest()
+        {
+            var rc = Game(1);
+            rc.rules.searchNoticePercent = 100;
+            S2.ForfeitToSettlement(rc, 700);
+            Assert.True(rc.ContinueAfterSettlement());
+            Assert.AreEqual(MaintenancePhase.Tidy, rc.MaintPhase);
+            rc.bag.items.Clear();
+            for (int i = 0; i < 9; i++) S2.Give(rc, S2.Lead).trace = 1;
+            rc.DebugSetSuspicion(90);
+            Assert.True(rc.ConfirmSearch());
+            Assert.AreEqual(Fate.Caught, rc.FinalFate);
+            Assert.True(rc.LastSearch.busted);
+            Assert.False(rc.Arrested);
+            var text = RouteCopy(rc, Fate.Caught);
+            StringAssert.Contains("가방", text);
+            StringAssert.Contains("수색", text);
+            StringAssert.DoesNotContain("수갑", text);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void InspectingAnotherEndingNeverInventsHowThePlayerWasCaught(bool remembered)
+        {
+            var rc = Game(1);
+            rc.DebugJumpToAct(4);
+            S2.ForfeitToSettlement(rc, 9999);
+            Assert.AreEqual(Fate.Paid, rc.FinalFate);
+            var text = RouteCopy(rc, Fate.Caught, remembered);
+            StringAssert.DoesNotContain("총성", text);
+            StringAssert.DoesNotContain("수갑", text);
+            StringAssert.DoesNotContain("사슬", text);
+            StringAssert.Contains(remembered ? "들통난 수법" : "숨은 결말", text);
+        }
+
+        [Test]
+        public void DefaultedCopyShowsTheAbyssAndTheReasonForLosingTheShop()
+        {
+            var rc = Game(1);
+            rc.DuelsEnabled = true;
+            rc.DebugJumpToAct(4);
+            S2.ForfeitToSettlement(rc, 0);
+            Assert.AreEqual(Fate.Defaulted, rc.FinalFate);
+            Assert.AreEqual(Fall.Abyss, rc.LossKind);
+            var text = RouteCopy(rc, Fate.Defaulted);
+            StringAssert.Contains("사슬", text);
+            StringAssert.Contains("상환", text);
+        }
+
         [Test]
         public void NoSecretMapUntilTheLastCard()
         {
