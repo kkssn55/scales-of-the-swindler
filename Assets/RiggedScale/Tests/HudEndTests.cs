@@ -371,8 +371,7 @@ namespace RiggedScale.Tests
 
         // ───── 판의 끝 ─────
 
-        [Test]
-        public void RunOver_BySuspicion_FitsEveryWindow([Values(false, true)] bool rich)
+        static RunController CaughtSummary(bool rich)
         {
             RunController rc = Run();
             S2.ToPlacement(rc);
@@ -386,6 +385,13 @@ namespace RiggedScale.Tests
             Assert.IsTrue(rc.Forfeit());
             rc.ConfirmResult();
             Assert.AreEqual(DealState.RunOver, rc.State);
+            return rc;
+        }
+
+        [Test]
+        public void RunOver_BySuspicion_FitsEveryWindow([Values(false, true)] bool rich)
+        {
+            var rc = CaughtSummary(rich);
             CleanFor(rc, 2f);
             CleanFor(rc, 0.3f, (v, hud) => { v.openAll = true; v.nextCycle = 3; v.nextJob = JobKind.Arsonist; });
             Hud h;
@@ -393,6 +399,46 @@ namespace RiggedScale.Tests
             Assert.IsTrue(Shows(h, "들통났다!"));
             Assert.IsTrue(Shows(h, "의심 100%"));
             Assert.AreEqual(rich, Shows(h, "신기록"));
+        }
+
+        [TestCase("narrator_ending_caught")]
+        [TestCase("narrator_ending_searched")]
+        [TestCase("narrator_ending_arrested")]
+        [TestCase("inspector_search_arrest")]
+        [TestCase("inspector_search_caught")]
+        public void RunOverCaptionLeavesRankSummaryAndButtonsVisible(string id)
+        {
+            var rc = CaughtSummary(true);
+            var line = Dialogue.Find(id);
+            Assert.NotNull(line);
+            foreach (var size in HudLint.Sizes)
+            foreach (bool demo in new[] { false, true })
+            {
+                HudLint.Look(rc, size, (v, h) => { v.touch = true; v.demo = demo; }, 12f, out var hud, out var view);
+                Assert.True(Shows(hud, rc.Summary.Rank(false)));
+                var before = hud.g.draws.ToArray();
+                var controls = hud.g.hits.ToArray();
+                view.spoken = line;
+                hud.Build(view, 0f);
+                var panel = hud.g.draws[before.Length];
+                Assert.AreEqual(HudKind.Box, panel.kind);
+                // Lint deliberately ignores covered text. Check the panel against the
+                // unoccluded card too, including the hint and the animated rank.
+                for (int i = 0; i < before.Length; i++)
+                {
+                    var d = before[i];
+                    if (d.kind != HudKind.Text) continue;
+                    Assert.AreEqual(d, hud.g.draws[i], d.text);
+                    if (d.x >= panel.x + panel.w || d.x + d.w <= panel.x) continue;
+                    Assert.True(d.y + d.h * .16f < panel.y || d.y - d.h * .8f > panel.y + panel.h,
+                        size[0] + " " + id + " covers " + d.text);
+                }
+                CollectionAssert.AreEqual(controls, hud.g.hits);
+                foreach (var hit in controls)
+                    Assert.True(hit.y >= panel.y + panel.h || hit.y + hit.h <= panel.y, hit.act.ToString());
+                Assert.True(Shows(hud, line.Text));
+                Assert.IsEmpty(HudLint.Check(hud.g, view.w, view.h));
+            }
         }
 
         [Test]

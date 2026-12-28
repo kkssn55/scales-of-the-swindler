@@ -275,24 +275,29 @@ namespace RiggedScale.Core
             ReplayButtons();
         }
 
+        const float ReplayTopInset = 108f, ReplayWidth = 176f;
+        float RunButtonTop(float bottom) => bottom - (v.demo ? 0f : ChoiceH + 14f) - 78f;
+        // In the demo the replay buttons may start above the restart row.
+        float RunOverCaptionBottom => Math.Min(RunButtonTop(h - 18f), h - ReplayTopInset) - 12f;
+
         /// <summary>마지막 거래를 다시 보는 조용한 단추 둘.</summary>
         void ReplayButtons()
         {
             if (!v.canReplay) return;
             if (!v.fileExport)
             {
-                Button(Edge, h - 88f, 176f, 72f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 21f);
+                Button(Edge, h - 88f, ReplayWidth, 72f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 21f);
                 return;
             }
-            Button(Edge, h - 108f, 176f, 42f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 16f);
-            Button(Edge, h - 58f, 176f, 42f, v.exporting ? "저장 중" : "내보내기", Look.Quiet, HudAct.Export, !v.exporting, size: 16f);
+            Button(Edge, h - ReplayTopInset, ReplayWidth, 42f, "15초 다시 보기", Look.Quiet, HudAct.Replay, size: 16f);
+            Button(Edge, h - 58f, ReplayWidth, 42f, v.exporting ? "저장 중" : "내보내기", Look.Quiet, HudAct.Export, !v.exporting, size: 16f);
         }
 
         /// <summary>한 판의 성적과 다음 판의 단추: 칭호, 큰 수 넷, 작은 수 한 줄, 아쉬웠던 것, 단추, 회차와 직군. y부터 bottom까지 쓴다.</summary>
         void RunCard(float cx, float y, float cw, float t, float bottom)
         {
             RunSummary sum = rc.Summary;
-            float x = cx - cw * 0.5f, choiceH = v.demo ? 0f : ChoiceH + 14f, by = bottom - choiceH - 78f;
+            float x = cx - cw * 0.5f, by = RunButtonTop(bottom);
             float space = by - y, k = V3.Clamp((space - 285f) / 85f, 0f, 1.7f);         // 자리가 모자라면 줄 사이를 좁힌다
             int points = sum.points;
             // 끝난 판은 기록이 먼저 적힌다: 가장 높은 점수와 같으면 이 판이 세운 것이다
@@ -317,7 +322,10 @@ namespace RiggedScale.Core
             EndTile(2, "가장 긴 기세", sum.bestStreak > 0 ? "×" + Counted(sum.bestStreak, t, 2) : "-", bestStreak, x + (tw + 12f) * 2f, ty, tw, th, t);
             EndTile(3, "성사", Counted(sum.wins, t, 3) + " / " + sum.deals, false, x + (tw + 12f) * 3f, ty, tw, th, t);
 
-            float ly = ty + th + 20f + 8f * k, gap = 25f + 6f * k, was = g.Alpha(g.AlphaNow * V3.Step(0.65f, 0.9f, t));
+            // Leave a full subtitle row below the last hint on the caught card.
+            // Keep the same spacing when the voice ends so the score never jumps.
+            float detailSpace = rc.State == DealState.RunOver ? 0f : k;
+            float ly = ty + th + 20f + 8f * detailSpace, gap = 25f + 6f * detailSpace, was = g.Alpha(g.AlphaNow * V3.Step(0.65f, 0.9f, t));
             int found = Combos.CountOf((Combo)v.meta.combos | rc.KnownCombos);
             string small = (sum.wins > 0 ? "가장 큰 거래 " + Money(sum.bestPayoutG) + "  ·  속인 무게 " + F1(sum.swindledKg) + "kg  ·  " : "") + "찾은 수법 " + found + "/" + Combos.Count + (sum.combosFound > 0 ? " (이번에 " + sum.combosFound + ")" : "")
                 + (rc.StashG > 0 ? "  ·  빼돌린 돈 " + Money(rc.StashG) : "");
@@ -332,7 +340,10 @@ namespace RiggedScale.Core
             g.Alpha(was);
 
             // 다시 하는 단추
-            EndButtons(x, by, cw);
+            // At 4:3 the demo places restart and replay on the same row.
+            float buttonW = v.demo && rc.State == DealState.RunOver
+                ? Math.Min(cw, w - 2f * (Edge + ReplayWidth + 12f)) : cw;
+            EndButtons(cx - buttonW * 0.5f, by, buttonW);
             NewRunChoice(cx, by + 84f);
         }
 
