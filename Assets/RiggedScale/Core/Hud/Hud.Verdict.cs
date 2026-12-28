@@ -191,7 +191,10 @@ namespace RiggedScale.Core
         /// <summary>거래가 남긴 것을 한 줄씩. 첫 줄은 늘 의심이다.</summary>
         void ResultLines(DealResult r, List<string> to)
         {
-            to.Add(r.suspicionReset ? "의심을 태워 없앴다. 지금 " + r.suspicionAfter + "%" : r.suspicionAdded > 0 ? "의심 +" + r.suspicionAdded + "  →  " + r.suspicionAfter + "%" : "아무도 의심하지 않는다");
+            if (r.suspicionReset) to.Add("의심을 태워 없앴다. 지금 " + r.suspicionAfter + "%");
+            else if (r.suspicionAdded > 0) to.Add("의심 +" + r.suspicionAdded + "  →  " + r.suspicionAfter + "%");
+            else if (r.suspicionAfter > 0) to.Add("의심 " + r.suspicionAfter + "% 유지");
+            else to.Add("아무도 의심하지 않는다");
             if (rc.Guard == Parry.Beaten && r.countdownRan)
                 to.Add((rc.LiftStep > 0 ? "천을 들켰다" : rc.Returning ? "금화 소리에 돌아봤다" : "검사를 놓쳤다") +
                     "  ·  기본 의심 +" + rc.RaidPenalty);
@@ -209,7 +212,8 @@ namespace RiggedScale.Core
             if (r.probeDetected > 0) to.Add("청진기가 녹는 속 " + r.probeDetected + "개를 들었다");
             if (r.livingMoves > 0 && rc.boss.livingMoveAdd > 0) to.Add("산 것이 " + r.livingMoves + "번 움직이는 소리를 들었다");
             if (r.swung) to.Add("너무 크게 흔들렸다 (" + F1(r.maxAbsDeg) + "°)");
-            if (r.lv1) to.Add("같은 수를 두 번 이어 썼다");
+            // lv1 compares neighbouring deals. The boss can also quote a larger count for the act.
+            if (r.lv1) to.Add("직전 거래와 수법이 겹쳤다");
             if (r.rewindPenalty) to.Add("악마는 되감은 것을 안다");
             if (r.coverBurned) to.Add("성화에 천이 탔다");
             if (r.thrown) to.Add("던진 소품은 돌아오지 않는다");

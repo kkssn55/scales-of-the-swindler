@@ -265,7 +265,7 @@ namespace RiggedScale.Core
         {
             switch (one)
             {
-                case DealFeat.Clean: return "의심 없음";
+                case DealFeat.Clean: return "의심 +0";
                 case DealFeat.NearCollapse: return "붕괴 직전";
                 case DealFeat.RewindSave: return "되감기 역전";
                 case DealFeat.Hairline: return "종이 한 장";

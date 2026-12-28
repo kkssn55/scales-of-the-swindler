@@ -7,6 +7,45 @@ namespace RiggedScale.Core.Tests
 {
     public class BossAIHudTests
     {
+        [TestCase(0, 568, 320)]
+        [TestCase(5, 568, 320)]
+        [TestCase(5, 800, 600)]
+        [TestCase(93, 1920, 1080)]
+        public void CleanVerdictSeparatesNewSuspicionFromExistingRisk(int risk, int w, int h)
+        {
+            var rc = Fresh();
+            rc.DebugSetSuspicion(risk);
+            var r = Resolve(rc);
+            Assert.AreEqual(0, r.suspicionAdded);
+            Assert.AreEqual(risk, r.suspicionAfter);
+            Assert.AreNotEqual(DealFeat.None, r.feats & DealFeat.Clean);
+            rc.Tick(1.8f);
+            HudLint.Look(rc, new[] { w, h }, (v, hud) => v.landed = 1f, 1f, out var screen, out _);
+            var labels = screen.g.draws.Where(d => d.kind == HudKind.Text).Select(d => d.text).ToArray();
+            CollectionAssert.Contains(labels, risk == 0 ? "아무도 의심하지 않는다" : "의심 " + risk + "% 유지");
+            CollectionAssert.Contains(labels, "의심 +0");
+            if (risk > 0) CollectionAssert.DoesNotContain(labels, "아무도 의심하지 않는다");
+        }
+
+        [TestCase(568, 320)]
+        [TestCase(1920, 1080)]
+        public void RepeatVerdictExplainsPreviousDealWithoutContradictingActCount(int w, int h)
+        {
+            var rc = Fresh();
+            for (int i = 1; i <= 3; i++)
+            {
+                var result = Resolve(rc, S2.Ice);
+                Assert.AreEqual(i, Read(rc).Uses(ItemTag.IceHeat));
+                Assert.AreEqual(i > 1, result.lv1);
+                rc.Tick(1.8f);
+                HudLint.Look(rc, new[] { w, h }, (v, hud) => v.landed = 1f, 1f, out var screen, out _);
+                var labels = screen.g.draws.Where(d => d.kind == HudKind.Text).Select(d => d.text).ToArray();
+                Assert.AreEqual(i > 1, labels.Contains("직전 거래와 수법이 겹쳤다"));
+                CollectionAssert.DoesNotContain(labels, "같은 수를 두 번 이어 썼다");
+                if (i < 3) Next(rc);
+            }
+        }
+
         [TestCase(.016f)]
         [TestCase(.333f)]
         public void VerdictBalanceTracksTheCoinsWithoutASecondDelay(float dt)
