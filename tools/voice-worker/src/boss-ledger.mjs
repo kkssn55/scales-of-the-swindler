@@ -26,7 +26,7 @@ function available(s, h) {
     if (type === 'watch_tag') return !h.watch && s.dominant_tag !== 'none' && s.deals_left_act > 0;
     return true;
   });
-  return {recent:h.recent, previous:h.previous, remaining, allowed};
+  return {recent:h.recent, previous:h.previous, watch:!!h.watch, remaining, allowed};
 }
 
 const json = data => new Response(JSON.stringify(data), {headers:{'Content-Type':'application/json'}});

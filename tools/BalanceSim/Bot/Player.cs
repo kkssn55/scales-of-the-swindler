@@ -40,6 +40,8 @@ namespace RiggedScale.Balance
         // The optional offline comparison tool can feed a decision into the normal game API.
         // The unmodified survey and bot planner do not need to know about a provider.
         public event Action<RunController> Committed;
+        // Optional button input for the lab only. No provider is invoked while weighing.
+        public event Action<RunController> CountdownInput;
         readonly Planner planner;
         readonly Random dice;
         readonly RunLog log = new RunLog();
@@ -104,6 +106,7 @@ namespace RiggedScale.Balance
         /// <summary>연출이 끝나기를 한 프레임 기다린다.</summary>
         void Wait()
         {
+            if (rc.State == DealState.Countdown) CountdownInput?.Invoke(rc);
             log.waits[rc.DealNumber] += Frame;
             rc.Tick(Frame);
         }

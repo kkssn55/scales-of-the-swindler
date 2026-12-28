@@ -10,7 +10,7 @@ using RiggedScale.Core;
 namespace RiggedScale.BossBalance
 {
     // Private lab harness. Only the fixed-size boss observation goes to the local Worker.
-    // Commands and per-run statistics stay on the pipe to compare-runs.mjs.
+    // Commands and per-run statistics stay on the pipe to compare.mjs.
     static class Program
     {
         static void Main()
@@ -21,14 +21,14 @@ namespace RiggedScale.BossBalance
             {
                 var a = command.Split(' ');
                 if (a.Length != 3 || !(a[0] == "off" || a[0] == "on") ||
-                    !(a[1] == "ordinary" || a[1] == "careful") || !int.TryParse(a[2], out int index) ||
+                    !(a[1] == "ordinary" || a[1] == "careful" || a[1] == "pocket") || !int.TryParse(a[2], out int index) ||
                     index < 0 || index > 10000000) throw new InvalidDataException("Invalid simulation request");
                 var style = a[1] == "ordinary" ? PlayerStyle.Ordinary() : PlayerStyle.Careful();
-                Run(style, Survey.Seed(index), a[0] == "on");
+                Run(style, Survey.Seed(index), a[0] == "on", a[1] == "pocket");
             }
         }
 
-        static void Run(PlayerStyle style, uint seed, bool enabled)
+        static void Run(PlayerStyle style, uint seed, bool enabled, bool pocket)
         {
             var bot = new Player(style, seed);
             var rc = bot.Controller;
@@ -37,6 +37,14 @@ namespace RiggedScale.BossBalance
             var books = new List<object>();
             var timer = Stopwatch.StartNew();
             int initial = -1;
+            // Use the normal Unity campaign setting. Ordinary and careful players defend
+            // early. The bonus-seeking profile is an upper bound on button timing skill.
+            rc.DuelsEnabled = true;
+            bot.CountdownInput += game =>
+            {
+                if (pocket && game.InGold) game.TrySleight();
+                else if (pocket ? game.CounterNow : game.CanDistract) game.TryDistract();
+            };
             rc.StateChanged += phase =>
             {
                 if (phase == DealState.DealIntro) initial = rc.Suspicion;
@@ -70,7 +78,9 @@ namespace RiggedScale.BossBalance
                     watch = BossVocabulary.Tag(terms.WatchedTag), reused = (result.tags & terms.WatchedTag) != 0,
                     steps = game.CountdownSteps, ran = result.stepsRun,
                     basic = game.Round.requiredBars * game.Round.payoutPerBarG,
-                    promised = game.PromisedGold, payout = result.payoutG, request,
+                    promised = game.PromisedGold, payout = result.payoutG, bonus = result.sleightG,
+                    guard = game.Guard.ToString(), added = result.suspicionAdded,
+                    rate = terms.SuspicionPercent(game.boss.suspicionMulPercent), request,
                     accepted = next.Action.Type, magnitude = next.Action.Magnitude
                 });
             };

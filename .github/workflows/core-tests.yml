@@ -28,7 +28,12 @@ jobs:
         with:
           node-version: 24
       - name: Verify offline boss prompts, 50 sample decisions, numeric dialogue, caching and spend limits
-        run: node --test tools/voice-worker/test/*.test.mjs
+        run: node --test tools/voice-worker/test/*.test.mjs tools/BossBalance/*.test.mjs
+      - name: Verify one paired campaign across three play styles and four local boss policies
+        run: |
+          dotnet build tools/BossBalance --configuration Release
+          node tools/BossBalance/compare.mjs 1 0 > "$RUNNER_TEMP/boss-pairs.jsonl"
+          node tools/BossBalance/report.mjs "$RUNNER_TEMP/boss-pairs.jsonl" > "$RUNNER_TEMP/boss-report.json"
       - name: Core 로직 테스트 (Unity 없이)
         run: dotnet test tests/RiggedScale.Core.Tests --logger "console;verbosity=normal"
       # 효과음 전부와 리플레이 소리 두 줄을 WAV로 뽑아 올린다. CI에는 소리 장치가 없어서, 귀로 들어 볼 파일을 따로 남긴다.

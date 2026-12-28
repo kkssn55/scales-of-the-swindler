@@ -34,8 +34,17 @@ export function verify(run, replies) {
       assert.notEqual(watched, 'none');
     }
     assert.equal(d.watch, watched);
+    if (d.reused) {
+      assert.notEqual(watched,'none');
+      assert.ok(d.added>=10);
+    }
+    assert.equal(d.rate,d.type==='suspicion_pressure' ? (d.n>16 ? 180 : 130) : (d.n>16 ? 150 : 100));
+    assert.equal(d.suspicion, Math.min(100,d.start+d.added));
+    assert.equal(d.caught,d.suspicion===100);
+    if (d.caught) assert.equal(d.request,false);
     if (['shorten_countdown','extend_countdown','mercy'].includes(d.type)) {
       assert.ok(!once.has(d.type));
+      if (d.type==='mercy') assert.ok(replies.get(i).collapses>=2);
       once.add(d.type);
     }
     assert.equal(d.steps, d.type==='shorten_countdown' ? 270 : d.type==='extend_countdown' ? 330 : 300);
@@ -44,7 +53,8 @@ export function verify(run, replies) {
     assert.equal(d.promised, Math.ceil(d.basic*pct/100));
     if (d.outcome==='Success') {
       assert.equal(d.ran, d.steps);
-      assert.equal(d.payout, d.promised);
+      assert.ok([0,10,30].includes(d.bonus));
+      assert.equal(d.payout, d.promised + d.bonus);
     }
     assert.equal(d.request, replies.has(i+1));
     if (d.request) {
@@ -62,7 +72,7 @@ async function simulate(proc, lines, index, style, mode) {
   const replies = new Map();
   try {
     proc.stdin.write([worker ? 'on' : 'off',style,index].join(' ')+'\n');
-    let previous = 'none';
+    let previous = 'none', watch = false;
     while (true) {
       const {done,value:line} = await lines.next();
       if (done) throw Error('Balance player closed early.');
@@ -77,7 +87,8 @@ async function simulate(proc, lines, index, style, mode) {
       assert.ok(worker && line.startsWith('STATE '), 'Unexpected simulation output');
       const raw = line.slice(6), s = readState(raw);
       assert.ok(s && !replies.has(s.deal_index));
-      const p = propose(mode,s,previous);
+      if (s.deals_left_act===0) watch=false;
+      const p = propose(mode,s,previous,watch);
       const cue = s.last_outcome==='collapse' ? 'collapse' : s.counter_active ? 'counter' : 'success';
       const text = table.get(speakers[s.act-1]+'_judge_'+cue);
       assert.ok(text);
@@ -88,9 +99,10 @@ async function simulate(proc, lines, index, style, mode) {
       assert.deepEqual(JSON.parse(worker.requests.at(-1).body.contents[0].parts[0].text).state,s);
       const rawReply = await r.text(), action = JSON.parse(rawReply).action;
       const file = r.headers.get('X-RS-Fallback')==='file';
-      replies.set(s.deal_index,{action,file,tag:s.dominant_tag,suspicion:s.suspicion,
+      replies.set(s.deal_index,{action,file,tag:s.dominant_tag,suspicion:s.suspicion,collapses:s.streak_collapse,
         constrained:action.type!==p.type || action.magnitude!==p.magnitude});
       previous = action.type;
+      if (previous==='watch_tag') watch=true;
       proc.stdin.write((file?'F':'T')+rawReply+'\n');
     }
   } finally { worker?.close(); }
@@ -105,7 +117,7 @@ async function main(count, start) {
   let current;
   try {
     for (let i=start; i<start+count; i++) {
-      for (const style of ['ordinary','careful']) {
+      for (const style of ['ordinary','careful','pocket']) {
         let baseline;
         for (const mode of modes) {
           current = {index:i,style,mode};

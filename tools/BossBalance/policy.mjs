@@ -1,13 +1,20 @@
 // Offline experiment only. This file is never imported by the Worker or Unity.
 // One deterministic proposal from the state and the previous accepted action.
 // The real Worker ledger and game client are free to constrain or reject it.
-import {temptation} from '../voice-worker/src/boss-model.mjs';
+import {canPress, temptation} from '../voice-worker/src/boss-model.mjs';
 
-export const modes = ['off', 'character', 'pressure'];
+export const modes = ['off', 'character', 'paced', 'pressure'];
 const none = {type:'none', magnitude:0};
 const action = (type, magnitude = 1) => ({type, magnitude});
 
-export function propose(mode, s, previous = 'none') {
+export function propose(mode, s, previous = 'none', watch = false) {
+  const proposal = preference(mode,s,previous);
+  if (mode === 'paced' && !canPress(s,{previous,watch}) &&
+      ['suspicion_pressure','watch_tag','shorten_countdown'].includes(proposal.type)) return none;
+  return proposal;
+}
+
+function preference(mode,s,previous) {
   if (!modes.includes(mode)) throw Error('Unknown scenario');
   if (mode === 'off' || s.deal_index <= 2 || s.deal_index === 20 || s.suspicion >= 100) return none;
   const repeat = (s.tag_uses_act[s.dominant_tag] || 0) >= 2 && s.deals_left_act > 0;
