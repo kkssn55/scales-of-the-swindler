@@ -46,6 +46,8 @@ Cartesia를 병행할 경우 [음성 안내](../Voice/README.md)에 따라 최�
 
 ## 검증
 
+[AI 게임 부문 검토 기록](06-comon-ai.md)에 실플레이 지급액, 400개 시드의 완주율·정산 후 빚, 실제 모델과 녹음이 있어야 확인할 수 있는 항목을 구분해 두었다.
+
 저장소 루트에서 `dotnet test tests/RiggedScale.Core.Tests --filter FullyQualifiedName~BossAI`로 상태, 규칙, 시간 경계, 저장과 화면 검사를 실행한다. `node --test tools/voice-worker/test/*.test.mjs`는 유효성·비용·오류·음성 요청과 50개 상태를 외부 연결 없이 검사한다. 검수표는 `node tools/voice-worker/simulate-boss.mjs --out /tmp/rigged-review`로 생성한다.
 
 [보스 조건 밸런스 실험](../tools/BossBalance/README.md)은 같은 시드의 20거래 캠페인을 보스 변경 끔, 성격별 모의 제안, 압박 완화 권고 반영, 지속 압박으로 나눈다. 세 조작 방식을 쓰며 실제 외부 서비스에 요청하지 않는다.

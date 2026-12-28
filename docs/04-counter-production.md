@@ -5,7 +5,7 @@
 
 ## 심사자가 처음 볼 때
 
-2026년 12월 26일에 확인한 [공모요강](https://contest.com2us.com/gamecontest/guide), [FAQ](https://contest.com2us.com/gamecontest/faq), [접수 안내](https://contest.com2us.com/gamecontest/register)에 따르면 첫 평가는 기획서와 영상으로 이루어진다. 이 영상은 공개 인기투표에도 쓰인다. 두 번째 평가는 실행 가능한 프로토타입과 PT 발표다. AI와의 상호작용이 핵심인 별도 부문이 있으며 이 게임은 일반 게임 부문에 해당한다. 아래 순서는 내부 검수 우선순위다. 세부 배점과 투표 반영 비율은 공개 자료에서 확인하지 못했다.
+2026년 12월 26일에 확인한 [공모요강](https://contest.com2us.com/gamecontest/guide), [FAQ](https://contest.com2us.com/gamecontest/faq), [접수 안내](https://contest.com2us.com/gamecontest/register)에 따르면 첫 평가는 기획서와 영상으로 이루어진다. 이 영상은 공개 인기투표에도 쓰인다. 두 번째 평가는 실행 가능한 프로토타입과 PT 발표다. 팀은 **AI 게임 부문**으로 출품하기로 정했다. [보스 AI와 검증 범위, 제작 도구 및 촬영 계획](06-comon-ai.md)을 함께 확인한다. 아래 순서는 내부 검수 우선순위다. 세부 배점과 투표 반영 비율은 공개 자료에서 확인하지 못했다.
 
 | 우선 | 처음 보는 사람에게 생길 문제 | 빌드의 대응 | 검수 기준 |
 |---|---|---|---|
