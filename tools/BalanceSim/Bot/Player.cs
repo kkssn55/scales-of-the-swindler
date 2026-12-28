@@ -37,6 +37,9 @@ namespace RiggedScale.Balance
         readonly RunController rc;
         // Lets the standalone verification suite compare checkpoints to this playthrough.
         public RunController Controller { get { return rc; } }
+        // The optional offline comparison tool can feed a decision into the normal game API.
+        // The unmodified survey and bot planner do not need to know about a provider.
+        public event Action<RunController> Committed;
         readonly Planner planner;
         readonly Random dice;
         readonly RunLog log = new RunLog();
@@ -259,6 +262,7 @@ namespace RiggedScale.Balance
                 }
                 while (rc.State == DealState.CollapseJudge && !r.committed) Wait();
             }
+            if (r.committed) Committed?.Invoke(rc);
             if (r.outcome == DealOutcome.Success) log.deals[d] = DealEnd.Success;
             else if (r.outcome != DealOutcome.Forfeit) log.deals[d] = DealEnd.Failed;
             Say("R" + d + " " + log.deals[d] + ", 의심 +" + r.suspicionAdded + " → " + rc.Suspicion + ", " + rc.FundsG + "G" + (plan == null ? "" : " · " + plan.recipe));

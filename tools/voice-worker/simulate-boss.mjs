@@ -8,7 +8,7 @@ import {samples} from './boss-samples.mjs';
 import {speakers, decision, actions, emotions, reasons} from './src/boss-schema.mjs';
 
 const lineTable = new URL('../../Voice/lines.tsv',import.meta.url);
-function fileLines() {
+export function fileLines() {
   const lines=readFileSync(lineTable,'utf8').trim().split(/\r?\n/);
   return new Map(lines.slice(1).map(line=>{
     const v=line.split('\t');
