@@ -35,7 +35,7 @@ namespace RiggedScale.Core
             float size = v.touch ? 32f : 30f;
             float label = HudFonts.Width(HudFont.Sans, title, 24f) + 114f;
             // Keep the suspicion meter, transaction count and available money visible at 4:3.
-            float left = Edge + PlateW + 12f, right = w - Edge - CashPlateW - 12f;
+            float left = PlateGapLeft, right = PlateGapRight;
             float em = Math.Max(HudFonts.Width(HudFont.Sans, clause, 1), HudFonts.Width(HudFont.Sans, second, 1));
             float width = label + em * size + 34f;
             bool stack = width > right - left;

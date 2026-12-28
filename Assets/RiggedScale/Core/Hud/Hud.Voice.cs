@@ -91,6 +91,15 @@ namespace RiggedScale.Core
             }
             float width = Math.Min(max, HudFonts.Width(HudFont.Sans, text, size) + name + 2f * pad + 2f);
             if (width < name + 120f) width = name + 120f;
+            // The verdict fades the boss plate in. Reserve both whole panels from frame
+            // one, including their borders. Trim at most 8 per side, never the font.
+            bool verdict = rc.State == DealState.CollapseJudge && rc.Rush == null;
+            float gap = PlateGapRight - PlateGapLeft;
+            if (verdict && width > gap && width - gap <= 16f)
+            {
+                pad -= (width - gap) * .5f;
+                width = gap;
+            }
             WrapDialogue(text, size, width - 2f * pad - name);
             if (phraseCount == 0) return;
             float dy = size * 1.23f;
@@ -102,6 +111,11 @@ namespace RiggedScale.Core
                 board ? h - 199f - height : duel ? h - 209f - height :
                 shop ? 129f : rc.State == DealState.CollapseJudge ? 22f : h - height - 21f;
             float cx = Math.Max(16f, Math.Min(w - width - 16f, middle - width * .5f));
+            if (verdict)
+            {
+                if (width <= gap) cx = V3.Clamp(cx, PlateGapLeft, PlateGapRight - width);
+                else top = Edge + PlateH + 12f;
+            }
             float x = cx, y = top;
             float best = float.MaxValue;
             // Prefer the same anchor on consecutive frames. Try free bands before any occupied one.
@@ -112,6 +126,8 @@ namespace RiggedScale.Core
                 {
                     float testY = i < 0 ? top : 14f + (h - height - 28f) * i / 12f;
                     if (testY < 8f || testY + height > h - 8f) continue;
+                    if (verdict && testY < Edge + PlateH + 12f &&
+                        (testX < PlateGapLeft || testX + width > PlateGapRight + .01f)) continue;
                     float cost = Math.Abs(testX - cx) * .7f + Math.Abs(testY - top);
                     if (cost >= best) continue;
                     foreach (var hit in g.hits)

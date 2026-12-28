@@ -35,6 +35,8 @@ namespace RiggedScale.Core
         // ───── 위쪽: 보스와 돈 ─────
 
         const float PlateW = 372f, CashPlateW = 330f, PlateH = 92f;
+        const float PlateGapLeft = Edge + PlateW + 12f;
+        float PlateGapRight => w - Edge - CashPlateW - 12f;
 
         /// <summary>왼쪽 위: 보스의 이름, 몇 번째 거래인가, 의심.</summary>
         void BossPlate(float x, float y)
@@ -62,7 +64,10 @@ namespace RiggedScale.Core
             Bar(x + 60f, by - 7f, bw, 14f, s / 100f, Ink.Mix(Gold, Red, V3.Clamp01(s / 70f)), Ink.Mix(Ink.Hex(0xB5651D), RedDeep, V3.Clamp01(s / 70f)));
             g.Box(x + 60f + bw * BossFx.SnapSuspicion / 100f, by - 9f, 2f, 18f, Red.Fade(0.8f));
             if (hotSeat) g.Glow(x + 60f + bw * 0.5f, by, bw * 0.6f, 20f, Red.Fade(0.25f + 0.25f * beat));
-            g.Text((int)Math.Round(s) + "%", x + PlateW - 16f, by + 1f, 19f, hotSeat ? Red : Ivory, HudAlign.Right);
+            // Keep the moving gauge, but the number must agree with the committed receipt.
+            int percent = rc.State == DealState.CollapseJudge && rc.Result.committed
+                ? rc.Result.suspicionAfter : (int)Math.Round(s);
+            g.Text(percent + "%", x + PlateW - 16f, by + 1f, 19f, hotSeat ? Red : Ivory, HudAlign.Right);
         }
 
         /// <summary>오른쪽 위: 가진 돈, 막이 끝날 때 낼 돈, 남은 되감기, 기세. right는 오른쪽 끝.</summary>
@@ -74,7 +79,10 @@ namespace RiggedScale.Core
             float shown = Slide(KeyCash, cash, 9f);
             bool rising = shown < cash - 0.5f;
             // 상점에서는 살 수 있는 금액과 가방의 잔액이 결제 첫 프레임부터 일치해야 한다.
-            if (rc.ShopOpen && !rc.LootOpen) shown = eased[KeyCash] = cash;
+            // Verdict already interpolates the balance from coins that landed, net of tab repayment.
+            // A second Slide would let the receipt disappear before the wallet caught up.
+            if (rc.State == DealState.CollapseJudge || (rc.ShopOpen && !rc.LootOpen))
+                shown = eased[KeyCash] = cash;
             Coin(x + 34f, y + 33f, 17f);
             g.Text(Money((int)Math.Round(shown)), x + pw - 18f, y + 33f, 38f, GoldTop, GoldBottom, HudAlign.Right, HudFont.Black, 0f, Black, 2f);
             if (rising) g.Glow(x + pw - 90f, y + 33f, 110f, 34f, Gold.Fade(0.28f));

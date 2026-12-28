@@ -84,6 +84,45 @@ namespace RiggedScale.Core.Tests
             }
         }
 
+        [TestCase(800, 600, false)]
+        [TestCase(1024, 768, true)]
+        [TestCase(568, 320, false)]
+        [TestCase(704, 396, true)]
+        [TestCase(844, 390, true)]
+        [TestCase(1920, 1080, false)]
+        public void VerdictCaptionsClearBothPlatesWithoutLosingText(int w, int h, bool touch)
+        {
+            var rc = Intro(5, 4);
+            Resolve(rc);
+            Assert.AreEqual(DealState.CollapseJudge, rc.State);
+            HudLint.Look(rc, new[] { w, h }, (v, _) => v.touch = touch, 1f, out var hud, out var view);
+            int hits = hud.g.hits.Count;
+            var lines = Enumerable.Range(0, Dialogue.Count).Select(Dialogue.At).Where(l => l.Category == "judge");
+            foreach (var line in lines)
+            {
+                view.spoken = line;
+                foreach (string text in new[] { line.Text.Split('.')[0] + ".", line.Text, new string('금', 60) })
+                {
+                    view.spokenText = text;
+                    hud.Build(view, 0f);
+                    Assert.AreEqual(hits, hud.g.hits.Count);
+                    var list = hud.g.draws;
+                    int speaker = list.FindLastIndex(d => d.kind == HudKind.Text && d.text == line.Name);
+                    Assert.Greater(speaker, 0);
+                    var panel = list[speaker - 1];
+                    Assert.AreEqual(HudKind.Box, panel.kind);
+                    var plates = list.Take(speaker - 1).Where(b => b.kind == HudKind.Box && b.h == 92 && (b.w == 372 || b.w == 330)).ToArray();
+                    Assert.AreEqual(2, plates.Length);
+                    foreach (var b in plates)
+                        Assert.True(panel.x >= b.x + b.w + 8 || b.x >= panel.x + panel.w + 8 || panel.y >= b.y + b.h + 8,
+                            $"{line.Id} {panel.x},{panel.y} + {panel.w} crosses plate {b.x},{b.y} + {b.w}");
+                    var rows = list.Skip(speaker + 1).Where(x => x.kind == HudKind.Text).ToArray();
+                    Assert.AreEqual(text.Replace(" ", ""), string.Concat(rows.Select(x => x.text)).Replace(" ", ""), line.Id);
+                    Assert.True(panel.x >= 0 && panel.x + panel.w <= view.w && panel.y >= 0 && panel.y + panel.h <= view.h);
+                }
+            }
+        }
+
         [TestCase(800, 600, BossActionKind.RaiseStake)]
         [TestCase(1024, 768, BossActionKind.ExtendCountdown)]
         [TestCase(704, 396, BossActionKind.RaiseStake)]

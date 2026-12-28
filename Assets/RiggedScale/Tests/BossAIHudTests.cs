@@ -7,6 +7,54 @@ namespace RiggedScale.Core.Tests
 {
     public class BossAIHudTests
     {
+        [TestCase(.016f)]
+        [TestCase(.333f)]
+        public void VerdictBalanceTracksTheCoinsWithoutASecondDelay(float dt)
+        {
+            var rc = Fresh();
+            for (int i = 1; i <= 3; i++)
+            {
+                S2.ForfeitDeal(rc);
+                if (i == 3) Assert.True(rc.TryOfferBossAction(3, new BossAction(BossActionKind.RaiseStake, 2), out _));
+                Next(rc);
+            }
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            HudLint.Look(rc, new[] {800,600}, null, 1f, out var hud, out var v);
+            int before = rc.bag.cashG;
+            var result = Resolve(rc);
+            Assert.AreEqual(660, result.payoutG);
+            foreach (float landed in new[] {0f,.25f,.75f,1f})
+            {
+                v.landed = landed;
+                hud.Build(v, dt);
+                int expected = RewardShow.CashShown(rc.bag.cashG, result, landed, rc.TabG);
+                var cash = hud.g.draws.Single(d => d.kind == HudKind.Text && d.h == 38f && d.text.EndsWith("G"));
+                Assert.AreEqual(Hud.Money(expected), cash.text, "landed " + landed);
+                if (landed == 0f) Assert.AreEqual(before, expected);
+                if (landed == 1f) Assert.AreEqual(rc.bag.cashG, expected);
+            }
+        }
+
+        [Test]
+        public void CommittedSuspicionLabelAgreesOnTheFirstVisibleVerdictFrame()
+        {
+            var rc = Fresh();
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            HudLint.Look(rc, new[] {800,600}, null, 1f, out var hud, out var v);
+            int before = rc.Suspicion;
+            Assert.True(rc.Forfeit());
+            S2.TickUntil(rc, () => rc.Result.committed);
+            Assert.AreNotEqual(before, rc.Result.suspicionAfter);
+            // Forfeit commits immediately. Its plate only fades in after 0.6 s.
+            rc.Tick(.75f);
+            Assert.AreEqual(DealState.CollapseJudge, rc.State);
+            hud.Build(v, .016f);
+            Assert.True(hud.g.draws.Any(d => d.text == "의심"));
+            Assert.True(hud.g.draws.Any(d => d.text == rc.Result.suspicionAfter + "%"));
+        }
+
         [TestCase(568, 320)]
         [TestCase(800, 600)]
         [TestCase(844, 390)]
