@@ -34,7 +34,7 @@ namespace RiggedScale.Core
 
         // ───── 위쪽: 보스와 돈 ─────
 
-        const float PlateW = 372f, PlateH = 92f;
+        const float PlateW = 372f, CashPlateW = 330f, PlateH = 92f;
 
         /// <summary>왼쪽 위: 보스의 이름, 몇 번째 거래인가, 의심.</summary>
         void BossPlate(float x, float y)
@@ -68,7 +68,7 @@ namespace RiggedScale.Core
         /// <summary>오른쪽 위: 가진 돈, 막이 끝날 때 낼 돈, 남은 되감기, 기세. right는 오른쪽 끝.</summary>
         void MoneyPlate(float right, float y, int cash)
         {
-            const float pw = 330f;
+            const float pw = CashPlateW;
             float x = right - pw;
             Panel(x, y, pw, PlateH);
             float shown = Slide(KeyCash, cash, 9f);
@@ -112,26 +112,20 @@ namespace RiggedScale.Core
         {
             if (rc.State == DealState.Countdown) return;
             BossWeight[] weights = rc.Round.weights;
-            float fade = g.AlphaNow, sum = 0f, last = -1f;
-            Xform pan = StagePose.Pan(-1, rc.CurrentThetaDeg);
+            float sum = 0f, last = -1f;
+            int landed = 0;
             for (int i = 0; i < weights.Length; i++)
             {
                 float t = rc.State == DealState.DealIntro ? rc.StateTime - BossChoreography.WeightLandSec(rc, i) : 10f;
-                if (t <= 0f) continue;
+                if (t <= 0f) break;
                 sum += weights[i].massKg;
-                if (last < 0f || t < last) last = t;
-                if (t > 0.8f || v.project == null) continue;
-                Vec3f at = BossChoreography.WeightPosition(rc, i);
-                at.y = StagePose.PanLocalY(at.y) + 0.05f;
-                Vec2f p = v.project(pan.Point(at));
-                g.Bend(RewardShow.Pop(t), 0f, p.x, p.y);
-                g.Alpha(fade * (1f - V3.Step(0.55f, 0.8f, t)));
-                g.Text("+" + Kg(weights[i].massKg), p.x, p.y - 40f * t, 30f, Ivory, Ink.Hex(0xE0CBA0), HudAlign.Center, HudFont.Black, 4f, Black.Fade(0.9f), 2f);
-                g.Alpha(fade);
-                g.Straight();
+                last = t;
+                landed++;
             }
             bossKg = sum;
             bossAge = last;
+            if (landed > 0 && last < .8f && v.project != null)
+                WeightImpact(weights[landed - 1].massKg, sum, last);
             if (rc.State != DealState.DealIntro)
             {
                 float mine = 0f;
@@ -139,6 +133,25 @@ namespace RiggedScale.Core
                 if (Math.Abs(mine - mineKg) > 0.001f) { mineKg = mine; mineAge = 0f; }
                 mineAge += dt;
             }
+        }
+
+        // 20번째 거래에서는 116ms마다 추가 닿는다. 앞 추는 합계로 옮기고 마지막 증가량만 튀어 오른다.
+        void WeightImpact(float added, float sum, float age)
+        {
+            var pan = StagePose.Pan(-1, rc.CurrentThetaDeg);
+            var p = v.project(pan.Point(new Vec3f(-ScaleGeometry.PanCenterX, -ScaleGeometry.PanDrop + .09f, 0f)));
+            const float half = 176f;
+            float cx = V3.Clamp(p.x, Edge + half, w * .5f - half);
+            float cy = V3.Clamp(p.y, 196f, h * .64f);
+            float was = g.Alpha(g.AlphaNow * (1f - V3.Step(.55f, .8f, age)));
+            g.Box(cx - half, cy - 28f, 2f * half, 56f, Ink.Hex(0x170E0B, .91f), Ink.Hex(0x0B0708, .94f), 12f, 2f, BrassDim);
+            g.Text("총 " + Kg(sum), cx - 77f, cy, 32f, Ivory, HudAlign.Center, HudFont.Black);
+            g.Box(cx + 24f, cy - 14f, 2f, 28f, BrassDim);
+            float x = cx + 100f;
+            if (!v.reduceMotion) g.Bend(1f + .26f * (RewardShow.Pop(age) - 1f), 0f, x, cy);
+            g.Text("+" + Kg(added), x, cy, 26f, Gold, HudAlign.Center, HudFont.Black);
+            g.Straight();
+            g.Alpha(was);
         }
 
         float bossKg, bossAge, mineKg = -1f, mineAge;
@@ -192,7 +205,7 @@ namespace RiggedScale.Core
         // 일반 시점의 눈금판은 화면 가운데에서 좌우 약 100 단위를 차지한다.
         // 가로 폭이 부족하면 확대 단추만 반대쪽에 둔다. 확대 중에도 같은 자리를 유지한다.
         const float DialMargin = 112f;
-        float PlacementMenuX { get { return w - Edge - 330f - 128f; } }
+        float PlacementMenuX { get { return w - Edge - CashPlateW - 128f; } }
         bool SplitControls { get { return PlacementMenuX - 192f < w * .5f + DialMargin; } }
 
         void Placement()

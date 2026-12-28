@@ -34,13 +34,30 @@ namespace RiggedScale.Core
             string second = hasWatch ? WatchClause() : "";
             float size = v.touch ? 32f : 30f;
             float label = HudFonts.Width(HudFont.Sans, title, 24f) + 114f;
-            float max = w - 2 * Edge - label - 34f;
+            // Keep the suspicion meter, transaction count and available money visible at 4:3.
+            float left = Edge + PlateW + 12f, right = w - Edge - CashPlateW - 12f;
             float em = Math.Max(HudFonts.Width(HudFont.Sans, clause, 1), HudFonts.Width(HudFont.Sans, second, 1));
-            size = Math.Min(size, max / em);
             float width = label + em * size + 34f;
-            float x = (w - width) * .5f, y = Edge + 4f, height = hasWatch ? 110f : 74f;
+            bool stack = width > right - left;
+            if (stack) width = right - left;
+            float x = V3.Clamp((w - width) * .5f, left, right - width);
+            float y = stack ? Edge : Edge + 4f, height = stack ? PlateH : hasWatch ? 110f : 74f;
             float cy = y + height * .5f;
             g.Box(x, y, width, height, Ink.Hex(0x311B13, .97f), Ink.Hex(0x140C0A, .97f), 12f, 2f, BrassDim);
+            if (stack)
+            {
+                float middle = x + width * .5f;
+                float heading = y + (hasWatch ? 18f : 24f);
+                float stamp = middle - HudFonts.Width(HudFont.Sans, title, 21f) * .5f - 12f;
+                g.Ring(stamp, heading, 13f, 14f, Ink.Hex(0x902D20));
+                g.Ring(stamp, heading, 12f, 1.5f, Gold);
+                g.Text("!", stamp, heading, 18f, Gold, HudAlign.Center, HudFont.Black);
+                g.Text(title, middle + 11f, heading, 21f, Gold, HudAlign.Center);
+                size = Math.Min(hasWatch ? 23f : size, (width - 28f) / em);
+                g.Text(clause, middle, y + (hasWatch ? 47f : 63f), size, Ivory, HudAlign.Center);
+                if (hasWatch) g.Text(second, middle, y + 74f, Math.Min(size, 20f), Gold, HudAlign.Center);
+                return;
+            }
             // A wax seal, drawn using the same primitives as the rest of the HUD.
             float seal = x + 41f;
             g.Ring(seal, cy, 22f, 23f, Ink.Hex(0x902D20));
