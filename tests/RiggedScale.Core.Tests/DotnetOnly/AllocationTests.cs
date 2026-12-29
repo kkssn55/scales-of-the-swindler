@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 
 namespace RiggedScale.Core.Tests
@@ -33,6 +34,18 @@ namespace RiggedScale.Core.Tests
             return cells + rc.RiskAtBell.Minimum;
         }
 
+        // In an optimized .NET 8 build the JIT can allocate the boxed argument
+        // to Assert.AreEqual before the final GC sample. Keep both samples and
+        // the entire 100-query loop in a method with no assertion arguments.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static long MeasureQueries(RunController rc, int uid, out int count)
+        {
+            count = 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) count += ReadGrid(rc, uid);
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
         [Test]
         public void RepeatedDropQueriesReuseTheirScratchSpace()
         {
@@ -40,10 +53,7 @@ namespace RiggedScale.Core.Tests
             int uid = rc.layout.placed[1].uid;
             int first = ReadGrid(rc, uid);
             Assert.Positive(first);
-            int count = 0;
-            long before = GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 100; i++) count += ReadGrid(rc, uid);
-            long delta = GC.GetAllocatedBytesForCurrentThread() - before;
+            long delta = MeasureQueries(rc, uid, out int count);
             Assert.AreEqual(first * 100, count);
             Assert.Zero(delta);
         }
