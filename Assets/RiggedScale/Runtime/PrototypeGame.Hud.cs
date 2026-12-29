@@ -70,6 +70,9 @@ namespace RiggedScale
         {
             if (rc == null || painter == null) return;
             Event e = Event.current;
+#if RIGGEDSCALE_COMON
+            if (HandleTalkGui(e)) return;
+#endif
             Vector2 at = PointerOverride.HasValue ? new Vector2(PointerOverride.Value.x, Screen.height - PointerOverride.Value.y) : e.mousePosition;
             // WebKit reports float.MaxValue when a touch leaves the canvas. Never raycast it.
             // A touch release can still use the last contact, a hover must be cleared.

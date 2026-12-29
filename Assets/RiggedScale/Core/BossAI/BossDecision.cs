@@ -10,13 +10,15 @@ namespace RiggedScale.Core
     public readonly struct BossDecision
     {
         public readonly string Caption;
+        public readonly string Mood;
         public readonly BossAction Proposal;
         public readonly bool UseFile;
         public const int MaxBytes = 2048;
 
-        BossDecision(string caption, BossAction proposal, bool file)
+        BossDecision(string caption, string mood, BossAction proposal, bool file)
         {
             Caption = caption;
+            Mood = mood;
             Proposal = proposal;
             UseFile = file;
         }
@@ -52,7 +54,7 @@ namespace RiggedScale.Core
             if (string.IsNullOrEmpty(json) || json.Length > MaxBytes) return false;
             var reader = new Reader(json);
             if (!reader.Take('{')) return false;
-            string line = null;
+            string line = null, mood = null;
             BossAction proposal = default;
             int fields = 0;
             for (int i = 0; i < 4; ++i)
@@ -69,7 +71,8 @@ namespace RiggedScale.Core
                         break;
                     case "emotion":
                         fields |= 2;
-                        if (!Emotion(reader.Word())) return false;
+                        mood = reader.Word();
+                        if (!Emotion(mood)) return false;
                         break;
                     case "reason_tag":
                         fields |= 4;
@@ -83,7 +86,7 @@ namespace RiggedScale.Core
                 }
             }
             if (fields != 15 || !reader.Take('}') || !reader.AtEnd()) return false;
-            decision = new BossDecision(file ? null : line, proposal, file);
+            decision = new BossDecision(file ? null : line, mood, proposal, file);
             return true;
         }
 

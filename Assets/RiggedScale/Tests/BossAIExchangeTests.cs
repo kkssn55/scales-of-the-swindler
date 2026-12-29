@@ -172,7 +172,12 @@ namespace RiggedScale.Core.Tests
                 }, 1f, out var hud, out _);
                 Assert.IsEmpty(bad, string.Join("\n", bad));
                 Assert.True(hud.g.hits.Single(x => x.act == HudAct.VoiceOnline).on);
-                Assert.True(hud.g.draws.Any(d => d.text == (on ? "보스 AI   켬" : "보스 AI   끔")));
+#if RIGGEDSCALE_COMON_REHEARSAL
+                const string label = "담판 연습";
+#else
+                const string label = "보스 담판";
+#endif
+                Assert.True(hud.g.draws.Any(d => d.text == label + (on ? "   켬" : "   끔")));
             }
         }
     }

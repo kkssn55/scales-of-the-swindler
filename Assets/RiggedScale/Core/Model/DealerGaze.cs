@@ -36,6 +36,23 @@ namespace RiggedScale.Core
             return Turn(boss, V3.Mix(-19, listen ? -9 : 1, glance), V3.Mix(-6, 5, glance), listen ? -8 : 1.3f * glance);
         }
 
+#if RIGGEDSCALE_COMON
+        public static Xform Parley(string boss, string mood, float t, float answerTime, bool still)
+        {
+            float approach = still ? 1f : V3.Step(0, .45f, t);
+            float answer = answerTime < 0 ? 0f : still ? 1f : V3.Step(0, .28f, answerTime);
+            float nod = still || answerTime < 0 ? 0 :
+                V3.Step(0, .16f, answerTime) * (1f - V3.Step(.16f, .57f, answerTime));
+            bool glare = mood == "threatening" || mood == "furious";
+            float cant = boss == Stage2Content.AppraiserId ? -8f : -1f;
+            float tilt = (mood == "suspicious" ? 7f : mood == "mocking" ? -6f : 0f) * answer;
+            float breathe = still ? 0f : .65f * V3.Sin(t * 1.9f);
+            return Turn(boss, V3.Mix(-12f, -1f, approach) + tilt * .42f,
+                4f + (glare ? 5f : mood == "pleased" ? -3f : 0f) * answer + nod * (glare ? -3f : 4f),
+                cant + tilt + breathe);
+        }
+#endif
+
         public static Xform Live(RunController rc, bool door, bool still, float clock)
         {
             string boss = rc.boss.id;

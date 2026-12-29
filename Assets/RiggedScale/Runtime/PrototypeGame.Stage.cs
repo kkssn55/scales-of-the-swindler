@@ -401,6 +401,9 @@ namespace RiggedScale
             AimCamera(camPose, V(drift), roll * (1f - close));
             float fov = HudLayout.FovDeg(Screen.width, Screen.height);
             cam.fieldOfView = close > 0f ? Mathf.Lerp(fov, CameraPlan.EditFov(Screen.width, Screen.height), close) : fov;
+#if RIGGEDSCALE_COMON
+            if (talk.Visible) FrameTalk();
+#endif
         }
 
         void AimCamera(CameraPose pose, Vector3 offset, float rollDeg)
@@ -847,7 +850,13 @@ namespace RiggedScale
             if (view.atDoor || (deskEntrance > 0f && !FacingDealer))
                 body.t.y += 0.104f * (view.atDoor ? 1f : V3.Step(0f, .42f, deskEntrance));
             Pose(bossBody.transform, body);
-            Pose(bossHead.transform, DealerGaze.Live(rc, view.atDoor, view.reduceMotion, stageClock));
+#if RIGGEDSCALE_COMON
+            if (talk.Visible)
+                Pose(bossHead.transform, DealerGaze.Parley(rc.boss.id, talk.Mood, (float)(VoiceNow - talkOpened),
+                    talkAnswered == 0 ? -1f : (float)(VoiceNow - talkAnswered), view.reduceMotion || look.Step >= 3));
+            else
+#endif
+                Pose(bossHead.transform, DealerGaze.Live(rc, view.atDoor, view.reduceMotion, stageClock));
             // 진엔딩 2.0초: 악마의 양손이 테이블 밖(보스 쪽, +z)으로 물러난다
             float back = ending ? EndingPlan.RetreatDistance * EndingPlan.HandRetreat(rc.EndingTime, rc.rules.endingRetreatSec) : 0f;
             StagePose.HandView left, right;

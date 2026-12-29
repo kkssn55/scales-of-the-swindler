@@ -1,0 +1,183 @@
+#if RIGGEDSCALE_COMON
+using System;
+using NUnit.Framework;
+using RiggedScale.Tests;
+using static RiggedScale.Core.Tests.BossAIStateTests;
+
+namespace RiggedScale.Core.Tests
+{
+    public class BossTalkTests
+    {
+        const string Line = "얼음은 운반할 때만 썼어. 판돈을 올려.";
+        const string Reply = "{\"line_ko\":\"좋아. 판돈을 올리지.\",\"emotion\":\"pleased\"," +
+            "\"action\":{\"type\":\"raise_stake\",\"magnitude\":2},\"reason_tag\":\"tag_repeat\"}";
+
+        static RunController Third()
+        {
+            var rc = Fresh();
+            for (int i=0; i<2; i++) { S2.ForfeitDeal(rc); Next(rc); }
+            Resolve(rc, S2.Ice);
+            return rc;
+        }
+
+        static BossTalk Submit(RunController rc, string line = Line)
+        {
+            var talk = new BossTalk();
+            Assert.True(talk.Begin(rc));
+            Assert.True(talk.Send(rc, 4, line, out var body));
+            Assert.AreEqual("{\"state\":" + Read(rc).ToJson() + ",\"claim\":\"" + line + "\"}", body);
+            return talk;
+        }
+
+        [Test]
+        public void OnlyPublicSettingsAndAnExactBossPathCanActivateContestTalk()
+        {
+            string hash = new string('a',64);
+            var c = new BossTalkConfig {endpoint="https://preview.invalid/v1/boss",build="contest-1",revision=hash};
+            string json = "{\"endpoint\":\"https://preview.invalid/v1/boss\",\"build\":\"contest-1\",\"revision\":\""+hash+"\"}";
+            Assert.True(c.Matches(json + "\n"));
+            Assert.False(c.Matches(json.Replace("}",",\"headers\":{}}")));
+            Assert.False(c.Matches(json.Replace("contest-1","test")));
+            c.endpoint = "http://preview.invalid/v1/boss";
+            Assert.False(c.Matches(json.Replace("https:","http:")));
+            c.endpoint = "https://preview.invalid/v1/voice";
+            Assert.False(c.Matches(json.Replace("boss","voice")));
+            c.endpoint = "https://preview.invalid/v1/boss";
+            c.revision = "";
+            Assert.False(c.Matches(json.Replace(hash,"")));
+        }
+
+        [TestCase(null)]
+        [TestCase("")]
+        [TestCase("응")]
+        [TestCase("입력\n금지")]
+        [TestCase("문자열\"")]
+        [TestCase("대사\\")]
+        [TestCase("  내 말")]
+        [TestCase("아니야 ")]
+        [TestCase("주소@abc")]
+        [TestCase("사이트 a.co")]
+        [TestCase("010-123")]
+        [TestCase("100%")]
+        [TestCase("<b>내 말</b>")]
+        [TestCase("나\u200b야")]
+        public void InvalidInputCannotSpendATurn(string text)
+        {
+            Assert.AreNotEqual(TalkInput.Ready,BossTalk.Check(text));
+        }
+
+        [Test]
+        public void BoundedMultilingualLineAndNoSecondSend()
+        {
+            Assert.AreEqual(TalkInput.Ready, BossTalk.Check("I'm 10% short!"));
+            Assert.AreEqual(TalkInput.Ready, BossTalk.Check(new string('가',64)));
+            Assert.AreEqual(TalkInput.Long, BossTalk.Check(new string('가',65)));
+            var rc = Third();
+            var t = new BossTalk();
+            Assert.True(t.Begin(rc));
+            Assert.False(t.Send(rc,4,"!",out var no));
+            Assert.IsNull(no);
+            Assert.False(t.Send(rc,double.NaN,Line,out _));
+            Assert.True(t.Send(rc,4,Line,out _));
+            Assert.False(t.Send(rc,4.1,"한 번 더",out _));
+            Assert.True(t.Receive(rc,4.5,Reply));
+            Assert.AreEqual("pleased",t.Mood);
+            Assert.AreEqual("좋아. 판돈을 올리지.",t.Caption);
+            Assert.False(t.Receive(rc,4.8,Reply));
+            Assert.AreEqual(120,rc.NextTerms.StakePercent);
+            t.Close();
+            Assert.IsNull(t.Caption);
+            Assert.IsNull(t.Snapshot.BossId);
+            Assert.False(t.Begin(rc));
+            Next(rc);
+            Assert.AreEqual(120,rc.Terms.StakePercent);
+        }
+
+        [Test]
+        public void CountdownRewindAndUncommittedVerdictAreNeverInterrupted()
+        {
+            var rc=Fresh();
+            var t=new BossTalk();
+            Assert.False(t.Begin(rc));
+            S2.ToPlacement(rc);
+            S2.PlaceEmptyBars(rc);
+            Assert.False(t.Begin(rc));
+            Assert.True(rc.RingBell(out _));
+            Assert.False(t.Begin(rc));
+            S2.TickUntil(rc,()=>rc.State==DealState.CollapseJudge);
+            Assert.False(t.Begin(rc));
+            S2.TickUntil(rc,()=>rc.Result.committed);
+            Assert.True(t.Begin(rc));
+            Assert.IsTrue(BossQuestions.For(t.Snapshot).Contains("갚을"));
+            Assert.True(t.Send(rc,200,Line,out _));
+            Assert.True(t.Receive(rc,201,Reply));
+            Assert.True(t.Capped);
+            Assert.IsNull(t.Caption);
+            Assert.IsNull(t.Mood);
+            Assert.False(rc.NextTerms.Changed);
+        }
+
+        [Test]
+        public void SilentDismissalAndExpiredSendKeepOriginalTermsAndConsumeTheOpportunity()
+        {
+            var rc=Third();
+            var t=new BossTalk();
+            Assert.True(t.Begin(rc));
+            t.Close();
+            Assert.False(t.Begin(rc));
+            Assert.False(t.Send(rc,4,Line,out _));
+            Assert.False(rc.NextTerms.Changed);
+            var other=Third();
+            var late=Submit(other);
+            Assert.True(late.Pending(other,6.499));
+            Assert.False(late.Pending(other,6.501));
+            Assert.False(late.Receive(other,6.501,Reply));
+            Assert.AreEqual(TalkPhase.Unavailable,late.Phase);
+            Assert.False(late.Receive(other,6.4,Reply));
+            Assert.False(other.NextTerms.Changed);
+            late.Close();
+            Assert.False(late.Begin(other));
+            Assert.True(late.Begin(rc));
+        }
+
+        [Test]
+        public void CorruptFileFallbackWrongOwnerOrNewDealCannotModifyTerms()
+        {
+            var rc=Third();
+            var t=Submit(rc);
+            Assert.False(t.Receive(rc,4.2,Reply.Replace("좋아. 판돈을 올리지.","")));
+            Assert.False(rc.NextTerms.Changed);
+            t=Submit(rc);
+            Assert.False(t.Receive(Third(),4.1,Reply));
+            Assert.False(rc.NextTerms.Changed);
+            t=Submit(rc);
+            Next(rc);
+            Assert.False(t.BelongsTo(rc));
+            Assert.False(t.Receive(rc,4.2,Reply));
+            Assert.False(rc.Terms.Changed);
+        }
+
+#if RIGGEDSCALE_COMON_REHEARSAL
+        [Test]
+        public void SamePhysicalDealDifferentWordsChangeTheFollowingContract()
+        {
+            var a=Third();
+            var b=Third();
+            Assert.AreEqual(Read(a).ToJson(),Read(b).ToJson());
+            const string denial="얼음은 한 번도 안 썼어.";
+            var ta=Submit(a,denial);
+            var tb=Submit(b,Line);
+            Assert.True(BossQuestions.For(ta.Snapshot).Contains("물"));
+            Assert.True(ta.Receive(a,4.2,BossRehearsal.Answer(Read(a),denial)));
+            Assert.True(tb.Receive(b,4.2,BossRehearsal.Answer(Read(b),Line)));
+            Assert.AreEqual(ItemTag.IceHeat,a.NextTerms.WatchedTag);
+            Assert.AreEqual(120,b.NextTerms.StakePercent);
+            Next(a); Next(b);
+            Assert.AreEqual(10,a.Terms.SuspicionAdded(0,100,ItemTag.IceHeat));
+            Assert.AreEqual(0,b.Terms.SuspicionAdded(0,100,ItemTag.IceHeat));
+            Assert.Greater(b.PromisedGold,a.PromisedGold);
+        }
+#endif
+    }
+}
+#endif

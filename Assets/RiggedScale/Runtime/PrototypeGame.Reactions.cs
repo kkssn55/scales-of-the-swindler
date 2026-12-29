@@ -1,3 +1,4 @@
+#if (RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL) || RIGGEDSCALE_VOICE_QA
 using System;
 using System.IO;
 using System.Text;
@@ -19,7 +20,6 @@ namespace RiggedScale
         byte[] cacheWrite;
         double reactionStart, retryAfter;
         bool late;
-        static double VoiceNow => Time.realtimeSinceStartupAsDouble;
 
         static string VoicePlatform()
         {
@@ -44,7 +44,7 @@ namespace RiggedScale
         {
             // Local metadata only. No probe, consent prompt, install id or connection on startup.
             view.liveAvailable = false;
-            if (!fresh || !view.voiceReady || string.IsNullOrEmpty(VoicePlatform())) return;
+            if (!fresh || view.bossAvailable || !view.voiceReady || string.IsNullOrEmpty(VoicePlatform())) return;
             try
             {
                 var asset = Resources.Load<TextAsset>("VoiceLive");
@@ -280,3 +280,18 @@ namespace RiggedScale
         }
     }
 }
+#else
+namespace RiggedScale
+{
+    public sealed partial class PrototypeGame
+    {
+        // The standalone game and local rehearsal contain no live reaction transport.
+        void ConfigureReactions() { view.liveAvailable = false; }
+        bool TryReaction(Core.VoiceLine line, int serial) => false;
+        void StopReaction() { }
+        void TickReaction() { }
+        void SaveReaction() { }
+        void LiveLog(string status, double started) { }
+    }
+}
+#endif

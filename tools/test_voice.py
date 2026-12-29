@@ -166,6 +166,18 @@ class Recordings(unittest.TestCase):
         self.assertNotIn('voice_id', json.dumps(profile))
         worker = json.loads((self.out / 'worker-profile.json').read_text(encoding='utf8'))
         self.assertEqual(worker['speakers']['lender']['voice_id'], self.approved['lender']['voice_id'])
+        args.command = 'talk-config'
+        args.out = self.out / 'contest'
+        with self.assertRaisesRegex(ValueError, 'Use https'):
+            voice.private_profile(spec, self.approved, cast, args)
+        args.endpoint = 'https://voice.invalid/v1/boss'
+        with redirect_stdout(io.StringIO()):
+            voice.private_profile(spec, self.approved, cast, args)
+        public = json.loads((args.out / 'BossTalk.json').read_text(encoding='utf8'))
+        self.assertEqual(list(public), ['endpoint', 'build', 'revision'])
+        self.assertEqual(public['revision'], profile['revision'])
+        self.assertFalse((args.out / 'VoiceLive.json').exists())
+        self.assertEqual(json.loads((args.out / 'worker-profile.json').read_text(encoding='utf8')), worker)
 
     def test_sweep_requires_every_verdict_voice_not_just_an_ending(self):
         lines = ['VOICE|pack|qa|installed|' + voice.digest(voice.SOURCE.read_bytes())]

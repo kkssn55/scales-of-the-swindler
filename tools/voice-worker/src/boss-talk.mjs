@@ -2,6 +2,7 @@
 // system instruction, action, actor ID, audio request, or key for an audio cache.
 import {readState, decision} from './boss-schema.mjs';
 import {prompt} from './boss-model.mjs';
+import {questionFor} from './boss-questions.mjs';
 
 // Unity emits exactly this envelope. Pass the original state slice through the strict
 // duplicate-key parser. The restricted alphabet cannot escape either JSON string.
@@ -42,7 +43,7 @@ export function talkPrompt(state, session, claim) {
   const denial = flatDenial(state, claim);
   const scoped = denial ? {...session, allowed:session.allowed.filter(x => pressure.has(x)), remaining:0} : session;
   const body = prompt(state, scoped);
-  body.systemInstruction.parts[0].text += '\n' + brief;
+  body.systemInstruction.parts[0].text += '\n' + brief + '\n방금 네가 물은 말 ' + questionFor(state);
   body.contents[0].parts[0].text = JSON.stringify({state, recent_lines:session.recent,
     player_claim:claim, contradicts_ledger:denial});
   return body;

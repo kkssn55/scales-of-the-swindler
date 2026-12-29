@@ -337,6 +337,9 @@ namespace RiggedScale
             // 일시정지: 스텝과 모든 타이머, 붕괴 연출을 멈춘다. timeScale은 건드리지 않는다.
             RunPending();
             SyncDetails();
+#if RIGGEDSCALE_COMON
+            TickTalk();
+#endif
             // A paused game or a static menu can reuse the most recent HDR
             // scene on a slow renderer. The HUD is always drawn live.
             // A fixed-rate film needs fresh rain and lighting even on a CPU renderer.
@@ -349,6 +352,15 @@ namespace RiggedScale
                 return;
             }
             float dt = pause.IsPaused || HoldTime || view.atDoor ? 0f : FrameSec();
+#if RIGGEDSCALE_COMON
+            if (talk.Visible)
+            {
+                dt = 0f;
+                // Let slow renderers keep the graded 3D portrait behind the live text
+                // editor. A different key forces a fresh frame for the boss reaction.
+                look.Still = talkAnswered > 0 && !talkAudio ? 52 : 51;
+            }
+#endif
             if (dt > 0f) rc.Tick(dt);
             RecordRunIfOver();
             if (fresh && !demo && !view.routeSeen && !rc.InFall && rc.FinalFate != Fate.None && !view.mouseDown)
@@ -359,6 +371,13 @@ namespace RiggedScale
             }
             stageClock += dt;
             SyncView(dt);
+#if RIGGEDSCALE_COMON
+            if (talk.Visible)
+            {
+                SyncVoices(0f);
+                return;
+            }
+#endif
             SyncPointer();
             SyncVoices(dt);
             SyncFx(dt);
@@ -387,6 +406,9 @@ namespace RiggedScale
         {
             if (!hasFocus)
             {
+#if RIGGEDSCALE_COMON
+                StopBoss();
+#endif
                 // 창 밖에서 뗀 글쇠와 단추는 알려 오지 않는다
                 hud.CancelConfirmations();
                 keysDown.Clear();

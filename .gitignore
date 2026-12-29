@@ -64,6 +64,8 @@ sysinfo.txt
 **/VoiceLive.json
 **/BossLive.json
 **/BossLive.json.meta
+**/BossTalk.json
+**/BossTalk.json.meta
 **/navi.jsonl
 **/.env
 **/.env.local

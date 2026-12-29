@@ -13,6 +13,8 @@ namespace RiggedScale.EditorTools
     public static class CaptureBuild
     {
         const string SceneFolder = "_CaptureBuild";
+        internal enum Edition { Standard, Comon, Rehearsal }
+        internal static Edition Building { get; private set; }
 
         [MenuItem("RiggedScale/스크린샷용 플레이어 빌드 (Linux)")]
         public static void BuildLinux()
@@ -27,8 +29,19 @@ namespace RiggedScale.EditorTools
 
         // Use the same boot scene and scripts for interactive builds and captures.
         // The dispatch workflow selects the installed module before opening Unity.
-        public static void BuildPlayer()
+        public static void BuildPlayer() => BuildEdition(Edition.Standard);
+
+        [MenuItem("RiggedScale/컴온/출품용 플레이어 빌드")]
+        public static void BuildComon() => BuildEdition(Edition.Comon);
+
+        [MenuItem("RiggedScale/컴온/오프라인 담판 연습용 빌드")]
+        public static void BuildRehearsal() => BuildEdition(Edition.Rehearsal);
+
+        static void BuildEdition(Edition edition)
         {
+#if RIGGEDSCALE_COMON || RIGGEDSCALE_COMON_REHEARSAL
+            throw new System.InvalidOperationException("Remove global contest defines. Choose the per-build menu instead.");
+#endif
             BuildTarget target = EditorUserBuildSettings.activeBuildTarget;
             string path;
             switch (target)
@@ -53,7 +66,10 @@ namespace RiggedScale.EditorTools
             PlayerSettings.defaultScreenWidth = 1280;
             PlayerSettings.defaultScreenHeight = 720;
             PlayerSettings.fullScreenMode = FullScreenMode.Windowed;
-            Build(target, path);
+            if (edition != Edition.Standard) path = "build/" + edition + "/" + path.Substring("build/".Length);
+            Building = edition;
+            try { Build(target, path); }
+            finally { Building = Edition.Standard; }
             if (target == BuildTarget.WebGL)
             {
                 System.IO.File.Copy("tools/Web/index.html", path + "/index.html", true);
@@ -98,6 +114,9 @@ namespace RiggedScale.EditorTools
                 locationPathName = path,
                 target = target,
                 targetGroup = BuildPipeline.GetBuildTargetGroup(target),
+                extraScriptingDefines = Building == Edition.Comon ? new[] { "RIGGEDSCALE_COMON" } :
+                    Building == Edition.Rehearsal ? new[] { "RIGGEDSCALE_COMON", "RIGGEDSCALE_COMON_REHEARSAL" } :
+                    System.Array.Empty<string>(),
                 options = BuildOptions.None,
             };
             BuildReport report = BuildPipeline.BuildPlayer(options);

@@ -28,7 +28,9 @@ jobs:
         with:
           node-version: 24
       - name: Verify offline boss prompts, 50 sample decisions, numeric dialogue, caching and spend limits
-        run: node --test tools/voice-worker/test/*.test.mjs tools/BossBalance/*.test.mjs
+        run: |
+          node tools/voice-worker/sync-questions.mjs --check
+          node --test tools/voice-worker/test/*.test.mjs tools/BossBalance/*.test.mjs
       - name: Verify one paired campaign across three play styles and four local boss policies
         run: |
           dotnet build tools/BossBalance --configuration Release

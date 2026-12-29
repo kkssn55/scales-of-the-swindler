@@ -268,7 +268,7 @@ def inspect_pack(rows, cast, path, qa, jobs):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('command', choices=['generate', 'check', 'batch', 'pack', 'verify', 'live-config', 'review'])
+    p.add_argument('command', choices=['generate', 'check', 'batch', 'pack', 'verify', 'live-config', 'talk-config', 'review'])
     p.add_argument('--cast', type=Path, default=VOICE / 'speakers.json')
     p.add_argument('--source', type=Path)
     p.add_argument('--out', type=Path)
@@ -283,7 +283,7 @@ def main():
     public = profiles(VOICE / 'speakers.json')
     require(all(v['voice_id'] is None for v in public.values()), 'Use a private copy for approved speakers')
     require(not args.qa or args.command in ('pack', 'verify'), 'Invalid test operation')
-    cast = profiles(args.cast, not args.qa and args.command in ('batch', 'pack', 'verify', 'live-config'))
+    cast = profiles(args.cast, not args.qa and args.command in ('batch', 'pack', 'verify', 'live-config', 'talk-config'))
     require(all(v['name'] == public[k]['name'] for k, v in cast.items()), 'Speaker names differ')
     generate(rows, public, args.command == 'generate')
     picks = samples(rows, public)
@@ -293,7 +293,7 @@ def main():
     if args.command == 'review':
         require(args.out and not args.out.resolve().is_relative_to(ROOT / 'Assets'), 'Use a new directory outside Assets')
         review(rows, public, args.out.resolve(), digest(SOURCE.read_bytes()))
-    elif args.command == 'live-config':
+    elif args.command in ('live-config', 'talk-config'):
         private_profile(spec, cast, cast_hash(cast), args)
     elif args.command == 'batch':
         require(args.out and args.model, '--out and --model required')

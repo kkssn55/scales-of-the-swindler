@@ -11,6 +11,9 @@ namespace RiggedScale
         {
             get
             {
+#if RIGGEDSCALE_COMON
+                if (talk.Visible) return true;
+#endif
                 return !view.atDoor && rc.State == DealState.DealIntro &&
                     rc.RoundIndex == 0 && rc.StateTime < rc.DealIntroSec * DealerGaze.FirstLook;
             }
@@ -19,6 +22,11 @@ namespace RiggedScale
         CameraPose FaceFrame()
         {
             var p = root.InverseTransformPoint(bossBody.transform.TransformPoint(V(DealerGaze.Face)));
+#if RIGGEDSCALE_COMON
+            if (talk.Visible)
+                return DealerGaze.Portrait(rc.boss.id, V3.Of(p.x, p.y, p.z),
+                    (float)((VoiceNow - talkOpened) * .95), view.reduceMotion || look.Step >= 3);
+#endif
             return DealerGaze.Portrait(rc.boss.id, V3.Of(p.x, p.y, p.z),
                 rc.StateTime / (rc.DealIntroSec * DealerGaze.FirstLook), view.reduceMotion);
         }

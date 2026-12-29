@@ -80,28 +80,33 @@ def generate_reactions(speakers, write=False):
 
 
 def private_profile(spec, cast, cast_id, args):
-    # One offline/online mapping. Never write credentials. Only VoiceLive.json is suitable for a player.
+    # One offline/online mapping. Never write credentials or copy voice IDs to a player.
+    talk = getattr(args, 'command', '') == 'talk-config'
+    path = '/v1/boss' if talk else '/v1/voice'
     check(args.model in spec['provider']['models'], 'Approved model required')
     args.api_version = spec['provider']['api_version']
     check(args.build and re.fullmatch(r'[A-Za-z0-9_.-]{1,48}', args.build), 'Invalid build label')
     url = urlsplit(args.endpoint or '')
     check(url.scheme == 'https' and url.hostname and url.hostname == url.netloc and
-          re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', url.hostname) and url.path == '/v1/voice' and
+          re.fullmatch(r'[a-z0-9-]+(\.[a-z0-9-]+)+', url.hostname) and url.path == path and
           not url.hostname.replace('.', '').isdigit() and len(url.hostname) <= 253 and
           all(len(part) <= 63 and not part.startswith('-') and not part.endswith('-') for part in url.hostname.split('.')) and
-          not url.query and not url.fragment and url.geturl() == args.endpoint, 'Use https://host/v1/voice')
+          not url.query and not url.fragment and url.geturl() == args.endpoint, 'Use https://host' + path)
     check(args.out, 'Missing private output directory')
     dest = args.out.resolve()
     check(not dest.exists() and (not dest.is_relative_to(ROOT) or dest.is_relative_to(ROOT / 'Voice/private')),
           'Use a new private directory')
     identifier = compact([args.model, args.api_version, cast_id, spec['revision'], 's16le-24000-ko-v1'])
     rev = sha256(identifier.encode('utf-8')).hexdigest()
-    public = dict(endpoint=args.endpoint, build=args.build, revision=rev, cast=cast_id, templates=spec['revision'])
+    public = dict(endpoint=args.endpoint, build=args.build, revision=rev)
+    filename = 'BossTalk.json' if talk else 'VoiceLive.json'
+    if not talk:
+        public.update(cast=cast_id, templates=spec['revision'])
     private = dict(model=args.model, api_version=args.api_version, speakers={
         name: {k: speaker[k] for k in ['voice_id', 'speed', 'emotion'] if k in speaker}
         for name, speaker in cast.items()
     })
     dest.mkdir(mode=0o700, parents=True)
-    for name, obj in [('VoiceLive.json', public), ('worker-profile.json', private)]:
+    for name, obj in [(filename, public), ('worker-profile.json', private)]:
         (dest / name).write_text(compact(obj) + '\n', encoding='utf-8')
-    print('Private configuration written. Only VoiceLive.json belongs in a player.')
+    print('Private configuration written. Only ' + filename + ' belongs in a contest player.')

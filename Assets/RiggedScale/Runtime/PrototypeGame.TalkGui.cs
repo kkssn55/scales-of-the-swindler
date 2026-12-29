@@ -1,0 +1,313 @@
+#if RIGGEDSCALE_COMON
+using System;
+using UnityEngine;
+using RiggedScale.Core;
+
+namespace RiggedScale
+{
+    public sealed partial class PrototypeGame
+    {
+        // Screen-space ledger is deliberately separate from the scale hit list: while it
+        // owns input no pointer, character or shortcut can also act on the deal underneath.
+        static readonly Color PaperInk = new Color32(251, 237, 208, 255);
+        static readonly Color BrassInk = new Color32(243, 193, 106, 255);
+        static readonly Color QuietInk = new Color32(204, 186, 164, 255);
+        static readonly Color NightInk = new Color32(29, 17, 15, 251);
+        static readonly Color RiskInk = new Color32(255, 141, 113, 255);
+        static readonly Color JadeInk = new Color32(128, 225, 180, 255);
+        static readonly Color RuleInk = new Color32(125, 83, 52, 239);
+        static readonly Color DeskInk = new Color32(52, 33, 26, 255);
+        Font talkSans, talkSerif;
+        GUIStyle talkLabel, talkField;
+        float talkX, talkY, talkScale;
+        bool talkBusyKey, composing;
+        double suppressReturnUntil;
+        int talkButton;
+        const string TalkFieldName = "SwindlerClaim";
+        const float SlipW = 534f, SlipH = 510f;
+
+        void LayoutTalk()
+        {
+            talkScale = Mathf.Min(Screen.width / 864f, Screen.height / 540f);
+            talkX = Screen.width - (SlipW + 17f) * talkScale;
+            talkY = (Screen.height - SlipH * talkScale) * .5f;
+        }
+
+        void FrameTalk()
+        {
+            LayoutTalk();
+            // Place the cheekbone in the middle of the uncovered part of the actual
+            // 3D room. Keep the original portrait lighting attached to the model.
+            float faceFraction = talkX * .5f / Mathf.Max(1, Screen.width);
+            float aspect = Screen.width / Mathf.Max(1f, Screen.height);
+            float fov = Mathf.Clamp(42f + (1.6f - aspect) * 15f, 38f, 65f);
+            cam.fieldOfView = fov;
+            float yaw = Mathf.Atan((1f - 2f * faceFraction) * aspect * Mathf.Tan(fov * Mathf.Deg2Rad * .5f));
+            cam.transform.Rotate(0f, yaw * Mathf.Rad2Deg, 0f, Space.Self);
+        }
+
+        void TalkStyles()
+        {
+            if (talkLabel != null) return;
+            talkSans = Resources.Load<Font>("Fonts/IBMPlexSansKR-Bold");
+            talkSerif = Resources.Load<Font>("Fonts/SongMyung-Regular");
+            talkLabel = new GUIStyle { richText = false, clipping = TextClipping.Clip };
+            talkField = new GUIStyle(GUI.skin.textArea) {
+                richText = false, wordWrap = true, alignment = TextAnchor.UpperLeft, font = talkSans,
+                padding = new RectOffset(0,0,0,0), margin = new RectOffset(0,0,0,0),
+                border = new RectOffset(0,0,0,0), clipping = TextClipping.Clip };
+            foreach (var state in new[] {talkField.normal, talkField.hover, talkField.active, talkField.focused})
+            {
+                state.background = null;
+                state.textColor = PaperInk;
+            }
+        }
+
+        Rect Slip(float x, float y, float w, float h) => new Rect(talkX + x * talkScale, talkY + y * talkScale,
+            w * talkScale, h * talkScale);
+
+        static void Flood(Rect r, Color ink)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color saved = GUI.color;
+            GUI.color = ink;
+            GUI.DrawTexture(r, Texture2D.whiteTexture);
+            GUI.color = saved;
+        }
+
+        void PrintTalk(Rect r, string value, float size, Color ink, TextAnchor align = TextAnchor.MiddleLeft,
+            bool headline = false, bool wrap = false)
+        {
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(value)) return;
+            talkLabel.font = headline && talkSerif != null ? talkSerif : talkSans;
+            talkLabel.alignment = align;
+            talkLabel.normal.textColor = ink;
+            talkLabel.wordWrap = wrap;
+            int px = Mathf.Max(10, Mathf.RoundToInt(size * talkScale));
+            int floor = Mathf.Max(9,Mathf.RoundToInt(13 * talkScale));
+            talkLabel.fontSize = px;
+            var text = new GUIContent(value);
+            while (px > floor && (wrap ? talkLabel.CalcHeight(text, r.width) > r.height :
+                talkLabel.CalcSize(text).x > r.width)) talkLabel.fontSize = --px;
+            GUI.Label(r, text, talkLabel);
+        }
+
+        bool TalkButton(int id, Rect rect, string label, bool gold = false, float size = 20)
+        {
+            Event e = Event.current;
+            bool over = rect.Contains(e.mousePosition);
+            if (e.type == EventType.MouseDown && e.button == 0 && over)
+            {
+                talkButton = id;
+                e.Use();
+            }
+            if (e.rawType == EventType.MouseUp && e.button == 0 && talkButton == id)
+            {
+                talkButton = 0;
+                if (e.type != EventType.Used) e.Use();
+                return over;
+            }
+            Flood(rect, gold || over ? BrassInk : RuleInk);
+            float d = Mathf.Max(1f,talkScale);
+            Flood(new Rect(rect.x+d, rect.y+d, rect.width-2*d, rect.height-2*d),
+                gold ? over ? PaperInk : BrassInk : over ? DeskInk : NightInk);
+            PrintTalk(rect,label,size,gold ? NightInk : PaperInk,TextAnchor.MiddleCenter);
+            return false;
+        }
+
+        static string TalkTag(ItemTag tag)
+        {
+            switch (tag)
+            {
+                case ItemTag.IceHeat: return "얼음";
+                case ItemTag.Magnetic: return "자석";
+                case ItemTag.Living: return "생물";
+                case ItemTag.Hollow: return "속 빈 금괴";
+                case ItemTag.Conceal: return "가림천";
+                default: return "";
+            }
+        }
+
+        string LedgerEntry(BossState s)
+        {
+            if (s.DominantTag != ItemTag.None)
+                return "이번 막   " + TalkTag(s.DominantTag) + " 사용 " + s.Uses(s.DominantTag) + "회";
+            if (s.StreakCollapse >= 2) return "연속 붕괴   " + s.StreakCollapse + "회";
+            if (s.RewindUsesRun > 0) return "되감기   " + s.RewindUsesRun + "회";
+            if (s.StreakSuccess > 0) return "연속 성사   " + s.StreakSuccess + "회";
+            return "남은 빚   " + s.DebtG.ToString("N0") + "G";
+        }
+
+        static string Attitude(string mood)
+        {
+            switch (mood)
+            {
+                case "threatening": return "압박";
+                case "furious": return "격노";
+                case "suspicious": return "의심";
+                case "mocking": return "비웃음";
+                case "pleased": return "흥미";
+                case "calm": return "수긍";
+                default: return "침묵";
+            }
+        }
+
+        string ContractText()
+        {
+            var t = rc.NextTerms;
+            var r = rc.NextRound;
+            var raw = r.requiredBars * r.payoutPerBarG;
+            string watch = t.WatchedTag != ItemTag.None ? TalkTag(t.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost : "";
+            string result;
+            switch (t.Action.Kind)
+            {
+                case BossActionKind.LowerStake:
+                case BossActionKind.RaiseStake:
+                    result = "판돈 " + (t.StakePercent > 100 ? "+" : "") + (t.StakePercent - 100) +
+                        "%    " + raw.ToString("N0") + "G  →  " + t.Target(r).ToString("N0") + "G"; break;
+                case BossActionKind.ShortenCountdown: result = "저울 버티기    3.0초  →  2.7초"; break;
+                case BossActionKind.ExtendCountdown: result = "저울 버티기    3.0초  →  3.3초    ·    보상 -5%"; break;
+                case BossActionKind.SuspicionPressure:
+                    result = "의심 배율    " + rc.NextBoss.suspicionMulPercent + "%  →  " +
+                        t.SuspicionPercent(rc.NextBoss.suspicionMulPercent) + "%"; break;
+                case BossActionKind.Mercy: result = "한 번의 자비    ·    의심 -10"; break;
+                default: result = ""; break;
+            }
+            if (result.Length == 0) return watch.Length > 0 ? watch : "원래 조건 유지";
+            return watch.Length == 0 ? result : result + "\n" + watch;
+        }
+
+        bool HandleTalkGui(Event e)
+        {
+            if (!view.bossAvailable) return false;
+            if (talk.Visible)
+            {
+                LayoutTalk();
+                TalkStyles();
+                TalkModal(e);
+                return true;
+            }
+            if (!TalkAllowed || !talk.Eligible(rc)) return false;
+            if (e.type == EventType.KeyDown && e.keyCode == KeyCode.T && !view.mouseDown)
+            {
+                e.Use();
+                Defer(BeginTalk);
+                return true;
+            }
+            if (rc.State != DealState.CollapseJudge || rc.SinceVerdict < .45f || view.mouseDown) return false;
+            LayoutTalk();
+            var r = new Rect((Screen.width-186*talkScale)*.5f, Screen.height-61*talkScale,
+                186*talkScale, 48*talkScale);
+            if (e.type == EventType.Repaint) DrawScreen();
+            TalkStyles();
+            bool inside = r.Contains(e.mousePosition);
+            bool held = talkButton == 4;
+            if (TalkButton(4,r,view.touch ? "담판하기" : "담판하기    T",false,18)) Defer(BeginTalk);
+            return e.type == EventType.Repaint || held || (inside && (e.isMouse || e.type == EventType.Used));
+        }
+
+        void FinishTalk()
+        {
+            GUI.FocusControl(null);
+            GUIUtility.keyboardControl = 0;
+            talkButton = 0;
+            Defer(StopBoss);
+        }
+
+        void TalkModal(Event e)
+        {
+            bool writing = talk.Phase == TalkPhase.Writing;
+            bool waiting = talk.Phase == TalkPhase.Sent;
+            bool failed = talk.Phase == TalkPhase.Unavailable;
+            bool ready = !writing && !waiting;
+            bool ime = talkIme && !string.IsNullOrEmpty(Input.compositionString);
+            if (composing && !ime) suppressReturnUntil = VoiceNow+.12;
+            composing = ime;
+            bool enter = e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter;
+            if (e.type == EventType.KeyUp && enter) talkBusyKey = false;
+            if (e.type == EventType.KeyDown && !ime)
+            {
+                if (e.keyCode == KeyCode.Escape) { FinishTalk(); e.Use(); return; }
+                if (enter)
+                {
+                    if (!talkBusyKey && VoiceNow >= suppressReturnUntil)
+                    {
+                        talkBusyKey = true;
+                        if (writing) Defer(SubmitTalk);
+                        else if (ready && !talkAudio) FinishTalk();
+                    }
+                    e.Use();
+                    return;
+                }
+                if (e.character == '\r' || e.character == '\n') { e.Use(); return; }
+            }
+
+            var state = talk.Snapshot;
+            Color accent = ready && !failed ? talk.Mood == "pleased" || talk.Mood == "calm" ? JadeInk : RiskInk : BrassInk;
+            Flood(new Rect(0,0,Screen.width,Screen.height),new Color(0.015f,0f,0f,.09f));
+            Flood(Slip(6,7,SlipW,SlipH),new Color(0f,0f,0f,.42f));
+            Flood(Slip(0,0,SlipW,SlipH),NightInk);
+            Flood(Slip(0,0,SlipW,3),accent);
+            Flood(Slip(24,56,486,1),RuleInk);
+            string mode = Rehearsing ? "기기 내 연습  ·  자막" : talkAudio ? "음성 연결 중" :
+                playedTalk && Speaking ? "보스 발화 중" : playedTalk ? "음성 재생 완료" :
+                ready ? "자막" : "컴온  ·  음성 담판";
+            PrintTalk(Slip(24,10,274,40),"제" + state.Act + "막    /    거래 " + state.DealIndex + "    /    담판",18,BrassInk);
+            PrintTalk(Slip(293,11,217,38),mode,16,QuietInk,TextAnchor.MiddleRight);
+            PrintTalk(Slip(24,67,300,35),rc.boss.displayName,25,accent,TextAnchor.MiddleLeft,true);
+            PrintTalk(Slip(311,68,199,33),ready ? failed ? "연결 끊김" : talk.Capped ? "한도 적용" :
+                Attitude(talk.Mood) : waiting ? "장부 대조 중" : "심문",17,accent,TextAnchor.MiddleRight);
+
+            string question = waiting ? "잠깐. 네 말과 장부를 맞춰 보지." :
+                failed ? "답이 오지 않았다. 기존 계약대로 진행한다." :
+                talk.Capped ? "장부에 허용된 범위까지만 계약에 반영했다." :
+                writing ? BossQuestions.For(state) : talk.Caption;
+            PrintTalk(Slip(24,102,486,86),question,27,PaperInk,TextAnchor.MiddleLeft,true,true);
+            Flood(Slip(24,199,486,42),DeskInk);
+            PrintTalk(Slip(37,199,282,42),LedgerEntry(state),17,PaperInk);
+            PrintTalk(Slip(324,199,172,42),"의심  " + state.Suspicion + "%",17,
+                state.Suspicion >= 60 ? RiskInk : BrassInk,TextAnchor.MiddleRight);
+            if (writing)
+            {
+                string advice = state.DealIndex < 3 ? "첫 두 거래는 연습이다. 말로 속여도 조건은 그대로다." :
+                    state.DominantTag != ItemTag.None ? "흔적은 남았다. 그럴듯한 핑계로 판돈을 더 걸어 봐." :
+                    "허세로 판돈을 올리거나, 시간을 더 달라고 해 봐.";
+                PrintTalk(Slip(24,246,486,35),talkError ?? advice,16,talkError == null ? QuietInk : RiskInk);
+                Flood(Slip(24,286,486,86),talkError == null ? BrassInk : RiskInk);
+                Flood(Slip(25,287,484,84),new Color32(18,11,10,255));
+                GUI.SetNextControlName(TalkFieldName);
+                talkField.fontSize = Mathf.Max(11,Mathf.RoundToInt(18f*talkScale));
+                string change = GUI.TextArea(Slip(36,291,462,75),draft,BossTalk.Limit,talkField);
+                if (change != draft) { draft = change; talkError = null; }
+                if (talkFocus && e.type == EventType.Repaint)
+                {
+                    GUI.FocusControl(TalkFieldName);
+                    talkFocus = false;
+                }
+                if (draft.Length == 0 && !ime)
+                    PrintTalk(Slip(43,291,434,34),"여기에 내 변명을 입력…",17,QuietInk);
+                string disclosure = Rehearsing ? "기기 안에서 정해진 규칙으로만 응수합니다. 전송 없음" :
+                    "입력과 장부는 Gemini에, 보스 답은 Cartesia에 전송";
+                PrintTalk(Slip(24,374,430,28),disclosure,14,QuietInk);
+                PrintTalk(Slip(454,374,56,28),draft.Length+"/64",14,QuietInk,TextAnchor.MiddleRight);
+                PrintTalk(Slip(24,398,486,27),Rehearsing ? "한 거래에 한 번  ·  말을 고르는 동안 시간은 멈춥니다." :
+                    "개인정보 금지  ·  서버에 임의 설치 번호와 빌드, 기기 종류도 전송",14,QuietInk);
+                if (TalkButton(1,Slip(24,439,174,52),"침묵하기",false,19)) FinishTalk();
+                if (TalkButton(2,Slip(211,439,299,52),Rehearsing ? "대꾸하기" : "동의하고 보내기",true) && !ime)
+                    Defer(SubmitTalk);
+            }
+            else
+            {
+                PrintTalk(Slip(24,250,486,65),"나    “" + talkQuote + "”",17,QuietInk,TextAnchor.MiddleLeft,false,true);
+                Flood(Slip(24,326,486,99),DeskInk);
+                Flood(Slip(24,326,3,99),accent);
+                PrintTalk(Slip(40,332,454,30),waiting ? "답을 기다리는 중" :
+                    "다음 거래   ·   " + (state.DealIndex+1) + "번째",16,accent);
+                PrintTalk(Slip(40,362,454,57),waiting ? "잠시 후 자동으로 기존 조건을 유지합니다." :
+                    ContractText(),22,PaperInk,TextAnchor.MiddleLeft,false,true);
+                if (TalkButton(3,Slip(24,439,486,52),waiting ? "응답 취소" : "계속하기",!waiting)) FinishTalk();
+            }
+        }
+    }
+}
+#endif

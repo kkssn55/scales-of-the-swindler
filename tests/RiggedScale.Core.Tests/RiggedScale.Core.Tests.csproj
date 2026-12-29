@@ -4,6 +4,7 @@
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <LangVersion>9.0</LangVersion>
+    <DefineConstants Condition="'$(Contest)' != 'false'">$(DefineConstants);RIGGEDSCALE_COMON;RIGGEDSCALE_COMON_REHEARSAL</DefineConstants>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <IsPackable>false</IsPackable>

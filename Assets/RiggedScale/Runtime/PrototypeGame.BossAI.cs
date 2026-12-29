@@ -1,3 +1,4 @@
+#if RIGGEDSCALE_COMON
 using System;
 using System.IO;
 using System.Text;
@@ -9,40 +10,53 @@ namespace RiggedScale
 {
     public sealed partial class PrototypeGame
     {
-        const string BossPreference = "RiggedScale.Boss.OptIn.1";
+        readonly BossTalk talk = new BossTalk();
+        bool logBoss, talkUndecided, talkAudio, playedTalk;
+        double talkStart, talkOpened, talkAnswered;
+        string draft = "", talkError, talkQuote;
+        bool talkFocus, talkIme;
+        IMECompositionMode previousIme;
+#if RIGGEDSCALE_COMON_REHEARSAL
+        const string BossPreference = "RiggedScale.Rehearsal.Enabled.1";
+        static bool Rehearsing => true;
+#else
+        const string BossPreference = "RiggedScale.Boss.Talk.Consent.1";
+        static bool Rehearsing => false;
         const int BossAudioBytes = Reaction.SampleRate * 4 * 2;
-        readonly BossExchange exchange = new BossExchange();
-        BossConfig bossConfig;
+        BossTalkConfig bossConfig;
         BossPost bossPost;
-        int bossFileSerial = -1, bossSerial, bossDeal;
-        bool bossAudio, logBoss;
-        double bossStart;
-
-        bool BossEnabled => view.bossAvailable && view.voice.Online && rc != null && rc.Rush == null &&
-            !replaying && !view.atDoor && !view.route;
+        bool TalkAudible => dialogueSource != null && view.voice.Gain > 0f && sound.Effective > 0f;
+        string BossRevision => TalkAudible ? bossConfig.revision : null;
+#endif
+        bool TalkAllowed => view.bossAvailable && (talkUndecided || view.voice.Online) &&
+            !replaying && !demo && !view.atDoor && !view.route && !view.coinBook && !view.voicePanel &&
+            !pause.IsPaused && !HoldTime && !CaptureDirector.Film && rc != null && rc.Rush == null;
 
         void ConfigureBoss()
         {
             view.bossAvailable = false;
             logBoss = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-boss-log") >= 0;
-            if (!fresh || string.IsNullOrEmpty(VoicePlatform())) return;
+            if (!fresh) return;
             try
             {
-                var asset = Resources.Load<TextAsset>("BossLive");
+#if !RIGGEDSCALE_COMON_REHEARSAL
+                if (string.IsNullOrEmpty(VoicePlatform())) return;
+                var asset = Resources.Load<TextAsset>("BossTalk");
                 string json = asset == null ? null : asset.text;
 #if UNITY_STANDALONE || UNITY_EDITOR
                 if (json == null)
                 {
-                    var file = new FileInfo(Path.Combine(Application.streamingAssetsPath, "BossLive.json"));
+                    var file = new FileInfo(Path.Combine(Application.streamingAssetsPath, "BossTalk.json"));
                     if (file.Exists && file.Length <= 1024) json = File.ReadAllText(file.FullName);
                 }
 #endif
                 if (string.IsNullOrEmpty(json) || json.Length > 1024) return;
-                var c = JsonUtility.FromJson<BossConfig>(json);
-                if (c == null || !c.Matches(json)) return;
-                // Consent to the old numeric-only reaction feature never opts a player into AI.
-                if (view.voice.Online && PlayerPrefs.GetInt(BossPreference, 0) != 1) view.voice.ToggleOnline();
-                bossConfig = c;
+                bossConfig = JsonUtility.FromJson<BossTalkConfig>(json);
+                if (bossConfig == null || !bossConfig.Matches(json)) return;
+#endif
+                int enabled = PlayerPrefs.GetInt(BossPreference, Rehearsing ? 1 : -1);
+                talkUndecided = enabled == -1;
+                if (view.voice.Online != (enabled == 1)) view.voice.ToggleOnline();
                 view.bossAvailable = true;
             }
             catch (Exception) { view.bossAvailable = false; }
@@ -50,117 +64,202 @@ namespace RiggedScale
 
         void BossLog(string message)
         {
-            if (logBoss) Debug.Log("BOSS|" + Time.frameCount + "|" + bossDeal + "|" + message + "|" +
-                Math.Round((VoiceNow - bossStart) * 1000));
+            // Deliberately omit raw text, headers, identifiers, host names and provider errors.
+            if (!logBoss) return;
+            Debug.Log("TALK|" + Time.frameCount + "|" + talk.Snapshot.DealIndex + "|" + message + "|" +
+                (talkStart > 0 ? Math.Round((VoiceNow - talkStart) * 1000) : 0));
+        }
+
+        void BeginTalk()
+        {
+            if (!TalkAllowed || !talk.Begin(rc)) return;
+            StopReaction();
+            ReleaseDialogue();
+            director.Cancel();
+            voiceSerial = -1;
+            view.spoken = null;
+            view.spokenText = null;
+            keysDown.Clear();
+            view.mouseDown = volumeHeld = false;
+            hud.CancelConfirmations();
+            draft = "";
+            talkQuote = talkError = null;
+            playedTalk = talkAudio = false;
+            talkStart = talkAnswered = 0;
+            talkOpened = VoiceNow;
+            talkFocus = true;
+            try
+            {
+                previousIme = Input.imeCompositionMode;
+                Input.imeCompositionMode = IMECompositionMode.On;
+                talkIme = true;
+            }
+            catch (Exception) { talkIme = false; }
+            BossLog("open|" + talk.Snapshot.BossId + "|" + (Rehearsing ? "practice" : "contest"));
+            PlayFx(FxSound.ClothSwish, false, .84f);
+        }
+
+        void DisposeTalkPost()
+        {
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (bossPost == null) return;
+            try { bossPost.Dispose(); } catch (Exception) { }
+            bossPost = null;
+#endif
         }
 
         void StopBoss()
         {
-            exchange.Cancel();
-            if (bossPost == null) return;
-            try { bossPost.Dispose(); }
-            catch (Exception) { /* No failed transfer can hold the player on the result screen. */ }
-            bossPost = null;
+            DisposeTalkPost();
+            if (!talk.Visible) return;
+            BossLog("close|" + talk.Phase);
+            talk.Close();
+            talkQuote = talkError = null;
+            draft = "";
+            talkFocus = talkBusyKey = composing = false;
+            talkButton = 0;
+            if (talkIme)
+            {
+                try { Input.imeCompositionMode = previousIme; } catch (Exception) { }
+                talkIme = false;
+            }
+            keysDown.Clear();
+            view.mouseDown = volumeHeld = false;
+            ReleaseDialogue();
         }
 
-        void BossFallback()
+        void RememberTalk(bool enabled)
         {
-            int serial = bossFileSerial;
-            bossFileSerial = -1;
-            if (serial < 0 || serial != voiceSerial || view.spoken?.Category != "judge") return;
-            view.spokenText = null;
-            if (view.voiceReady && VoicePermitted(serial))
-                StartCoroutine(PlayRecording(view.spoken, serial));
+            talkUndecided = false;
+            if (view.voice.Online != enabled) view.voice.ToggleOnline();
+            if (fresh) SaveChanges(() => PlayerPrefs.SetInt(BossPreference, enabled ? 1 : 0));
         }
 
-        string BossRevision => view.liveAvailable && live != null && bossConfig.build == live.build &&
-            live.endpoint == bossConfig.endpoint.Substring(0, bossConfig.endpoint.Length - 4) + "voice" &&
-            VoicePermitted(bossSerial) ? live.revision : null;
-
-        void TickBoss()
+        void SubmitTalk()
         {
-            if (!view.bossAvailable || rc == null) return;
-            bool online = BossEnabled && !view.unfocused && !view.coinBook && !rc.InFall;
+            string claim = draft.Trim(' ');
+            switch (BossTalk.Check(claim))
+            {
+                case TalkInput.Short: talkError = "두 글자 이상 써 주세요."; return;
+                case TalkInput.Long: talkError = "한마디는 64자까지 쓸 수 있습니다."; return;
+                case TalkInput.Contact: talkError = "연락처나 주소, 긴 숫자는 지워 주세요."; return;
+                case TalkInput.Characters: talkError = "한글, 영문, 숫자와 기본 문장부호만 쓸 수 있습니다."; return;
+            }
+            if (!talk.Send(rc, VoiceNow, claim, out var body)) return;
+            if (talkUndecided) RememberTalk(true);
+            talkQuote = claim;
+            draft = "";
+            talkError = null;
+            talkStart = VoiceNow;
+            BossLog("sent");
+            PlayFx(FxSound.Tick);
+#if RIGGEDSCALE_COMON_REHEARSAL
+            TakeAnswer(BossRehearsal.Answer(talk.Snapshot, claim));
+#else
             try
             {
-                if (bossPost != null && (!online || rc.DealNumber != bossDeal ||
-                    rc.State == DealState.Countdown || rc.State == DealState.DealIntro ||
-                    rc.State == DealState.Placement || (bossAudio && !VoicePermitted(bossSerial))))
-                    StopBoss();
-
-                // Visit even if opted out. Turning the option on after committing a deal must
-                // never send a past verdict, and a muted player can still see a new offer.
-                if (exchange.TryOpen(rc, online, VoiceNow, out var snapshot))
+                if (Application.internetReachability == NetworkReachability.NotReachable)
                 {
-                    bossStart = VoiceNow;
-                    bossSerial = bossFileSerial;
-                    bossDeal = snapshot.DealIndex;
-                    bossAudio = false;
-                    if (Application.internetReachability == NetworkReachability.NotReachable)
-                    {
-                        StopBoss();
-                        BossFallback();
-                        return;
-                    }
-                    bossPost = BeginBossPost(snapshot.ToJson(), null);
-                    if (logBoss) BossLog("request|" + snapshot.BossId + "|" + snapshot.LastOutcome);
-                }
-
-                if (bossPost == null)
-                {
-                    if (bossFileSerial >= 0 && (!online || rc.Result == null || rc.Result.committed))
-                        BossFallback();
+                    TalkFailed();
                     return;
                 }
-                if (!Reaction.OnTime(VoiceNow - bossStart) || (!bossAudio && !exchange.Current(rc, VoiceNow)) ||
-                    bossPost.TooLarge)
-                {
-                    BossLog("discard");
-                    StopBoss();
-                    BossFallback();
-                    return;
-                }
-                if (!bossPost.Done) return;
-                if (bossAudio)
-                {
-                    var bytes = bossPost.Sound(BossRevision);
-                    StopBoss();
-                    if (bytes == null || bytes.Length > BossAudioBytes || !Reaction.OnTime(VoiceNow - bossStart)) return;
-                    var samples = Reaction.Decode(bytes);
-                    if (samples == null) return;
-                    var clip = AudioClip.Create("Boss response", samples.Length, 1, Reaction.SampleRate, false);
-                    if (clip == null) return;
-                    if (!clip.SetData(samples, 0)) { Destroy(clip); return; }
-                    QueueVoice(view.spoken, bossSerial, clip, true, "boss", bossStart);
-                    return;
-                }
+                bossPost = BeginBossPost(body, null);
+            }
+            catch (Exception) { TalkFailed(); }
+#endif
+        }
 
-                string json = bossPost.Result(out bool file, out string cue);
-                bool accepted = exchange.TryAccept(rc, VoiceNow, json, file, out var terms, out var caption);
+        void TalkFailed()
+        {
+            DisposeTalkPost();
+            talk.Fail();
+            if (!talkAudio) talkAnswered = VoiceNow;
+            BossLog(talkAudio ? "audio-unavailable" : "unavailable");
+            talkAudio = false;
+        }
+
+        bool TakeAnswer(string json)
+        {
+            if (!talk.Receive(rc, VoiceNow, json))
+            {
+                TalkFailed();
+                return false;
+            }
+            talkAnswered = VoiceNow;
+            var terms = rc.NextTerms;
+            if (terms.Changed) PlayFx(terms.Action.Kind == BossActionKind.RaiseStake ? FxSound.Coin : FxSound.Snap);
+            BossLog("accepted|" + terms.Action.Type + "|" + terms.Action.Magnitude + "|" +
+                BossVocabulary.Tag(terms.WatchedTag) + "|" + (talk.Capped ? "capped" : talk.Mood) +
+                "|nextG=" + rc.NextPromisedGold);
+            return !talk.Capped;
+        }
+
+        void TickTalk()
+        {
+            if (!talk.Visible)
+            {
+                if (TalkAllowed && !view.mouseDown && talk.Invite(rc)) BeginTalk();
+                return;
+            }
+            if (!TalkAllowed || !talk.BelongsTo(rc))
+            {
                 StopBoss();
-                if (logBoss) BossLog(!accepted ? "fallback" : "accepted|" + terms.Action.Type + "|" +
-                    terms.Action.Magnitude + "|" + (rc.HasNextDeal ? rc.NextPromisedGold : 0) + "|" +
-                    (caption == null ? "file" : "caption"));
-                if (!accepted || caption == null) { BossFallback(); return; }
-                bossFileSerial = -1;
-                if (bossSerial < 0 || bossSerial != voiceSerial || view.spoken?.Category != "judge") return;
-                view.spokenText = caption;
-                director.Extend(bossSerial, Math.Max(4.1f, .12f * caption.Length + .8f));
-                // Verdict + subtitle have already succeeded. Missing or invalid audio is silent.
-                if (ReactionCache.Hex(cue, 32) && BossRevision != null && Reaction.OnTime(VoiceNow - bossStart))
+                return;
+            }
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (bossPost == null) return;
+            try
+            {
+                // One clock covers the model, ledger and the optional audio pull. No retries.
+                if (!Reaction.OnTime(VoiceNow - talkStart) || bossPost.TooLarge ||
+                    (talkAudio ? !TalkAudible : !talk.Pending(rc, VoiceNow))) { TalkFailed(); return; }
+                if (!bossPost.Done) return;
+                if (talkAudio)
                 {
-                    bossAudio = true;
+                    byte[] bytes = bossPost.Sound(BossRevision);
+                    DisposeTalkPost();
+                    if (!PlayTalkPcm(bytes)) TalkFailed();
+                    talkAudio = false;
+                    return;
+                }
+                string json = bossPost.Result(out bool file, out string cue);
+                DisposeTalkPost();
+                if (file) { TalkFailed(); return; }
+                if (!TakeAnswer(json)) return;
+                if (ReactionCache.Hex(cue, 32) && TalkAudible && Reaction.OnTime(VoiceNow - talkStart))
+                {
+                    talkAudio = true;
                     bossPost = BeginBossPost(null, cue);
                 }
             }
-            catch (Exception)
-            {
-                BossLog("unavailable");
-                StopBoss();
-                BossFallback();
-            }
+            catch (Exception) { TalkFailed(); }
+#endif
         }
 
+#if !RIGGEDSCALE_COMON_REHEARSAL
+        bool PlayTalkPcm(byte[] data)
+        {
+            if (!TalkAudible || data == null || data.Length > BossAudioBytes || talk.Phase != TalkPhase.Answered ||
+                !Reaction.OnTime(VoiceNow - talkStart)) return false;
+            var samples = Reaction.Decode(data);
+            if (samples == null) return false;
+            var clip = AudioClip.Create("Boss reply", samples.Length, 1, Reaction.SampleRate, false);
+            if (clip == null) return false;
+            try
+            {
+                if (!clip.SetData(samples, 0) || !Reaction.OnTime(VoiceNow - talkStart)) return false;
+                ReleaseDialogue();
+                ownsVoiceClip = true;
+                dialogueSource.volume = view.voice.Gain;
+                dialogueSource.clip = clip;
+                dialogueSource.Play();
+                playedTalk = dialogueSource.isPlaying;
+                if (!playedTalk) { ReleaseDialogue(); return false; }
+                BossLog("audio-start|" + samples.Length + "|" + clip.frequency);
+                return true;
+            }
+            finally { if (dialogueSource.clip != clip && clip != null) Destroy(clip); }
+        }
         interface BossPost : IDisposable
         {
             bool Done { get; }
@@ -188,10 +287,10 @@ namespace RiggedScale
             readonly UnityWebRequest request;
             readonly bool audio;
 
-            public WebBossPost(BossConfig config, string body, string device, string revision, string cue)
+            public WebBossPost(BossTalkConfig config, string body, string device, string revision, string cue)
             {
                 audio = cue != null;
-                request = new UnityWebRequest(config.endpoint + (audio ? "/voice" : ""), "POST");
+                request = new UnityWebRequest(config.endpoint + (audio ? "/voice" : "/talk"), "POST");
                 try
                 {
                     request.timeout = 3;
@@ -241,5 +340,7 @@ namespace RiggedScale
                 request.Dispose();
             }
         }
+#endif
     }
 }
+#endif

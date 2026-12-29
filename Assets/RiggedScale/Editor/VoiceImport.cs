@@ -36,6 +36,7 @@ namespace RiggedScale.EditorTools
         const string Pack = VoiceImport.Folder;
         const string Profile = "Assets/RiggedScale/Resources/VoiceLive.json";
         const string BossProfile = "Assets/RiggedScale/Resources/BossLive.json";
+        const string TalkProfile = "Assets/RiggedScale/Resources/BossTalk.json";
 
         [Serializable]
         sealed class Entry
@@ -61,17 +62,26 @@ namespace RiggedScale.EditorTools
 #if RIGGEDSCALE_BOSS_QA
             throw new BuildFailedException("Remove the private boss probe define before building.");
 #endif
+            bool contest = CaptureBuild.Building == CaptureBuild.Edition.Comon;
+            if (CaptureBuild.Building == CaptureBuild.Edition.Rehearsal && required)
+                throw new BuildFailedException("A local rehearsal cannot be used as a jury build.");
             if (File.Exists(BossProfile))
+                throw new BuildFailedException("Remove the old automatic BossLive.json profile.");
+            if (!contest && (File.Exists(TalkProfile) || File.Exists(Profile)))
+                throw new BuildFailedException("Real-time profiles belong only in the COM:ON build.");
+            if (contest && required && !File.Exists(TalkProfile))
+                throw new BuildFailedException("A COM:ON jury build requires BossTalk.json and the approved voice pack.");
+            if (File.Exists(TalkProfile))
             {
-                if (new FileInfo(BossProfile).Length > 1024)
-                    throw new BuildFailedException("BossLive.json accepts only an HTTPS endpoint and a public build id.");
-                string text = File.ReadAllText(BossProfile);
-                var config = JsonUtility.FromJson<BossConfig>(text);
+                if (new FileInfo(TalkProfile).Length > 1024 || File.Exists(Profile))
+                    throw new BuildFailedException("Use only the public BossTalk.json profile for contest dialogue.");
+                string text = File.ReadAllText(TalkProfile);
+                var config = JsonUtility.FromJson<BossTalkConfig>(text);
                 if (config == null || !config.Matches(text))
-                    throw new BuildFailedException("Unexpected or private fields in BossLive.json.");
+                    throw new BuildFailedException("Unexpected or private fields in BossTalk.json.");
             }
             if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
-                File.Exists("Assets/StreamingAssets/BossLive.json"))
+                File.Exists("Assets/StreamingAssets/BossLive.json") || File.Exists("Assets/StreamingAssets/BossTalk.json"))
                 throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
             if (!Directory.Exists(Pack) && !required && !File.Exists(Profile))
             {
