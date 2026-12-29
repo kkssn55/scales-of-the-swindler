@@ -22,9 +22,9 @@ namespace RiggedScale.Core
                 old = role == Portrait.Listener;
                 sea = role == Portrait.Skipper;
                 fiend = role == Portrait.Fiend;
-                skin = don ? Paint.Of(.57f, .356f, .265f, 0, .58f)
-                    : old ? Paint.Of(.565f, .464f, .402f, 0, .63f)
-                    : sea ? Paint.Of(.516f, .299f, .218f, 0, .59f)
+                skin = don ? Paint.Of(.54f, .338f, .251f, 0, .68f)
+                    : old ? Paint.Of(.565f, .464f, .402f, 0, .69f)
+                    : sea ? Paint.Of(.516f, .299f, .218f, 0, .66f)
                     : Paint.Of(.307f, .043f, .041f, .10f, .42f);
                 hair = old ? Paint.Fuzzy(.415f, .402f, .397f) : sea ? Paint.Fuzzy(.204f, .163f, .132f)
                     : Paint.Fuzzy(.081f, .063f, .059f);
@@ -118,7 +118,7 @@ namespace RiggedScale.Core
                 d -= 3f * Plane(x, y, 4f + (y - 21f) * .18f, 25, 3.2f, 14);
                 d -= 4f * Plane(x, y, 61, 3, 12, 21);
                 // Cheekbones, hollow and powerful masseter below the ear.
-                d += (fiend ? 25 : sea ? 19 : 15) * Plane(x, y, 49, -21f + .37f * (x - 46), 30, 17);
+                d += (fiend ? 25 : sea ? 17 : 13) * Plane(x, y, 49, -21f + .37f * (x - 46), 31, 19);
                 d -= (don ? 6 : 13) * Plane(x, y, 53, -42f + .5f * (x - 44), 18, 24);
                 d += (don ? 15 : 8) * Plane(x, y, 58, -72, 28, 42);
                 d += (don ? 10 : 4) * Plane(x, y, 38, -57, 17, 32);
@@ -147,7 +147,7 @@ namespace RiggedScale.Core
             Paint Pigment(float sx, float y)
             {
                 float x = Math.Abs(sx);
-                float light = .94f + .105f * Noise.At(sx * .174f, y * .202f, 3f);
+                float light = .958f + .076f * Noise.At(sx * .118f, y * .145f, 3f);
                 float cheek = .7f * Plane(x, y, 44, -21, 26, 24) + Plane(x, y, 0, -28, 20, 16);
                 float shade = Plane(x, y, 32, 0, 33, 22) + .36f * Plane(x, y, 55, -47, 18, 27);
                 Paint c = skin.Shade(light);
@@ -213,21 +213,30 @@ namespace RiggedScale.Core
                     float d = 78f + 2.9f * (1 - k * k) - 5.9f * k - .043f * (y * y);
                     return Mm(x, y, -Math.Max(d, Depth(x, y) + 1));
                 }
+                // Blend at both edges of the limbal ring. A binary colour
+                // choice on the lid grid made the pupil look like a staircase.
                 Paint Iris(float u, float v)
                 {
                     float k = (2 * u - 1) * s;
                     float x = k * radius + 1.4f, y = V3.Mix(Lid(k, false), Lid(k, true), v) - .45f;
                     float r = (float)Math.Sqrt(x * x + y * y);
                     if (fiend)
-                        return Math.Abs(x) < 1.45f - .019f * y * y ? shadow :
-                            Paint.Of(1f, .53f + v * .36f, .12f, 0, .37f).Glow(1.75f);
-                    float rim = Bulge(k, 1.14f) * (.73f - .45f * v);
-                    if (r > 6.3f) return Paint.Of(.788f, .728f, .575f, 0, .36f).Shade(.37f + rim).Glow(.092f);
-                    if (r < 2.65f || r > 5.45f) return Paint.Of(.022f, .014f, .013f, 0, .28f);
-                    return (sea ? Paint.Of(.24f, .526f, .569f, 0, .29f) :
-                        Paint.Of(.41f, .241f, .101f, 0, .33f)).Shade(1.17f - .54f * v);
+                    {
+                        float edge = Math.Abs(x) + .027f * y * y;
+                        float fire = Bulge(k, 1.1f) * (.67f + .33f * V3.Sin(v * V3.Pi));
+                        var molten = Paint.Of(1f, .29f + .54f * fire, .08f, 0, .42f).Glow(.86f + fire);
+                        return Paint.Lerp(shadow, molten, V3.Step(1f, 2.2f, edge));
+                    }
+                    var pupil = Paint.Of(.036f, .021f, .015f, 0, .34f);
+                    var iris = sea ? Paint.Of(.204f, .471f, .514f, 0, .32f) : Paint.Of(.434f, .251f, .101f, 0, .37f);
+                    float spoke = V3.Sin(12f * (float)Math.Atan2(y, x)) * .11f;
+                    iris = iris.Shade(1.30f - .79f * v + spoke).Glow(.08f);
+                    var ring = Paint.Lerp(pupil, iris, V3.Step(2.05f, 3.48f, r) * V3.Step(5.96f, 4.91f, r));
+                    float rim = Bulge(k, 1.12f) * (.74f - .54f * v);
+                    var white = Paint.Of(.742f, .687f, .576f, 0, .43f).Shade(.32f + rim).Glow(.065f);
+                    return Paint.Lerp(ring, white, V3.Step(5.98f, 6.98f, r));
                 }
-                m.Append(Shapes.Sheet(36, 9, Surface, Iris, 98f));
+                m.Append(Shapes.Sheet(52, 12, Surface, Iris, 108f));
                 for (int i = 0; i <= 1; i++)
                 {
                     bool top = i == 1;
@@ -242,12 +251,16 @@ namespace RiggedScale.Core
                         a.z = Math.Min(a.z, Skin(x, y, .5f).z) - (.0013f + .0016f * V3.Sin(v * V3.Pi)) * (1 - v * v);
                         return a;
                     }
-                    m.Append(Shapes.Sheet(21, 4, (u, v) => Fold(u, top ? v : 1 - v),
-                        (u, v) => Paint.Lerp(shadow, skin.Shade(top ? .65f : .79f), V3.Step(0, .45f, top ? v : 1 - v)), 120f));
+                    m.Append(Shapes.Sheet(32, 6, (u, v) => Fold(u, top ? v : 1 - v),
+                        (u, v) => Paint.Lerp(shadow, skin.Shade(top ? .69f : .79f), V3.Step(.05f, .59f, top ? v : 1 - v)), 120f));
+                    // A raised dark upper rim casts a shadow over the
+                    // sclera. Leave the lower lid warm and softly reflected.
+                    Seam(t => Fold(t, .055f), top ? shadow.Shade(.64f) :
+                        Paint.Lerp(skin, shadow, .35f), top ? .76f : .46f, 22, 5);
                 }
                 if (fiend) return;
-                Vec3f glint = Surface(.456f, .62f);
-                m.Append(Shapes.Ball(.00128f, .00125f, .00066f, 7, Paint.Of(1f, .88f, .66f, 0f, .4f).Glow(1.5f)),
+                Vec3f glint = Surface(.446f, .65f);
+                m.Append(Shapes.Ball(.00114f, .00107f, .00065f, 9, Paint.Of(1f, .92f, .74f, 0f, .4f).Glow(1.18f)),
                     Xform.Move(V3.Add(glint, Mm(0, 0, -.48f))));
             }
 

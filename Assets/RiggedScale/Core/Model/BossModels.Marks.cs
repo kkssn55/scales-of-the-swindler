@@ -63,7 +63,7 @@ namespace RiggedScale.Core
                     m.Append(Shapes.Sheet(16, 4, (u, v) =>
                     {
                         float x = V3.Mix(from, to, s > 0 ? u : 1 - u);
-                        float tail = 1f - .83f * V3.Step(38, 62, x);
+                        float tail = (1f - .9f * V3.Step(38, 62, x)) * (.48f + .52f * V3.Step(8, 14, x));
                         float y = BrowAt(x) + (v - .5f) * tail * (old ? 15 : 10) + 1f;
                         return Skin(x * s, y, .86f + 2.8f * V3.Sin(v * V3.Pi) * tail);
                     }, (u, v) => Paint.Lerp(hair, silver, v * .24f), 100));
@@ -129,9 +129,10 @@ namespace RiggedScale.Core
                     {
                         float y = -42 - 66 * dice.NextFloat(), x = dice.NextFloat() * Width(y) * .92f;
                         if (y > -73 && x < 38 || y > -60 && x < 51) continue;
-                        Paint c = Paint.Lerp(hair, silver, dice.NextFloat() < .83f ? .18f : .88f);
+                        Paint c = Paint.Lerp(hair, silver, dice.NextFloat() < .9f ? .20f : .55f)
+                            .Rough(.78f).Cavity(.6f);
                         Strand(m, Skin(s * x, y, .32f), V3.Of(.14f * s, -.98f, -.16f),
-                            .0017f + .0007f * dice.NextFloat(), .000365f, .00009f, c, c, 3);
+                            .00146f + .00054f * dice.NextFloat(), .00042f, .00009f, c, c, 3);
                     }
                 }
             }

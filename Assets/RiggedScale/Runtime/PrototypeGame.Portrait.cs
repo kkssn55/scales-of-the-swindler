@@ -25,7 +25,7 @@ namespace RiggedScale
 #if RIGGEDSCALE_COMON
             if (talk.Visible)
                 return DealerGaze.Portrait(rc.boss.id, V3.Of(p.x, p.y, p.z),
-                    (float)((VoiceNow - talkOpened) * .95), view.reduceMotion || look.Step >= 3);
+                    (float)((VoiceNow - talkOpened) * .95), view.reduceMotion || look.CachesStills);
 #endif
             return DealerGaze.Portrait(rc.boss.id, V3.Of(p.x, p.y, p.z),
                 rc.StateTime / (rc.DealIntroSec * DealerGaze.FirstLook), view.reduceMotion);
@@ -36,9 +36,11 @@ namespace RiggedScale
             Vec3f pivot = camPose.target;
             rig.Beam.x *= .38f;
             rig.Lens = new Vec4f(V3.Dist(camPose.pos, pivot), .161f, .012f, .031f);
-            rig.Point(0, V3.Add(pivot, V3.Of(-.17f, .206f, -.232f)), V3.Of(.52f, .357f, .25f), .66f);
-            rig.Point(1, V3.Add(pivot, V3.Of(.26f, -.064f, -.232f)), V3.Of(.116f, .064f, .049f), .59f);
-            BossModels.Light(rig, rc.boss.id, .77f);
+            rig.Point(0, V3.Add(pivot, V3.Of(-.21f, .206f, -.24f)), V3.Of(.46f, .328f, .252f), .66f);
+            rig.Point(1, V3.Add(pivot, V3.Of(.26f, -.064f, -.232f)), V3.Of(.103f, .063f, .054f), .59f);
+            // A narrow rim separates the face from the street without
+            // bleaching the cheek, spectacle rims or the captain's cap.
+            BossModels.Light(rig, rc.boss.id, .51f);
         }
 
         void FocusDealer(NoirRig rig)

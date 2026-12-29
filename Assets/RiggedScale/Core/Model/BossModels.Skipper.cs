@@ -14,8 +14,8 @@ namespace RiggedScale.Core
                 Mm(19, 8, -98), Mm(47, 4, -93), Mm(65, 13, -59), Mm(77, 19, -29), Mm(72, 11, 22) }, 5);
             h.Append(Shapes.Tube(strap, t => .0062f, 9, false, leather, .36f, null, true, 80f));
             var patch = Xform.Move(Mm(34, -1, -94)) * Xform.RotY(-14) * Xform.RotZ(7);
-            h.Append(Shapes.Ball(.0253f, .0221f, .0083f, 17, leather), patch);
-            h.Append(Shapes.Torus(.022f, .00134f, 22, 5, trim), patch * Xform.Move(0, 0, -.0037f) *
+            h.Append(Shapes.Ball(.0253f, .0221f, .0083f, 26, leather), patch);
+            h.Append(Shapes.Torus(.022f, .00134f, 36, 7, trim), patch * Xform.Move(0, 0, -.0037f) *
                 Xform.Scale(1.06f, .916f, 1) * Xform.RotX(-90));
             for (int i = 0; i < 14; ++i)
             {

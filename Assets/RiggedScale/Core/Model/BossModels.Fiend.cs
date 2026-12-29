@@ -6,7 +6,7 @@ namespace RiggedScale.Core
     {
         sealed partial class Bust
         {
-            static readonly Paint Horn = Paint.Of(.085f, .057f, .053f, .305f, .42f);
+            static readonly Paint Horn = Paint.Of(.094f, .064f, .061f, .24f, .48f);
             static readonly Paint Scale = Paint.Of(.176f, .046f, .036f, .17f, .46f);
             static readonly Paint Fire = Paint.Of(.96f, .152f, .036f, .03f, .68f).Glow(1.47f);
 
@@ -15,24 +15,29 @@ namespace RiggedScale.Core
             void Crown()
             {
                 var ram = new MeshData();
+                const int turns = 19;
                 Vec3f[] spiral = Shapes.Spline(new[] { Mm(40, 53, -27), Mm(67, 93, -40), Mm(103, 131, -24),
                     Mm(142, 117, 19), Mm(160, 61, 46), Mm(155, 18, 37), Mm(132, -6, -1),
-                    Mm(111, 8, -46), Mm(120, 40, -76) }, 11);
+                    Mm(111, 8, -46), Mm(120, 40, -76) }, turns);
                 float Thick(float t) => .0014f + .038f * (1 - t * t) * (1f - .43f * t);
-                float Ring(float t) => .5f + .5f * V3.Sin((t + t * t * .29f) * 116);
-                ram.Append(Shapes.Tube(spiral, t => Thick(t) * (.92f + .13f * Ring(t)), 17, false, Horn,
-                    .91f, null, true, 66f, (t, a) =>
+                // Sample the ridge and its ember from the same continuous
+                // curve. Sparse, binary grooves produced uneven flashing bands.
+                float Ring(float t) => .5f + .5f * V3.Sin((t + t * t * .29f) * 84);
+                ram.Append(Shapes.Tube(spiral, t => Thick(t) * (.936f + .106f * Ring(t)), 24, false, Horn,
+                    .91f, null, true, 80f, (t, a) =>
                     {
                         float ridge = Ring(t);
                         Paint bone = Paint.Of(.48f, .327f, .225f, .15f, .40f);
                         Paint c = Paint.Lerp(Horn, bone, .14f * ridge + .8f * V3.Step(.56f, 1f, t));
-                        float split = V3.Step(.165f, 0, ridge) * V3.Step(.87f, .59f, t);
-                        return Paint.Lerp(c.Shade(.76f + .29f * ridge + .14f * V3.Sin(a * 14 + t * 10)), Fire, split * .67f);
+                        float split = V3.Step(.275f, .015f, ridge) * V3.Step(.93f, .60f, t);
+                        float grain = V3.Sin(a * 7 + t * 13);
+                        return Paint.Lerp(c.Shade(.77f + .31f * ridge + .11f * grain), Fire, split * (.46f + .095f * grain));
                     }));
-                foreach (int i in new[] { 9, 13 })
+                foreach (float offset in new[] { .82f, 1.18f })
                 {
+                    int i = (int)Math.Round(offset * turns);
                     var cuff = Xform.Move(spiral[i]) * Xform.YTo(V3.Norm(V3.Sub(spiral[i + 1], spiral[i - 1])));
-                    ram.Append(Shapes.Torus(i == 9 ? .0375f : .035f, .0026f, 18, 6, Paint.OldBrass), cuff * Xform.Scale(.945f, 1f, 1f));
+                    ram.Append(Shapes.Torus(offset < 1 ? .0375f : .035f, .0029f, 32, 8, Paint.OldBrass), cuff * Xform.Scale(.945f, 1f, 1f));
                 }
                 // Vertical split crown. The small barbs follow the line of the brow.
                 for (int i = 0; i < 3; ++i)
@@ -42,8 +47,8 @@ namespace RiggedScale.Core
                         Mm(x * 1.12f, 75, -57 + i * 4), Mm(x * 1.39f, 132 - 12 * i, -21 + 11 * i),
                         Mm(x * 1.46f, 186 - 21 * i, -43 + i * 15) }, 6);
                     ram.Append(Shapes.Tube(spur, t => .00045f + .016f * (1 - t * t) * (.22f + .78f * V3.Step(0, .27f, t)),
-                        8, false, Horn, .86f, null, true, 46, (t, a) =>
-                            Paint.Lerp(Scale, Horn, .48f * V3.Cos(4 * a) + t)));
+                        14, false, Horn, .86f, null, true, 60, (t, a) =>
+                            Paint.Lerp(Scale, Horn, .34f * V3.Cos(4 * a) + t)));
                 }
                 // Temples and backward swept ears.
                 var ear = Shapes.Spline(new[] { Mm(58, -21, -22), Mm(76, -19, -16),
@@ -67,7 +72,7 @@ namespace RiggedScale.Core
                         ridge[j] = Skin(s * x, Brow(x) + 9 * i + t * t * 14, 3f + i * 1.3f);
                     }
                     m.Append(Shapes.Tube(ridge, t => .0012f + .0076f * V3.Sin(t * V3.Pi),
-                        5, false, Scale, 1f, null, true, 39f, (t, a) => Paint.Lerp(Scale, Horn, t * .74f + .22f * V3.Sin(5 * a))));
+                        8, false, Scale, 1f, null, true, 55f, (t, a) => Paint.Lerp(Scale, Horn, t * .74f + .18f * V3.Sin(3 * a))));
                     Seam(t => Skin(s * (12 + 36 * t), Brow(12 + 36 * t) - 6 + i * 9 + 11 * t * t, 3), Fire.Shade(.76f), .68f);
                 }
                 for (int j = 0; j < 4; j++)
@@ -116,7 +121,7 @@ namespace RiggedScale.Core
                             guide[k] = Skin(x * (1 - .039f * u), y, (longTooth ? 6 : 3.9f) + V3.Sin(u * V3.Pi));
                         }
                         m.Append(Shapes.Tube(guide, t => .0003f + (longTooth ? .0034f : .0025f) * (1 - t * t),
-                            6, false, bone, .77f, null, true, 54f, (t, a) => bone.Shade(.48f + t * .67f)));
+                            9, false, bone, .77f, null, true, 64f, (t, a) => bone.Shade(.49f + t * .59f)));
                     }
                 }
                 var chin = Shapes.Spline(new[] { Mm(0, -78, -76), Mm(0, -98, -89), Mm(0, -128, -76), Mm(0, -160, -88) }, 4);

@@ -51,7 +51,9 @@ namespace RiggedScale.Core
             Both(m, fold);
             // Woven knot, collar pin and shirt taper to the same line as the lapels.
             var knot = Shapes.Lathe(Shapes.Profile(.010f, -.026f, .017f, -.023f, .029f, .010f, .030f, .022f,
-                .027f, .027f, .016f, .027f), 14, tie, 48, null, (a, y) => tie.Shade(.77f + .16f * V3.Cos(a * 6 + y * 29)));
+                .027f, .027f, .016f, .027f, .012f, .044f), 26, tie, 48,
+                (a, y) => 1f + .06f * V3.Sin(a * 4 + 26 * y),
+                (a, y) => tie.Shade(.86f + .14f * V3.Cos(a * 6 + y * 29)));
             m.Append(knot, Xform.Move(0, .304f, -.129f) * Xform.RotZ(-5f) * Xform.Scale(1f, 1f, .65f));
             m.Append(Shapes.Box(.074f, .0052f, .005f, .0018f, Paint.Gold), Xform.Move(0, .239f, -.156f) * Xform.RotZ(4f));
             // Carnation, three offset whorls of creased petals, on the breast pocket.

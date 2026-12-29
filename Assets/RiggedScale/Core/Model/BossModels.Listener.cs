@@ -35,7 +35,7 @@ namespace RiggedScale.Core
         static void Listener(MeshData h)
         {
             Paint graphite = Paint.Fuzzy(.226f, .222f, .226f), frost = Paint.Fuzzy(.788f, .77f, .699f);
-            Paint rim = Paint.Of(.648f, .523f, .322f, .94f, .28f);
+            Paint rim = Paint.Of(.681f, .543f, .326f, .92f, .37f);
             Paint black = Paint.Of(.081f, .069f, .057f, .54f, .46f);
             for (int s = -1; s <= 1; s += 2)
             {
@@ -60,11 +60,16 @@ namespace RiggedScale.Core
                 // Smoke glass recessed inside the bevel of a cut brass rim.
                 var eye = Xform.Move(Mm(s * 32, 1f, -97)) * Xform.RotY(-s * 11) * Xform.RotZ(s * 8f) * Xform.RotX(-90);
                 h.Append(Shapes.Lathe(Shapes.Profile(.018f, -.012f, .024f, -.010f, .0243f, -.004f,
-                    .0233f, .001f, .0212f, .001f, .0209f, -.005f), 12, black, 24f), eye);
+                    .0233f, .001f, .0212f, .001f, .0209f, -.005f), 44, black, 30f), eye);
                 h.Append(Shapes.Lathe(Shapes.Profile(.024f, -.004f, .025f, -.002f, .024f, .0013f,
-                    .0225f, .0019f, .0213f, .0012f, .021f, 0f), 12, rim, 33f), eye);
-                h.Append(Shapes.Lathe(Shapes.Profile(.0218f, .0003f, .015f, .0026f, 0f, .0036f), 24,
-                    Paint.Of(.025f, .045f, .052f, .19f, .163f)), eye);
+                    .0225f, .0019f, .0213f, .0012f, .021f, 0f), 44, rim, 38f), eye);
+                var smoke = Paint.Of(.026f, .061f, .073f, .20f, .235f);
+                h.Append(Shapes.Lathe(Shapes.Profile(.0218f, .0003f, .019f, .0017f, .015f, .0026f,
+                    .009f, .0033f, 0f, .0036f), 44, smoke, 80, null, (a, y) =>
+                    smoke.Shade(.76f + .48f * V3.Step(.0025f, .0005f, y)).Glow(.04f)), eye);
+                var hinge = Xform.Move(Mm(s * 55, 4, -92)) * Xform.RotY(-s * 25);
+                h.Append(Shapes.Box(.009f, .010f, .008f, .002f, rim), hinge);
+                h.Append(Shapes.Ball(.0021f, .0021f, .0012f, 9, black), hinge * Xform.Move(0, 0, -.004f));
                 var bar = Shapes.Spline(new[] { Mm(s * 56, 5, -89), Mm(s * 65, 7, -70), Mm(s * 71, 3, -21), Mm(s * 69, -6, 5) }, 3);
                 h.Append(Shapes.Tube(bar, .0029f, 7, false, black));
                 for (int i = 0; i < 3; i++)
@@ -82,10 +87,10 @@ namespace RiggedScale.Core
             var bell = Xform.Move(tube[tube.Length - 1]) * Xform.YTo(V3.Norm(V3.Of(-.31f, .46f, -.81f)));
             var horn = Shapes.Lathe(Shapes.Profile(.0058f, -.006f, .0077f, .001f, .009f, .021f,
                 .012f, .036f, .018f, .048f, .029f, .055f, .035f, .056f, .0356f, .059f,
-                .032f, .060f, .022f, .056f, .012f, .046f, .007f, .032f, 0, .030f), 24, rim, 59f,
+                .032f, .060f, .022f, .056f, .012f, .046f, .007f, .032f, 0, .030f), 44, rim, 59f,
                 null, (a, y) => y < .035f ? black : rim.Shade(.86f + .14f * V3.Sin(a * 12)));
             h.Append(horn, bell);
-            h.Append(Shapes.Torus(.034f, .002f, 26, 6, Paint.Gold), bell * Xform.Move(0, .058f, 0));
+            h.Append(Shapes.Torus(.034f, .002f, 44, 8, Paint.Gold.Rough(.34f)), bell * Xform.Move(0, .058f, 0));
             h.Append(Shapes.Torus(.009f, .0018f, 16, 5, Paint.Brass), bell * Xform.Move(0, .021f, 0));
             // A chain secures the right temple to the earpiece.
             var link = Shapes.Link(.0082f, .0049f, .0011f, 9, 4, rim);

@@ -81,7 +81,9 @@ namespace RiggedScale
             // Native Unity objects must be constructed on the main thread after deserialization.
             propTint = new MaterialPropertyBlock();
             Dress("Walnut", root, new Vector3(-1.32f, -0.87f, 1.46f), 1.86f, -8f);
-            Dress("Street", root, new Vector3(-0.68f, -0.46f, 1.565f), 1.10f, -25f);
+            // Keep the street lamp's bright crossbar off the hat brim
+            // and the temple of the appraiser's glasses in the close shot.
+            Dress("Street", root, new Vector3(-.838f, -.411f, 1.565f), 1.10f, -58f);
             Dress("Shelf", root, new Vector3(1.21f, -0.75f, 1.22f), 1.44f, 20f);
             Dress("Keeper", root, new Vector3(0.683f, StageGeometry.TableY, 0.145f), 0.412f, 36f);
             // The hanging shop emblem replaces the old letter sign. Keep the

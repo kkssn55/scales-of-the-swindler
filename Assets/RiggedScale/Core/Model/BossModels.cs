@@ -174,6 +174,35 @@ namespace RiggedScale.Core
             return m.Smooth(40f);
         }
 
+        // A rolled, raised ribbon follows the oval crown. Two narrow
+        // welts keep a crisp material boundary instead of interpolating
+        // from felt to silk across the coarse rows of the hat profile.
+        static MeshData Ribbon(float radius, float low, float high, Paint silk, bool onyx)
+        {
+            var profile = Shapes.Profile(radius - .001f, low, radius + .0016f, low,
+                radius + .0023f, low + .0014f, radius + .0015f, low + .003f,
+                radius + .0012f, high - .003f, radius + .0018f, high - .0016f,
+                radius + .0014f, high, radius - .002f, high);
+            var band = Shapes.Lathe(profile, 68, silk, 44, null, (a, y) =>
+            {
+                float edge = Math.Min(y - low, high - y);
+                return edge < .001f ? silk.Shade(.39f) :
+                    edge < .002f ? silk.Shade(1.28f) : silk.Shade(.88f + .09f * V3.Cos(6 * a));
+            });
+            band.Warp(p => V3.Of(p.x, p.y, p.z * 1.14f)).Smooth(46f);
+            if (onyx)
+            {
+                // A small gilt lozenge repeats the signet on the dealer's hand.
+                var pin = Xform.Scale(1, 1, 1.14f) * Xform.RotY(31f) *
+                    Xform.Move(0, (low + high) * .5f, -radius - .003f) * Xform.RotZ(45f);
+                band.Append(Shapes.Box(.014f, .014f, .0026f, .0012f, Paint.OldBrass), pin);
+                band.Append(Shapes.Box(.0102f, .0102f, .0028f, .0012f, Paint.Of(.061f, .049f, .052f, .24f, .24f)),
+                    pin * Xform.Move(0, 0, -.0015f));
+                band.Append(Shapes.Box(.0045f, .0045f, .001f, .0004f, Paint.Gold), pin * Xform.Move(0, 0, -.0031f));
+            }
+            return band;
+        }
+
         /// <summary>양복 윗도리의 깃 한쪽: 목에서 내려오다 벌어져 뾰족하게 꺾이고 단추로 모인다.</summary>
         static MeshData Lapel(Func<Vec3f, float> sdf, float neckX, float neckY, float peakX, float peakY, float endY, Paint cloth, float lift = 0.007f)
         {
@@ -231,29 +260,41 @@ namespace RiggedScale.Core
             var h = new Bust(Portrait.Don).Build();
 
             // 챙이 긴 펠트 페도라
-            Paint felt = Paint.Fuzzy(.132f, .126f, .145f), silk = Paint.Of(.203f, .033f, .041f, 0f, .35f);
+            Paint felt = Paint.Fuzzy(.115f, .113f, .139f), silk = Paint.Of(.288f, .038f, .059f, 0f, .48f);
+            var tilt = Xform.Move(0f, .045f, .004f) * Xform.RotX(-3f) * Xform.RotZ(-4.5f);
             Vec2f[] cut = Shapes.SmoothProfile(Shapes.Profile(0.080f, 0.004f, 0.136f, 0.000f, 0.153f, 0.004f, 0.152f, 0.008f, 0.136f, 0.006f, 0.091f, 0.012f, 0.0905f, 0.040f, 0.086f, 0.082f, 0.070f, 0.110f, 0.038f, 0.117f, 0f, 0.116f), 2, 0, 5);
-            h.Append(Hat(cut, 42, 0.205f, 0.094f, p =>
+            h.Append(Hat(cut, 76, 0.205f, 0.094f, p =>
             {
                 float t = V3.Step(0.060f, 0.112f, p.y);
                 p.y -= t * 0.021f * V3.Step(0.034f, 0.004f, Math.Abs(p.x)) + t * 0.010f * V3.Step(0.02f, 0.09f, p.z);
                 p.x *= 1f - t * 0.16f * V3.Step(-0.01f, -0.08f, p.z);
                 return p;
-            }, (a, y) => y > 0.0121f && y < 0.041f ? silk : felt.Shade(0.8f + 0.4f * Noise.At(V3.Cos(a) * 5f, y * 60f, V3.Sin(a) * 5f))), Xform.Move(0f, 0.045f, 0.004f) * Xform.RotX(-3f) * Xform.RotZ(-4.5f));
+            }, (a, y) => felt.Shade(.86f + .28f * Noise.At(V3.Cos(a) * 5f, y * 60f, V3.Sin(a) * 5f))), tilt);
+            h.Append(Ribbon(.091f, .013f, .041f, silk, true), tilt);
 
             // 시가: 잎이 감긴 몸통, 금띠, 재, 불
             Vec3f mouth = Mm(-19, -60, -82), end = Mm(-81, -74, -161), way = V3.Norm(V3.Sub(end, mouth));
             float len = V3.Dist(mouth, end);
-            var cigar = Shapes.Lathe(Shapes.Profile(0.0095f, 0f, 0.0120f, len * 0.3f, 0.0126f, len * 0.31f, 0.0126f, len * 0.42f, 0.0121f, len * 0.43f, 0.0124f, len * 0.80f, 0.0128f, len * 0.86f, 0.0121f, len * 0.89f, 0.0119f, len * 0.96f, 0.0096f, len * 1f, 0.0060f, len * 1.01f, 0f, len * 1.004f), 22, Paint.Wood, 40f, null, (a, y) =>
+            var cigar = Shapes.Lathe(Shapes.Profile(.0095f, 0f, .0120f, len * .29f,
+                .0126f, len * .30f, .0128f, len * .32f, .0126f, len * .33f,
+                .0126f, len * .40f, .0128f, len * .41f, .0127f, len * .43f,
+                .0121f, len * .44f, .0124f, len * .76f, .0122f, len * .842f,
+                .0127f, len * .858f, .0121f, len * .874f, .0123f, len * .913f,
+                .0118f, len * .962f, .0113f, len * .985f, .0094f, len,
+                .0068f, len * 1.009f, .0036f, len * 1.013f, 0f, len * 1.015f),
+                36, Paint.Wood, 48f, (a, y) => 1 + V3.Step(.84f, 1f, y / len) *
+                    (.05f * V3.Sin(7 * a) + .03f * V3.Sin(13 * a + y * 460)), (a, y) =>
             {
-                if (y > len * 0.305f && y < len * 0.425f) return Paint.Gold;
-                if (y > len * .90f)
+                if (y > len * .295f && y < len * .435f)
+                    return y > len * .325f && y < len * .405f ? silk : Paint.Gold.Rough(.34f);
+                if (y > len * .87f)
                 {
-                    float ember = Noise.At(V3.Sin(a) * 11f, V3.Cos(a) * 11f, y * 341f);
-                    return Paint.Lerp(Paint.Of(.24f, .21f, .18f, 0, .78f),
-                        Paint.Of(1f, .24f, .04f, 0, .73f).Glow(2.4f), V3.Step(.35f, .74f, ember));
+                    float crack = Noise.At(V3.Sin(a) * 3.4f, V3.Cos(a) * 3.4f, y * 267f);
+                    var ash = Paint.Of(.226f, .194f, .178f, 0, .85f).Shade(.72f + crack);
+                    var coal = Paint.Of(.98f, .287f, .058f, 0, .69f).Glow(1.88f);
+                    return Paint.Lerp(ash, coal, V3.Step(.42f, .76f, crack) * V3.Step(1.016f, .988f, y / len));
                 }
-                if (y > len * .85f) return Paint.Of(.97f, .265f, .04f, 0, .8f).Glow(3.2f);
+                if (y > len * .85f) return Paint.Of(.97f, .265f, .04f, 0, .8f).Glow(2.6f);
                 return Paint.Of(0.27f, 0.15f, 0.08f, 0f, 0.6f).Shade(0.8f + 0.35f * V3.Sin(a + y * 260f));
             });
             h.Append(cigar, Xform.Move(mouth) * Xform.YTo(way));
@@ -319,7 +360,10 @@ namespace RiggedScale.Core
             // 실크해트
             Paint plush = Paint.Of(0.13f, 0.125f, 0.15f, 0f, 0.95f), band = Paint.Of(0.38f, 0.07f, 0.09f, 0f, 0.32f);
             Vec2f[] cut = Shapes.SmoothProfile(Shapes.Profile(0.066f, 0.002f, 0.104f, 0.000f, 0.117f, 0.006f, 0.115f, 0.010f, 0.100f, 0.006f, 0.0725f, 0.010f, 0.0700f, 0.060f, 0.0735f, 0.105f, 0.0800f, 0.146f, 0.0770f, 0.150f, 0f, 0.151f), 2, 0, 5, 8, 9);
-            h.Append(Hat(cut, 36, 0.55f, 0.076f, null, (a, y) => y > 0.0101f && y < 0.034f ? band : plush.Shade(0.8f + 0.5f * V3.Step(0.3f, 0.9f, V3.Sin(a * 2f + 0.6f)))), Xform.Move(0f, 0.052f, 0.004f) * Xform.RotX(-3f) * Xform.RotZ(2f));
+            var tilt = Xform.Move(0f, .052f, .004f) * Xform.RotX(-3f) * Xform.RotZ(2f);
+            h.Append(Hat(cut, 68, .55f, .076f, null,
+                (a, y) => plush.Shade(.8f + .5f * V3.Step(.3f, .9f, V3.Sin(a * 2f + .6f)))), tilt);
+            h.Append(Ribbon(.0725f, .011f, .034f, band.Rough(.5f), false), tilt);
             m.Append(h, Xform.Move(0f, 0.514f, -0.026f) * Xform.RotY(-11f) * Xform.RotX(-3.5f) * Xform.RotZ(-4f) * Xform.Scale(1.065f));
             return m;
         }
@@ -398,21 +442,26 @@ namespace RiggedScale.Core
             // 모자: 검은 띠, 부푼 흰 윗판, 번들거리는 챙, 금 끈과 닻
             Paint white = Paint.Fuzzy(0.72f, 0.70f, 0.64f), cloth = Paint.Fuzzy(0.10f, 0.11f, 0.15f);
             Vec2f[] cut = Shapes.SmoothProfile(Shapes.Profile(0.080f, 0f, 0.0835f, 0.003f, 0.0850f, 0.036f, 0.092f, 0.040f, 0.122f, 0.066f, 0.124f, 0.074f, 0.112f, 0.083f, 0.060f, 0.088f, 0f, 0.086f), 2, 2, 5);
-            MeshData cap = Shapes.Lathe(cut, 32, white, 40f, (a, y) => y > 0.045f ? 1f + 0.018f * V3.Sin(a * 9f) * V3.Step(0.045f, 0.062f, y) : 1f, (a, y) => y < 0.0365f ? cloth : white.Shade(0.86f + 0.18f * V3.Sin(a * 9f)));
+            MeshData cap = Shapes.Lathe(cut, 60, white, 46f, (a, y) => y > 0.045f ? 1f + 0.018f * V3.Sin(a * 9f) * V3.Step(0.045f, 0.062f, y) : 1f, (a, y) => y < 0.0365f ? cloth : white.Shade(0.85f + 0.14f * V3.Sin(a * 9f)));
             // 앞이 들리고 뒤가 처진 윗판
             cap.Warp(p => V3.Of(p.x, p.y + V3.Step(0.038f, 0.07f, p.y) * (-p.z * 0.24f), p.z * 1.08f)).Smooth(40f);
-            cap.Append(Shapes.Torus(0.0850f, 0.0032f, 28, 4, gold), Xform.Move(0f, 0.036f, 0f) * Xform.Scale(1f, 1f, 1.08f));
-            cap.Append(Shapes.Sheet(14, 4, (u, v) =>
+            cap.Append(Shapes.Torus(0.0850f, 0.0032f, 48, 8, gold), Xform.Move(0f, 0.036f, 0f) * Xform.Scale(1f, 1f, 1.08f));
+            cap.Append(Shapes.Sheet(32, 4, (u, v) =>
             {
                 float a = V3.Mix(-76f, 76f, u) * V3.Deg, r = 0.083f + 0.046f * (1f - v) * (float)Math.Sqrt(Math.Max(0f, V3.Cos(a * 1.15f)));
                 return V3.Of(V3.Sin(a) * r, 0.006f - 0.022f * (1f - v) * V3.Cos(a), -V3.Cos(a) * r * 1.08f);
-            }, (u, v) => Paint.Of(0.035f, 0.035f, 0.045f, 0f, 0.14f), 60f, true));
+            }, (u, v) => Paint.Of(.042f, .044f, .062f, 0f, .29f), 60f, true));
             var braid = new Vec3f[13];
             for (int i = 0; i < 13; i++) { float a = V3.Mix(-74f, 74f, i / 12f) * V3.Deg; braid[i] = V3.Of(V3.Sin(a) * 0.088f, 0.010f, -V3.Cos(a) * 0.088f * 1.08f); }
             cap.Append(Shapes.Tube(braid, k => 0.0036f + 0.0008f * V3.Sin(k * 120f), 6, false, gold));
             // 휘장: 닻과 둘레의 잎
             Xform badge = Xform.Move(0f, 0.043f, -0.108f) * Xform.RotX(-14f);
-            cap.Append(Shapes.Lathe(Shapes.Profile(0.021f, -0.004f, 0.021f, 0.001f, 0.018f, 0.003f, 0.0165f, 0.001f, 0f, 0.001f), 18, brass), badge * Xform.RotX(-90f) * Xform.Scale(1f, 1f, 1.22f));
+            var face = badge * Xform.RotX(-90f) * Xform.Scale(1f, 1f, 1.22f);
+            cap.Append(Shapes.Lathe(Shapes.Profile(.021f, -.004f, .021f, .001f, .018f, .003f, .0165f, .001f, 0f, .001f), 36, brass), face);
+            cap.Append(Shapes.Lathe(Shapes.Profile(.0165f, .001f, .016f, .0017f, 0, .0017f), 32,
+                Paint.Of(.056f, .104f, .138f, .18f, .36f)), face);
+            cap.Append(Shapes.Torus(.0036f, .0011f, 16, 6, gold), badge *
+                Xform.Move(0f, .014f, -.004f) * Xform.RotX(90f));
             cap.Append(Shapes.Rod(V3.Of(0f, -0.013f, 0f), V3.Of(0f, 0.013f, 0f), 0.0024f, 8, Paint.Gold), badge * Xform.Move(0f, 0f, -0.0036f));
             cap.Append(Shapes.Rod(V3.Of(-0.007f, 0.007f, 0f), V3.Of(0.007f, 0.007f, 0f), 0.0018f, 8, Paint.Gold), badge * Xform.Move(0f, 0f, -0.0036f));
             cap.Append(Shapes.Tube(new[] { V3.Of(-0.012f, -0.004f, 0f), V3.Of(-0.008f, -0.011f, 0f), V3.Of(0f, -0.014f, 0f), V3.Of(0.008f, -0.011f, 0f), V3.Of(0.012f, -0.004f, 0f) }, 0.0022f, 6, false, Paint.Gold), badge * Xform.Move(0f, 0f, -0.0036f));
@@ -464,7 +513,7 @@ namespace RiggedScale.Core
             // 두건은 곱게, 어깨 밑은 성기게 뜬다: 같은 면이라 겹쳐도 이음매가 없다
             Func<Vec3f, Vec3f, Paint> cloth = (p, n) => inside(p) ? void_ : sack.Shade((0.78f + 0.4f * Noise.At(p.x * 85f, p.y * 40f, p.z * 85f)) * (1f + 0.38f * Fold(p)));
             MeshData m = Sculpt.Mesh(hood, V3.Of(-0.300f, -0.10f, -0.225f), V3.Of(0.300f, 0.372f, 0.078f), 0.0190f, cloth);
-            m.Append(Sculpt.Mesh(hood, V3.Of(-0.140f, 0.335f, -0.135f), V3.Of(0.140f, 0.720f, 0.070f), 0.0104f, cloth));
+            m.Append(Sculpt.Mesh(hood, V3.Of(-0.140f, 0.335f, -0.135f), V3.Of(0.140f, 0.720f, 0.070f), 0.0082f, cloth));
 
             // 두건 안쪽을 한 번 더 막는 어둠과 눈
             MeshData dark = Shapes.Ball(0.068f, 0.106f, 0.048f, 24, void_);

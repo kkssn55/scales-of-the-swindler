@@ -360,6 +360,11 @@ namespace RiggedScale
                     look.rig.Lens.y = 0.33f;
                     look.rig.Lens.z = 0.011f;
                     look.rig.Lens.w = 0.027f;
+                    // The brass chains are very close to the lamp when
+                    // looking into the pan. Narrow their dithered penumbra
+                    // during the zoom without changing the inspection light.
+                    look.rig.KeyPos.w *= 1f - .32f * editBlend;
+                    look.rig.ShadowInfo.w *= 1f - .20f * editBlend;
                 }
                 FocusDealer(look.rig);
             }
@@ -853,7 +858,7 @@ namespace RiggedScale
 #if RIGGEDSCALE_COMON
             if (talk.Visible)
                 Pose(bossHead.transform, DealerGaze.Parley(rc.boss.id, talk.Mood, (float)(VoiceNow - talkOpened),
-                    talkAnswered == 0 ? -1f : (float)(VoiceNow - talkAnswered), view.reduceMotion || look.Step >= 3, TalkLevel));
+                    talkAnswered == 0 ? -1f : (float)(VoiceNow - talkAnswered), view.reduceMotion || look.CachesStills, TalkLevel));
             else
 #endif
                 Pose(bossHead.transform, DealerGaze.Live(rc, view.atDoor, view.reduceMotion, stageClock));
