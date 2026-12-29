@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Isolated contest client. No dependency on the Unity editor or a live provider. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants>$(DefineConstants);RIGGEDSCALE_COMON</DefineConstants>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Assets/RiggedScale/Core/**/*.cs" LinkBase="Core" />
+    <Compile Include="../BalanceSim/Bot/*.cs" LinkBase="Player" />
+  </ItemGroup>
+</Project>

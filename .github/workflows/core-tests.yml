@@ -30,14 +30,23 @@ jobs:
       - name: Verify offline boss prompts, 50 sample decisions, numeric dialogue, caching and spend limits
         run: |
           node tools/voice-worker/sync-questions.mjs --check
-          node --test tools/voice-worker/test/*.test.mjs tools/BossBalance/*.test.mjs
+          node --test tools/voice-worker/test/*.test.mjs tools/BossBalance/*.test.mjs tools/DialogueLab/*.test.mjs
       - name: Verify one paired campaign across three play styles and four local boss policies
         run: |
           dotnet build tools/BossBalance --configuration Release
           node tools/BossBalance/compare.mjs 1 0 > "$RUNNER_TEMP/boss-pairs.jsonl"
           node tools/BossBalance/report.mjs "$RUNNER_TEMP/boss-pairs.jsonl" > "$RUNNER_TEMP/boss-report.json"
+      - name: Send scripted bluffs through the contest client and offline Worker for three player styles
+        run: |
+          dotnet build tools/DialogueLab --configuration Release
+          node tools/DialogueLab/run.mjs 1 0 > "$RUNNER_TEMP/boss-turns.jsonl"
+          node tools/DialogueLab/report.mjs "$RUNNER_TEMP/boss-turns.jsonl"
       - name: Core 로직 테스트 (Unity 없이)
         run: dotnet test tests/RiggedScale.Core.Tests --logger "console;verbosity=normal"
+      - name: Verify the core without rehearsal shortcuts and with all contest features disabled
+        run: |
+          dotnet test tests/RiggedScale.Core.Tests --no-restore -p:Contest=false -p:DefineConstants=RIGGEDSCALE_COMON --filter "FullyQualifiedName~BossTalkTests|FullyQualifiedName~ParleyHudTests"
+          dotnet test tests/RiggedScale.Core.Tests --no-restore -p:Contest=false
       # 효과음 전부와 리플레이 소리 두 줄을 WAV로 뽑아 올린다. CI에는 소리 장치가 없어서, 귀로 들어 볼 파일을 따로 남긴다.
       # 숫자가 아닌 샘플이나 넘친 샘플이 있으면 여기서 실패한다
       - name: 효과음을 WAV로 뽑기
