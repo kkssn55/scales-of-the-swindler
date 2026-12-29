@@ -41,7 +41,8 @@ namespace RiggedScale
         const int BossAudioBytes = Reaction.SampleRate * 4 * 2;
         BossTalkConfig bossConfig;
         BossPost bossPost;
-        bool TalkAudible => dialogueSource != null && view.voice.Gain > 0f && sound.Effective > 0f;
+        bool castMatches;
+        bool TalkAudible => castMatches && dialogueSource != null && view.voice.Gain > 0f && sound.Effective > 0f;
         string BossRevision => TalkAudible ? bossConfig.revision : null;
 #endif
         bool TalkAllowed => view.bossAvailable && (talkUndecided || view.voice.Online) &&
@@ -69,6 +70,9 @@ namespace RiggedScale
                 if (string.IsNullOrEmpty(json) || json.Length > 1024) return;
                 bossConfig = JsonUtility.FromJson<BossTalkConfig>(json);
                 if (bossConfig == null || !bossConfig.Matches(json)) return;
+                // A desktop pack may be replaced separately after a build. A
+                // mismatch keeps the turn captioned without requesting TTS.
+                castMatches = !view.voiceReady || bossConfig.MatchesCast(packCast);
 #endif
                 int enabled = PlayerPrefs.GetInt(BossPreference, Rehearsing ? 1 : -1);
                 talkUndecided = enabled == -1;

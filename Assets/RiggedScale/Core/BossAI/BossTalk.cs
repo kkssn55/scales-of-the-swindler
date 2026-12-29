@@ -10,6 +10,22 @@ namespace RiggedScale.Core
     {
         public string endpoint = "", build = "", revision = "";
 
+        // Match the exact public digest produced by voice_reactions.py and the
+        // Worker. This needs neither voice IDs nor an extra profile field.
+        public bool MatchesCast(string cast)
+        {
+            if (!Dialogue.HasAssignedCast(cast) || !ReactionCache.Hex(revision, 64)) return false;
+            using (var hash = System.Security.Cryptography.SHA256.Create())
+            foreach (string model in Reaction.VoiceModels)
+            {
+                string record = "[\"" + model + "\",\"" + Reaction.VoiceApiVersion + "\",\"" + cast +
+                    "\",\"" + Reaction.TemplateHash + "\",\"s16le-24000-ko-v1\"]";
+                byte[] bytes = hash.ComputeHash(System.Text.Encoding.UTF8.GetBytes(record));
+                if (BitConverter.ToString(bytes).Replace("-", "").ToLowerInvariant() == revision) return true;
+            }
+            return false;
+        }
+
         public bool Matches(string json)
         {
             if (string.IsNullOrEmpty(json) || json.Length > 1024 ||

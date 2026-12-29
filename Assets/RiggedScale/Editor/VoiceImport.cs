@@ -109,6 +109,13 @@ namespace RiggedScale.EditorTools
                 pack.count != Dialogue.Count || pack.entries == null || pack.entries.Length != pack.count ||
                 Directory.GetFiles(Pack, "*.ogg", SearchOption.AllDirectories).Length != pack.count)
                 throw new BuildFailedException("Missing, test-only or stale Korean voice pack.");
+            if (File.Exists(TalkProfile))
+            {
+                string text = File.ReadAllText(TalkProfile);
+                var talk = JsonUtility.FromJson<BossTalkConfig>(text);
+                if (talk == null || !talk.Matches(text) || !talk.MatchesCast(pack.cast))
+                    throw new BuildFailedException("Recreate BossTalk.json from the same approved cast as the installed recordings.");
+            }
             if (File.Exists(Profile))
             {
                 if (new FileInfo(Profile).Length > 2048)

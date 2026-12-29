@@ -4,6 +4,10 @@ namespace RiggedScale.Core
     public sealed partial class Reaction
     {
         public const string TemplateHash = "776fda92db06be8ec1e2005b10df70b4925d19dbada663296f5bb24764b64646";
+#if UNITY_EDITOR || RIGGEDSCALE_COMON
+        internal const string VoiceApiVersion = "2026-08-14";
+        internal static readonly string[] VoiceModels = { "sonic-3", "sonic-3.5", "sonic-3.6" };
+#endif
         internal static readonly Rule[] Rules =
         {
             new Rule("boss1_judge_success_amount", "lender", "success", "거래값 {amount}골드. 빚은 아직 {debt}골드야.", "amount", "debt"),

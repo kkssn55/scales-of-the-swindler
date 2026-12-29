@@ -9,6 +9,22 @@ namespace RiggedScale.Core.Tests
     public class BossTalkTests
     {
         const string Line = "얼음은 운반할 때만 썼어. 판돈을 올려.";
+
+        // Cross-language vectors from Python's compact JSON. No account or voice identifiers.
+        [TestCase("cf13e49643c70e24cf4bf6cad931b27301fff8c022337eab26cea4767623857c")]
+        [TestCase("f9b1188f9214238b938a9cbbc2ea1dccf6b006decd357e4b85881af277f98950")]
+        [TestCase("30b555f58fa164e30ad0e64b8835b570ba6390d554f8900d2e3323399cc7752a")]
+        public void SpokenRepliesMustUseTheInstalledCast(string profile)
+        {
+            var config = new BossTalkConfig {revision = profile};
+            Assert.True(config.MatchesCast(new string('a',64)));
+            Assert.False(config.MatchesCast(new string('b',64)));
+            Assert.False(config.MatchesCast(Dialogue.UnassignedCastHash));
+            Assert.False(config.MatchesCast(null));
+            config.revision = null;
+            Assert.False(config.MatchesCast(new string('a',64)));
+        }
+
         const string Reply = "{\"line_ko\":\"좋아. 판돈을 올리지.\",\"emotion\":\"pleased\"," +
             "\"action\":{\"type\":\"raise_stake\",\"magnitude\":2},\"reason_tag\":\"tag_repeat\"}";
 
