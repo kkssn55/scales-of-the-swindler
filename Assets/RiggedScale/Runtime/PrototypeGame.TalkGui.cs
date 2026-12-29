@@ -39,14 +39,13 @@ namespace RiggedScale
         void FrameTalk()
         {
             LayoutTalk();
-            // Place the cheekbone in the middle of the uncovered part of the actual
-            // 3D room. Keep the original portrait lighting attached to the model.
-            float faceFraction = talkX * .5f / Mathf.Max(1, Screen.width);
-            float aspect = Screen.width / Mathf.Max(1f, Screen.height);
-            float fov = Mathf.Clamp(42f + (1.6f - aspect) * 15f, 38f, 65f);
-            cam.fieldOfView = fov;
-            float yaw = Mathf.Atan((1f - 2f * faceFraction) * aspect * Mathf.Tan(fov * Mathf.Deg2Rad * .5f));
-            cam.transform.Rotate(0f, yaw * Mathf.Rad2Deg, 0f, Space.Self);
+            // Shift the projection instead of panning the lens. The near
+            // horn and hat brim no longer stretch into the edge of the frame.
+            float height = Mathf.Max(1f, Screen.height);
+            cam.fieldOfView = DealerGaze.ParleyFov(rc.boss.id, talkX / height);
+            var projection = Matrix4x4.Perspective(cam.fieldOfView, Screen.width / height, cam.nearClipPlane, cam.farClipPlane);
+            projection.m02 = 1f - talkX / Mathf.Max(1, Screen.width);
+            cam.projectionMatrix = projection;
         }
 
         void TalkStyles()
@@ -110,7 +109,7 @@ namespace RiggedScale
             int px = Mathf.Max(10, Mathf.RoundToInt(size * talkScale));
             int floor = Mathf.Max(9,Mathf.RoundToInt(13 * talkScale));
             talkLabel.fontSize = px;
-            if (wrap && headline && value.Length >= 16)
+            if (wrap && value.Length >= 16 && value.IndexOf('\n') < 0)
             {
                 // Break at the end of a sentence before resorting to a word break.
                 // Avoid leaving one or two Korean syllables on a line by themselves.
@@ -122,8 +121,8 @@ namespace RiggedScale
                     if (".!?…".IndexOf(value[i-1]) >= 0) score -= 9;
                     if (score < cost) { best = i; cost = score; }
                 }
-                if (best > 0 && value.Length <= 38 && (cost < 0 ||
-                    talkLabel.CalcSize(new GUIContent(value)).x > r.width))
+                if (best > 0 && value.Length <= (headline ? 38 : 70) && (headline && cost < 0 ||
+                    talkLabel.CalcSize(new GUIContent(value)).x > r.width - px * .65f))
                     value = value.Substring(0,best) + "\n" + value.Substring(best+1);
             }
             var text = new GUIContent(value);

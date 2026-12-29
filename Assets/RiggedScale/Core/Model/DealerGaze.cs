@@ -37,6 +37,16 @@ namespace RiggedScale.Core
         }
 
 #if RIGGEDSCALE_COMON
+        // Fit the dealer within the uncovered part of the room. Keep a
+        // steady lens across the spoken reply instead of chasing the nod.
+        public static float ParleyFov(string boss, float visibleAspect)
+        {
+            float half = boss == PrototypeContent.MoneylenderId ? .32f :
+                boss == Stage2Content.DevilId ? .307f : .286f;
+            float slope = V3.Clamp(half / System.Math.Max(.1f, visibleAspect), .382f, .88f);
+            return 2f * (float)System.Math.Atan(slope) / V3.Deg;
+        }
+
         public static Xform Parley(string boss, string mood, float t, float answerTime, bool still,
             float voiceLevel = 0f)
         {

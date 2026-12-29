@@ -70,6 +70,51 @@ namespace RiggedScale.Tests
             Assert.Greater(closest, DealerGaze.Near + .02f);
         }
 
+#if RIGGEDSCALE_COMON
+        [TestCase("moneylender")]
+        [TestCase("appraiser")]
+        [TestCase("captain")]
+        [TestCase("zealot")]
+        [TestCase("devil")]
+        public void AnswerAndVoicePosesStayClearOfTheLedger(string id)
+        {
+            var head = BossModels.Head(id);
+            var body = StagePose.Boss(0f, 0f);
+            float side = 1f, top = 1f, near = 1f;
+            foreach (bool still in new[] { true, false })
+            foreach (string mood in new[] { "pleased", "suspicious", "mocking", "threatening" })
+            foreach (float t in new[] { -.01f, .16f, .55f, 2f })
+            {
+                float elapsed = t < 0 ? 0 : t + 2;
+                var neck = body * DealerGaze.Parley(id, mood, elapsed, t, still, t > 0 ? 1f : 0f);
+                var frame = DealerGaze.Portrait(id, body.Point(DealerGaze.Face), elapsed, still);
+                var forward = V3.Norm(V3.Sub(frame.target, frame.pos));
+                var up = V3.Cross(forward, V3.Norm(V3.Cross(V3.Up, forward)));
+                var right = V3.Cross(up, forward);
+                float horizon = 1f, vertical = 1f;
+                foreach (float aspect in new[] { 4f / 3, 16f / 10, 16f / 9, 21f / 9 })
+                {
+                    float visible = aspect - 551f * Math.Min(aspect / 864, 1f / 540);
+                    float slope = (float)Math.Tan(.5f * DealerGaze.ParleyFov(id, visible) * V3.Deg);
+                    horizon = Math.Min(horizon, slope * visible);
+                    vertical = Math.Min(vertical, slope);
+                }
+                foreach (Vec3f p in head.pos)
+                {
+                    var d = V3.Sub(neck.Point(p), frame.pos);
+                    float z = V3.Dot(d, forward);
+                    near = Math.Min(near, z);
+                    top = Math.Min(top, .5f - .5f * V3.Dot(d, up) / (z * vertical));
+                    side = Math.Min(side, .5f - .5f * Math.Abs(V3.Dot(d, right)) / (z * horizon));
+                }
+            }
+            TestContext.WriteLine(id + " talk top " + top + " side " + side + " near " + near);
+            Assert.Greater(near, DealerGaze.Near + .02f);
+            Assert.Greater(top, .018f);
+            Assert.Greater(side, .02f);
+        }
+#endif
+
         [Test]
         public void TheGazeShowsWhatTheHandWillDoAndMatchesTheSavedCounter()
         {

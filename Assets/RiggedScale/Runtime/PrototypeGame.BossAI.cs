@@ -173,6 +173,7 @@ namespace RiggedScale
             talkLevels = null;
 #endif
             talk.Close();
+            if (cam != null) cam.ResetProjectionMatrix();
             talkQuote = null;
             ChangeDraft("");
             talkFocus = talkBusyKey = composing = false;
