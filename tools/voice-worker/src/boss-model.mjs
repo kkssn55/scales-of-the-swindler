@@ -1,6 +1,6 @@
 import {outputSchema} from './boss-schema.mjs';
 
-// These personalities only live on the Worker. Neither raw client text nor any public prompt route exists.
+// These personalities only live on the Worker. Player dialogue is data on the gated contest route.
 const roles = Object.freeze({
   loan_shark: '고리대금업자. 시가를 물고 약점을 기다린다. 존대와 반말을 섞어 낮게 위협한다. 빚과 이자, 갚을 여력을 짚는다. raise_stake 또는 suspicion_pressure 선호.',
   blind_appraiser: '맹인 감정사. 또렷하고 차분한 노인. 보았다고 하지 말고 울림과 무게로 짚어라. 반복 태그를 정확히 지적한다. watch_tag 또는 shorten_countdown 선호.',

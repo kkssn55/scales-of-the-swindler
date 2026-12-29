@@ -1,5 +1,6 @@
 import { speakers, readState, decision } from './boss-schema.mjs';
 import { prompt, bossModel } from './boss-model.mjs';
+import { readTalk, talkPrompt, talkDecision } from './boss-talk.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
 export { VoiceLimit } from './budget.mjs';
@@ -143,14 +144,17 @@ async function authorize(env, payload) {
   return res.status === 204 ? 204 : res.status === 429 ? 429 : 503;
 }
 
-// The optional transport is supplied by local tests. The Worker never accepts provider URLs or text.
+// Only the separately enabled COM:ON route can accept a bounded player line.
+// No route accepts a provider URL, a client-supplied synthesis transcript or a voice ID.
 export async function handle(request, env, ctx, transport) {
   const url = new URL(request.url);
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' });
   const error = (status) => new Response(null, { status, headers });
   try {
     const clip = url.pathname === '/v1/boss/voice';
-    const boss = clip || url.pathname === '/v1/boss';
+    const talk = url.pathname === '/v1/boss/talk';
+    if (talk && env.BOSS_TALK_ENABLED !== '1') return error(404);
+    const boss = clip || talk || url.pathname === '/v1/boss';
     if (url.protocol !== 'https:' || (!boss && url.pathname !== '/v1/voice') || url.search || url.hash) return error(404);
     const origin = request.headers.get('Origin');
     if (origin !== null) {
@@ -171,6 +175,7 @@ export async function handle(request, env, ctx, transport) {
     if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || ''))
       return error(415);
     const build = request.headers.get('X-RS-Build');
+    if (talk && !list(env.BOSS_TALK_BUILDS).includes(build)) return error(403);
     const platform = request.headers.get('X-RS-Platform');
     if (!list(env.ALLOWED_BUILDS).includes(build) || !platforms.has(platform) ||
         !list(env.ALLOWED_PLATFORMS).includes(platform) || (platform === 'webgl' && !origin)) return error(403);
@@ -178,7 +183,7 @@ export async function handle(request, env, ctx, transport) {
     const ip = request.headers.get('CF-Connecting-IP');
     const device = request.headers.get('X-RS-Device');
     if (!ip || ip.length > 64 || !/^[0-9a-f:.]+$/i.test(ip) || !/^[0-9a-f]{32}$/.test(device || '')) return error(403);
-    if (boss) return await handleBoss(request, env, ctx, transport, headers, error, ip, device, clip);
+    if (boss) return await handleBoss(request, env, ctx, transport, headers, error, ip, device, clip, talk);
     let line;
     try {
       const bytes = await bounded(request, limits.body);
@@ -232,7 +237,7 @@ const canVoice = env => env.BOSS_TTS_ENABLED === '1' && env.LIVE_ENABLED === '1'
   !!env.CARTESIA_API_KEY.trim();
 const limitStatus = response => [400, 404, 409, 429].includes(response.status) ? response.status : 503;
 
-async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip) {
+async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip, talk) {
   const start = Date.now();
   const revision = request.headers.get('X-RS-Revision');
   const installation = await sha('install\n' + device);
@@ -270,11 +275,16 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     headers.set('X-RS-Cache', hit ? 'hit' : 'miss');
     return new Response(data, {status:200, headers});
   }
-  let state;
+  let state, claim;
   try {
     const bytes = await bounded(request, 1536);
     if (!bytes) return error(413);
-    state = readState(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+    const raw = new TextDecoder('utf-8', {fatal:true}).decode(bytes);
+    if (talk) {
+      const turn = readTalk(raw);
+      if (!turn) return error(400);
+      ({state, claim} = turn);
+    } else state = readState(raw);
   } catch { return error(400); }
   if (!state) return error(400);
   if (!bossModel.ready(env)) return error(503);
@@ -291,14 +301,17 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   let timer, raw;
   try {
     raw = await Promise.race([
-      bossModel.generate(env, prompt(state, session), transport, bounded, controller.signal),
+      bossModel.generate(env, talk ? talkPrompt(state, session, claim) : prompt(state, session),
+        transport, bounded, controller.signal),
       new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, remaining); }),
     ]);
   } catch { return error(502); }
   finally { clearTimeout(timer); }
   if (controller.signal.aborted || Date.now() - start > 2400) return error(504);
-  const reply = decision(raw, state, session.recent);
+  const reply = talk ? talkDecision(raw, state, session.recent, claim) : decision(raw, state, session.recent);
   if (!reply) return error(502);
+  if (talk && (!session.allowed.includes(reply.action.type) ||
+      (reply.action.type === 'raise_stake' && reply.action.magnitude > session.remaining))) return error(502);
   let cue;
   if (reply.line_ko && revision && canVoice(env)) {
     const profile = await configure(env.VOICE_PROFILE);
