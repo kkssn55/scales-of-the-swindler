@@ -358,6 +358,13 @@ namespace RiggedScale
                 PrintTalk(Slip(40,362,454,57),waiting ? "잠시 후 자동으로 기존 조건을 유지합니다." :
                     ContractText(),22,PaperInk,TextAnchor.MiddleLeft,false,true);
                 if (TalkButton(3,Slip(24,439,486,52),waiting ? "응답 취소" : "계속하기",!waiting)) FinishTalk();
+#if !RIGGEDSCALE_COMON_REHEARSAL
+                if (ready && !paintedAnswer && e.type == EventType.Repaint)
+                {
+                    paintedAnswer = true;
+                    BossLog(failed ? "fallback-drawn" : "caption-drawn");
+                }
+#endif
             }
         }
     }

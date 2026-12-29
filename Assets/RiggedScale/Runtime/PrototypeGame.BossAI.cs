@@ -18,7 +18,13 @@ namespace RiggedScale
         static float TalkLevel => 0f;
 #else
         float[] talkLevels;
-        bool notedPlayhead;
+        bool notedPlayhead, paintedAnswer;
+        // The editor and the player share this modal. Only renderers already
+        // caching the 3D scene use these keys. Present the caption first and
+        // keep the HUD live through the clip before repainting an expensive
+        // portrait. Fast GPUs always render the animated head and mouth.
+        bool RefreshTalkScene => paintedAnswer && !talkAudio &&
+            !(Speaking && (playedTalk || fallbackJudge != null));
         float TalkLevel => playedTalk && Speaking && !view.reduceMotion ?
             BossSpeech.At(talkLevels, dialogueSource.timeSamples) : 0f;
 #endif
@@ -99,7 +105,7 @@ namespace RiggedScale
             playedTalk = talkAudio = false;
 #if !RIGGEDSCALE_COMON_REHEARSAL
             talkLevels = null;
-            notedPlayhead = false;
+            notedPlayhead = paintedAnswer = false;
 #endif
             talkStart = talkAnswered = 0;
             talkOpened = VoiceNow;
@@ -172,7 +178,8 @@ namespace RiggedScale
                 case TalkInput.Contact: talkError = "연락처나 주소, 긴 숫자는 지워 주세요."; return;
                 case TalkInput.Characters: talkError = "한글, 영문, 숫자와 기본 문장부호만 쓸 수 있습니다."; return;
             }
-            if (!talk.Send(rc, VoiceNow, claim, out var body)) return;
+            double start = VoiceNow;
+            if (!talk.Send(rc, start, claim, out var body)) return;
 #if UNITY_WEBGL && !UNITY_EDITOR
             RiggedScale_ClearClaim();
 #endif
@@ -180,7 +187,7 @@ namespace RiggedScale
             talkQuote = claim;
             draft = "";
             talkError = null;
-            talkStart = VoiceNow;
+            talkStart = start;
             BossLog("sent");
             PlayFx(FxSound.Tick);
 #if RIGGEDSCALE_COMON_REHEARSAL
@@ -188,7 +195,8 @@ namespace RiggedScale
 #else
             try
             {
-                if (Application.internetReachability == NetworkReachability.NotReachable)
+                if (!talk.Pending(rc, VoiceNow) ||
+                    Application.internetReachability == NetworkReachability.NotReachable)
                 {
                     TalkFailed();
                     return;

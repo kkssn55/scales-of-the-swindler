@@ -370,7 +370,11 @@ namespace RiggedScale
                 dt = 0f;
                 // Let slow renderers keep the graded 3D portrait behind the live text
                 // editor. A different key forces a fresh frame for the boss reaction.
+#if RIGGEDSCALE_COMON_REHEARSAL
                 look.Still = talkAnswered > 0 && !talkAudio ? 52 : 51;
+#else
+                look.Still = RefreshTalkScene ? 52 : 51;
+#endif
             }
 #endif
             if (dt > 0f) rc.Tick(dt);
