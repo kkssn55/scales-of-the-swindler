@@ -63,10 +63,19 @@ namespace RiggedScale.Core
                 for (int i = 0; i < Summary.deals; i++) w.Write((byte)trail[i]);
                 w.Write(bag.cashG); w.Write(bag.NextUid); w.Write(bag.items.Count);
                 foreach (var item in bag.items) WriteItem(w, item);
-                w.Write(0x424f5302);  // Optional tail. Legacy RS1 saves have no history.
+                // Keep existing saves byte-identical unless the next COM:ON
+                // transaction actually has an outstanding player promise.
+                int version = 0x424f5302;
+#if RIGGEDSCALE_COMON
+                if (Pledge.Due(this)) version = 0x424f5303;
+#endif
+                w.Write(version);
                 bossHistory.Write(w);
                 bossLimits.Write(w, Terms);
                 w.Write(endBossWatch);
+#if RIGGEDSCALE_COMON
+                if (version == 0x424f5303) w.Write((byte)Pledge.Tag);
+#endif
                 byte[] body = stream.ToArray();
                 return SavePrefix + Checksum(body).ToString("X8") + "." + Convert.ToBase64String(body);
             }
@@ -111,14 +120,23 @@ namespace RiggedScale.Core
                     if (stream.Position < stream.Length)
                     {
                         int version = r.ReadInt32();
-                        if (version != 0x424f5301 && version != 0x424f5302) return null;
+#if RIGGEDSCALE_COMON
+                        const int latest = 0x424f5303;
+#else
+                        const int latest = 0x424f5302;
+#endif
+                        if (version < 0x424f5301 || version > latest) return null;
                         rc.bossHistory.Read(r, rc.DealNumber - 1);
-                        if (version == 0x424f5302)
+                        if (version >= 0x424f5302)
                         {
                             rc.Terms = rc.bossLimits.Read(r, rc);
                             rc.endBossWatch = ReadFlag(r);
                             rc.restoredBossTerms = true;
                         }
+#if RIGGEDSCALE_COMON
+                        if (version == 0x424f5303)
+                            rc.Pledge = BossPledge.Restore(rc, (ItemTag)r.ReadByte());
+#endif
                     }
                     if (stream.Position != stream.Length) return null;
                     rc.EnterDealIntro();

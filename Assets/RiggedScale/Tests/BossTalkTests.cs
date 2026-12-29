@@ -83,6 +83,37 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void NewSessionRecallsOneCategoryFromTheCheckpointWithoutTheChat(bool broken)
+        {
+            var rc = Fresh();
+            Resolve(rc,S2.Ice);
+            const string text = "내 비밀 장부가 걸렸어. 다음엔 온도에 손 안 댈게.";
+            var t = Submit(rc,text);
+            const string ok = "{\"line_ko\":\"그 약속은 지켜야 할 거야.\",\"emotion\":\"suspicious\"," +
+                "\"action\":{\"type\":\"none\",\"magnitude\":0},\"reason_tag\":\"outcome\"}";
+            Assert.True(t.Receive(rc,4.2,ok));
+            Assert.AreEqual(ItemTag.IceHeat,t.Promised);
+            t.Close();
+            Next(rc);
+            string save = rc.SaveDeal();
+            Assert.IsNotEmpty(save);
+            var bytes = Convert.FromBase64String(save.Substring(save.LastIndexOf('.')+1));
+            Assert.That(System.Text.Encoding.UTF8.GetString(bytes),Does.Not.Contain(text));
+            var loaded = RunController.ResumeDeal(save,rc.catalog,rc.acts,rc.rules,new ScriptedSolver(),1,false);
+            Assert.NotNull(loaded);
+            Assert.AreEqual(save,loaded.SaveDeal());
+            var after = new BossTalk();
+            Assert.AreEqual(ItemTag.IceHeat,after.Reminder(loaded));
+            Resolve(loaded,broken ? S2.Ice : S2.Magnet);
+            Assert.True(after.Begin(loaded));
+            Assert.AreEqual(broken ? PledgeProof.Broken : PledgeProof.Kept,after.Proof);
+            after.Close();
+            Next(loaded);
+            Assert.AreEqual(ItemTag.None,after.Reminder(loaded));
+        }
+
         static BossTalk Submit(RunController rc, string line = Line)
         {
             var talk = new BossTalk();

@@ -42,19 +42,13 @@ namespace RiggedScale.Core
         public bool Capped { get; private set; }
         bool contradicts;
         public BossTerms Granted { get; private set; }
-        BossPledge remembered, proposed;
+        BossPledge proposed;
         public PledgeProof Proof { get; private set; }
         public ItemTag PriorTag { get; private set; }
-        public ItemTag Promised => Phase == TalkPhase.Answered && !Capped ? remembered.Tag : ItemTag.None;
+        public ItemTag Promised => Phase == TalkPhase.Answered && !Capped ? proposed.Tag : ItemTag.None;
 
-        public ItemTag Reminder(RunController rc)
-        {
-            if (rc == null || !ReferenceEquals(rc, owner) || remembered.Tag == ItemTag.None) return ItemTag.None;
-            if (rc.DealNumber == opened && rc.ShopOpen) return remembered.Tag;
-            if (rc.DealNumber == opened+1 && (rc.State == DealState.DealIntro ||
-                rc.State == DealState.Placement)) return remembered.Tag;
-            return ItemTag.None;
-        }
+        public ItemTag Reminder(RunController rc) =>
+            rc == null ? ItemTag.None : rc.Pledge.Reminder(rc);
 
         static bool Latin(char c) => c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z';
         public static TalkInput Check(string s)
@@ -93,8 +87,7 @@ namespace RiggedScale.Core
 
         // Show the first exchange as a safe tutorial and challenge the player before
         // each act's last deal. All other exchanges are player-initiated.
-        PledgeProof Verify(RunController rc, BossState state) =>
-            ReferenceEquals(rc, owner) ? remembered.Check(state) : PledgeProof.None;
+        static PledgeProof Verify(RunController rc, BossState state) => rc.Pledge.Check(state);
 
         public bool Invite(RunController rc) => Eligible(rc) &&
             (rc.DealNumber == 1 || rc.DealNumber % 4 == 3 ||
@@ -105,8 +98,8 @@ namespace RiggedScale.Core
         {
             if (!Eligible(rc) || !rc.TryGetBossState(out var state)) return false;
             Proof = Verify(rc,state);
-            PriorTag = Proof == PledgeProof.None ? ItemTag.None : remembered.Tag;
-            proposed = remembered = default;
+            PriorTag = Proof == PledgeProof.None ? ItemTag.None : rc.Pledge.Tag;
+            proposed = rc.Pledge = default;
             owner = rc;
             opened = state.DealIndex;
             Snapshot = state;
@@ -152,7 +145,7 @@ namespace RiggedScale.Core
             Granted = terms;
             Caption = line;
             Capped = line == null;
-            if (!Capped) remembered = proposed;
+            if (!Capped) rc.Pledge = proposed;
             Mood = Capped ? null : reply.Mood;
             Phase = TalkPhase.Answered;
             return true;

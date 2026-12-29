@@ -81,19 +81,27 @@ namespace RiggedScale.Core
             RunSeedBucket = (int)(rc.Seed % 64u);
             var a = rc.memory.usesInAct;
             ice = a[0]; magnet = a[1]; living = a[2]; hollow = a[3]; conceal = a[4];
-            int best = -1, varieties = 0;
+            int varieties = 0;
             var runUses = rc.memory.dealsInRun;
-            var recent = rc.memory.lastDealInRun;
             for (int i = 0; i < a.Length; i++)
-            {
                 if (runUses[i] > 0) varieties++;
-                if (a[i] == 0) continue;
-                if (best == -1 || a[i] > a[best] || (a[i] == a[best] && recent[i] > recent[best])) best = i;
-            }
-            DominantTag = best < 0 ? ItemTag.None : (ItemTag)(1 << best);
+            DominantTag = Dominant(rc.memory);
             Greed = Math.Min(1.0, history.Excess / history.Observed);
             Caution = (double)history.Cautious / history.Observed;
             Variety = (double)varieties / runUses.Length;
+        }
+
+        internal static ItemTag Dominant(BossMemory memory)
+        {
+            int best = -1;
+            var a = memory.usesInAct;
+            var recent = memory.lastDealInRun;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] == 0) continue;
+                if (best == -1 || a[i] > a[best] || (a[i] == a[best] && recent[i] > recent[best])) best = i;
+            }
+            return best < 0 ? ItemTag.None : (ItemTag)(1 << best);
         }
 
         // The core also runs in Unity without System.Text.Json. Every string above is a constant.

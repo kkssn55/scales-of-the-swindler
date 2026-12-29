@@ -40,14 +40,13 @@ namespace RiggedScale
 #endif
         bool TalkAllowed => view.bossAvailable && (talkUndecided || view.voice.Online) &&
             !replaying && !demo && !view.atDoor && !view.route && !view.coinBook && !view.voicePanel &&
-            !pause.IsPaused && !HoldTime && !CaptureDirector.Film && rc != null && rc.Rush == null &&
-            (drag == null || !drag.Active);
+            !pause.IsPaused && !HoldTime && !CaptureDirector.Film && rc != null && rc.Rush == null;
 
         void ConfigureBoss()
         {
             view.bossAvailable = false;
             logBoss = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-boss-log") >= 0;
-            if (!fresh) return;
+            if (!fresh || demo) return;
             try
             {
 #if !RIGGEDSCALE_COMON_REHEARSAL
@@ -83,7 +82,7 @@ namespace RiggedScale
 
         void BeginTalk()
         {
-            if (!TalkAllowed || !talk.Begin(rc)) return;
+            if (!TalkAllowed || (drag != null && drag.Active) || !talk.Begin(rc)) return;
             interruptedJudge = Speaking && director.Current?.Category == "judge";
             fallbackJudge = null;
             StopReaction();

@@ -143,6 +143,9 @@ namespace RiggedScale.Core
         public readonly Bag bag = new Bag();
         public readonly PanLayout layout;
         public readonly BossMemory memory = new BossMemory();
+#if RIGGEDSCALE_COMON
+        internal BossPledge Pledge;
+#endif
         public readonly RewindBuffer recorder = new RewindBuffer();
 
         readonly ScaleModel model = new ScaleModel();
@@ -275,6 +278,9 @@ namespace RiggedScale.Core
                 if (d != null) bag.Add(d);
             }
             memory.ResetRun();
+#if RIGGEDSCALE_COMON
+            Pledge = default;
+#endif
             bossHistory = default;
             ResetBossRules();
             Array.Clear(trail, 0, trail.Length);

@@ -12,12 +12,34 @@ namespace RiggedScale.Core
         public readonly ItemTag Tag;
         readonly int from, act, count;
 
-        BossPledge(BossState state)
+        BossPledge(ItemTag tag, int deal, int ownerAct, int uses)
         {
-            Tag = state.DominantTag;
-            from = state.DealIndex;
-            act = state.Act;
-            count = state.Uses(Tag);
+            Tag = tag;
+            from = deal;
+            act = ownerAct;
+            count = uses;
+        }
+
+        internal bool Due(RunController rc) => Tag != ItemTag.None &&
+            rc.DealNumber == from + 1 && rc.ActIndex + 1 == act;
+
+        internal ItemTag Reminder(RunController rc)
+        {
+            if (rc.ShopOpen && rc.DealNumber == from) return Tag;
+            return Due(rc) && (rc.State == DealState.DealIntro || rc.State == DealState.Placement)
+                ? Tag : ItemTag.None;
+        }
+
+        // An oath can only concern the preceding ledger's dominant family.
+        // The existing checkpoint already stores the count and recency of each
+        // family. No statement, answer, transcript hash or device ID is needed.
+        internal static BossPledge Restore(RunController rc, ItemTag tag)
+        {
+            if (tag == ItemTag.None || rc.RoundIndex < 1 || rc.DealNumber > 19 ||
+                tag != BossState.Dominant(rc.memory)) throw new System.IO.InvalidDataException();
+            int uses = rc.memory.usesInAct[BossMemory.BitIndex(tag)];
+            if (uses < 1 || uses > rc.RoundIndex) throw new System.IO.InvalidDataException();
+            return new BossPledge(tag,rc.DealNumber-1,rc.ActIndex+1,uses);
         }
 
         public static string Name(ItemTag tag)
@@ -73,7 +95,8 @@ namespace RiggedScale.Core
         }
 
         public static BossPledge From(BossState state, string claim) =>
-            Offerable(state) && Matches(state.DominantTag,claim,false) ? new BossPledge(state) : default;
+            Offerable(state) && Matches(state.DominantTag,claim,false)
+                ? new BossPledge(state.DominantTag,state.DealIndex,state.Act,state.Uses(state.DominantTag)) : default;
 
         public static bool Denies(BossState state, string claim)
         {

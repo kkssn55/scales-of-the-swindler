@@ -130,7 +130,19 @@ namespace RiggedScale
         public bool EndingBlastDone { get { return endingBlastDone; } }
 
         const string DealKey = "rigged-scale.deal";
-        string Profile(string key) { return demo ? key + ".demo" : key; }
+        // A contest wager must not change the player's retail campaign or
+        // unlocks. Browser revision and recovery keys pass through here as well.
+        string Profile(string key)
+        {
+            if (demo) return key + ".demo";
+#if RIGGEDSCALE_COMON && RIGGEDSCALE_COMON_REHEARSAL
+            return key + ".comon.practice";
+#elif RIGGEDSCALE_COMON
+            return key + ".comon";
+#else
+            return key;
+#endif
+        }
 
         void LoadMeta()
         {
