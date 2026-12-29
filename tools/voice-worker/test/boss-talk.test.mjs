@@ -76,10 +76,10 @@ test('one claim only to Gemini as untrusted data, only the approved boss sentenc
 });
 
 test('a provably false denial restricts concessions, while a cover story can get a counteroffer',async t=>{
-  const denial={state,claim:'자석은 한 번도 안 썼어.'};
+  const denial={state,claim:'자성은 한 번도 안 썼어.'};
   assert.ok(flatDenial(state,denial.claim));
-  assert.ok(flatDenial(state,'난 얼음 따위 몰라. 자석은 절대 쓰지 않았어.'));
-  assert.ok(!flatDenial(state,'천은 한 번도 안 썼어.'));
+  assert.ok(flatDenial(state,'난 얼음 따위 몰라. 자성은 절대 쓰지 않았어.'));
+  assert.ok(!flatDenial(state,'은폐는 한 번도 안 했어.'));
   assert.ok(!flatDenial(state,'자석은 짐을 나를 때만 썼어.'));
   const a=run(t,voiceBindings);
   assert.equal((await send(a,denial)).status,502);
@@ -114,4 +114,58 @@ test('five voices keep separate roles within the pre-existing 8 KiB prompt budge
     roles.add(p.systemInstruction.parts[0].text);
   }
   assert.equal(roles.size,5);
+});
+
+test('an item is not a category; no conditional, question or reported denial is binding', async()=>{
+  const {pledgeOf} = await import('../src/boss-pledge.mjs');
+  assert.ok(!flatDenial(state,'얼음은 한 번도 안 썼어.'));
+  assert.ok(!flatDenial(state,'자석은 한 번도 안 썼어.'));
+  assert.ok(!flatDenial(state,'온도 조작을 한 번도 안 했어?'));
+  assert.ok(flatDenial(state,'온도 조작은 한 번도 안 했어.'));
+  assert.equal(pledgeOf(state,'다음엔 자성을 안 쓸게.'),'magnet');
+  for (const claim of ['다음엔 자성을 안 쓸게?', '다음엔 자성을 안 쓸게라고 했지.',
+      '처음 보는 자성이야.', '다음엔 자석을 안 쓸게.', '다음엔 자성을 안 쓰겠다면?',
+      '다음엔 생물을 안 쓸게.']) assert.equal(pledgeOf(state,claim),null);
+});
+
+test('a promised change is verified exactly once with same-act tag counts and no stored prose',async t=>{
+  for(const used of [false,true]) {
+    const f=run(t), pledge='내 마지막 동전이야. 다음엔 자성을 안 쓸게.';
+    const m={state,claim:pledge};
+    const first=await send(f,m,response('none',0,'그 손을 기억해 두지.'));
+    assert.equal(first.status,200);
+    const h=JSON.parse(f.db.prepare("SELECT value FROM boss_cache WHERE k LIKE 'run:%'").get().value);
+    assert.deepEqual(h.pledge,{tag:'magnet',count:2,act:1});
+    assert.ok(!JSON.stringify(h).includes('마지막 동전'));
+    const s={...state,deal_index:4,deals_left_act:0,tag_uses_act:{magnet:used?3:2,ice:1}};
+    const second=await send(f,{state:s,claim:'약속을 지켰어. 판돈을 올려.'});
+    const contents=JSON.parse(f.requests[1].body.contents[0].parts[0].text);
+    assert.deepEqual(contents.previous_pledge,{tag:'magnet',status:used?'broken':'kept'});
+    assert.equal(second.status,used?502:200);
+    assert.equal(Object.keys(contents.state).length,17);
+    const after=JSON.parse(f.db.prepare("SELECT value FROM boss_cache WHERE k LIKE 'run:%'").get().value);
+    assert.ok(!after.pledge);
+  }
+});
+test('a pledge never crosses a boss, a skipped deal, a restart or an impossible count transition', async()=>{
+  const {checkPledge,pledgeOf}=await import('../src/boss-pledge.mjs');
+  const h={last:2,pledge:{tag:'magnet',count:1,act:1}};
+  for(const patch of [{act:2},{deal_index:4},{deal_index:1},{tag_uses_act:{}},{tag_uses_act:{magnet:3}}])
+    assert.equal(checkPledge(h,{...state,...patch}),null);
+  for(const change of [{deals_left_act:0},{deal_index:19}])
+    assert.equal(pledgeOf({...state,...change},'다음엔 자성을 안 쓸게.'),null);
+});
+
+test('25 paired claims cross the actual local Worker and provider boundary for all five speakers', async()=>{
+  const {reviewTurns} = await import('../simulate-talk.mjs');
+  const rows=await reviewTurns();
+  assert.equal(rows.length,50);
+  assert.equal(new Set(rows.map(r=>r.actor)).size,5);
+  assert.equal(new Set(rows.map(r=>r.question)).size,25);
+  for (let i=0;i<rows.length;i+=2) {
+    assert.deepEqual(rows[i].state,rows[i+1].state);
+    assert.equal(rows[i].output.action.type,'watch_tag');
+    assert.equal(rows[i+1].output.action.type,'raise_stake');
+    assert.ok(rows[i].bytes<=8192 && rows[i+1].bytes<=8192);
+  }
 });

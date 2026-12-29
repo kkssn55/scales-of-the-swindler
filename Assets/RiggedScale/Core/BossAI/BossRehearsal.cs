@@ -46,28 +46,38 @@ namespace RiggedScale.Core
             }
         }
 
-        public static string Answer(BossState state, string claim)
+        public static string Answer(BossState state, string claim, PledgeProof prior = PledgeProof.None)
         {
             if (BossTalk.Check(claim) != TalkInput.Ready || state.Act < 1 || state.Act > 5) return null;
             int i = state.Act-1;
             string s = claim.Replace(" ", "").ToLowerInvariant();
             bool stakes = s.Contains("판돈") || s.Contains("더걸") || s.Contains("두배") ||
                 s.Contains("목숨을걸") || s.Contains("stake") || s.Contains("double");
-            bool denial = s.Contains("안썼") || s.Contains("쓴적없") || s.Contains("쓰지않") ||
-                s.Contains("처음봐") || s.Contains("전혀몰라") || s.Contains("never");
-            bool seen = Mentions(state.DominantTag, s);
+            bool denial = BossPledge.Denies(state,claim);
+            bool seen = Mentions(state.DominantTag, s) || (state.DominantTag != ItemTag.None &&
+                s.Contains(BossPledge.Name(state.DominantTag).Replace(" ","")));
+            bool promise = BossPledge.From(state,claim).Tag != ItemTag.None;
             if (state.DealIndex <= 2)
             {
+                if (prior == PledgeProof.Broken) return Say("벌써 약속을 깨나. 다음엔 대가가 붙어.", "suspicious");
+                if (prior == PledgeProof.Kept) return Say("약속은 지켰군. 이제 판돈을 걸어 볼까.", "pleased");
+                if (promise) return Say("다음 장부에서 그 흔적이 없어야 할 거야.", "threatening");
+                if (denial) return Say("장부를 다시 봐. 네 손자국이 남았잖아.", "suspicious");
                 if (stakes) return Say("서두르지 마. 세 번째부터 판돈을 걸지.", "mocking");
                 if (s.Contains("갚") || s.Contains("팔") || s.Contains("돈"))
                     return Say("그 약속 장부에 적어 두지. 이자도 같이.", "calm");
                 return Say(QuestionsBack[i], "suspicious");
             }
-            if (denial && seen)
+            if (prior == PledgeProof.Broken)
+                return Say("네 약속은 어디 갔지? 의심만 커졌군.", "furious", "suspicion_pressure", 1);
+            if (denial)
             {
                 if (state.DealsLeftAct > 0) return Say(Called[i], "suspicious", "watch_tag", 1);
                 return Say("장부에 남았다. 의심만 더 커지는군.", "furious", "suspicion_pressure", 1);
             }
+            if (promise) return Say("그렇다면 다음 장부가 증인이 되겠군.", "suspicious");
+            if (prior == PledgeProof.Kept && !stakes)
+                return Say("이번엔 약속을 지켰군. 기억해 두지.", "pleased");
             if (state.StreakCollapse >= 2 && (s.Contains("기회") || s.Contains("살려") || s.Contains("자비")))
                 return Say("바닥까지 갔구나. 이번만 눈감아 주지.", "calm", "mercy", 1);
             if (s.Contains("시간") || s.Contains("천천히") || s.Contains("time"))

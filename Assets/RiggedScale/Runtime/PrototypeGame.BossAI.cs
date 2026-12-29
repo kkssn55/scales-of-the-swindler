@@ -88,6 +88,7 @@ namespace RiggedScale
             talkStart = talkAnswered = 0;
             talkOpened = VoiceNow;
             talkFocus = true;
+            suppressReturnUntil = 0;
             try
             {
                 previousIme = Input.imeCompositionMode;
@@ -95,7 +96,9 @@ namespace RiggedScale
                 talkIme = true;
             }
             catch (Exception) { talkIme = false; }
-            BossLog("open|" + talk.Snapshot.BossId + "|" + (Rehearsing ? "practice" : "contest"));
+            var tag = talk.Snapshot.DominantTag;
+            BossLog("open|" + talk.Snapshot.BossId + "|" + (Rehearsing ? "practice" : "contest") +
+                "|" + BossVocabulary.Tag(tag) + "|uses=" + talk.Snapshot.Uses(tag) + "|prior=" + talk.Proof);
             PlayFx(FxSound.ClothSwish, false, .84f);
         }
 
@@ -112,6 +115,9 @@ namespace RiggedScale
         {
             DisposeTalkPost();
             if (!talk.Visible) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RiggedScale_ClearClaim();
+#endif
             BossLog("close|" + talk.Phase);
             talk.Close();
             talkQuote = talkError = null;
@@ -146,6 +152,9 @@ namespace RiggedScale
                 case TalkInput.Characters: talkError = "한글, 영문, 숫자와 기본 문장부호만 쓸 수 있습니다."; return;
             }
             if (!talk.Send(rc, VoiceNow, claim, out var body)) return;
+#if UNITY_WEBGL && !UNITY_EDITOR
+            RiggedScale_ClearClaim();
+#endif
             if (talkUndecided) RememberTalk(true);
             talkQuote = claim;
             draft = "";
@@ -154,7 +163,7 @@ namespace RiggedScale
             BossLog("sent");
             PlayFx(FxSound.Tick);
 #if RIGGEDSCALE_COMON_REHEARSAL
-            TakeAnswer(BossRehearsal.Answer(talk.Snapshot, claim));
+            TakeAnswer(BossRehearsal.Answer(talk.Snapshot, claim, talk.Proof));
 #else
             try
             {
@@ -190,7 +199,7 @@ namespace RiggedScale
             if (terms.Changed) PlayFx(terms.Action.Kind == BossActionKind.RaiseStake ? FxSound.Coin : FxSound.Snap);
             BossLog("accepted|" + terms.Action.Type + "|" + terms.Action.Magnitude + "|" +
                 BossVocabulary.Tag(terms.WatchedTag) + "|" + (talk.Capped ? "capped" : talk.Mood) +
-                "|nextG=" + rc.NextPromisedGold);
+                "|nextG=" + rc.NextPromisedGold + "|pledge=" + BossVocabulary.Tag(talk.Promised));
             return !talk.Capped;
         }
 
@@ -198,7 +207,9 @@ namespace RiggedScale
         {
             if (!talk.Visible)
             {
-                if (TalkAllowed && !view.mouseDown && talk.Invite(rc)) BeginTalk();
+                // Don't cut a local verdict recording in half for an automatic invitation.
+                bool speakingVerdict = Speaking && view.spoken?.Category == "judge";
+                if (TalkAllowed && !view.mouseDown && !speakingVerdict && talk.Invite(rc)) BeginTalk();
                 return;
             }
             if (!TalkAllowed || !talk.BelongsTo(rc))

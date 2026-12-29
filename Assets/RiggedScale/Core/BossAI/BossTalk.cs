@@ -20,6 +20,7 @@ namespace RiggedScale.Core
         }
     }
 
+#if RIGGEDSCALE_COMON
     public enum TalkPhase : byte { Closed, Writing, Sent, Answered, Unavailable }
     public enum TalkInput : byte { Ready, Short, Long, Characters, Contact }
 
@@ -39,7 +40,21 @@ namespace RiggedScale.Core
         public string Caption { get; private set; }
         public string Mood { get; private set; }
         public bool Capped { get; private set; }
+        bool contradicts;
         public BossTerms Granted { get; private set; }
+        BossPledge remembered, proposed;
+        public PledgeProof Proof { get; private set; }
+        public ItemTag PriorTag { get; private set; }
+        public ItemTag Promised => Phase == TalkPhase.Answered && !Capped ? remembered.Tag : ItemTag.None;
+
+        public ItemTag Reminder(RunController rc)
+        {
+            if (rc == null || !ReferenceEquals(rc, owner) || remembered.Tag == ItemTag.None) return ItemTag.None;
+            if (rc.DealNumber == opened && rc.ShopOpen) return remembered.Tag;
+            if (rc.DealNumber == opened+1 && (rc.State == DealState.DealIntro ||
+                rc.State == DealState.Placement)) return remembered.Tag;
+            return ItemTag.None;
+        }
 
         static bool Latin(char c) => c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z';
         public static TalkInput Check(string s)
@@ -78,12 +93,20 @@ namespace RiggedScale.Core
 
         // Show the first exchange as a safe tutorial and challenge the player before
         // each act's last deal. All other exchanges are player-initiated.
-        public bool Invite(RunController rc) => Eligible(rc) && (rc.DealNumber == 1 || rc.DealNumber % 4 == 3) &&
+        PledgeProof Verify(RunController rc, BossState state) =>
+            ReferenceEquals(rc, owner) ? remembered.Check(state) : PledgeProof.None;
+
+        public bool Invite(RunController rc) => Eligible(rc) &&
+            (rc.DealNumber == 1 || rc.DealNumber % 4 == 3 ||
+                (rc.TryGetBossState(out var state) && Verify(rc,state) != PledgeProof.None)) &&
             (rc.SinceVerdict >= ReadVerdictSec || rc.State != DealState.CollapseJudge);
 
         public bool Begin(RunController rc)
         {
             if (!Eligible(rc) || !rc.TryGetBossState(out var state)) return false;
+            Proof = Verify(rc,state);
+            PriorTag = Proof == PledgeProof.None ? ItemTag.None : remembered.Tag;
+            proposed = remembered = default;
             owner = rc;
             opened = state.DealIndex;
             Snapshot = state;
@@ -99,6 +122,8 @@ namespace RiggedScale.Core
                 !exchange.TryOpen(rc, true, now, out var snapshot)) return false;
             // Restricted alphabet excludes quotes, controls and backslashes.
             body = "{\"state\":" + snapshot.ToJson() + ",\"claim\":\"" + claim + "\"}";
+            proposed = BossPledge.From(snapshot, claim);
+            contradicts = BossPledge.Denies(snapshot,claim);
             Phase = TalkPhase.Sent;
             return true;
         }
@@ -106,10 +131,17 @@ namespace RiggedScale.Core
         public bool Pending(RunController rc, double now) =>
             Phase == TalkPhase.Sent && BelongsTo(rc) && exchange.Current(rc, now);
 
+        // Do not let a provider turn a provably false statement or broken promise
+        // into a reward. This is in addition to the per-act controller caps.
+        bool FitsLedger(BossActionKind kind) =>
+            (!contradicts && Proof != PledgeProof.Broken) || kind == BossActionKind.None ||
+            kind == BossActionKind.WatchTag || kind == BossActionKind.SuspicionPressure ||
+            kind == BossActionKind.ShortenCountdown || kind == BossActionKind.LowerStake;
+
         public bool Receive(RunController rc, double now, string body)
         {
             if (Phase != TalkPhase.Sent) return false;
-            if (!Pending(rc, now) || !BossDecision.TryRead(body, false, out var reply) ||
+            if (!Pending(rc, now) || !BossDecision.TryRead(body, false, out var reply) || !FitsLedger(reply.Proposal.Kind) ||
                 !exchange.TryAccept(rc, now, body, false, out var terms, out var line))
             {
                 Fail();
@@ -120,6 +152,7 @@ namespace RiggedScale.Core
             Granted = terms;
             Caption = line;
             Capped = line == null;
+            if (!Capped) remembered = proposed;
             Mood = Capped ? null : reply.Mood;
             Phase = TalkPhase.Answered;
             return true;
@@ -139,9 +172,14 @@ namespace RiggedScale.Core
             Caption = Mood = null;
             Snapshot = default;
             Granted = default;
+            proposed = default;
+            contradicts = false;
+            Proof = PledgeProof.None;
+            PriorTag = ItemTag.None;
             Capped = false;
             // Retain the consumed deal across panel closes and focus changes.
         }
     }
+#endif
 }
 #endif

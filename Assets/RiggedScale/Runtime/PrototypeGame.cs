@@ -407,6 +407,9 @@ namespace RiggedScale
             if (!hasFocus)
             {
 #if RIGGEDSCALE_COMON
+#if UNITY_WEBGL && !UNITY_EDITOR
+                if (EditingBrowserClaim) return;
+#endif
                 StopBoss();
 #endif
                 // 창 밖에서 뗀 글쇠와 단추는 알려 오지 않는다

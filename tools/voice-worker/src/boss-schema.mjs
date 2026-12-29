@@ -87,7 +87,7 @@ function numberWord(t) {
 // A number can precede its subject in Korean. Restrict each claim to its own clause
 // so that a debt change cannot reinterpret a preceding suspicion total (or vice versa).
 const tagMentions = Object.freeze({
-  magnet:/자석|자성/u, ice:/얼음|열기/u, hollow:/속을 판|속을 파|파낸|빈 금괴|속 빈/u,
+  magnet:/자석|자성|자력/u, ice:/얼음|열기|온도|냉기/u, hollow:/속 비우기|속 파내기|속을 판|속을 파|파낸|빈 금괴|속 빈/u,
   living:/동물|생물/u, conceal:/은폐|천을|덮개/u,
 });
 const clauseBreak = /[,.!?…]/u;

@@ -41,9 +41,9 @@ function pace(s, session) {
   return '압박은 말로만 하고 감시·의심 가중·시간 단축은 쉬어 가라. 다른 거래를 제안할 근거가 약하면 none을 택하라.';
 }
 
-export function prompt(state, session) {
+export function prompt(state, session, exchange) {
   let approach = '';
-  if (state.boss_id === 'demon') {
+  if (!exchange && state.boss_id === 'demon') {
     approach = session.previous === 'lower_stake' ? '방금 유인했다. 이번에는 계약의 대가를 물어라.'
       : state.player_style.greed >= temptation ? '탐욕이 두드러진다. 부담을 덜어 주는 척 유인하라.'
       : state.player_style.caution >= 0.6 ? '신중함이 두드러진다. 배짱을 건드려라.' : '가장 약한 약속 하나를 찾아라.';
@@ -51,7 +51,7 @@ export function prompt(state, session) {
   return {
     systemInstruction:{parts:[{text:[directions, roles[state.boss_id], approach,
       state.deals_left_act === 0 && state.deal_index < 20 ? '막의 끝이다. 다음 거래는 다른 상대의 몫이다.' : '',
-      pace(state, session),
+      exchange || pace(state, session),
       '이번에 허용한 행동 ' + session.allowed.join(', '),
       '판돈 인상 가능 최대 magnitude ' + session.remaining].filter(Boolean).join('\n')}]},
     contents:[{role:'user', parts:[{text:JSON.stringify({state, recent_lines:session.recent})}]}],

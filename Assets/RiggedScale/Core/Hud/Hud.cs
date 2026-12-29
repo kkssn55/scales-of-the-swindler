@@ -38,6 +38,10 @@ namespace RiggedScale.Core
         public bool route, routeSeen, reduceMotion, captions, coinBook;
         public VoiceSettings voice = new VoiceSettings();
         public bool voicePanel, voiceReady, liveAvailable, bossAvailable;
+#if RIGGEDSCALE_COMON
+        public bool canTalk;
+        public ItemTag promisedTag;
+#endif
         public VoiceLine spoken;
         public string spokenText;
         public int coinFocus, rushBest;

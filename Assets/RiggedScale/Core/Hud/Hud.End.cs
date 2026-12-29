@@ -241,7 +241,14 @@ namespace RiggedScale.Core
             }
             else if (s.cleared)
             {
-                Caption(rc.Cycle + "회차를 깼다", cx, ly, 24f);
+                string clear = rc.Cycle + "회차를 깼다";
+#if RIGGEDSCALE_COMON
+                if (rc.Result != null && rc.Result.committed && rc.Result.outcome == DealOutcome.Success &&
+                    rc.Terms.StakePercent != 100)
+                    clear += "   ·   마지막 판돈 " + (rc.Terms.StakePercent > 100 ? "+" : "") +
+                        (rc.Terms.StakePercent - 100) + "%   ·   지급 " + Money(rc.Result.payoutG);
+#endif
+                Caption(clear, cx, ly, 24f);
                 string next = NextCycleNews();
                 if (next.Length > 0) { Caption(next, cx, ly + 36f, 22f); ly += 36f; }
                 ly += 40f;
@@ -270,7 +277,16 @@ namespace RiggedScale.Core
             g.Bend(RewardShow.Pop(t), 0f, cx, 88f);
             g.Text(word, cx + shake, 88f, 104f, Ink.Hex(0xFFC4B0), Ink.Hex(0xD0322A), HudAlign.Center, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
             g.Straight();
-            Caption(rc.RunOverReason ?? "", cx, 166f, 25f);
+            string reason = rc.RunOverReason ?? "";
+#if RIGGEDSCALE_COMON
+            // A successful balance may still end the run before the usual receipt.
+            // Show the flat surcharge even when the gauge was clamped at 100.
+            if (!rc.Arrested && rc.Result != null && rc.Result.committed && rc.Result.busted &&
+                (rc.Result.tags & rc.Terms.WatchedTag) != 0)
+                reason = "의심 100%   ·   " + BossPledge.Name(rc.Terms.WatchedTag) + " 감시 +" +
+                    BossTerms.WatchCost + " 포함";
+#endif
+            Caption(reason, cx, 166f, 25f);
             RunCard(cx, 200f, 880f, t - 0.15f, h - 18f);
             ReplayButtons();
         }

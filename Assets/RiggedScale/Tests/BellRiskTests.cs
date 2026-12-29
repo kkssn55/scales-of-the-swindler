@@ -235,6 +235,28 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(points, result.payoutG);
         }
 
+#if RIGGEDSCALE_COMON
+        [TestCase(true)]
+        [TestCase(false)]
+        public void LastReceiptDistinguishesAnAppliedWatchFromMerelyHavingOne(bool watched)
+        {
+            var rc = Watch();
+            rc.DebugSetSuspicion(99);
+            if (!watched) rc.SetSolver(new ScriptedSolver { script = i => 5f });
+            var result = Resolve(rc, watched ? S2.Ice : S2.Magnet);
+            Assert.True(result.busted);
+            S2.TickUntil(rc, () => rc.State == DealState.RunOver && !rc.InFall, 10);
+            foreach (var size in HudLint.Sizes)
+            {
+                var bad = HudLint.Look(rc, size, null, 2, out var hud, out _);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                var labels = hud.g.draws.Where(d => d.text != null).Select(d => d.text).ToArray();
+                Assert.AreEqual(watched, labels.Any(t => t.Contains("온도 조작 감시 +10 포함")));
+                Assert.True(labels.Any(t => t.Contains("의심 100%")));
+            }
+        }
+#endif
+
         [Test]
         public void APlannedBurnDoesNotFalselyPredictArrest()
         {

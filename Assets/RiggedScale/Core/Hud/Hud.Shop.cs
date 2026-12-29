@@ -276,7 +276,27 @@ namespace RiggedScale.Core
             if (!rc.HasNextDeal || v.ShowingNote || (v.selected != 0 && v.clock - v.maintAt < .9f)) return;
             bool warnRepeat = !rc.IsLastRoundOfAct && rc.memory.lastRoundTags != ItemTag.None &&
                 rc.boss.lv1SuspicionAdd > UsualRepeat;
+            float reserve = 0;
+            string heading = "다음 거래 조건";
+#if RIGGEDSCALE_COMON
+            // A persistent target in the shop lets touch players take the turn
+            // even if they missed the short verdict animation.
+            if (v.canTalk)
+            {
+                bool busy = next.Changed || warnRepeat;
+                float slot = busy ? Math.Min(164f, ShopGap * .36f) : 256f;
+                float bx = busy ? Edge + PlateW + 12f : ShopCenter - slot * .5f;
+                string act = v.touch || slot < 138f ? "담판하기" : "담판하기   T";
+                Button(bx, Edge, slot, 82f, act, Look.Plain, HudAct.Parley, size: slot < 138f ? 20f : 24f);
+                if (!busy) return;
+                reserve = slot + 10;
+            }
+            if (v.promisedTag != ItemTag.None)
+                heading = "내 약속   ·   " + BossPledge.Name(v.promisedTag) + " 없이 거래";
+            if (!next.Changed && !warnRepeat && v.promisedTag == ItemTag.None) return;
+#else
             if (!next.Changed && !warnRepeat) return;
+#endif
             string clause = BossClause(next, rc.NextRound, rc.NextBoss);
             string second = next.WatchedTag == ItemTag.None ? "" :
                 ItemText.TagName(next.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost;
@@ -289,12 +309,18 @@ namespace RiggedScale.Core
                 if (clause.Length == 0) clause = repeat;
                 else second = repeat;
             }
+#if RIGGEDSCALE_COMON
+            if (clause.Length == 0 && v.promisedTag != ItemTag.None)
+            {
+                clause = "다음 판정 때 보스가 확인합니다";
+            }
+#endif
             if (clause.Length == 0) return;
             bool both = second.Length > 0;
-            float width = Math.Min(ShopGap - 24f, 510f);
-            float cx = ShopCenter, y = Edge;
+            float width = Math.Min(ShopGap - reserve - 24f, 510f);
+            float cx = ShopCenter + reserve*.5f, y = Edge;
             Panel(cx - width * .5f, y, width, PlateH);
-            g.Text("다음 거래 조건", cx, y + (both ? 17f : 24f), 18f, Gold, HudAlign.Center);
+            g.Text(heading, cx, y + (both ? 17f : 24f), Fit(heading, width-20f, 18f), Gold, HudAlign.Center);
             g.Text(clause, cx, y + (both ? 45f : 60f), Fit(clause, width - 20f, both ? 21f : 25f), Ivory, HudAlign.Center);
             if (both) g.Text(second, cx, y + 73f, Fit(second, width - 20f, 21f), Warn, HudAlign.Center);
         }

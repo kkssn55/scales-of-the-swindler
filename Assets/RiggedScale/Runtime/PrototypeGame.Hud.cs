@@ -135,6 +135,10 @@ namespace RiggedScale
         {
             hudScale = HudLayout.Scale(Screen.width, Screen.height);
             view.rc = rc;
+#if RIGGEDSCALE_COMON
+            view.canTalk = TalkAllowed && rc.ShopOpen && talk.Eligible(rc);
+            view.promisedTag = TalkAllowed ? talk.Reminder(rc) : ItemTag.None;
+#endif
             view.meta = meta;
             view.drag = drag;
             if (!view.touch && Input.touchCount > 0) view.touch = true;
@@ -349,6 +353,13 @@ namespace RiggedScale
         void Act(HudHit hit)
         {
             if (VoiceControl(hit) || view.voicePanel) return;
+#if RIGGEDSCALE_COMON
+            if (hit.act == HudAct.Parley)
+            {
+                if (hit.on && rc.ShopOpen && !rc.LootOpen) BeginTalk();
+                return;
+            }
+#endif
             if ((hit.act == HudAct.Sleight || hit.act == HudAct.Distract) && (replaying || pause.IsPaused)) return;
             if (rc.InFall && !pause.IsPaused && hit.act != HudAct.SkipFall && hit.act != HudAct.Pause) return;
             if (HudCommands.Run(view, hit))

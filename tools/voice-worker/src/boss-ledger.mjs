@@ -1,4 +1,5 @@
 import { actions } from './boss-schema.mjs';
+import {checkPledge} from './boss-pledge.mjs';
 
 // Model budget and last two accepted lines live in the same SQLite Durable Object as the voice gate.
 // No raw IP, installation ID, game state, credentials or recordings are persisted here.
@@ -75,12 +76,14 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
       add('cost' + month, reserveMicroUsd, month);
       const receiving = state.act + (state.deals_left_act === 0 ? 1 : 0);
       if (receiving !== h.act) { h.act = receiving; h.raises = 0; h.watch = false; }
+      const pledge = data.talk ? checkPledge(h, state) : null;
+      delete h.pledge;
       h.last = state.deal_index;
       h.calls++;
       h.pending = data.id;
       h.until = now + 2500;
       write(key, h, now + 86400000);
-      return json(available(state, h));
+      return json({...available(state, h), ...(pledge ? {pledge} : {})});
     }
     if (data.op !== 'boss-accept' || !data.reply) return reject(400);
     if (h.pending !== data.id || state.deal_index !== h.last || now > h.until) return reject(409);
@@ -105,6 +108,10 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
     delete h.pending;
     delete h.until;
     if (reply.line_ko) h.recent = [...h.recent, reply.line_ko].slice(-2);
+    if (reply.line_ko && data.pledge && data.pledge === state.dominant_tag &&
+        state.deals_left_act > 0 && state.deal_index < 19 && state.tag_uses_act[data.pledge]) {
+      h.pledge = {act:state.act, tag:data.pledge, count:state.tag_uses_act[data.pledge]};
+    }
     write(key, h, now + 86400000);
     if (reply.line_ko && token(data.cue)) {
       write('clip:' + data.device + ':' + data.cue,

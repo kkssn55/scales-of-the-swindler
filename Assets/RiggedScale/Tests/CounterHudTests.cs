@@ -173,6 +173,24 @@ namespace RiggedScale.Core.Tests
             Assert.IsNotNull(rc.bag.Find(top.uid));
         }
 
+#if RIGGEDSCALE_COMON
+        [Test]
+        public void TheFeaturedContestButtonStartsTheCampaignWhereBossesCanTalk()
+        {
+            var rc = S2.FullCampaign();
+            foreach (var size in windows)
+            {
+                var errors = RiggedScale.Tests.HudLint.Look(rc, size, (v, h) =>
+                    v.bossAvailable = v.atDoor = true, 1f, out Hud hud, out var view);
+                Assert.IsEmpty(errors, string.Join("\n",errors));
+                Assert.AreEqual(HudAct.Enter, HudCommands.Primary(view));
+                Assert.Less(hud.g.hits.Single(x=>x.act==HudAct.Enter).y,
+                    hud.g.hits.Single(x=>x.act==HudAct.Rush).y);
+                Assert.True(hud.g.draws.Any(x=>x.text != null && x.text.Contains("말로 보스를")));
+            }
+        }
+#endif
+
         [Test]
         public void CoverShowsDebtAndCannotSpendTime()
         {

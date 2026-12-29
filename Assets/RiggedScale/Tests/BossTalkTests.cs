@@ -157,17 +157,65 @@ namespace RiggedScale.Core.Tests
             Assert.False(rc.Terms.Changed);
         }
 
+        [Test]
+        public void ClientDeclinesRewardsForAnExplicitContradiction()
+        {
+            var rc=Third();
+            var t=Submit(rc,"온도 조작은 한 번도 안 했어.");
+            Assert.False(t.Receive(rc,4.2,Reply));
+            Assert.AreEqual(TalkPhase.Unavailable,t.Phase);
+            Assert.False(rc.NextTerms.Changed);
+            Assert.IsNull(t.Caption);
+            Assert.False(t.Receive(rc,4.3,Reply));
+        }
+
 #if RIGGEDSCALE_COMON_REHEARSAL
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OneExplicitPromiseSurvivesOnlyTheNextDealWithThisOpponent(bool broken)
+        {
+            var rc = Fresh();
+            Resolve(rc,S2.Ice);
+            const string oath = "내 돈 전부를 걸지. 다음엔 온도 조작 안 할게.";
+            var t = Submit(rc, oath);
+            Assert.True(t.Receive(rc,4.2,BossRehearsal.Answer(Read(rc),oath)));
+            Assert.AreEqual(ItemTag.IceHeat,t.Promised);
+            t.Close();
+            Next(rc);
+            Resolve(rc,broken ? S2.Ice : S2.Magnet);
+            Assert.True(t.Begin(rc));
+            Assert.AreEqual(broken ? PledgeProof.Broken : PledgeProof.Kept,t.Proof);
+            Assert.AreEqual(ItemTag.IceHeat,t.PriorTag);
+            t.Close();
+            Next(rc);
+            Resolve(rc);
+            Assert.True(t.Begin(rc));
+            Assert.AreEqual(PledgeProof.None,t.Proof);
+        }
+
+        [Test]
+        public void OneSpecificPropOrQuestionCannotProveACategoryWideLie()
+        {
+            var s = Read(Third());
+            Assert.False(BossPledge.Denies(s,"얼음은 한 번도 안 썼어."));
+            Assert.True(BossPledge.Denies(s,"온도 조작은 한 번도 안 했어."));
+            Assert.False(BossPledge.Denies(s,"온도 조작은 한 번도 안 했어?"));
+            Assert.False(BossPledge.Denies(s,"온도 조작은 한 번도 안 했어야 했나."));
+            Assert.AreEqual(ItemTag.None,BossPledge.From(s,"다음엔 온도 조작 안 할게?").Tag);
+            Assert.AreEqual(ItemTag.None,BossPledge.From(s,"다음엔 얼음은 안 쓸게.").Tag);
+            Assert.AreEqual(ItemTag.IceHeat,BossPledge.From(s,"다음엔 온도 조작 안 할게.").Tag);
+        }
+
         [Test]
         public void SamePhysicalDealDifferentWordsChangeTheFollowingContract()
         {
             var a=Third();
             var b=Third();
             Assert.AreEqual(Read(a).ToJson(),Read(b).ToJson());
-            const string denial="얼음은 한 번도 안 썼어.";
+            const string denial="온도 조작은 한 번도 안 했어.";
             var ta=Submit(a,denial);
             var tb=Submit(b,Line);
-            Assert.True(BossQuestions.For(ta.Snapshot).Contains("물"));
+            Assert.True(BossQuestions.For(ta.Snapshot).Contains("온도"));
             Assert.True(ta.Receive(a,4.2,BossRehearsal.Answer(Read(a),denial)));
             Assert.True(tb.Receive(b,4.2,BossRehearsal.Answer(Read(b),Line)));
             Assert.AreEqual(ItemTag.IceHeat,a.NextTerms.WatchedTag);

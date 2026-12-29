@@ -308,6 +308,15 @@ namespace RiggedScale.Core
                 special++;
             }
             int charges = special;
+#if RIGGEDSCALE_COMON
+            if (v.promisedTag != ItemTag.None)
+            {
+                bool breaking = (rc.layout.TagsOnScale() & v.promisedTag) != 0;
+                notes.Add(BossPledge.Name(v.promisedTag) + (breaking ? "   ·   지금 울리면 약속 위반" : " 없이 거래   ·   약속 중"));
+                special++;
+                if (breaking) charges++;
+            }
+#endif
             if (counter.Length > 0) { notes.Add(ItemText.Counter(rc.ActiveCounter) + "  " + counter); special++; }
             if (env.Length > 0) { notes.Add(env); special++; }
             if (rc.Terms.Changed)

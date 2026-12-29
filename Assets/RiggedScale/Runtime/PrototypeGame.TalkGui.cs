@@ -86,6 +86,22 @@ namespace RiggedScale
             int px = Mathf.Max(10, Mathf.RoundToInt(size * talkScale));
             int floor = Mathf.Max(9,Mathf.RoundToInt(13 * talkScale));
             talkLabel.fontSize = px;
+            if (wrap && headline && value.Length >= 16)
+            {
+                // Break at the end of a sentence before resorting to a word break.
+                // Avoid leaving one or two Korean syllables on a line by themselves.
+                int best = -1, cost = int.MaxValue;
+                for (int i = 6; i <= value.Length - 6; i++)
+                {
+                    if (value[i] != ' ') continue;
+                    int score = Math.Abs(2 * i - value.Length);
+                    if (".!?…".IndexOf(value[i-1]) >= 0) score -= 9;
+                    if (score < cost) { best = i; cost = score; }
+                }
+                if (best > 0 && value.Length <= 38 && (cost < 0 ||
+                    talkLabel.CalcSize(new GUIContent(value)).x > r.width))
+                    value = value.Substring(0,best) + "\n" + value.Substring(best+1);
+            }
             var text = new GUIContent(value);
             while (px > floor && (wrap ? talkLabel.CalcHeight(text, r.width) > r.height :
                 talkLabel.CalcSize(text).x > r.width)) talkLabel.fontSize = --px;
@@ -115,23 +131,12 @@ namespace RiggedScale
             return false;
         }
 
-        static string TalkTag(ItemTag tag)
-        {
-            switch (tag)
-            {
-                case ItemTag.IceHeat: return "얼음";
-                case ItemTag.Magnetic: return "자석";
-                case ItemTag.Living: return "생물";
-                case ItemTag.Hollow: return "속 빈 금괴";
-                case ItemTag.Conceal: return "가림천";
-                default: return "";
-            }
-        }
-
         string LedgerEntry(BossState s)
         {
+            if (talk.Proof != PledgeProof.None)
+                return (talk.Proof == PledgeProof.Kept ? "약속 이행" : "약속 위반") + "   ·   " + BossPledge.Name(talk.PriorTag);
             if (s.DominantTag != ItemTag.None)
-                return "이번 막   " + TalkTag(s.DominantTag) + " 사용 " + s.Uses(s.DominantTag) + "회";
+                return "이번 막   " + BossPledge.Name(s.DominantTag) + " 사용 " + s.Uses(s.DominantTag) + "회";
             if (s.StreakCollapse >= 2) return "연속 붕괴   " + s.StreakCollapse + "회";
             if (s.RewindUsesRun > 0) return "되감기   " + s.RewindUsesRun + "회";
             if (s.StreakSuccess > 0) return "연속 성사   " + s.StreakSuccess + "회";
@@ -157,7 +162,7 @@ namespace RiggedScale
             var t = rc.NextTerms;
             var r = rc.NextRound;
             var raw = r.requiredBars * r.payoutPerBarG;
-            string watch = t.WatchedTag != ItemTag.None ? TalkTag(t.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost : "";
+            string watch = t.WatchedTag != ItemTag.None ? BossPledge.Name(t.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost : "";
             string result;
             switch (t.Action.Kind)
             {
@@ -173,8 +178,11 @@ namespace RiggedScale
                 case BossActionKind.Mercy: result = "한 번의 자비    ·    의심 -10"; break;
                 default: result = ""; break;
             }
-            if (result.Length == 0) return watch.Length > 0 ? watch : "원래 조건 유지";
-            return watch.Length == 0 ? result : result + "\n" + watch;
+            if (watch.Length > 0) result = result.Length > 0 ? result + "\n" + watch : watch;
+            if (result.Length == 0) result = "원래 조건 유지";
+            if (talk.Promised != ItemTag.None)
+                result += "\n내 약속   ·   " + BossPledge.Name(talk.Promised) + " 없이 거래";
+            return result;
         }
 
         bool HandleTalkGui(Event e)
@@ -220,17 +228,23 @@ namespace RiggedScale
             bool waiting = talk.Phase == TalkPhase.Sent;
             bool failed = talk.Phase == TalkPhase.Unavailable;
             bool ready = !writing && !waiting;
-            bool ime = talkIme && !string.IsNullOrEmpty(Input.compositionString);
+#if UNITY_WEBGL && !UNITY_EDITOR
+            int native = writing ? BrowserClaim(e) : 0;
+            if (native == 4) { FinishTalk(); return; }
+#else
+            int native = 0;
+#endif
+            bool ime = native != 0 ? native == 3 : talkIme && !string.IsNullOrEmpty(Input.compositionString);
             if (composing && !ime) suppressReturnUntil = VoiceNow+.12;
             composing = ime;
             bool enter = e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter;
             if (e.type == EventType.KeyUp && enter) talkBusyKey = false;
-            if (e.type == EventType.KeyDown && !ime)
+            if (e.type == EventType.KeyDown && !ime && native < 2)
             {
                 if (e.keyCode == KeyCode.Escape) { FinishTalk(); e.Use(); return; }
                 if (enter)
                 {
-                    if (!talkBusyKey && VoiceNow >= suppressReturnUntil)
+                    if (native == 0 && !talkBusyKey && VoiceNow >= suppressReturnUntil)
                     {
                         talkBusyKey = true;
                         if (writing) Defer(SubmitTalk);
@@ -248,6 +262,11 @@ namespace RiggedScale
             Flood(Slip(6,7,SlipW,SlipH),new Color(0f,0f,0f,.42f));
             Flood(Slip(0,0,SlipW,SlipH),NightInk);
             Flood(Slip(0,0,SlipW,3),accent);
+            Flood(Slip(0,3,1,SlipH-3),RuleInk);
+            Flood(Slip(SlipW-1,3,1,SlipH-3),RuleInk);
+            Flood(Slip(0,SlipH-1,SlipW,1),RuleInk);
+            Flood(Slip(0,3,3,19),accent);
+            Flood(Slip(SlipW-3,3,3,19),accent);
             Flood(Slip(24,56,486,1),RuleInk);
             string mode = Rehearsing ? "기기 내 연습  ·  자막" : talkAudio ? "음성 연결 중" :
                 playedTalk && Speaking ? "보스 발화 중" : playedTalk ? "음성 재생 완료" :
@@ -261,31 +280,40 @@ namespace RiggedScale
             string question = waiting ? "잠깐. 네 말과 장부를 맞춰 보지." :
                 failed ? "답이 오지 않았다. 기존 계약대로 진행한다." :
                 talk.Capped ? "장부에 허용된 범위까지만 계약에 반영했다." :
-                writing ? BossQuestions.For(state) : talk.Caption;
+                writing ? BossQuestions.For(state,talk.Proof) : talk.Caption;
             PrintTalk(Slip(24,102,486,86),question,27,PaperInk,TextAnchor.MiddleLeft,true,true);
             Flood(Slip(24,199,486,42),DeskInk);
-            PrintTalk(Slip(37,199,282,42),LedgerEntry(state),17,PaperInk);
+            Color proof = talk.Proof == PledgeProof.Kept ? JadeInk : talk.Proof == PledgeProof.Broken ? RiskInk : PaperInk;
+            PrintTalk(Slip(37,199,282,42),LedgerEntry(state),17,proof);
             PrintTalk(Slip(324,199,172,42),"의심  " + state.Suspicion + "%",17,
                 state.Suspicion >= 60 ? RiskInk : BrassInk,TextAnchor.MiddleRight);
             if (writing)
             {
-                string advice = state.DealIndex < 3 ? "첫 두 거래는 연습이다. 말로 속여도 조건은 그대로다." :
+                string advice = talk.Proof == PledgeProof.Broken ? "약속을 어긴 사정을 둘러대 봐. 이번엔 판돈을 못 올려." :
+                    talk.Proof == PledgeProof.Kept ? state.DealIndex <= 2 ? "약속을 지켰다. 어떤 빚을 믿고 맡길지 설득해 봐." :
+                    "약속을 지켰다. 판돈을 올려 달라고 해 봐." :
+                    BossPledge.Offerable(state) ? "핑계를 대거나 약속해 봐.  “다음엔 " + BossPledge.Name(state.DominantTag) + " 안 쓸게.”" :
+                    state.DealIndex <= 2 ? "첫 두 거래는 연습이다. 갚을 돈이 없어도 둘러대 봐." :
                     state.DominantTag != ItemTag.None ? "흔적은 남았다. 그럴듯한 핑계로 판돈을 더 걸어 봐." :
                     "허세로 판돈을 올리거나, 시간을 더 달라고 해 봐.";
+                if (BossPledge.From(state,draft).Tag != ItemTag.None) advice = "서약   ·   다음 거래가 끝나면 보스가 이 약속을 확인합니다.";
                 PrintTalk(Slip(24,246,486,35),talkError ?? advice,16,talkError == null ? QuietInk : RiskInk);
                 Flood(Slip(24,286,486,86),talkError == null ? BrassInk : RiskInk);
                 Flood(Slip(25,287,484,84),new Color32(18,11,10,255));
-                GUI.SetNextControlName(TalkFieldName);
-                talkField.fontSize = Mathf.Max(11,Mathf.RoundToInt(18f*talkScale));
-                string change = GUI.TextArea(Slip(36,291,462,75),draft,BossTalk.Limit,talkField);
-                if (change != draft) { draft = change; talkError = null; }
-                if (talkFocus && e.type == EventType.Repaint)
+                if (native == 0)
                 {
-                    GUI.FocusControl(TalkFieldName);
-                    talkFocus = false;
+                    GUI.SetNextControlName(TalkFieldName);
+                    talkField.fontSize = Mathf.Max(11,Mathf.RoundToInt(18f*talkScale));
+                    string change = GUI.TextArea(Slip(36,291,462,75),draft,BossTalk.Limit,talkField);
+                    if (change != draft) { draft = change; talkError = null; }
+                    if (talkFocus && e.type == EventType.Repaint)
+                    {
+                        GUI.FocusControl(TalkFieldName);
+                        talkFocus = false;
+                    }
+                    if (draft.Length == 0 && !ime)
+                        PrintTalk(Slip(43,291,434,34),"여기에 내 변명을 입력…",17,QuietInk);
                 }
-                if (draft.Length == 0 && !ime)
-                    PrintTalk(Slip(43,291,434,34),"여기에 내 변명을 입력…",17,QuietInk);
                 string disclosure = Rehearsing ? "기기 안에서 정해진 규칙으로만 응수합니다. 전송 없음" :
                     "입력과 장부는 Gemini에, 보스 답은 Cartesia에 전송";
                 PrintTalk(Slip(24,374,430,28),disclosure,14,QuietInk);

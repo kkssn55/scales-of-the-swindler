@@ -1,6 +1,7 @@
 import { speakers, readState, decision } from './boss-schema.mjs';
 import { prompt, bossModel } from './boss-model.mjs';
 import { readTalk, talkPrompt, talkDecision } from './boss-talk.mjs';
+import { pledgeOf } from './boss-pledge.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
 export { VoiceLimit } from './budget.mjs';
@@ -292,7 +293,7 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   const gate = await authorize(env, {op:'gate', ip:address, device:installation});
   if (gate !== 204) return error(gate);
   const id = nonce();
-  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation});
+  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation, talk});
   if (reserve.status !== 200) return error(limitStatus(reserve));
   const session = await reserve.json();
   const remaining = Math.min(2250, 2350 - (Date.now() - start));
@@ -308,7 +309,7 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   } catch { return error(502); }
   finally { clearTimeout(timer); }
   if (controller.signal.aborted || Date.now() - start > 2400) return error(504);
-  const reply = talk ? talkDecision(raw, state, session.recent, claim) : decision(raw, state, session.recent);
+  const reply = talk ? talkDecision(raw, state, session.recent, claim, session.pledge) : decision(raw, state, session.recent);
   if (!reply) return error(502);
   if (talk && (!session.allowed.includes(reply.action.type) ||
       (reply.action.type === 'raise_stake' && reply.action.magnitude > session.remaining))) return error(502);
@@ -318,6 +319,7 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     if (profile && profile.revision === revision) cue = nonce();
   }
   const accepted = await callLedger(env, {op:'boss-accept', device:installation, id, state, reply,
+    pledge:talk ? pledgeOf(state, claim) : undefined,
     actor:speakers[state.act - 1], cue, revision:cue ? revision : undefined});
   if (accepted.status !== 200) return error(limitStatus(accepted));
   const result = await accepted.json();
