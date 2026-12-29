@@ -139,10 +139,25 @@ namespace RiggedScale.Core
         /// <summary>지금 각도를 글로: "보스 쪽 ▼ 2.4°", "내 쪽 ▼ 0.8°", 0.05° 안이면 "수평 0.0°".</summary>
         public static string Readout(float deg)
         {
-            if (float.IsNaN(deg)) return "수평 0.0°";
+            return Readout(deg, float.PositiveInfinity);
+        }
+
+        // Keep a near miss distinguishable from an exact tie at the displayed
+        // precision. This is only a label. The judge still uses the raw angle.
+        internal static string Magnitude(float deg, float tolerance)
+        {
             float a = Math.Abs(deg);
-            string num = a.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "°";
-            if (a < 0.05f) return "수평 " + num;
+            string num = a.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+            if (a > tolerance && num == tolerance.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture))
+                num = ">" + num;
+            return num + "°";
+        }
+
+        public static string Readout(float deg, float tolerance)
+        {
+            if (float.IsNaN(deg)) return "수평 0.0°";
+            string num = Magnitude(deg, tolerance);
+            if (Math.Abs(deg) < 0.05f) return "수평 " + num;
             return (deg > 0f ? "보스 쪽 ▼ " : "내 쪽 ▼ ") + num;
         }
     }

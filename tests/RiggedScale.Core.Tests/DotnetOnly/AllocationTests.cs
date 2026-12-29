@@ -23,6 +23,31 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
+        static int ReadGrid(RunController rc, int uid)
+        {
+            int cells = 0;
+            for (int col = 0; col < 3; col++)
+                for (int row = 0; row < 3; row++)
+                    if (rc.TryPreviewMove(uid, col, row, false, 1, out var move, out _))
+                        cells += 1 + move.VisibleBars;
+            return cells + rc.RiskAtBell.Minimum;
+        }
+
+        [Test]
+        public void RepeatedDropQueriesReuseTheirScratchSpace()
+        {
+            var rc = Prepared(false);
+            int uid = rc.layout.placed[1].uid;
+            int first = ReadGrid(rc, uid);
+            Assert.Positive(first);
+            int count = 0;
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 100; i++) count += ReadGrid(rc, uid);
+            long delta = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.AreEqual(first * 100, count);
+            Assert.Zero(delta);
+        }
+
         static long CountdownAndRewind(RunController rc, int ticks)
         {
             string reason;

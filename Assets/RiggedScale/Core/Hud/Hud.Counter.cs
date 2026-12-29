@@ -83,8 +83,24 @@ namespace RiggedScale.Core
             g.Text(how, x + 17f, y + 100f, Fit(how, width - 32f, 23f), Muted);
         }
 
+        // Read only what the ordinary static beam would show after this move.
+        // Taking away a needed bar matters more than a good angle.
+        string DropReading(MovePreview move, out Ink color)
+        {
+            color = Warn;
+            if (move.VisibleBars < rc.VisibleBars || move.RemovedSupport)
+                return "금괴 " + move.VisibleBars + "/" + rc.Round.requiredBars;
+            var p = move.Preview;
+            if (p.unstable || float.IsNaN(p.theta30)) return "불안정";
+            if (p.magnetUncertain) return "자석 ?";
+            bool near = PreviewBeam.InBand(p, rc.ToleranceDeg);
+            color = near ? Green : Ivory;
+            string angle = GaugeText.Magnitude(p.theta30, rc.ToleranceDeg);
+            return near ? angle + " 적정" : (p.theta30 > 0f ? "보스 " : "내 쪽 ") + angle;
+        }
+
         // A tap picks an object up. The enlarged grid is an alternative input
-        // surface for the same CanMove/TryMove calls as the 3D drop plane.
+        // surface for the same rules as the 3D drop plane.
         void TapGrid()
         {
             DragSession d = v.drag;
@@ -99,6 +115,7 @@ namespace RiggedScale.Core
             d.Footprint(out cols, out rows);
             bool clue = exampleUid != 0 && d.Def.id == rc.layout.DefOf(exampleUid).id && !d.FromPan;
             bool rotate = clue && d.Rotated != turnExample;
+            bool compare = !clue && rc.Rush == null;
             // The target orientation differs between the two bars. Once the
             // turn is complete only point to the cell, even if the player
             // picked up the other identical bar first.
@@ -110,8 +127,10 @@ namespace RiggedScale.Core
                 string at = ((char)('A' + origin.x)).ToString() + (origin.z == PlacedItem.HangLayer ? " 아래" : (origin.y + 1).ToString());
                 text = SupportsAnother(rc.layout.placed[originIndex])
                     ? at + " 이동 시 위 금괴는 가방으로"
+                    : compare ? at + "에서 옮길 칸 선택  ·  목표 " + F1(rc.ToleranceDeg) + "°"
                     : at + "에서 옮길 칸 선택  ·  " + cols + "×" + rows;
             }
+            else if (compare) text = cols + "×" + rows + "칸 예상  ·  목표 " + F1(rc.ToleranceDeg) + "° 이내";
             else if (!clue) text = cols + "×" + rows + "칸  ·  왼쪽 아래 모서리를 선택";
             else if (rotate) text = turnExample ? "돌리기를 눌러 가로로 눕히자." : "돌리기를 눌러 세로로 세우자.";
             else text = turnExample ? "가로 금괴를 B3에 놓자." : exampleText;
@@ -125,14 +144,23 @@ namespace RiggedScale.Core
                     float by = y + 141f + (2 - row) * 96f;
                     Cell3 cell;
                     string why;
-                    bool can = d.CanDropAt(col, row, out cell, out why);
+                    bool can;
+                    string detail = null;
+                    Ink tone = Ivory;
+                    if (compare)
+                    {
+                        can = rc.TryPreviewMove(d.Uid, col, row, d.Rotated, d.WalkDir, out var move, out why);
+                        cell = move.Cell;
+                        if (can) detail = DropReading(move, out tone);
+                    }
+                    else can = d.CanDropAt(col, row, out cell, out why);
                     bool here = can && clue && !rotate && col == exampleCol && row == exampleRow;
                     string label = ((char)('A' + col)).ToString() + (row + 1);
                     if (can && cell.z == 1) label += "  2층";
                     Button(bx, by, cw, 88f, label, here ? Look.Gold : Look.Plain, HudAct.PlaceCell,
-                        can, why, col, row, size: 29f);
+                        can, why, col, row, size: detail == null ? 29f : 26f, detail: detail, detailColor: tone);
                     if (originIndex >= 0 && origin.z != PlacedItem.HangLayer && col == origin.x && row == origin.y)
-                        g.Box(bx + 28f, by + 75f, cw - 56f, 4f, Gold, 2f);
+                        g.Box(bx + 28f, by + 79f, cw - 56f, 4f, Gold, 2f);
                 }
             }
             bool action = item.CanRotate || item.HasDirection;

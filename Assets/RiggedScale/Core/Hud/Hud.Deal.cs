@@ -57,17 +57,27 @@ namespace RiggedScale.Core
             }
 
             // 의심: 75%부터 손가락을 튕긴다. 100%면 끝이다
-            float s = Slide(KeySuspicion, rc.Suspicion, 7f), by = y + 66f, bw = 240f;
+            var risk = rc.RiskAtBell;
+            bool projectRisk = !rc.BurnPlanned && risk.Minimum > rc.Suspicion;
+            float s = Slide(KeySuspicion, rc.Suspicion, 7f), by = y + 66f, bw = projectRisk ? 156f : 240f;
             bool hotSeat = rc.Suspicion >= BossFx.SnapSuspicion;
             float beat = hotSeat ? 0.5f + 0.5f * V3.Sin(v.clock * 9f) : 0f;
             g.Text("의심", x + 18f, by + 1f, 15f, hotSeat ? Ink.Mix(Red, Ivory, beat) : Muted);
             Bar(x + 60f, by - 7f, bw, 14f, s / 100f, Ink.Mix(Gold, Red, V3.Clamp01(s / 70f)), Ink.Mix(Ink.Hex(0xB5651D), RedDeep, V3.Clamp01(s / 70f)));
+            if (projectRisk)
+            {
+                float start = Math.Max(s, rc.Suspicion) * .01f;
+                float extra = (risk.Minimum * .01f - start) * (bw - 3f);
+                if (extra > 1f) g.Box(x + 61.5f + start * (bw - 3f), by - 4.5f, extra, 9f, Warn.Fade(.6f), 3f);
+            }
             g.Box(x + 60f + bw * BossFx.SnapSuspicion / 100f, by - 9f, 2f, 18f, Red.Fade(0.8f));
             if (hotSeat) g.Glow(x + 60f + bw * 0.5f, by, bw * 0.6f, 20f, Red.Fade(0.25f + 0.25f * beat));
             // Keep the moving gauge, but the number must agree with the committed receipt.
             int percent = rc.State == DealState.CollapseJudge && rc.Result.committed
                 ? rc.Result.suspicionAfter : (int)Math.Round(s);
-            g.Text(percent + "%", x + PlateW - 16f, by + 1f, 19f, hotSeat ? Red : Ivory, HudAlign.Right);
+            string status = projectRisk ? rc.Suspicion + "% → " + (risk.Minimum < 100 ? "최소 " : "") + risk.Minimum + "%" : percent + "%";
+            g.Text(status, x + PlateW - 16f, by + 1f, projectRisk ? Fit(status, 133f, 18f) : 19f,
+                projectRisk ? Warn : hotSeat ? Red : Ivory, HudAlign.Right);
         }
 
         /// <summary>오른쪽 위: 가진 돈, 막이 끝날 때 낼 돈, 남은 되감기, 기세. right는 오른쪽 끝.</summary>
@@ -221,7 +231,8 @@ namespace RiggedScale.Core
             float t = rc.StateTime, come = V3.Step(0f, 0.28f, t), y = ShelfY + 170f * (1f - come);
             FirstTip();
             bool grid = v.drag != null && v.drag.Carried;
-            float notesEnd = grid || rc.Rush != null ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t);
+            BellRisk risk = rc.RiskAtBell;
+            float notesEnd = grid || rc.Rush != null ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t, risk);
             // 좁은 창에서 첫 안내와 추천 버튼이 손님의 눈과 시가를 가리지 않게 한다.
             float belowFace = w < 1440f ? 278f : 0f;
             if (!grid && rc.Rush != null) RushHelp(Math.Max(notesEnd + 14f, belowFace));
@@ -235,13 +246,13 @@ namespace RiggedScale.Core
             float left = Edge, right = w - Edge;
             const float askW = 176f, bellW = 224f;
             Ask(left, y, askW);
-            BellBlock(right - bellW, y, bellW);
+            BellBlock(right - bellW, y, bellW, risk);
             float room = right - bellW - 12f - (left + askW + 12f);
             int slots = ShelfSlots;
             const float gap = 7f, pad = 12f;
             float size = Math.Min(106f, (room - pad * 2f - gap * (slots - 1)) / slots);
             float total = size * slots + gap * (slots - 1) + pad * 2f, sx = V3.Clamp(w * 0.5f - total * 0.5f, left + askW + 12f, right - bellW - 12f - total);
-            BalanceMeter(sx + total * 0.5f, y - 20f, Math.Min(330f, total * 0.5f - 130f), come);
+            BalanceMeter(sx + total * 0.5f, y - 20f, Math.Min(330f, total * 0.5f - 130f), come, risk);
             Panel(sx, y, total, ShelfH);
             shelfX = sx;
             shelfW = total;
@@ -276,29 +287,42 @@ namespace RiggedScale.Core
         public bool OverShelf(float x, float y) { return x >= shelfX && x < shelfX + shelfW && y >= ShelfY - 12f; }
 
         /// <summary>이 거래에 걸린 것들: 카운터, 환경, 봉인, 보스의 버릇. 하나씩 미끄러져 들어온다.</summary>
-        float Notes(float x, float y, float t)
+        float Notes(float x, float y, float t, BellRisk risk)
         {
             notes.Clear();
             string counter = ItemText.CounterNote(rc), env = ItemText.Env(rc);
             int special = 0;
+            if (risk.RepeatCost > 0)
+            {
+                notes.Add(ItemText.Tags(risk.Repeated) + " 반복   ·   의심 +" + risk.RepeatCost);
+                special++;
+            }
+            if (risk.WatchCost > 0)
+            {
+                notes.Add(ItemText.TagName(risk.Watched) + " 감시 발동   ·   의심 +" + risk.WatchCost);
+                special++;
+            }
             if (counter.Length > 0) { notes.Add(ItemText.Counter(rc.ActiveCounter) + "  " + counter); special++; }
             if (env.Length > 0) { notes.Add(env); special++; }
             if (rc.Terms.Changed)
             {
                 string clause = BossClause();
                 if (clause.Length > 0) { notes.Add("보스 조건   " + clause); special++; }
-                if (rc.Terms.WatchedTag != ItemTag.None) { notes.Add(WatchClause()); special++; }
+                if (rc.Terms.WatchedTag != ItemTag.None && risk.WatchCost == 0) { notes.Add(WatchClause()); special++; }
             }
-            ItemText.BossNotes(rc, notes, pressureShown: rc.Terms.Action.Kind == BossActionKind.SuspicionPressure);
-            if (rc.CashDiscardedG > 0) notes.Insert(0, "가방이 넘쳐 " + Money(rc.CashDiscardedG) + "를 버렸다");
+            ItemText.BossNotes(rc, notes, pressureShown: rc.Terms.Action.Kind == BossActionKind.SuspicionPressure,
+                repeatShown: risk.RepeatCost > 0);
+            if (rc.CashDiscardedG > 0) { notes.Insert(special, "가방이 넘쳐 " + Money(rc.CashDiscardedG) + "를 버렸다"); special++; }
+            int charges = (risk.RepeatCost > 0 ? 1 : 0) + (risk.WatchCost > 0 ? 1 : 0);
             for (int i = 0; i < notes.Count; i++)
             {
                 float k = V3.Step(0.05f * i, 0.05f * i + 0.22f, t), was = g.Alpha(k);
                 bool strong = i < special;
-                float cw = HudFonts.Width(HudFont.Sans, notes[i], 16f) + 34f, cx = x - 30f * (1f - k), cy = y + i * 36f;
+                float size = i < charges ? Fit(notes[i], PlateW - 24f, 20f) : 16f;
+                float cw = HudFonts.Width(HudFont.Sans, notes[i], size) + 34f, cx = x - 30f * (1f - k), cy = y + i * 36f;
                 g.Box(cx, cy, cw, 30f, Ink.Hex(0x150D0F, 0.80f), Ink.Hex(0x0C0709, 0.84f), 6f, 0f, default(Ink));
                 g.Box(cx, cy, 4f, 30f, strong ? Ink.Hex(0xFF8A3C) : BrassDim, 2f);
-                g.Text(notes[i], cx + 18f, cy + 15f, 16f, strong ? Ink.Hex(0xFFD9A8) : Muted);
+                g.Text(notes[i], cx + 18f, cy + 15f, size, i < charges ? Warn : strong ? Ink.Hex(0xFFD9A8) : Muted);
                 g.Alpha(was);
             }
             return y + notes.Count * 36f;
@@ -308,7 +332,7 @@ namespace RiggedScale.Core
         /// 평형계: 보스 쪽의 힘을 1로 보고 내 쪽의 힘이 얼마나 되는가. 3초 뒤의 기울기가 끝에 붙어 있을 때에도, 소품 하나마다 바늘이 움직인다.
         /// 가까워질 때마다 저울 앞에 말이 튀어나오고, 맞물리면 금빛이 된다.
         /// </summary>
-        void BalanceMeter(float cx, float y, float half, float come)
+        void BalanceMeter(float cx, float y, float half, float come, BellRisk risk)
         {
             PreviewResult p = rc.PreviewNow;
             const float bar = 14f;
@@ -338,11 +362,24 @@ namespace RiggedScale.Core
             g.Text(Kg(Math.Max(0f, mineKg)) + " 나", cx + half + 14f, y, 19f, Ivory, Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 1f);
             g.Straight();
             Ink told = p.unstable ? Red : locked ? Gold : Ivory;
-            string then = p.unstable ? "자석 때문에 못 버틴다" : Math.Abs(p.theta30) >= rc.boss.collapseDeg ? (p.theta30 > 0f ? "보스 쪽으로 쓰러진다" : "내 쪽으로 쓰러진다")
-                : (rc.CountdownSteps != ScaleGeometry.Steps ? F1(rc.CountdownSteps * ScaleGeometry.Dt) : "3") + "초 뒤 " + GaugeText.Readout(p.theta30) + (p.magnetUncertain ? " ?" : "");
-            if (rc.layout.placed.Count > 0) g.Text(then, cx, y - 25f, 18f, told, told, HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 1f);
+            string then = p.unstable ? "자석 불안정   ·   붕괴 주의"
+                : (rc.CountdownSteps != ScaleGeometry.Steps ? F1(rc.CountdownSteps * ScaleGeometry.Dt) : "3") +
+                "초 뒤 예상   " + GaugeText.Readout(p.theta30, rc.ToleranceDeg) + (p.magnetUncertain ? " ?" : "");
+            bool hover = v.dropPreview.HasValue && v.drag != null && v.drag.Active && !v.drag.Carried;
+            if (hover)
+            {
+                var move = v.dropPreview.Value;
+                then = "여기에 놓으면   " + DropReading(move, out told) + "   ·   목표 " + F1(rc.ToleranceDeg) + "°";
+            }
+            else if (!p.unstable && Math.Abs(p.theta30) >= rc.boss.collapseDeg)
+                then += "   ·   붕괴 주의";
+            else if (!locked && !p.unstable && !p.magnetUncertain && rc.Rush == null &&
+                !PreviewBeam.InBand(p, rc.ToleranceDeg) && rc.CanRingBell(out _))
+                then += p.theta30 > 0f ? "   ·   무게를 바깥쪽으로" : "   ·   무게를 안쪽으로";
+            if (hover || rc.layout.placed.Count > 0)
+                g.Text(then, cx, y - 25f, Fit(then, 2f * half + 110f, hover ? 22f : 18f), told, told, HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 1f);
             g.Alpha(was);
-            if (level >= 2 && !p.unstable) LockWord(level, since);
+            if (level >= 2 && !p.unstable && risk.Minimum < 100) LockWord(level, since);
         }
 
         /// <summary>한 단계 다가선 순간 저울 앞에 튀어나왔다 사라지는 말.</summary>
@@ -400,14 +437,20 @@ namespace RiggedScale.Core
         }
 
         /// <summary>거래 종. 맞물리면 금빛으로 뛴다. 위에는 빠른 손의 남은 시간, 밑에는 포기.</summary>
-        void BellBlock(float x, float y, float bw)
+        void BellBlock(float x, float y, float bw, BellRisk risk)
         {
             string why;
-            bool can = rc.CanRingBell(out why), ready = can && v.lockLevel >= LockOn.Locked;
+            bool can = rc.CanRingBell(out why), caught = can && risk.Minimum >= 100;
+            bool ready = can && !caught && v.lockLevel >= LockOn.Locked;
+            string caution = !can ? null : caught ? "의심 100%  ·  적발"
+                : risk.IfUnlevel >= 100 ? "기울기 실패 시 적발"
+                : risk.WatchCost + risk.RepeatCost > 0 ? "의심 최소 " + risk.Minimum + "%" : null;
             float beat = ready ? 0.5f + 0.5f * V3.Sin(v.clock * 7f) : 0f;
             if (ready) g.Glow(x + bw * 0.5f, y + 46f, bw * 0.72f, 86f, Gold.Fade(0.22f + 0.30f * beat));
             if (ready) g.Bend(1f + 0.02f * beat, 0f, x + bw * 0.5f, y + 44f);
-            Button(x, y, bw, 88f, "거래 종", ready ? Look.Gold : Look.Plain, HudAct.Bell, can, why ?? "", key: "Space", size: 32f);
+            Button(x, y, bw, 88f, "거래 종", caught ? Look.Red : ready ? Look.Gold : Look.Plain,
+                HudAct.Bell, can, why ?? "", key: "Space", size: caution == null ? 32f : 28f,
+                detail: caution, detailColor: ready ? Ink.Hex(0x411908) : caught ? Ivory : Warn);
             g.Straight();
             // 저울 위 폭주 소품의 수: 종에 붉은 불이 켜진다
             int rampage = WearFx.Dots(WearFx.RampageOnPan(rc));

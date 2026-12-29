@@ -4,25 +4,26 @@ namespace RiggedScale.Core
 {
     public sealed partial class Hud
     {
-        string BossClause()
+        string BossClause() => BossClause(rc.Terms, rc.Round, rc.boss);
+
+        string BossClause(BossTerms t, RoundDef round, BossDef boss)
         {
-            var t = rc.Terms;
-            int baseG = rc.Round.requiredBars * rc.Round.payoutPerBarG;
+            int baseG = round.requiredBars * round.payoutPerBarG;
             switch (t.Action.Kind)
             {
                 case BossActionKind.RaiseStake:
                 case BossActionKind.LowerStake:
                     return "판돈 " + (t.StakePercent > 100 ? "+" : "") + (t.StakePercent - 100) + "%   " +
-                        Money(baseG) + " → " + Money(rc.TargetGold);
+                        Money(baseG) + " → " + Money(t.Target(round));
                 case BossActionKind.ShortenCountdown: return "제한 시간   3.0초 → 2.7초";
                 case BossActionKind.ExtendCountdown: return "제한 시간   3.0초 → 3.3초   ·   보상 -5%";
-                case BossActionKind.SuspicionPressure: return "의심 증가량   ×" + F1(rc.SuspicionPercent * 0.01f);
+                case BossActionKind.SuspicionPressure: return "의심 증가량   ×" + F1(t.SuspicionPercent(boss.suspicionMulPercent) * 0.01f);
                 case BossActionKind.Mercy: return "한 번의 자비   ·   의심 -10";
                 default: return "";
             }
         }
 
-        string WatchClause() => ItemText.TagName(rc.Terms.WatchedTag) + " 감시   ·   이번 막 사용 시 의심 +10";
+        string WatchClause() => ItemText.TagName(rc.Terms.WatchedTag) + " 감시   ·   이번 막 사용 시 의심 +" + BossTerms.WatchCost;
 
         void BossOffer()
         {

@@ -147,6 +147,7 @@ namespace RiggedScale.Core
 
         readonly ScaleModel model = new ScaleModel();
         readonly ScaleModel previewModel = new ScaleModel();
+        readonly PanLayout trialPan;
         readonly AnalyticScaleSolver analytic = new AnalyticScaleSolver();
         IScaleSolver primarySolver;
         IScaleSolver activeSolver;
@@ -219,6 +220,7 @@ namespace RiggedScale.Core
             this.rules = rules;
             runSeed = seed;
             layout = new PanLayout(bag, rules);
+            trialPan = new PanLayout(bag, rules);
             primarySolver = solver ?? analytic;
             Mods = RoundMods.None;
         }
@@ -511,30 +513,41 @@ namespace RiggedScale.Core
         {
             if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
             if (!layout.IsPlaced(uid)) return TryPlace(uid, col, row, rotated, walkDir, out reason);
-            PlacedItem[] before = layout.Snapshot();
-            layout.Remove(uid);
-            if (layout.TryPlace(uid, col, row, rotated, walkDir, out reason))
-            {
-                NotePlaced(uid);
-                ApplyJobPlan();
-                return true;
-            }
-            layout.Restore(before);
-            return false;
+            if (!TryDropOnCopy(uid, col, row, rotated, walkDir, out reason)) return false;
+            layout.placed.Clear();
+            layout.placed.AddRange(trialPan.placed);
+            NotePlaced(uid);
+            ApplyJobPlan();
+            return true;
+        }
+
+        // A failed drop or a hover must not invalidate an iterator on the live pan.
+        // Reuse the same scratch list across frames. PlacedItem is a value type.
+        bool TryDropOnCopy(int uid, int col, int row, bool rotated, int walkDir, out string reason)
+        {
+            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (IsSealed(uid)) { reason = SealedReason; return false; }
+            trialPan.SmokeDisabled = layout.SmokeDisabled;
+            trialPan.Clear();
+            trialPan.placed.AddRange(layout.placed);
+            trialPan.Remove(uid);
+            return trialPan.TryPlace(uid, col, row, rotated, walkDir, out reason);
         }
 
         /// <summary>TryMove가 성공할지 미리 본다 (고스트 색). 배치는 바뀌지 않는다.</summary>
         public bool CanMove(int uid, int col, int row, bool rotated, out Cell3 cell, out string reason)
         {
-            cell = new Cell3(col, row, 0);
-            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
-            if (IsSealed(uid)) { reason = SealedReason; return false; }
-            if (!layout.IsPlaced(uid)) return layout.CanPlace(uid, col, row, rotated, out cell, out reason);
-            PlacedItem[] before = layout.Snapshot();
-            layout.Remove(uid);
-            bool ok = layout.CanPlace(uid, col, row, rotated, out cell, out reason);
-            layout.Restore(before);
+            bool ok = TryDropOnCopy(uid, col, row, rotated, 1, out reason);
+            cell = ok ? trialPan.placed[trialPan.placed.Count - 1].cell : new Cell3(col, row, 0);
             return ok;
+        }
+
+        public bool TryPreviewMove(int uid, int col, int row, bool rotated, int walkDir, out MovePreview move, out string reason)
+        {
+            move = default;
+            if (!TryDropOnCopy(uid, col, row, rotated, walkDir, out reason)) return false;
+            move = new MovePreview(trialPan, PreviewFor(trialPan, PlanFor(trialPan)), trialPan.placed.Count < layout.placed.Count);
+            return true;
         }
 
         const string SealedReason = "악마가 봉인한 태그의 소품이다";
@@ -615,8 +628,11 @@ namespace RiggedScale.Core
 
         internal void RecomputePreview()
         {
-            PreviewNow = Preview.Compute(Round, layout, bag, rules, Mods, ToleranceDeg, previewModel, CountdownSteps * ScaleGeometry.Dt);
+            PreviewNow = PreviewFor(layout, Mods);
         }
+
+        PreviewResult PreviewFor(PanLayout pan, RoundMods mods) =>
+            Preview.Compute(Round, pan, bag, rules, mods, ToleranceDeg, previewModel, CountdownSteps * ScaleGeometry.Dt);
 
         // ───────────── Countdown ─────────────
 
@@ -1034,7 +1050,7 @@ namespace RiggedScale.Core
                 case DealOutcome.BarShortage:
                 case DealOutcome.Unlevel: added += FailAddNow(false); break;
             }
-            if (r.tags != ItemTag.None && (r.tags & memory.lastRoundTags) != ItemTag.None)
+            if (RepeatedTags(r.tags) != ItemTag.None)
             {
                 r.lv1 = true;
                 added += RepeatAddNow(boss);

@@ -41,6 +41,7 @@ namespace RiggedScale.Core
                 float bottom = News(Edge, Edge + PlateH + 14f);
                 Wares(open);
                 Chosen(bottom);
+                NextContract();
                 g.Alpha(was);
             }
 
@@ -265,6 +266,46 @@ namespace RiggedScale.Core
         }
 
         // ───── 아래: 다음 거래 ─────
+
+        // Show accepted conditions before the player spends any gold. At the
+        // final boss a repeat can cost more than the watch, so call it out too.
+        // Shop messages have priority. We never wait for the network.
+        void NextContract()
+        {
+            var next = rc.NextTerms;
+            if (!rc.HasNextDeal || v.ShowingNote || (v.selected != 0 && v.clock - v.maintAt < .9f)) return;
+            bool warnRepeat = !rc.IsLastRoundOfAct && rc.memory.lastRoundTags != ItemTag.None &&
+                rc.boss.lv1SuspicionAdd > UsualRepeat;
+            if (!next.Changed && !warnRepeat) return;
+            string clause = BossClause(next, rc.NextRound, rc.NextBoss);
+            string second = next.WatchedTag == ItemTag.None ? "" :
+                ItemText.TagName(next.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost;
+            if (clause.Length == 0) { clause = second; second = ""; }
+            if (warnRepeat && second.Length == 0)
+            {
+                int cost = next.SuspicionAdded(rc.RepeatAddNow(rc.boss), rc.boss.suspicionMulPercent, ItemTag.None);
+                string tags = BossMemory.CountTags(rc.memory.lastRoundTags) > 2 ? "직전 수법" : ItemText.Tags(rc.memory.lastRoundTags);
+                string repeat = tags + " 반복 시 의심 +" + cost;
+                if (clause.Length == 0) clause = repeat;
+                else second = repeat;
+            }
+            if (clause.Length == 0) return;
+            bool both = second.Length > 0;
+            float width = Math.Min(ShopGap - 24f, 510f);
+            float cx = ShopCenter, y = Edge;
+            Panel(cx - width * .5f, y, width, PlateH);
+            g.Text("다음 거래 조건", cx, y + (both ? 17f : 24f), 18f, Gold, HudAlign.Center);
+            g.Text(clause, cx, y + (both ? 45f : 60f), Fit(clause, width - 20f, both ? 21f : 25f), Ivory, HudAlign.Center);
+            if (both) g.Text(second, cx, y + 73f, Fit(second, width - 20f, 21f), Warn, HudAlign.Center);
+        }
+
+        static bool UnderWatch(ItemTag tags, BossTerms terms) => (tags & terms.WatchedTag) != ItemTag.None;
+
+        void WatchBadge(float x, float y)
+        {
+            g.Box(x, y, 42f, 21f, Ink.Hex(0x652D15), Ink.Hex(0x32130A), 5f, 1.2f, Warn);
+            g.Text("감시", x + 21f, y + 10.5f, 15f, Ivory, HudAlign.Center);
+        }
 
         /// <summary>왼쪽 아래: 다음 거래가 바라는 금괴. 막이 바뀌면 누구를 만나는지도 적는다.</summary>
         void NextAsk(float x, float y, float aw)
@@ -635,6 +676,8 @@ namespace RiggedScale.Core
                 g.Icon(IconOf(it.CoreAt(k).data), kx + 3f, ky + 3f, 46f, new Ink(1f, 1f, 1f, 1f));
             }
 
+            if (WatchedItem(it)) WatchBadge(x + 20f, y + pic - 15f);
+
             // 이름과 상태
             float tx = x + pic + 32f, tw = pw - pic - 48f, mass = 0f;
             if (it.data.massCountsOnScale) mass = g.Text(F2(it.BagMassKg) + "kg", x + pw - 18f, y + 32f, 22f, Ivory, HudAlign.Right) + 14f;
@@ -869,6 +912,8 @@ namespace RiggedScale.Core
                 g.Box(x - 3f, y - 5f, 52f, 20f, Ink.Hex(0x7D45B8), Ink.Hex(0x4A2374), 4f, 1f, Ink.Hex(0xD9B4FF));
                 g.Text("밀수품", x + 23f, y + 5f, 14f, Ivory, HudAlign.Center);
             }
+            else if (def.placeable && (def.tags & rc.NextSealedTags) == ItemTag.None && UnderWatch(def.tags, rc.NextTerms))
+                WatchBadge(x - 3f, y - 5f);
             g.Straight();
             g.Alpha(was);
         }

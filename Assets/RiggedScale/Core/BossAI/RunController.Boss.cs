@@ -11,7 +11,21 @@ namespace RiggedScale.Core
         public int SuspicionPercent => Terms.SuspicionPercent(boss.suspicionMulPercent);
         public int TargetGold => Terms.Target(Round);
         public int PromisedGold => Terms.Reward(Round);
-        public int NextPromisedGold => scheduledTerms.Reward(NextRound);
+        public int NextPromisedGold => NextTerms.Reward(NextRound);
+
+        // Read the next contract while shopping, including an existing watch
+        // even when the next reply is missing. Activate only a copy of the caps.
+        public BossTerms NextTerms
+        {
+            get
+            {
+                if (!HasNextDeal || activeTermsDeal != DealNumber) return default;
+                var copy = bossLimits;
+                if (endBossWatch) copy.ClearWatch();
+                int act = ActIndex + (actAdvancePending || IsLastRoundOfAct ? 2 : 1);
+                return copy.Activate(act, scheduledTerms);
+            }
+        }
 
         void ResetBossRules()
         {

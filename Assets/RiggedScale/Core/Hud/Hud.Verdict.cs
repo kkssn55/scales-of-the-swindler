@@ -180,12 +180,20 @@ namespace RiggedScale.Core
             else Next(x, false);
         }
 
-        /// <summary>확정된 뒤: 의심과 잃은 것. 나쁜 소식만 짧게 적는다.</summary>
+        /// <summary>확정 뒤 의심과 손실을 표시한다. 감시를 피한 경우 기존 수치 옆에서 원인을 알려 준다.</summary>
         void Aftermath(DealResult r, float x, float y)
         {
             Ink first = r.suspicionAdded > 0 ? Ink.Hex(0xFFB3A0) : Green;
             for (int i = 0; i < lines.Count && i < 6; i++)
                 g.Text(lines[i], x + 4f, y + i * 28f, 19f, i == 0 ? first : Ivory, i == 0 ? first : Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
+            // A receipt only. No extra feat, money, timing change or implied
+            // immunity to the independent repeat and exposure penalties.
+            var watch = rc.Terms.WatchedTag;
+            if (r.outcome == DealOutcome.Success && !r.busted && watch != ItemTag.None && (r.tags & watch) == 0)
+            {
+                float left = x + HudFonts.Width(HudFont.Sans, lines[0], 19f) + 22f;
+                Chip(ItemText.TagName(watch) + " 감시 회피!", left, y, 18f, Green, .26f);
+            }
         }
 
         /// <summary>거래가 남긴 것을 한 줄씩. 첫 줄은 늘 의심이다.</summary>
@@ -199,7 +207,7 @@ namespace RiggedScale.Core
                 to.Add((rc.LiftStep > 0 ? "천을 들켰다" : rc.Returning ? "금화 소리에 돌아봤다" : "검사를 놓쳤다") +
                     "  ·  기본 의심 +" + rc.RaidPenalty);
             if (rc.Terms.Action.Kind == BossActionKind.SuspicionPressure) to.Add(BossClause());
-            if ((r.tags & rc.Terms.WatchedTag) != 0) to.Add(ItemText.TagName(rc.Terms.WatchedTag) + " 감시 적중   ·   의심 +10 포함");
+            if ((r.tags & rc.Terms.WatchedTag) != 0) to.Add(ItemText.TagName(rc.Terms.WatchedTag) + " 감시 적중   ·   의심 +" + BossTerms.WatchCost + " 포함");
             if (r.tabPaidG > 0) to.Add("거래값에서 외상 " + Money(r.tabPaidG) + "를 떼였다");
             if (r.counterNewlyActive) to.Add("보스가 눈치챘다: 다음부터 " + ItemText.Counter(rc.boss.counter.kind));
             if (r.newSealedTags != ItemTag.None) to.Add("다음부터 봉인: " + ItemText.Tags(r.newSealedTags));

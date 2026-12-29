@@ -7,6 +7,16 @@ namespace RiggedScale.Core
     {
         enum BagUse { Place, Shop, Tidy }
 
+        // Check the completed item, including both hidden cores. An existing
+        // seal already prevents the drop and has priority over the watch.
+        bool WatchedItem(ItemInstance it)
+        {
+            if (!it.data.placeable) return false;
+            if (rc.State == DealState.Placement)
+                return !rc.IsSealed(it.uid) && UnderWatch(it.Tags, rc.Terms);
+            return rc.ShopOpen && !rc.IsSealedNext(it) && UnderWatch(it.Tags, rc.NextTerms);
+        }
+
         int tipUid;                     // 마우스 밑의 소품과 그 칸의 자리
         float tipX, tipY;
 
@@ -141,6 +151,8 @@ namespace RiggedScale.Core
             }
             bool pointed = onPan && v.panZoom && it.uid == v.hoverUid;
             sy -= SlotBox(it.uid, sx, sy, sw, size, over || chosen || pointed, onPan || dragged || isSealed || idle, line);
+            if (use != BagUse.Tidy && WatchedItem(it))
+                g.Box(sx + sw * .15f, sy + size - 4f, sw * .7f, 4f, Warn, 2f);
             if (over) { tipUid = it.uid; tipX = sx + sw * 0.5f; tipY = sy; }
             if (act == HudAct.Combine) g.Glow(sx + sw * 0.5f, sy + size * 0.5f, sw * 0.7f, size * 0.7f, Green.Fade(0.10f + 0.12f * WearFx.Pulse(v.clock)));
 
@@ -245,6 +257,8 @@ namespace RiggedScale.Core
             string state = it.data.noWear ? "" : "내구도 " + it.Durability + "/" + it.data.maxDurability;
             if (it.TraceTotal > 0) state += (state.Length > 0 ? " · " : "") + "흔적 " + it.TraceTotal;
             if (it.IsContraband) state += (state.Length > 0 ? " · " : "") + "밀수품";
+            if (WatchedItem(it))
+                state = "감시 중 · 사용 시 의심 +" + BossTerms.WatchCost + (state.Length > 0 ? " · " + state : "");
             string rampage = it.IsRampage ? ItemText.Rampage(main) : "";
             TipBox(tipX, tipY, it.DisplayName, it.data.massCountsOnScale ? F2(it.BagMassKg) + "kg" : "", ItemText.Line(main), ItemText.Tip(main), state, rampage);
         }
@@ -262,7 +276,7 @@ namespace RiggedScale.Core
             g.Text(line, x + 18f, ly, Fit(line, tw - 36f, 17f), Ivory);
             if (tip.Length > 0) { ly += 25f; g.Text(tip, x + 18f, ly, Fit(tip, tw - 36f, 15.5f), Ink.Hex(0xE3B877)); }
             if (!string.IsNullOrEmpty(rampage)) { ly += 27f; g.Text("폭주: " + rampage, x + 18f, ly, Fit("폭주: " + rampage, tw - 36f, 16f), Red); }
-            if (state.Length > 0) { ly += 25f; g.Text(state, x + 18f, ly, 14.5f, Muted); }
+            if (state.Length > 0) { ly += 25f; g.Text(state, x + 18f, ly, Fit(state, tw - 36f, 14.5f), Muted); }
         }
     }
 }

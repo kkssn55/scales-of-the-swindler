@@ -205,7 +205,7 @@ namespace RiggedScale.Core
         }
 
         /// <summary>이 거래 내내 걸려 있는 보스의 규칙. 한 줄씩 to의 뒤에 덧붙인다 (비우지 않는다).</summary>
-        public static void BossNotes(RunController rc, List<string> to, bool pressureShown = false)
+        public static void BossNotes(RunController rc, List<string> to, bool pressureShown = false, bool repeatShown = false)
         {
             BossDef b = rc.boss;
             RoundMods m = rc.Mods;
@@ -224,7 +224,7 @@ namespace RiggedScale.Core
             if (m.ghostRevealed) to.Add("성화에 유령 추가 훤히 보인다");
             if (!pressureShown && rc.SuspicionPercent != 100) to.Add("의심이 " + Num(rc.SuspicionPercent / 100f) + "배로 오른다");
             if (b.rewindAdd > 0) to.Add("되감기를 쓰면 의심 +" + Added(rc, b.rewindAdd));
-            if (b.lv1SuspicionAdd > Hud.UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Added(rc, rc.RepeatAddNow(b)));
+            if (!repeatShown && b.lv1SuspicionAdd > Hud.UsualRepeat) to.Add("같은 수를 이어 쓰면 의심 +" + Added(rc, rc.RepeatAddNow(b)));
             to.Add(FailNote(rc));
             if (m.sealedTags != ItemTag.None) to.Add("봉인: " + Tags(m.sealedTags));
             ItemTag watched = rc.memory.inspectTags;

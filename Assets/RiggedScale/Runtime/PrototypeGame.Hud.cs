@@ -605,6 +605,7 @@ namespace RiggedScale
         {
             snapper.Reset();
             view.dragNote = "";
+            view.dropPreview = null;
             HideGhost();
         }
 
@@ -619,6 +620,7 @@ namespace RiggedScale
         void SyncPointer()
         {
             view.hoverUid = 0;
+            view.dropPreview = null;
             if (rc.State != DealState.Placement || pause.IsPaused)
             {
                 if (ghost != null && ghost.activeSelf) HideGhost();
@@ -641,10 +643,10 @@ namespace RiggedScale
                 HideGhost();
                 return;
             }
-            Cell3 cell;
-            string reason;
-            bool ok = drag.CanDropAt(col, row, out cell, out reason);
+            bool ok = rc.TryPreviewMove(drag.Uid, col, row, drag.Rotated, drag.WalkDir, out var move, out var reason);
+            Cell3 cell = ok ? move.Cell : new Cell3(col, row, 0);
             if (!ok) view.dragNote = reason ?? "";
+            else if (!drag.Carried && rc.Rush == null) view.dropPreview = move;
             Vec3f pos, size;
             float yaw;
             StagePose.Item(def, cell, drag.Rotated, out pos, out size, out yaw);

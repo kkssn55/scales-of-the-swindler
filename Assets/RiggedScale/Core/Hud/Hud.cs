@@ -93,6 +93,7 @@ namespace RiggedScale.Core
         public int throwUid, throwCol, throwRow;        // 도굴꾼이 고르는 중인 것
         public float throwT;
         public string dragNote = "";                    // 끌고 있는 소품을 지금 자리에 놓을 수 없는 까닭
+        public MovePreview? dropPreview;                // 실제로 고스트가 떠 있는 한 칸만
         public int hoverUid;                            // 배치에서 마우스 밑에 있는 접시 위의 소품 (없으면 0)
 
         public bool debug;                              // 디버그 판을 연다
@@ -335,7 +336,8 @@ namespace RiggedScale.Core
         enum Look { Plain, Gold, Red, Quiet }
 
         /// <summary>단추 하나. 켜져 있고 마우스가 위에 있으면 밝아지고, 누르고 있으면 내려앉는다.</summary>
-        bool Button(float x, float y, float bw, float bh, string label, Look look, HudAct act, bool on = true, string why = "", int a = 0, int b = 0, string id = null, string key = null, float size = 0f)
+        bool Button(float x, float y, float bw, float bh, string label, Look look, HudAct act, bool on = true, string why = "", int a = 0, int b = 0, string id = null, string key = null, float size = 0f,
+            string detail = null, Ink? detailColor = null)
         {
             var hit = new HudHit { x = x, y = y, w = bw, h = bh, act = act, a = a, b = b, id = id, on = on, why = why };
             bool over = hot.Same(hit) && on, down = held.Same(hit) && on;
@@ -356,15 +358,18 @@ namespace RiggedScale.Core
             if (on && look != Look.Quiet) g.Shadow(x, y + 4f, bw, bh, Black.Fade(0.5f), r, 9f);
             g.Box(x, y, bw, bh, top, bottom, r, over ? 2f : 1.5f, line);
             float room = bw - 16f;
+            float cy = y + bh * (detail == null ? .5f : .34f);
+            if (detail != null)
+                g.Text(detail, x + bw * .5f, y + bh * .72f, Fit(detail, room, 21f), detailColor ?? text, HudAlign.Center);
             if (key != null && !v.touch)
             {
                 float kw = Math.Max(24f, HudFonts.Width(HudFont.Sans, key, 13f) + 12f), kx = x + bw - kw - 8f;
-                KeyCap(key, kx, y + bh * 0.5f - 11f, kw, on ? (look == Look.Gold ? Ink.Hex(0x2A1405) : Ivory) : Faint);
+                KeyCap(key, kx, cy - 11f, kw, on ? (look == Look.Gold ? Ink.Hex(0x2A1405) : Ivory) : Faint);
                 room -= kw + 6f;
                 size = Fit(label, room, size);
-                g.Text(label, x + 8f + room * 0.5f, y + bh * 0.5f, size, text, HudAlign.Center);
+                g.Text(label, x + 8f + room * 0.5f, cy, size, text, HudAlign.Center);
             }
-            else g.Text(label, x + bw * 0.5f, y + bh * 0.5f, Fit(label, room, size), text, HudAlign.Center);
+            else g.Text(label, x + bw * 0.5f, cy, Fit(label, room, size), text, HudAlign.Center);
             return over;
         }
 

@@ -164,20 +164,25 @@ namespace RiggedScale.Core
         /// <summary>예약을 거래의 보정값에 적고 프리뷰를 다시 계산한다.</summary>
         void ApplyJobPlan()
         {
-            // 지정한 소품을 접시에서 내렸으면 불도 꺼진다
-            if (burnUid != 0 && !layout.IsPlaced(burnUid)) burnUid = 0;
-            if (throwUid != 0 && (bag.Find(throwUid) == null || layout.IsPlaced(throwUid))) throwUid = 0;
+            Mods = PlanFor(layout);
+            burnUid = Mods.burnUid;
+            throwUid = Mods.throwUid;
+            if (State == DealState.Placement) RecomputePreview();
+        }
+
+        // 시험 배치에서도 불이 꺼지거나 투척이 취소될 때의 무게를 쓴다. 예약 변경은 실제로 놓을 때만 한다.
+        RoundMods PlanFor(PanLayout pan)
+        {
             RoundMods m = Mods;
-            m.burnUid = burnUid;
+            m.burnUid = burnUid != 0 && pan.IsPlaced(burnUid) ? burnUid : 0;
             m.burnSec = rules.burnSec;
             m.burnCoverSec = rules.burnCoverSec;
-            m.throwUid = throwUid;
+            m.throwUid = throwUid != 0 && bag.Find(throwUid) != null && !pan.IsPlaced(throwUid) ? throwUid : 0;
             m.throwCol = throwCol;
             m.throwRow = throwRow;
             m.throwT = throwT;
             m.throwSpeed = rules.throwSpeedMps;
-            Mods = m;
-            if (State == DealState.Placement) RecomputePreview();
+            return m;
         }
     }
 }

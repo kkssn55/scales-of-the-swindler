@@ -69,12 +69,14 @@ namespace RiggedScale.Core
         public int SuspicionPercent(int original) => Action.Kind == BossActionKind.SuspicionPressure
             ? Math.Min(180, original * 130 / 100) : original;
 
+        public const int WatchCost = 10;
+
         public int SuspicionAdded(int raw, int original, ItemTag used)
         {
             int percent = SuspicionPercent(original);
             int modified = raw > 0 && percent != 100 ? Money.CeilPercent(raw, percent) : raw;
             // Watching a tag is a flat +10 exactly once, after the multiplier.
-            return modified + ((used & WatchedTag) != 0 ? 10 : 0);
+            return modified + ((used & WatchedTag) != 0 ? WatchCost : 0);
         }
     }
 

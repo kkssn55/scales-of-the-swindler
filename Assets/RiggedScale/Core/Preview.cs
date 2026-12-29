@@ -2,6 +2,25 @@ using System;
 
 namespace RiggedScale.Core
 {
+    /// <summary>선택한 한 수를 놓은 직후의 상태. 숨은 물리 효과와 보스의 검사 결과는 포함하지 않는다.</summary>
+    public readonly struct MovePreview
+    {
+        public readonly Cell3 Cell;
+        public readonly PreviewResult Preview;
+        public readonly int VisibleBars;
+        public readonly bool RemovedSupport;
+        public readonly ItemTag Tags;
+
+        internal MovePreview(PanLayout pan, PreviewResult preview, bool removedSupport)
+        {
+            Cell = pan.placed[pan.placed.Count - 1].cell;
+            Preview = preview;
+            VisibleBars = pan.VisibleBarCount(false);
+            RemovedSupport = removedSupport;
+            Tags = pan.TagsOnScale();
+        }
+    }
+
     /// <summary>무게중심 프리뷰 (명세 3.5). 정적 평형각만 보여 준다.</summary>
     public struct PreviewResult
     {
