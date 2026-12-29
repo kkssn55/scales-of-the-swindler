@@ -63,3 +63,14 @@ python3 tools/voice.py talk-config --cast Voice/private/cast.json \
 - [담판 경로 검사](../tools/DialogueLab/README.md)로 같은 시드와 조작에서 침묵·약속·부인·변명을 대조한다. [브라우저 입력 검사](../tools/WebQA/README.md)는 한국어 조합과 터치 입력을 확인한다.
 - `-rs-observe -rs-boss-log -rs-voice-log`는 비공개 검토에만 사용한다. `accepted`는 조건 채택, `caption-drawn`은 자막 그리기, `audio-start`는 재생 요청, `audio-progress`는 실제 재생 위치 이동을 뜻한다. 로그만으로는 소리의 내용이나 발음, 음량을 입증할 수 없다.
 - 실제 모델의 변명 이해도와 보스별 말투, 배역의 일관성, 지연과 자막 가독성은 승인된 환경에서 사람이 듣고 본다. 네트워크를 끈 채 파일과 자막으로도 완주한다. [촬영 순서와 AI 사용 문안](06-comon-ai.md)에 시험 대사나 미확인 소재를 실사용으로 기재하지 않는다.
+
+### 음성 재생과 정산 근거 남기기
+
+하나의 캠페인에서 `-rs-boss-log -rs-voice-log`를 켠다. 거래 하나가 끝난 뒤 대꾸하고 보스가 말할 때까지 화면을 열어 둔다. 다음 거래까지 실제로 끝낸 뒤 원본 동영상과 로그를 함께 대조한다. 공개 자료에는 원문 로그와 개인 정보를 넣지 않는다.
+
+```sh
+python3 tools/check_talk_play.py Player.log --terms --audio
+python3 tools/check_talk_play.py Player.log --review
+```
+
+`--terms`는 제시한 조건·수치·감시 대상·금액과 그다음 영수증을 맞춰 본다. `--audio`는 재생이 시작된 뒤 샘플 위치가 실제로 전진하고 자막도 그려졌는지 확인한다. `--review`는 같은 담판에서 두 조건을 모두 만족하고 컴온판과 나비 내장 팩 표식까지 있어야 통과한다. 시험용 연결부나 연습판은 이 검사를 통과하지 못한다. 진단 표식으로 실제 합성 제공자, 출력 장치나 녹음 품질을 증명할 수는 없다.

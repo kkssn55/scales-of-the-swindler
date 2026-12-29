@@ -53,6 +53,16 @@ namespace RiggedScale
         {
             view.bossAvailable = false;
             logBoss = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-boss-log") >= 0;
+            if (logBoss)
+            {
+#if RIGGEDSCALE_BOSS_QA || RIGGEDSCALE_VOICE_QA
+                Debug.Log("TALK-RUN|1|fixture");
+#elif RIGGEDSCALE_COMON_REHEARSAL
+                Debug.Log("TALK-RUN|1|practice");
+#else
+                Debug.Log("TALK-RUN|1|contest");
+#endif
+            }
             if (!fresh || demo) return;
             try
             {
@@ -123,6 +133,7 @@ namespace RiggedScale
             }
             catch (Exception) { talkIme = false; }
             var tag = talk.Snapshot.DominantTag;
+            if (logBoss) TraceContract(); // A manual T can run just before TickTalk.
             BossLog("open|" + talk.Snapshot.BossId + "|" + (Rehearsing ? "practice" : "contest") +
                 "|" + BossVocabulary.Tag(tag) + "|uses=" + talk.Snapshot.Uses(tag) + "|prior=" + talk.Proof);
             PlayFx(FxSound.ClothSwish, false, .84f);
@@ -254,8 +265,28 @@ namespace RiggedScale
             return !talk.Capped;
         }
 
+        int tracedDeal;
+        void TraceContract()
+        {
+            // One opt-in line after the real judge commits. Read the active
+            // contract, including inherited watch, not a recomputed offer.
+            if (!fresh || demo || replaying || rc == null || rc.Rush != null) return;
+            var result = rc.Result;
+            if (result == null) { tracedDeal = 0; return; }
+            if (!result.committed || tracedDeal == rc.DealNumber) return;
+            tracedDeal = rc.DealNumber;
+            var t = rc.Terms;
+            int triggered = t.SuspicionAdded(0,100,result.tags);
+            Debug.Log("TALK-RECEIPT|" + Time.frameCount + "|" + rc.DealNumber + "|" + result.outcome +
+                "|" + t.Action.Type + "|" + t.Action.Magnitude + "|" + BossVocabulary.Tag(t.WatchedTag) +
+                "|watch=" + triggered + "|steps=" + rc.CountdownSteps + "|baseG=" + rc.PromisedGold +
+                "|sleightG=" + result.sleightG + "|paidG=" + result.payoutG +
+                "|risk=" + result.suspicionAfter);
+        }
+
         void TickTalk()
         {
+            if (logBoss) TraceContract();
             if (!talk.Visible)
             {
                 // Don't cut a local verdict recording in half for an automatic invitation.
