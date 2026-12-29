@@ -853,7 +853,7 @@ namespace RiggedScale
 #if RIGGEDSCALE_COMON
             if (talk.Visible)
                 Pose(bossHead.transform, DealerGaze.Parley(rc.boss.id, talk.Mood, (float)(VoiceNow - talkOpened),
-                    talkAnswered == 0 ? -1f : (float)(VoiceNow - talkAnswered), view.reduceMotion || look.Step >= 3));
+                    talkAnswered == 0 ? -1f : (float)(VoiceNow - talkAnswered), view.reduceMotion || look.Step >= 3, TalkLevel));
             else
 #endif
                 Pose(bossHead.transform, DealerGaze.Live(rc, view.atDoor, view.reduceMotion, stageClock));

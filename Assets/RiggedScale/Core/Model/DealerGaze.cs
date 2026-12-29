@@ -37,7 +37,8 @@ namespace RiggedScale.Core
         }
 
 #if RIGGEDSCALE_COMON
-        public static Xform Parley(string boss, string mood, float t, float answerTime, bool still)
+        public static Xform Parley(string boss, string mood, float t, float answerTime, bool still,
+            float voiceLevel = 0f)
         {
             float approach = still ? 1f : V3.Step(0, .45f, t);
             float answer = answerTime < 0 ? 0f : still ? 1f : V3.Step(0, .28f, answerTime);
@@ -48,7 +49,8 @@ namespace RiggedScale.Core
             float tilt = (mood == "suspicious" ? 7f : mood == "mocking" ? -6f : 0f) * answer;
             float breathe = still ? 0f : .65f * V3.Sin(t * 1.9f);
             return Turn(boss, V3.Mix(-12f, -1f, approach) + tilt * .42f,
-                4f + (glare ? 5f : mood == "pleased" ? -3f : 0f) * answer + nod * (glare ? -3f : 4f),
+                4f + (glare ? 5f : mood == "pleased" ? -3f : 0f) * answer + nod * (glare ? -3f : 4f) +
+                    (still ? 0f : voiceLevel * (glare ? -1.5f : 1.1f)),
                 cant + tilt + breathe);
         }
 #endif

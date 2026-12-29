@@ -13,6 +13,30 @@ namespace RiggedScale.Core.Tests
             "\"action\":{\"type\":\"raise_stake\",\"magnitude\":2},\"reason_tag\":\"tag_repeat\"}";
 
         [Test]
+        public void VoiceMeterUsesTheActualPlayheadAndFallsBackToSilence()
+        {
+            const int w = BossSpeech.Window;
+            Assert.Zero(BossSpeech.At(BossSpeech.Measure(null),0));
+            Assert.Zero(BossSpeech.At(BossSpeech.Measure(Array.Empty<float>()),0));
+            var samples = new float[5*w+1];
+            for (int i = w; i < 3*w; i++) samples[i] = i%2 == 0 ? .26f : -.26f;
+            var levels = BossSpeech.Measure(samples);
+            Assert.AreEqual(6,levels.Length);
+            Assert.Zero(BossSpeech.At(levels,-1));
+            Assert.Zero(BossSpeech.At(levels,w-1));
+            Assert.Greater(BossSpeech.At(levels,w),0);
+            Assert.Greater(BossSpeech.At(levels,2*w),levels[1]);
+            Assert.Less(BossSpeech.At(levels,4*w),levels[3]);
+            Assert.Less(BossSpeech.At(levels,5*w),levels[4]);
+            Assert.Zero(BossSpeech.At(levels,6*w));
+            Assert.That(levels,Is.All.InRange(0f,1f));
+            var still = DealerGaze.Parley(Stage2Content.DevilId,"furious",1,1,true,0);
+            Assert.AreEqual(still,DealerGaze.Parley(Stage2Content.DevilId,"furious",1,1,true,1));
+            Assert.AreNotEqual(DealerGaze.Parley(Stage2Content.DevilId,"furious",1,1,false,0),
+                DealerGaze.Parley(Stage2Content.DevilId,"furious",1,1,false,1));
+        }
+
+        [Test]
         public void FirstQuestionChallengesEvidenceBeforeGenericDebt()
         {
             var plain = Fresh();

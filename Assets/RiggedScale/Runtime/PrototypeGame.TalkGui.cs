@@ -69,10 +69,21 @@ namespace RiggedScale
         static void Flood(Rect r, Color ink)
         {
             if (Event.current.type != EventType.Repaint) return;
+            // At 360p one design unit can be less than a pixel. Snap opposite
+            // edges together so a thin rule never disappears down one side.
+            float x = Mathf.Round(r.xMin), y = Mathf.Round(r.yMin);
+            r = Rect.MinMaxRect(x,y,Mathf.Max(x+1f,Mathf.Round(r.xMax)),Mathf.Max(y+1f,Mathf.Round(r.yMax)));
             Color saved = GUI.color;
             GUI.color = ink;
             GUI.DrawTexture(r, Texture2D.whiteTexture);
             GUI.color = saved;
+        }
+
+        void Inset(Rect r, Color edge, Color inside)
+        {
+            float d = Mathf.Max(1f,Mathf.Round(talkScale));
+            Flood(r,edge);
+            Flood(new Rect(r.x+d,r.y+d,r.width-2*d,r.height-2*d),inside);
         }
 
         void PrintTalk(Rect r, string value, float size, Color ink, TextAnchor align = TextAnchor.MiddleLeft,
@@ -123,9 +134,7 @@ namespace RiggedScale
                 if (e.type != EventType.Used) e.Use();
                 return over;
             }
-            Flood(rect, gold || over ? BrassInk : RuleInk);
-            float d = Mathf.Max(1f,talkScale);
-            Flood(new Rect(rect.x+d, rect.y+d, rect.width-2*d, rect.height-2*d),
+            Inset(rect, gold || over ? BrassInk : RuleInk,
                 gold ? over ? PaperInk : BrassInk : over ? DeskInk : NightInk);
             PrintTalk(rect,label,size,gold ? NightInk : PaperInk,TextAnchor.MiddleCenter);
             return false;
@@ -162,7 +171,7 @@ namespace RiggedScale
             var t = rc.NextTerms;
             var r = rc.NextRound;
             var raw = r.requiredBars * r.payoutPerBarG;
-            string watch = t.WatchedTag != ItemTag.None ? BossPledge.Name(t.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost : "";
+            string watch = t.WatchedTag != ItemTag.None ? Tactic(t.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost : "";
             string result;
             switch (t.Action.Kind)
             {
@@ -181,8 +190,15 @@ namespace RiggedScale
             if (watch.Length > 0) result = result.Length > 0 ? result + "\n" + watch : watch;
             if (result.Length == 0) result = "원래 조건 유지";
             if (talk.Promised != ItemTag.None)
-                result += "\n내 약속   ·   " + BossPledge.Name(talk.Promised) + " 없이 거래";
+                result += "\n내 약속   ·   " + Tactic(talk.Promised) + " 없이 거래";
             return result;
+        }
+
+        static string Tactic(ItemTag tag)
+        {
+            string family = BossPledge.Name(tag);
+            string label = ItemText.TagName(tag);
+            return family == label ? family : family + " (" + label + ")";
         }
 
         bool HandleTalkGui(Event e)
@@ -196,13 +212,15 @@ namespace RiggedScale
                 return true;
             }
             if (!TalkAllowed || !talk.Eligible(rc)) return false;
+            bool verdict = rc.State == DealState.CollapseJudge && rc.SinceVerdict >= .45f;
+            if (!verdict && !(rc.ShopOpen && !rc.LootOpen)) return false;
             if (e.type == EventType.KeyDown && e.keyCode == KeyCode.T && !view.mouseDown)
             {
                 e.Use();
                 Defer(BeginTalk);
                 return true;
             }
-            if (rc.State != DealState.CollapseJudge || rc.SinceVerdict < .45f || view.mouseDown) return false;
+            if (!verdict || view.mouseDown) return false;
             LayoutTalk();
             var r = new Rect((Screen.width-186*talkScale)*.5f, Screen.height-61*talkScale,
                 186*talkScale, 48*talkScale);
@@ -260,11 +278,8 @@ namespace RiggedScale
             Color accent = ready && !failed ? talk.Mood == "pleased" || talk.Mood == "calm" ? JadeInk : RiskInk : BrassInk;
             Flood(new Rect(0,0,Screen.width,Screen.height),new Color(0.015f,0f,0f,.09f));
             Flood(Slip(6,7,SlipW,SlipH),new Color(0f,0f,0f,.42f));
-            Flood(Slip(0,0,SlipW,SlipH),NightInk);
+            Inset(Slip(0,0,SlipW,SlipH),RuleInk,NightInk);
             Flood(Slip(0,0,SlipW,3),accent);
-            Flood(Slip(0,3,1,SlipH-3),RuleInk);
-            Flood(Slip(SlipW-1,3,1,SlipH-3),RuleInk);
-            Flood(Slip(0,SlipH-1,SlipW,1),RuleInk);
             Flood(Slip(0,3,3,19),accent);
             Flood(Slip(SlipW-3,3,3,19),accent);
             Flood(Slip(24,56,486,1),RuleInk);
@@ -273,6 +288,15 @@ namespace RiggedScale
                 ready ? "자막" : "컴온  ·  음성 담판";
             PrintTalk(Slip(24,10,274,40),"제" + state.Act + "막    /    거래 " + state.DealIndex + "    /    담판",18,BrassInk);
             PrintTalk(Slip(293,11,217,38),mode,16,QuietInk,TextAnchor.MiddleRight);
+            if (playedTalk && Speaking && !view.reduceMotion && talkScale >= .63f && e.type == EventType.Repaint)
+            {
+                float level = TalkLevel;
+                for (int i = 0; i < 5; i++)
+                {
+                    float bar = 6f + i*4f;
+                    Flood(Slip(353+i*8,30-bar*.5f,5,bar),level > i*.18f ? accent : RuleInk);
+                }
+            }
             PrintTalk(Slip(24,67,300,35),rc.boss.displayName,25,accent,TextAnchor.MiddleLeft,true);
             PrintTalk(Slip(311,68,199,33),ready ? failed ? "연결 끊김" : talk.Capped ? "한도 적용" :
                 Attitude(talk.Mood) : waiting ? "장부 대조 중" : "심문",17,accent,TextAnchor.MiddleRight);
@@ -290,16 +314,15 @@ namespace RiggedScale
             if (writing)
             {
                 string advice = talk.Proof == PledgeProof.Broken ? "약속을 어긴 사정을 둘러대 봐. 이번엔 판돈을 못 올려." :
-                    talk.Proof == PledgeProof.Kept ? state.DealIndex <= 2 ? "약속을 지켰다. 어떤 빚을 믿고 맡길지 설득해 봐." :
+                    talk.Proof == PledgeProof.Kept ? state.DealIndex <= 2 ? "약속을 지켰다. 다음엔 뭘 걸지 배짱을 보여 줘." :
                     "약속을 지켰다. 판돈을 올려 달라고 해 봐." :
-                    BossPledge.Offerable(state) ? "핑계를 대거나 약속해 봐.  “다음엔 " + BossPledge.Name(state.DominantTag) + " 안 쓸게.”" :
+                    BossPledge.Offerable(state) ? "핑계를 대거나 약속해 봐.  “" + BossPledge.Example(state) + "”" :
                     state.DealIndex <= 2 ? "첫 두 거래는 연습이다. 갚을 돈이 없어도 둘러대 봐." :
                     state.DominantTag != ItemTag.None ? "흔적은 남았다. 그럴듯한 핑계로 판돈을 더 걸어 봐." :
                     "허세로 판돈을 올리거나, 시간을 더 달라고 해 봐.";
                 if (BossPledge.From(state,draft).Tag != ItemTag.None) advice = "서약   ·   다음 거래가 끝나면 보스가 이 약속을 확인합니다.";
                 PrintTalk(Slip(24,246,486,35),talkError ?? advice,16,talkError == null ? QuietInk : RiskInk);
-                Flood(Slip(24,286,486,86),talkError == null ? BrassInk : RiskInk);
-                Flood(Slip(25,287,484,84),new Color32(18,11,10,255));
+                Inset(Slip(24,286,486,86),talkError == null ? BrassInk : RiskInk,new Color32(18,11,10,255));
                 if (native == 0)
                 {
                     GUI.SetNextControlName(TalkFieldName);

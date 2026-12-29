@@ -12,6 +12,14 @@ namespace RiggedScale
     {
         readonly BossTalk talk = new BossTalk();
         bool logBoss, talkUndecided, talkAudio, playedTalk;
+#if RIGGEDSCALE_COMON_REHEARSAL
+        static float TalkLevel => 0f;
+#else
+        float[] talkLevels;
+        bool notedPlayhead;
+        float TalkLevel => playedTalk && Speaking && !view.reduceMotion ?
+            BossSpeech.At(talkLevels, dialogueSource.timeSamples) : 0f;
+#endif
         double talkStart, talkOpened, talkAnswered;
         string draft = "", talkError, talkQuote;
         bool talkFocus, talkIme;
@@ -30,7 +38,8 @@ namespace RiggedScale
 #endif
         bool TalkAllowed => view.bossAvailable && (talkUndecided || view.voice.Online) &&
             !replaying && !demo && !view.atDoor && !view.route && !view.coinBook && !view.voicePanel &&
-            !pause.IsPaused && !HoldTime && !CaptureDirector.Film && rc != null && rc.Rush == null;
+            !pause.IsPaused && !HoldTime && !CaptureDirector.Film && rc != null && rc.Rush == null &&
+            (drag == null || !drag.Active);
 
         void ConfigureBoss()
         {
@@ -85,6 +94,10 @@ namespace RiggedScale
             draft = "";
             talkQuote = talkError = null;
             playedTalk = talkAudio = false;
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            talkLevels = null;
+            notedPlayhead = false;
+#endif
             talkStart = talkAnswered = 0;
             talkOpened = VoiceNow;
             talkFocus = true;
@@ -119,6 +132,9 @@ namespace RiggedScale
             RiggedScale_ClearClaim();
 #endif
             BossLog("close|" + talk.Phase);
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            talkLevels = null;
+#endif
             talk.Close();
             talkQuote = talkError = null;
             draft = "";
@@ -218,6 +234,12 @@ namespace RiggedScale
                 return;
             }
 #if !RIGGEDSCALE_COMON_REHEARSAL
+            if (logBoss && playedTalk && !notedPlayhead && Speaking && dialogueSource.timeSamples >= BossSpeech.Window)
+            {
+                // Play() alone is not proof that the mixer advanced.
+                BossLog("audio-progress|" + dialogueSource.timeSamples);
+                notedPlayhead = true;
+            }
             if (bossPost == null) return;
             try
             {
@@ -267,6 +289,7 @@ namespace RiggedScale
                 playedTalk = dialogueSource.isPlaying;
                 if (!playedTalk) { ReleaseDialogue(); return false; }
                 BossLog("audio-start|" + samples.Length + "|" + clip.frequency);
+                talkLevels = BossSpeech.Measure(samples);
                 return true;
             }
             finally { if (dialogueSource.clip != clip && clip != null) Destroy(clip); }

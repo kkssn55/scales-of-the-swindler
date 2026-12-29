@@ -92,7 +92,7 @@ namespace RiggedScale.Core
             bool promise = BossPledge.From(state,claim).Tag != ItemTag.None;
             if (state.DealIndex <= 2)
             {
-                if (prior == PledgeProof.Broken) return Say("벌써 약속을 깨나. 다음엔 대가가 붙어.", "suspicious");
+                if (prior == PledgeProof.Broken) return Say("약속이 싸구려군. 이번만 눈감아 주지.", "suspicious");
                 if (prior == PledgeProof.Kept) return Say("약속은 지켰군. 이제 판돈을 걸어 볼까.", "pleased");
                 if (promise) return Say(Acknowledged[i], "threatening");
                 if (denial) return Say("장부를 다시 봐. 네 손자국이 남았잖아.", "suspicious");
