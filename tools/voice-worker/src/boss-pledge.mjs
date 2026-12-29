@@ -8,6 +8,16 @@ export const families = {
   conceal: ['은폐','가리는수법','숨기는수법'],
 };
 
+// The first line in each family is also a playable example. Keep every variant
+// a promise covering the whole tag. Promising to stop using one prop is narrower.
+export const plainPledges = {
+  ice:['온도에 손 안 댈게','온도 안 바꿀게','온도는 안 건드릴게'],
+  magnet:['자력은 안 쓸게','자력 안 쓸게','자력은 쓰지 않을게'],
+  living:['생물은 안 올릴게','살아 있는 건 안 쓸게','생물 안 넣을게'],
+  hollow:['속 비운 건 안 쓸게','속 빈 건 안 쓸게','속 파낸 건 안 쓸게'],
+  conceal:['아무것도 안 가릴게','아무것도 안 숨길게','안 가릴게','숨기지 않을게'],
+};
+
 export const promiseStarts = ['다음엔','다음에','다음판엔','다음거래엔','다음거래에','다음판에','다음에는'];
 export const promiseEnds = ['안쓸게','안써','안쓸거야','안쓰겠다','안할게','안하겠다','안해','쓰지않을게','쓰지않겠다','하지않을게','하지않겠다'];
 export const particles = ['','은','는','을','를','도'];
@@ -23,6 +33,7 @@ function complete(tag, claim, denial) {
   for (const segment of claim.replaceAll(' ','').split(/[.!…]/u)) {
     for (const pre of leads) {
       if (!segment.startsWith(pre)) continue;
+      if (!denial && plainPledges[tag].some(x=>segment===pre+x.replaceAll(' ',''))) return true;
       for (const word of families[tag]) {
         if (!segment.startsWith(pre+word)) continue;
         const rest = segment.slice(pre.length + word.length);

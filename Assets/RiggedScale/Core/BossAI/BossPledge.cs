@@ -36,6 +36,9 @@ namespace RiggedScale.Core
         public static bool Offerable(BossState state) => state.DealsLeftAct > 0 && state.DealIndex < 19 &&
             state.DominantTag != ItemTag.None;
 
+        public static string Example(BossState state) => !Offerable(state) ? "" :
+            "다음엔 " + TalkWords.PlainPledges[BossMemory.BitIndex(state.DominantTag)][0] + ".";
+
         static bool Matches(ItemTag tag, string claim, bool denial)
         {
             if (string.IsNullOrEmpty(claim) || claim.Length > BossTalk.Limit) return false;
@@ -47,6 +50,9 @@ namespace RiggedScale.Core
             foreach (var start in starts)
             {
                 if (!segment.StartsWith(start,StringComparison.Ordinal)) continue;
+                if (!denial)
+                    foreach (var phrase in TalkWords.PlainPledges[index])
+                        if (segment == start + phrase.Replace(" ","")) return true;
                 foreach (var name in TalkWords.Families[index])
                 {
                     if (!segment.StartsWith(start+name,StringComparison.Ordinal)) continue;

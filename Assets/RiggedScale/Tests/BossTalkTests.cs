@@ -12,6 +12,18 @@ namespace RiggedScale.Core.Tests
         const string Reply = "{\"line_ko\":\"좋아. 판돈을 올리지.\",\"emotion\":\"pleased\"," +
             "\"action\":{\"type\":\"raise_stake\",\"magnitude\":2},\"reason_tag\":\"tag_repeat\"}";
 
+        [Test]
+        public void FirstQuestionChallengesEvidenceBeforeGenericDebt()
+        {
+            var plain = Fresh();
+            Resolve(plain);
+            Assert.That(BossQuestions.For(Read(plain)),Does.Contain("뭘로 갚을"));
+            var known = Fresh();
+            Resolve(known, S2.Ice);
+            Assert.That(BossQuestions.For(Read(known)),Does.Contain("온도"));
+            Assert.That(BossQuestions.For(Read(known)),Does.Not.Contain("얼음"));
+        }
+
         static RunController Third()
         {
             var rc = Fresh();
@@ -170,6 +182,27 @@ namespace RiggedScale.Core.Tests
         }
 
 #if RIGGEDSCALE_COMON_REHEARSAL
+        [TestCase("판돈을 내려 줘.",BossActionKind.LowerStake,1)]
+        [TestCase("판돈을 올리지 마.",BossActionKind.None,0)]
+        [TestCase("돈은 없지만 판돈은 올려 줘.",BossActionKind.RaiseStake,1)]
+        [TestCase("장난치지 마. 판돈을 올리지 말고.",BossActionKind.None,0)]
+        [TestCase("판돈을 올리지만 마.",BossActionKind.None,0)]
+        [TestCase("시간을 줄여 줘.",BossActionKind.ShortenCountdown,1)]
+        [TestCase("시간을 좀 더 줘.",BossActionKind.ExtendCountdown,1)]
+        [TestCase("판돈만 올려.",BossActionKind.RaiseStake,1)]
+        [TestCase("얼음은 내 화물 때문이야. 판돈을 올려.",BossActionKind.RaiseStake,2)]
+        [TestCase("열 번을 다시 해도 돼. 판돈 올려.",BossActionKind.RaiseStake,1)]
+        [TestCase("판돈을 올려줘. 아니, 낮춰 줘.",BossActionKind.None,0)]
+        [TestCase("시간이 얼마나 남았지?",BossActionKind.None,0)]
+        public void RehearsalDistinguishesRequestsFromNegationsAndIncidentalSyllables(
+            string line, BossActionKind kind, int amount)
+        {
+            var state = Read(Third());
+            Assert.True(BossDecision.TryRead(BossRehearsal.Answer(state,line),false,out var reply));
+            Assert.AreEqual(kind,reply.Proposal.Kind);
+            Assert.AreEqual(amount,reply.Proposal.Magnitude);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void OneExplicitPromiseSurvivesOnlyTheNextDealWithThisOpponent(bool broken)
@@ -204,6 +237,9 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(ItemTag.None,BossPledge.From(s,"다음엔 온도 조작 안 할게?").Tag);
             Assert.AreEqual(ItemTag.None,BossPledge.From(s,"다음엔 얼음은 안 쓸게.").Tag);
             Assert.AreEqual(ItemTag.IceHeat,BossPledge.From(s,"다음엔 온도 조작 안 할게.").Tag);
+            Assert.AreEqual(ItemTag.IceHeat,BossPledge.From(s,BossPledge.Example(s)).Tag);
+            Assert.AreEqual(ItemTag.IceHeat,BossPledge.From(s,"두고 봐. 다음엔 온도에 손 안 댈게.").Tag);
+            Assert.AreEqual(ItemTag.None,BossPledge.From(s,"다음엔 온도에 손 안 댈게?").Tag);
         }
 
         [Test]

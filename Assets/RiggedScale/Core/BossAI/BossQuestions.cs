@@ -10,7 +10,7 @@ namespace RiggedScale.Core
                 "쇠가 제멋대로 붙더군. 그 힘은 어디서 났지?",
                 "네 금은 숨도 쉬나 보지. 무슨 조화야?",
                 "속을 비웠군. 빈자리엔 네 신용을 채울까?",
-                "내 눈을 가리려 들었지. 뭘 숨겼나?",
+                "금 거래에 내 눈은 왜 가려? 뭘 숨겼지?",
                 "거래가 줄줄이 깨지는데 뭘 믿고 더 빌려 주지?",
                 "같은 장부를 또 쓰게 됐군. 무슨 짓을 한 거야?",
                 "손이 제법 빠르더군. 어디서 배운 솜씨지?",
@@ -27,7 +27,7 @@ namespace RiggedScale.Core
             },
             new[] {
                 "짐의 온도까지 손댔군. 대체 뭘 실었지?",
-                "나침반이 돌던데. 누구의 항로를 틀 셈이지?",
+                "쇠가 끌려가던데. 누구의 항로를 틀 셈이지?",
                 "살아 있는 짐은 운임이 달라. 정체부터 밝혀.",
                 "속을 비워서 뭘 실어 날랐지?",
                 "세관도 아닌데 뭘 숨기지? 화주가 누구냐?",
@@ -65,7 +65,7 @@ namespace RiggedScale.Core
             if (s.Act < 1 || s.Act > Lines.Length) return "";
             if (proof == PledgeProof.Kept) return Kept[s.Act-1];
             if (proof == PledgeProof.Broken) return Broken[s.Act-1];
-            if (s.DealIndex == 1) return "내 돈은 어디서 갚을 셈이지? 날 한번 납득시켜 봐.";
+            if (s.DealIndex == 1 && s.DominantTag == ItemTag.None) return "첫 이자부터 밀리면 손가락으로 받아. 뭘로 갚을 거지?";
             int n = s.StreakCollapse >= 2 ? 5 : s.RewindUsesRun > 0 ? 6 : 7;
             for (int i = 0; i < 5; i++)
                 if (s.DominantTag == (ItemTag)(1 << i)) { n = i; break; }
@@ -81,6 +81,13 @@ namespace RiggedScale.Core
             new[] { "생물", "살아있는것" },
             new[] { "속비우기", "속파내기", "속을비우는수법" },
             new[] { "은폐", "가리는수법", "숨기는수법" },
+        };
+        internal static readonly string[][] PlainPledges = {
+            new[] { "온도에 손 안 댈게", "온도 안 바꿀게", "온도는 안 건드릴게" },
+            new[] { "자력은 안 쓸게", "자력 안 쓸게", "자력은 쓰지 않을게" },
+            new[] { "생물은 안 올릴게", "살아 있는 건 안 쓸게", "생물 안 넣을게" },
+            new[] { "속 비운 건 안 쓸게", "속 빈 건 안 쓸게", "속 파낸 건 안 쓸게" },
+            new[] { "아무것도 안 가릴게", "아무것도 안 숨길게", "안 가릴게", "숨기지 않을게" },
         };
         internal static readonly string[] Particles = new[] { "", "은", "는", "을", "를", "도" };
         internal static readonly string[] PromiseStarts = new[] { "다음엔", "다음에", "다음판엔", "다음거래엔", "다음거래에", "다음판에", "다음에는" };

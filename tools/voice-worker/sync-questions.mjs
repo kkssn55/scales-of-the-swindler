@@ -12,6 +12,9 @@ const vocab = [
   '        internal static readonly string[][] Families = {',
   ...tags.slice(0,5).map(tag=>'            ' + array(pledge.families[tag])+','),
   '        };',
+  '        internal static readonly string[][] PlainPledges = {',
+  ...tags.slice(0,5).map(tag=>'            ' + array(pledge.plainPledges[tag])+','),
+  '        };',
   ...words.map(key=>'        internal static readonly string[] '+key[0].toUpperCase()+ key.slice(1)+' = '+array(pledge[key])+';'),
   '    }',
 ];
@@ -33,7 +36,7 @@ const file = [
   '            if (s.Act < 1 || s.Act > Lines.Length) return "";',
   '            if (proof == PledgeProof.Kept) return Kept[s.Act-1];',
   '            if (proof == PledgeProof.Broken) return Broken[s.Act-1];',
-  '            if (s.DealIndex == 1) return '+JSON.stringify(questions[0].opening)+';',
+  '            if (s.DealIndex == 1 && s.DominantTag == ItemTag.None) return '+JSON.stringify(questions[0].opening)+';',
   '            int n = s.StreakCollapse >= 2 ? 5 : s.RewindUsesRun > 0 ? 6 : 7;',
   '            for (int i = 0; i < 5; i++)',
   '                if (s.DominantTag == (ItemTag)(1 << i)) { n = i; break; }',

@@ -28,6 +28,27 @@ namespace RiggedScale.Core
             "네 맹세만큼 판돈을 키워 주마.",
             "그 목숨값이면 되겠네. 판돈을 올리자."
         };
+        static readonly string[] Acknowledged = {
+            "다음 장부에서 그 흔적이 없어야 할 거야.",
+            "그 울림이 다시 들리면 알겠지.",
+            "다음 짐을 열어 보면 알겠군.",
+            "그 맹세를 제단 앞에 새겨라.",
+            "그 말도 네 계약서에 새길게."
+        };
+        static readonly string[] Broken = {
+            "부도난 약속도 빚이야. 더 의심스럽군.",
+            "맹세와 울림이 다르구나. 경계하마.",
+            "빈말을 실어 왔나. 똑똑히 보겠다.",
+            "맹세가 깨졌다. 더욱 엄하게 심판하마.",
+            "깨진 약속도 내 거야. 지켜볼게."
+        };
+        static readonly string[] Kept = {
+            "말은 지켰군. 돈도 지켜 봐.",
+            "들리는 대로 믿어 주마.",
+            "약속은 지켰군. 배에 올라.",
+            "그 맹세를 받아 두겠다.",
+            "네가 약속을 지키니 더 궁금하네."
+        };
 
         static string Say(string text, string mood, string action = "none", int n = 0) =>
             "{\"line_ko\":\"" + text + "\",\"emotion\":\"" + mood +
@@ -37,11 +58,14 @@ namespace RiggedScale.Core
         {
             switch (tag)
             {
-                case ItemTag.IceHeat: return s.Contains("얼음") || s.Contains("열") || s.Contains("ice");
-                case ItemTag.Magnetic: return s.Contains("자석") || s.Contains("magnet");
-                case ItemTag.Conceal: return s.Contains("천") || s.Contains("덮개") || s.Contains("cloth");
-                case ItemTag.Hollow: return s.Contains("빈") || s.Contains("파내") || s.Contains("hollow");
-                case ItemTag.Living: return s.Contains("생물") || s.Contains("쥐") || s.Contains("rat");
+                case ItemTag.IceHeat: return s.Contains("얼음") || s.Contains("열기") || s.Contains("가열") ||
+                    s.Contains("화약") || s.Contains("냉기") || s.Contains("온도");
+                case ItemTag.Magnetic: return s.Contains("자석") || s.Contains("자력") || s.Contains("나침반");
+                case ItemTag.Conceal: return s.Contains("천을") || s.Contains("천은") || s.Contains("덮") ||
+                    s.Contains("연막") || s.Contains("가리") || s.Contains("숨기");
+                case ItemTag.Hollow: return s.Contains("속빈") || s.Contains("속비") || s.Contains("파내") ||
+                    s.Contains("파낸") || s.Contains("속을");
+                case ItemTag.Living: return s.Contains("생물") || s.Contains("쥐") || s.Contains("살아있");
                 default: return false;
             }
         }
@@ -51,8 +75,17 @@ namespace RiggedScale.Core
             if (BossTalk.Check(claim) != TalkInput.Ready || state.Act < 1 || state.Act > 5) return null;
             int i = state.Act-1;
             string s = claim.Replace(" ", "").ToLowerInvariant();
-            bool stakes = s.Contains("판돈") || s.Contains("더걸") || s.Contains("두배") ||
-                s.Contains("목숨을걸") || s.Contains("stake") || s.Contains("double");
+            bool mention = s.Contains("판돈") || s.Contains("금액") || s.Contains("몫") || s.Contains("stake");
+            bool stakes = s.Contains("더걸") || s.Contains("두배") || s.Contains("배로") ||
+                s.Contains("목숨을걸") || s.Contains("double") || s.Contains("raisethestake") ||
+                (mention && (s.Contains("올") || s.Contains("걸") || s.Contains("높") || s.Contains("키워")));
+            bool smaller = s.Contains("낮춰") || s.Contains("내려") || s.Contains("깎아") ||
+                s.Contains("줄여") || s.Contains("lower");
+            bool time = s.Contains("시간") || s.Contains("time");
+            bool hurry = s.Contains("서둘") || s.Contains("빠르") || s.Contains("빨리") || s.Contains("단축");
+            bool refuse = s.Replace("지만", "").Contains("지마") || s.Contains("지만마") ||
+                s.Contains("지만말") || s.Contains("지말") || s.Contains("안돼") ||
+                s.Contains("지않") || s.Contains("못해") || s.Contains("싫어") || s.Contains("don't");
             bool denial = BossPledge.Denies(state,claim);
             bool seen = Mentions(state.DominantTag, s) || (state.DominantTag != ItemTag.None &&
                 s.Contains(BossPledge.Name(state.DominantTag).Replace(" ","")));
@@ -61,30 +94,35 @@ namespace RiggedScale.Core
             {
                 if (prior == PledgeProof.Broken) return Say("벌써 약속을 깨나. 다음엔 대가가 붙어.", "suspicious");
                 if (prior == PledgeProof.Kept) return Say("약속은 지켰군. 이제 판돈을 걸어 볼까.", "pleased");
-                if (promise) return Say("다음 장부에서 그 흔적이 없어야 할 거야.", "threatening");
+                if (promise) return Say(Acknowledged[i], "threatening");
                 if (denial) return Say("장부를 다시 봐. 네 손자국이 남았잖아.", "suspicious");
-                if (stakes) return Say("서두르지 마. 세 번째부터 판돈을 걸지.", "mocking");
+                if (stakes && !refuse) return Say("서두르지 마. 세 번째부터 판돈을 걸지.", "mocking");
+                if (seen && state.DominantTag == ItemTag.Conceal)
+                    return Say("가릴 건 네 빚이지, 내 눈이 아니야.", "mocking");
                 if (s.Contains("갚") || s.Contains("팔") || s.Contains("돈"))
                     return Say("그 약속 장부에 적어 두지. 이자도 같이.", "calm");
                 return Say(QuestionsBack[i], "suspicious");
             }
             if (prior == PledgeProof.Broken)
-                return Say("네 약속은 어디 갔지? 의심만 커졌군.", "furious", "suspicion_pressure", 1);
+                return Say(Broken[i], "furious", "suspicion_pressure", 1);
             if (denial)
             {
                 if (state.DealsLeftAct > 0) return Say(Called[i], "suspicious", "watch_tag", 1);
                 return Say("장부에 남았다. 의심만 더 커지는군.", "furious", "suspicion_pressure", 1);
             }
-            if (promise) return Say("그렇다면 다음 장부가 증인이 되겠군.", "suspicious");
+            if (promise) return Say(Acknowledged[i], "suspicious");
+            // The rehearsal is deliberately conservative with negation and mixed asks.
+            if (refuse || (stakes && smaller) || (time && mention)) return Say(QuestionsBack[i], "suspicious");
             if (prior == PledgeProof.Kept && !stakes)
-                return Say("이번엔 약속을 지켰군. 기억해 두지.", "pleased");
+                return Say(Kept[i], "pleased");
             if (state.StreakCollapse >= 2 && (s.Contains("기회") || s.Contains("살려") || s.Contains("자비")))
                 return Say("바닥까지 갔구나. 이번만 눈감아 주지.", "calm", "mercy", 1);
-            if (s.Contains("시간") || s.Contains("천천히") || s.Contains("time"))
-                return Say("여유를 주지. 대신 네 몫은 줄어들 거야.", "calm", "extend_countdown", 1);
-            if (s.Contains("서둘") || s.Contains("빠르") || s.Contains("빨리"))
+            if (hurry || (time && smaller))
                 return Say("그럼 손이 얼마나 빠른지 볼까.", "mocking", "shorten_countdown", 1);
-            if (s.Contains("낮춰") || s.Contains("깎아") || s.Contains("줄여"))
+            if (s.Contains("천천히") || (time && (s.Contains("줘") || s.Contains("늘") || s.Contains("더") ||
+                s.Contains("연장") || s.Contains("moretime"))))
+                return Say("여유를 주지. 대신 네 몫은 줄어들 거야.", "calm", "extend_countdown", 1);
+            if (mention && smaller)
                 return Say("소심하기는. 판돈을 덜어 주지.", "mocking", "lower_stake", 1);
             if (stakes)
                 return Say(Raised[i], "pleased", "raise_stake", seen && !denial ? 2 : 1);

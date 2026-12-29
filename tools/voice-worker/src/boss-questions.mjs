@@ -1,12 +1,12 @@
 // Player sees this exact line in the Unity panel. Generate the client mirror with sync-questions.mjs.
 export const questions = [
   {
-    opening:'내 돈은 어디서 갚을 셈이지? 날 한번 납득시켜 봐.',
+    opening:'첫 이자부터 밀리면 손가락으로 받아. 뭘로 갚을 거지?',
     ice:'금의 온도까지 손댔군. 내 이자도 녹일 셈인가?',
     magnet:'쇠가 제멋대로 붙더군. 그 힘은 어디서 났지?',
     living:'네 금은 숨도 쉬나 보지. 무슨 조화야?',
     hollow:'속을 비웠군. 빈자리엔 네 신용을 채울까?',
-    conceal:'내 눈을 가리려 들었지. 뭘 숨겼나?',
+    conceal:'금 거래에 내 눈은 왜 가려? 뭘 숨겼지?',
     rewind:'같은 장부를 또 쓰게 됐군. 무슨 짓을 한 거야?',
     collapse:'거래가 줄줄이 깨지는데 뭘 믿고 더 빌려 주지?',
     none:'손이 제법 빠르더군. 어디서 배운 솜씨지?',
@@ -23,7 +23,7 @@ export const questions = [
   },
   {
     ice:'짐의 온도까지 손댔군. 대체 뭘 실었지?',
-    magnet:'나침반이 돌던데. 누구의 항로를 틀 셈이지?',
+    magnet:'쇠가 끌려가던데. 누구의 항로를 틀 셈이지?',
     living:'살아 있는 짐은 운임이 달라. 정체부터 밝혀.',
     hollow:'속을 비워서 뭘 실어 날랐지?',
     conceal:'세관도 아닌데 뭘 숨기지? 화주가 누구냐?',
@@ -64,7 +64,7 @@ export const retorts = [
 
 export function questionFor(s, proof) {
   if (proof === 'kept' || proof === 'broken') return retorts[s.act-1][proof];
-  const key = s.deal_index === 1 ? 'opening' : s.dominant_tag !== 'none' ? s.dominant_tag :
+  const key = s.dominant_tag !== 'none' ? s.dominant_tag : s.deal_index === 1 ? 'opening' :
     s.streak_collapse >= 2 ? 'collapse' : s.rewind_uses_run ? 'rewind' : 'none';
   return questions[s.act-1][key];
 }

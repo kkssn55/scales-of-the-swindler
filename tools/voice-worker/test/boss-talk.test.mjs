@@ -156,6 +156,19 @@ test('a pledge never crosses a boss, a skipped deal, a restart or an impossible 
     assert.equal(pledgeOf({...state,...change},'다음엔 자성을 안 쓸게.'),null);
 });
 
+test('each conversational pledge example maps to one category and never binds a question',async()=>{
+  const {plainPledges,pledgeOf}=await import('../src/boss-pledge.mjs');
+  for (const [tag,lines] of Object.entries(plainPledges)) {
+    const subject={...state,dominant_tag:tag,tag_uses_act:{[tag]:1}};
+    for (const text of lines) {
+      const offer='두고 봐. 다음엔 '+text;
+      assert.equal(pledgeOf(subject,offer+'.'),tag);
+      assert.equal(pledgeOf(subject,offer+'?'),null);
+      assert.equal(pledgeOf(subject,offer+'라고 하라고.'),null);
+    }
+  }
+});
+
 test('25 paired claims cross the actual local Worker and provider boundary for all five speakers', async()=>{
   const {reviewTurns} = await import('../simulate-talk.mjs');
   const rows=await reviewTurns();
