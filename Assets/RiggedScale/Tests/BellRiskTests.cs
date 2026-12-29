@@ -26,6 +26,136 @@ namespace RiggedScale.Core.Tests
             rc.Tick(.9f);
         }
 
+        static void ReturnToPan(RunController rc)
+        {
+            Assert.True(rc.RingBell(out var why), why);
+            rc.RequestRewind();
+            S2.TickUntil(rc, () => rc.State == DealState.Placement, 3f);
+            rc.Tick(.9f);
+        }
+
+        [TestCase(25, 85)]
+        [TestCase(48, 100)]
+        public void DevilRewindCanTurnALevelPanIntoCertainArrest(int start, int expected)
+        {
+            var rc = Fresh();
+            rc.DebugJumpToAct(4);
+            Resolve(rc, S2.Ice);
+            Next(rc);
+            Ready(rc, S2.Ice);
+            rc.DebugSetSuspicion(start);
+            Assert.AreEqual(45, rc.RiskAtBell.RepeatCost);
+            Assert.AreEqual(start + 45, rc.RiskAtBell.Minimum);
+            ReturnToPan(rc);
+            Assert.AreEqual(start, rc.Suspicion, "Rewind cost must not be booked before the verdict.");
+            Assert.AreEqual(expected, rc.RiskAtBell.Minimum);
+            Assert.AreEqual(100, rc.RiskAtBell.IfUnlevel);
+            foreach (var size in HudLint.Sizes.Concat(new[] { new[] { 568, 320 }, new[] { 800, 600 } }))
+            {
+                var bad = HudLint.Look(rc, size, (v, _) => v.lockLevel = LockOn.Locked, 1f, out var hud, out _);
+                Assert.IsEmpty(bad, string.Join("\n", bad));
+                Assert.True(hud.g.hits.Single(h => h.act == HudAct.Bell).on);
+                var text = hud.g.draws.Select(d => d.text).Where(t => t != null).ToArray();
+                CollectionAssert.Contains(text, "되감기 사용   ·   의심 +15");
+                Assert.False(text.Any(t => t.Contains("되감기를 쓰면")));
+                Assert.AreEqual(expected == 100, text.Contains("의심 100%  ·  적발"));
+                Assert.AreEqual(expected < 100, text.Contains("기울기 실패 시 적발"));
+            }
+            var r = S2.RingAndResolve(rc);
+            Assert.AreEqual(DealOutcome.Success, r.outcome);
+            Assert.AreEqual(60, r.suspicionAdded);
+            Assert.AreEqual(expected, r.suspicionAfter);
+            Assert.AreEqual(expected == 100, r.busted);
+        }
+
+        [TestCase(true, false, 70)]
+        [TestCase(false, true, 72)]
+        [TestCase(false, false, 60)]
+        public void TwoRewindsChargeOnceWithAWatchOrPressure(bool watch, bool pressure, int cost)
+        {
+            var rc = Fresh();
+            rc.rules.rewindsPerRound = 2;
+            rc.DebugJumpToAct(4);
+            Resolve(rc, S2.Ice);
+            if (watch || pressure)
+                Assert.True(rc.TryOfferBossAction(17, new BossAction(watch ? BossActionKind.WatchTag
+                    : BossActionKind.SuspicionPressure), out _));
+            Next(rc);
+            Ready(rc, S2.Ice);
+            rc.DebugSetSuspicion(0);
+            Assert.AreEqual(2, rc.RewindLeft);
+            Assert.AreEqual(pressure ? 18 : 15, ItemText.NextRewindCost(rc));
+            for (int i = 1; i >= 0; i--)
+            {
+                ReturnToPan(rc);
+                Assert.AreEqual(i, rc.RewindLeft);
+                Assert.Zero(ItemText.NextRewindCost(rc));
+                Assert.AreEqual(pressure ? 18 : 15, rc.RiskAtBell.RewindCost);
+                Assert.AreEqual(cost, rc.RiskAtBell.Minimum);
+                Assert.AreEqual(watch ? 10 : 0, rc.RiskAtBell.WatchCost);
+            }
+            Assert.AreEqual(pressure ? 27 : 23, ItemText.ForfeitCost(rc));
+            Assert.AreEqual(cost, S2.RingAndResolve(rc).suspicionAdded);
+        }
+
+        [Test]
+        public void FailureRewindExplainsTheChargeEvenWithoutARepeatedTrick()
+        {
+            var rc = Fresh();
+            rc.DebugJumpToAct(4);
+            rc.SetSolver(new ScriptedSolver { script = _ => 5f });
+            Ready(rc, null);
+            rc.DebugSetSuspicion(10);
+            Assert.Zero(rc.RiskAtBell.RepeatCost);
+            int onFailure = rc.RiskAtBell.IfUnlevel;
+            Assert.True(rc.RingBell(out var why), why);
+            S2.TickUntil(rc, () => rc.Phase == CountdownPhase.Running);
+            foreach (var size in HudLint.Sizes)
+            {
+                Assert.IsEmpty(HudLint.Look(rc, size, null, 1f, out var hud, out _));
+                Assert.True(hud.g.draws.Any(d => d.text == "남은 1번  ·  의심 +15"));
+            }
+            S2.TickUntil(rc, () => rc.State == DealState.CollapseJudge);
+            Assert.True(rc.CanRewind);
+            rc.Tick(.6f);
+            foreach (var size in HudLint.Sizes)
+            {
+                Assert.IsEmpty(HudLint.Look(rc, size, null, 1f, out var hud, out _));
+                Assert.True(hud.g.draws.Any(d => d.text != null && d.text.Contains("되감으면 의심")));
+            }
+            rc.RequestRewind();
+            S2.TickUntil(rc, () => rc.State == DealState.Placement);
+            Assert.AreEqual(25, rc.RiskAtBell.Minimum);
+            Assert.AreEqual(onFailure + 15, rc.RiskAtBell.IfUnlevel);
+            Assert.AreEqual(10, rc.Suspicion);
+            var result = S2.RingAndResolve(rc);
+            Assert.AreEqual(DealOutcome.Unlevel, result.outcome);
+            Assert.AreEqual(onFailure + 15, result.suspicionAfter);
+        }
+
+        [Test]
+        public void CombinedCostRoundsOnceAndAnOrdinaryBossDoesNotChargeForRewind()
+        {
+            var rc = Fresh();
+            Ready(rc, null);
+            ReturnToPan(rc);
+            Assert.Zero(rc.RiskAtBell.RewindCost);
+            Assert.Zero(rc.RiskAtBell.Minimum);
+
+            rc = Fresh();
+            rc.DebugJumpToAct(4);
+            Resolve(rc, S2.Ice);
+            Next(rc);
+            Ready(rc, S2.Ice);
+            rc.boss.lv1SuspicionAdd = rc.boss.rewindAdd = 1;
+            rc.DebugSetSuspicion(0);
+            ReturnToPan(rc);
+            Assert.AreEqual(2, rc.RiskAtBell.RepeatCost);
+            Assert.AreEqual(1, rc.RiskAtBell.RewindCost);
+            Assert.AreEqual(3, rc.RiskAtBell.Minimum);
+            Assert.AreEqual(3, S2.RingAndResolve(rc).suspicionAdded);
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void MultipleMatchingTagsChargeOnceAndTheWatchIsFlatAfterRounding(bool miss)

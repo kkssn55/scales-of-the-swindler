@@ -174,7 +174,10 @@ namespace RiggedScale.Core
                 g.Straight();
                 g.Ring(bx - 40f, by + 42f, 26f, 26f, Black.Fade(0.6f));
                 g.Ring(bx - 40f, by + 42f, 26f, 7f, Ink.Mix(Red, Ice, left), 0f, 360f * left);
-                Caption("다시 놓을 수 있다. 남은 되감기 *" + rc.RewindLeft + "번*", w * 0.5f, by + 112f, 21f);
+                int cost = ItemText.NextRewindCost(rc);
+                string hint = cost > 0 ? "되감으면 의심 *+" + cost + "*  ·  남은 기회 *" + rc.RewindLeft + "번*"
+                    : "다시 놓을 수 있다. 남은 되감기 *" + rc.RewindLeft + "번*";
+                Caption(hint, w * 0.5f, by + 112f, 21f);
                 Button(w - Edge - 190f, h - 60f, 190f, 42f, "그냥 넘어간다", Look.Quiet, HudAct.Confirm, key: "Enter", size: 16f);
             }
             else Next(x, false);

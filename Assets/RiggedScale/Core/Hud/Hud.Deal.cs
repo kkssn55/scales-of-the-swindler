@@ -302,6 +302,12 @@ namespace RiggedScale.Core
                 notes.Add(ItemText.TagName(risk.Watched) + " 감시 발동   ·   의심 +" + risk.WatchCost);
                 special++;
             }
+            if (risk.RewindCost > 0)
+            {
+                notes.Add("되감기 사용   ·   의심 +" + risk.RewindCost);
+                special++;
+            }
+            int charges = special;
             if (counter.Length > 0) { notes.Add(ItemText.Counter(rc.ActiveCounter) + "  " + counter); special++; }
             if (env.Length > 0) { notes.Add(env); special++; }
             if (rc.Terms.Changed)
@@ -311,9 +317,8 @@ namespace RiggedScale.Core
                 if (rc.Terms.WatchedTag != ItemTag.None && risk.WatchCost == 0) { notes.Add(WatchClause()); special++; }
             }
             ItemText.BossNotes(rc, notes, pressureShown: rc.Terms.Action.Kind == BossActionKind.SuspicionPressure,
-                repeatShown: risk.RepeatCost > 0);
+                repeatShown: risk.RepeatCost > 0, rewindShown: risk.RewindCost > 0);
             if (rc.CashDiscardedG > 0) { notes.Insert(special, "가방이 넘쳐 " + Money(rc.CashDiscardedG) + "를 버렸다"); special++; }
-            int charges = (risk.RepeatCost > 0 ? 1 : 0) + (risk.WatchCost > 0 ? 1 : 0);
             for (int i = 0; i < notes.Count; i++)
             {
                 float k = V3.Step(0.05f * i, 0.05f * i + 0.22f, t), was = g.Alpha(k);
@@ -444,7 +449,7 @@ namespace RiggedScale.Core
             bool ready = can && !caught && v.lockLevel >= LockOn.Locked;
             string caution = !can ? null : caught ? "의심 100%  ·  적발"
                 : risk.IfUnlevel >= 100 ? "기울기 실패 시 적발"
-                : risk.WatchCost + risk.RepeatCost > 0 ? "의심 최소 " + risk.Minimum + "%" : null;
+                : risk.WatchCost + risk.RepeatCost + risk.RewindCost > 0 ? "의심 최소 " + risk.Minimum + "%" : null;
             float beat = ready ? 0.5f + 0.5f * V3.Sin(v.clock * 7f) : 0f;
             if (ready) g.Glow(x + bw * 0.5f, y + 46f, bw * 0.72f, 86f, Gold.Fade(0.22f + 0.30f * beat));
             if (ready) g.Bend(1f + 0.02f * beat, 0f, x + bw * 0.5f, y + 44f);
@@ -640,7 +645,10 @@ namespace RiggedScale.Core
             if (urgent) { g.Glow(x + bw * 0.5f, y + 36f, bw * 0.75f, 80f, Ice.Fade(0.25f + 0.35f * beat)); g.Bend(1f + 0.035f * beat, 0f, x + bw * 0.5f, y + 36f); }
             Button(x, y, bw, 72f, "◀◀ 되감기", urgent ? Look.Red : Look.Plain, HudAct.Rewind, key: "R", size: 27f);
             g.Straight();
-            g.Text("남은 되감기 " + rc.RewindLeft + "번", x + bw * 0.5f, y + 90f, 15f, Muted, Muted, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.85f), 0f);
+            int cost = ItemText.NextRewindCost(rc);
+            string hint = cost > 0 ? "남은 " + rc.RewindLeft + "번  ·  의심 +" + cost : "남은 되감기 " + rc.RewindLeft + "번";
+            Ink tint = cost > 0 ? Warn : Muted;
+            g.Text(hint, x + bw * 0.5f, y + 90f, 15f, tint, tint, HudAlign.Center, HudFont.Sans, 2.5f, Black.Fade(0.85f), 0f);
         }
     }
 }

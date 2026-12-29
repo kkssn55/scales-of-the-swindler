@@ -1076,10 +1076,10 @@ namespace RiggedScale.Core
                 }
             }
             if (r.thrown) added += ThrowSuspicionAdd;              // 도굴꾼: 투척 1회에 +10, 맹인 감정사는 +20
-            if (boss.rewindAdd > 0 && RewindLeft < RewindsThisDeal)
+            if (PendingRewindAdd > 0)
             {
                 r.rewindPenalty = true;
-                added += boss.rewindAdd;
+                added += PendingRewindAdd;
             }
             added = Terms.SuspicionAdded(added, boss.suspicionMulPercent, r.tags);
 

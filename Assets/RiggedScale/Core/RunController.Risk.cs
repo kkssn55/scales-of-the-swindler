@@ -9,7 +9,7 @@ namespace RiggedScale.Core
     public readonly struct BellRisk
     {
         public readonly ItemTag Repeated, Watched;
-        public readonly int RepeatCost, WatchCost, Minimum, IfUnlevel;
+        public readonly int RepeatCost, RewindCost, WatchCost, Minimum, IfUnlevel;
 
         internal BellRisk(RunController rc, ItemTag used, ItemTag repeated)
         {
@@ -19,18 +19,24 @@ namespace RiggedScale.Core
             int scale = rc.boss.suspicionMulPercent;
             var terms = rc.Terms;
             RepeatCost = terms.SuspicionAdded(repeat, scale, ItemTag.None);
+            // The judge rounds the combined charge once. Rewinding more than once
+            // in one trade never incurs a second charge.
+            int fixedRaw = repeat + rc.PendingRewindAdd;
+            RewindCost = terms.SuspicionAdded(fixedRaw, scale, ItemTag.None) - RepeatCost;
             WatchCost = terms.SuspicionAdded(0, scale, used);
             // A completed burn can erase the old meter. A void before the burn
             // may cost more. Apply rounding once to the same full raw sum as the judge.
             int previous = rc.BurnPlanned ? 0 : rc.Suspicion;
-            Minimum = Math.Min(100, previous + RepeatCost + WatchCost);
-            IfUnlevel = Math.Min(100, previous + terms.SuspicionAdded(repeat + rc.FailAddNow(false), scale, used));
+            Minimum = Math.Min(100, previous + RepeatCost + RewindCost + WatchCost);
+            IfUnlevel = Math.Min(100, previous + terms.SuspicionAdded(fixedRaw + rc.FailAddNow(false), scale, used));
         }
     }
 
     public sealed partial class RunController
     {
         ItemTag RepeatedTags(ItemTag used) => used & memory.lastRoundTags;
+
+        internal int PendingRewindAdd => RewindLeft < RewindsThisDeal && boss.rewindAdd > 0 ? boss.rewindAdd : 0;
 
         public BellRisk RiskAtBell
         {
