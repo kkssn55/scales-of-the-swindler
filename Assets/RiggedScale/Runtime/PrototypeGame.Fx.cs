@@ -235,6 +235,9 @@ namespace RiggedScale
         void OnDestroy()
         {
             EndVoices();
+#if RIGGEDSCALE_COMON && UNITY_STANDALONE_WIN
+            if (talkSkin != null) Destroy(talkSkin);
+#endif
             // 식으로 만든 텍스처와 소리는 장면에 속하지 않으므로 직접 치운다. 빌려 쓴 카메라는 제자리로 돌린다
             if (gunSound != null) Destroy(gunSound);
             if (chainSound != null) Destroy(chainSound);

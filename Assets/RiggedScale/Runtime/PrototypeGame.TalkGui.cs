@@ -19,6 +19,9 @@ namespace RiggedScale
         static readonly Color DeskInk = new Color32(52, 33, 26, 255);
         Font talkSans, talkSerif;
         GUIStyle talkLabel, talkField;
+#if UNITY_STANDALONE_WIN
+        GUISkin talkSkin;
+#endif
         float talkX, talkY, talkScale;
         bool talkBusyKey, composing;
         double suppressReturnUntil;
@@ -51,6 +54,16 @@ namespace RiggedScale
             if (talkLabel != null) return;
             talkSans = Resources.Load<Font>("Fonts/IBMPlexSansKR-Bold");
             talkSerif = Resources.Load<Font>("Fonts/SongMyung-Regular");
+#if UNITY_STANDALONE_WIN
+            // The IMGUI text editor can measure the caret with the skin font
+            // even when the field has its own face. Use the bundled Korean
+            // typeface on machines without the system fallback.
+            if (talkSans != null)
+            {
+                talkSkin = Instantiate(GUI.skin);
+                talkSkin.font = talkSans;
+            }
+#endif
             talkLabel = new GUIStyle { richText = false, clipping = TextClipping.Clip };
             talkField = new GUIStyle(GUI.skin.textArea) {
                 richText = false, wordWrap = true, alignment = TextAnchor.UpperLeft, font = talkSans,
@@ -211,7 +224,17 @@ namespace RiggedScale
             {
                 LayoutTalk();
                 TalkStyles();
+#if UNITY_STANDALONE_WIN
+                GUISkin previous = GUI.skin;
+                try
+                {
+                    if (talkSkin != null) GUI.skin = talkSkin;
+                    TalkModal(e);
+                }
+                finally { GUI.skin = previous; }
+#else
                 TalkModal(e);
+#endif
                 return true;
             }
             if (!TalkAllowed || !talk.Eligible(rc)) return false;
