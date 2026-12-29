@@ -26,6 +26,49 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
+        [TestCase(JobKind.None, 0f, 3f)]
+        [TestCase(JobKind.None, 0f, 2.5f)]
+        [TestCase(JobKind.Watchmaker, 0f, 1.5f)]
+        [TestCase(JobKind.Watchmaker, 1.5f, 3f)]
+        [TestCase(JobKind.Watchmaker, 0f, 3f)]
+        public void EndOfDealSwitchUsesTheLastJudgedStep(JobKind job, float on, float off)
+        {
+            var rc = Empty(job);
+            var bar = S2.GiveBar(rc, Stage2Items.Electromagnet);
+            Assert.True(rc.TrySetTimer(bar.uid, 1, on, off, out var reason), reason);
+            Compare(rc, bar.uid, 1, 0, false, 1);
+            var model = new ScaleModel();
+            model.Build(rc.Round, rc.layout.placed, rc.bag, rc.rules, null, rc.Mods);
+            float last = (rc.CountdownSteps - 1) * ScaleGeometry.Dt;
+            float expected = model.StaticAngleDeg(last, out var c);
+            var p = rc.PreviewNow;
+            Assert.That(p.theta30, Is.EqualTo(expected).Within(0.0001f), "the stamp never samples the next switch");
+            float net = c.Sx + c.ForceMoment / ScaleGeometry.G;
+            Assert.That(LockOn.Fill(p), Is.EqualTo(1f + net / p.bossTorque).Within(0.0001f),
+                "the meter and the beam must include the same magnetic force");
+            Assert.That(p.playerTorque30, Is.EqualTo(p.bossTorque + c.Sx).Within(0.0001f),
+                "force is not extra mass on the pan");
+        }
+
+        [TestCase(270, true)]
+        [TestCase(300, true)]
+        [TestCase(330, false)]
+        public void BossClockAndAdjacentMeltingUseTheirOwnTimes(int steps, bool pulls)
+        {
+            var rc = Empty();
+            Compare(rc, S2.GiveBar(rc, Stage2Items.Electromagnet).uid, 1, 0, false, 1);
+            Compare(rc, S2.GiveBar(rc, S2.Ice).uid, 2, 0, false, 1);
+            float duration = steps * ScaleGeometry.Dt;
+            var model = new ScaleModel();
+            var p = Preview.Compute(rc.Round, rc.layout, rc.bag, rc.rules, rc.Mods, 3f, model, duration);
+            var last = model.Evaluate((steps - 1) * ScaleGeometry.Dt, 0);
+            var end = model.Evaluate(duration, 0);
+            Assert.AreEqual(pulls, last.ForceMoment > 0f);
+            Assert.That(p.playerTorque30, Is.EqualTo(p.bossTorque + end.Sx).Within(0.000001f));
+            Assert.That(p.theta30, Is.EqualTo(model.StaticAngleDeg((steps - 1) * ScaleGeometry.Dt, out _)).Within(.03f));
+            Assert.AreEqual(steps < 300, end.ForceMoment > 0f, "the physics switch itself remains half-open");
+        }
+
         static void Compare(RunController rc, int uid, int x, int y, bool rotate, int dir)
         {
             var before = rc.layout.Snapshot();

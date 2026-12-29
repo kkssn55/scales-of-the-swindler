@@ -707,7 +707,11 @@ namespace RiggedScale.Core
             UpdateConcealment(0f);
         }
 
-        public Composite Evaluate(float t, float thetaDeg)
+        public Composite Evaluate(float t, float thetaDeg) => Evaluate(t, thetaDeg, t);
+
+        // The physical solver uses the same time for every effect. The placement
+        // preview alone samples on/off switches just before the stamp closes.
+        Composite Evaluate(float t, float thetaDeg, float switchTime)
         {
             if (t < lastT - 1e-5f) Reset();
             lastT = t;
@@ -752,7 +756,7 @@ namespace RiggedScale.Core
                 sy += m * y[p];
                 iz += m * (x * x + y[p] * y[p]);
                 mt += m;
-                if (f0[p] != 0f && t >= tOn[p] - Eps && t < tOff[p] - Eps && t < zeroAt[p])
+                if (f0[p] != 0f && switchTime >= tOn[p] - Eps && switchTime < tOff[p] - Eps && t < zeroAt[p])
                 {
                     float g = 1f + gain[p] * thetaDeg;
                     if (g < gainMin[p]) g = gainMin[p];
@@ -1030,13 +1034,15 @@ namespace RiggedScale.Core
         }
 
         /// <summary>정적 평형각 θ*(t) (도). 자석 힘이 각도에 따라 달라서 0에서 시작해 3회 반복 대입한다.</summary>
-        public float StaticAngleDeg(float t, out Composite composite)
+        public float StaticAngleDeg(float t, out Composite composite) => StaticAngleDeg(t, t, out composite);
+
+        internal float StaticAngleDeg(float t, float switchTime, out Composite composite)
         {
             float th = 0f;
             composite = default(Composite);
             for (int k = 0; k < 3; k++)
             {
-                composite = Evaluate(t, th);
+                composite = Evaluate(t, th, switchTime);
                 th = (float)Math.Atan((composite.Sx + composite.ForceMoment / ScaleGeometry.G) / composite.Sy) * Rad2Deg;
             }
             return th;

@@ -145,7 +145,7 @@ namespace RiggedScale.Core
         public static float Fill(PreviewResult p)
         {
             if (p.bossTorque <= 0f || float.IsNaN(p.playerTorque30)) return 0f;
-            float k = p.playerTorque30 / p.bossTorque;
+            float k = (p.playerTorque30 + p.forceTorque30) / p.bossTorque;
             return k < 0f ? 0f : (k > 2f ? 2f : k);
         }
 

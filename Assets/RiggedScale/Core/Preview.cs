@@ -31,6 +31,7 @@ namespace RiggedScale.Core
         public float bossTorque;        // 보스 쪽 Σ m·|x| (kg·m)
         public float playerTorque0;     // 플레이어 쪽 Σ m·x, 0초 (kg·m)
         public float playerTorque30;    // 판정 때
+        public float forceTorque30;     // 자석이 더하거나 빼는 힘의 모멘트 / g (kg·m)
         public float toleranceSx;       // |Sx| 허용치 = |Sy|·tan 3°
         public float kGrav;             // 복원 강성 g·|Sy|
         public float kMag;              // 자석의 음의 강성
@@ -103,8 +104,12 @@ namespace RiggedScale.Core
             r.kMag = c.KMag;
             r.unstable = c.KMag >= 0.8f * r.kGrav;
             r.theta15 = scratch.StaticAngleDeg(1.5f, out c);
-            r.theta30 = scratch.StaticAngleDeg(judgeSec, out c);
+            // 300스텝의 마지막 힘은 2.99초다. 3초에 꺼지는 전자석은 판정 내내 켜져 있다.
+            // 얼음 등 연속 변화량은 원래대로 끝 시각을 쓰고 스위치만 마지막 스텝에서 읽는다.
+            float lastStep = Math.Max(0f, judgeSec - ScaleGeometry.Dt);
+            r.theta30 = scratch.StaticAngleDeg(judgeSec, lastStep, out c);
             r.playerTorque30 = c.Sx + boss;
+            r.forceTorque30 = c.ForceMoment / ScaleGeometry.G;
             r.magnetUncertain = scratch.HasUncertainMagnet();
             scratch.Reset();
             return r;
