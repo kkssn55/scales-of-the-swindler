@@ -86,17 +86,24 @@ namespace RiggedScale.Core
             bool refuse = s.Replace("지만", "").Contains("지마") || s.Contains("지만마") ||
                 s.Contains("지만말") || s.Contains("지말") || s.Contains("안돼") ||
                 s.Contains("지않") || s.Contains("못해") || s.Contains("싫어") || s.Contains("don't");
-            bool denial = BossPledge.Denies(state,claim);
+            ItemTag denied = BossPledge.DeniedTag(state,claim);
+            bool denial = denied != ItemTag.None;
             bool seen = Mentions(state.DominantTag, s) || (state.DominantTag != ItemTag.None &&
                 s.Contains(BossPledge.Name(state.DominantTag).Replace(" ","")));
             bool promise = BossPledge.From(state,claim).Tag != ItemTag.None;
             if (state.DealIndex <= 2)
             {
-                if (prior == PledgeProof.Broken) return Say("약속이 싸구려군. 이번만 눈감아 주지.", "suspicious");
-                if (prior == PledgeProof.Kept) return Say("약속은 지켰군. 이제 판돈을 걸어 볼까.", "pleased");
-                if (promise) return Say(Acknowledged[i], "threatening");
                 if (denial) return Say("장부를 다시 봐. 네 손자국이 남았잖아.", "suspicious");
+                if (prior == PledgeProof.Broken)
+                    return Say(s.Contains("유품") ? "죽은 사람 뒤에 숨지 마. 이번만이다." :
+                        "약속이 싸구려군. 이번만 눈감아 주지.", "suspicious");
+                if (promise && s.Contains("유품")) return Say("고인 이름까지 걸었군. 다음 판에 보지.", "threatening");
+                if (promise) return Say(Acknowledged[i], "threatening");
+                if (prior == PledgeProof.Kept)
+                    return Say(s.Contains("손") ? "그 손, 다음에도 잘 보이게 둬." :
+                        "신용은 생겼군. 배짱도 있는지 보자.", "pleased");
                 if (stakes && !refuse) return Say("서두르지 마. 세 번째부터 판돈을 걸지.", "mocking");
+                if (s.Contains("유품")) return Say("그리 귀한 물건을 왜 내게 맡겨?", "suspicious");
                 if (seen && state.DominantTag == ItemTag.Conceal)
                     return Say("가릴 건 네 빚이지, 내 눈이 아니야.", "mocking");
                 if (s.Contains("갚") || s.Contains("팔") || s.Contains("돈"))
@@ -107,7 +114,8 @@ namespace RiggedScale.Core
                 return Say(Broken[i], "furious", "suspicion_pressure", 1);
             if (denial)
             {
-                if (state.DealsLeftAct > 0) return Say(Called[i], "suspicious", "watch_tag", 1);
+                if (state.DealsLeftAct > 0 && denied == state.DominantTag)
+                    return Say(Called[i], "suspicious", "watch_tag", 1);
                 return Say("장부에 남았다. 의심만 더 커지는군.", "furious", "suspicion_pressure", 1);
             }
             if (promise) return Say(Acknowledged[i], "suspicious");
@@ -124,6 +132,8 @@ namespace RiggedScale.Core
                 return Say("여유를 주지. 대신 네 몫은 줄어들 거야.", "calm", "extend_countdown", 1);
             if (mention && smaller)
                 return Say("소심하기는. 판돈을 덜어 주지.", "mocking", "lower_stake", 1);
+            if (stakes && i == 4 && seen && s.Contains("화물"))
+                return Say("화물보다 네 배짱이 비싸겠네. 더 얹어 줄게.", "pleased", "raise_stake", 2);
             if (stakes)
                 return Say(Raised[i], "pleased", "raise_stake", seen && !denial ? 2 : 1);
             if (seen)

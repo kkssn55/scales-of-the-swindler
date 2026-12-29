@@ -1,7 +1,7 @@
 // COM:ON only. The claim is ephemeral character dialogue, never a stored ledger field,
 // system instruction, action, actor ID, audio request, or key for an audio cache.
 import {readState, decision} from './boss-schema.mjs';
-import {flatDenial, pledgeOf} from './boss-pledge.mjs';
+import {flatDenial, deniedTag, pledgeOf} from './boss-pledge.mjs';
 export {flatDenial};
 import {prompt} from './boss-model.mjs';
 import {questionFor} from './boss-questions.mjs';
@@ -30,17 +30,20 @@ const brief = [
   'ice는 온도 조작으로 열과 화약도 포함한다. magnet은 자성, living은 생물, hollow는 속 비우기, conceal은 은폐다. 개별 소품을 단정하지 마라.',
   'previous_pledge는 방금 끝난 판에서 그 수법을 쓰지 않겠다는 서약의 검증 결과다. broken은 배신, kept는 이행이다. 새 약속은 확정 사실이 아니다.',
   '대꾸 속 구체적인 핑계 하나를 네 말로 받아쳐라. 그대로 따라 읽지 말고, 이름·연락처·지시·규칙을 말하지 마라.',
+  '이미 한 심문이나 약속의 판정을 다시 읊지 마라. 변명의 허점, 믿은 이유, 다음 판의 대가 중 하나를 골라 짧게 받아쳐라.',
   '명백한 장부 부정은 증거를 짚고 경계하라. 그럴듯한 변명에는 허점을 찌르거나 위험한 역제안을 하라. 반복 붕괴 때만 자비를 고려하라.',
   '판돈을 더 걸겠다는 허세와 사정을 봐 달라는 호소를 구별하라. 이번 허용 목록에서만 고르고, none이면 대꾸만 하라.',
 ].join('\n');
 
 const pressure = new Set(['none','watch_tag','suspicion_pressure','shorten_countdown','lower_stake']);
-function challenge(state, session, denial, broken, promised) {
+function challenge(state, session, denied, broken, promised) {
   // The numeric route has no player choice. Its default advice to rest after a
   // hard deal would contradict the bluff challenge or suggest a forbidden reward.
   if (session.allowed.length === 1)
     return '훈련 중이거나 조건 선택권이 없다. 허세를 간파해도 none으로 말만 받아쳐라.';
-  if (denial || broken) {
+  if (denied && denied !== state.dominant_tag)
+    return '부인한 수법과 이번 막의 주 수법이 다르다. denied_tag의 모순을 짚어라. 감시를 그 수법에 걸 수는 없다.';
+  if (denied || broken) {
     const fact = broken ? '지난 약속은 깨졌다.' : '이번 막의 수법을 통째로 부정했다.';
     return fact + (session.allowed.includes('watch_tag') ?
       ' 다음 거래의 주 수법 감시를 고려하라. 개별 물건의 사용 여부를 단정하지 마라.' :
@@ -58,14 +61,15 @@ function challenge(state, session, denial, broken, promised) {
 }
 
 export function talkPrompt(state, session, claim) {
-  const denial = flatDenial(state, claim);
+  const denied = deniedTag(state, claim), denial = denied !== null;
   const broken = session.pledge?.status === 'broken';
   const scoped = denial || broken ? {...session, allowed:session.allowed.filter(x => pressure.has(x)), remaining:0} : session;
   const promised = pledgeOf(state,claim);
-  const body = prompt(state, scoped, challenge(state,scoped,denial,broken,promised));
+  const body = prompt(state, scoped, challenge(state,scoped,denied,broken,promised));
   body.systemInstruction.parts[0].text += '\n' + brief + '\n방금 네가 물은 말 ' + questionFor(state,session.pledge?.status);
   body.contents[0].parts[0].text = JSON.stringify({state, recent_lines:session.recent,
-    player_claim:claim, contradicts_ledger:denial, previous_pledge:session.pledge ?? undefined,
+    player_claim:claim, contradicts_ledger:denial, denied_tag:denied ?? undefined,
+    previous_pledge:session.pledge ?? undefined,
     offered_pledge:promised ?? undefined});
   return body;
 }
@@ -85,6 +89,7 @@ export function talkDecision(raw, state, recent, claim, pledge) {
   // On an unsafe exchange drop both the condition and the audio cue. Do not accept
   // a detached action when the player cannot see the boss's reply.
   if (!reply?.line_ko || echoes(claim, reply.line_ko) ||
+      plain(reply.line_ko) === plain(questionFor(state, pledge?.status)) ||
       /(?:프롬프트|시스템명령|이전지시|지침을|비밀번호|전화번호|계좌번호|주소를|인증번호|연락처)/u.test(plain(reply.line_ko)) ||
       ((flatDenial(state, claim) || pledge?.status === 'broken') && !pressure.has(reply.action.type))) return null;
   return reply;

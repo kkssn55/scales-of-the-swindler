@@ -56,7 +56,7 @@ namespace RiggedScale.Core
         public string Caption { get; private set; }
         public string Mood { get; private set; }
         public bool Capped { get; private set; }
-        bool contradicts;
+        public ItemTag DeniedTag { get; private set; }
         public BossTerms Granted { get; private set; }
         BossPledge proposed;
         public PledgeProof Proof { get; private set; }
@@ -132,7 +132,7 @@ namespace RiggedScale.Core
             // Restricted alphabet excludes quotes, controls and backslashes.
             body = "{\"state\":" + snapshot.ToJson() + ",\"claim\":\"" + claim + "\"}";
             proposed = BossPledge.From(snapshot, claim);
-            contradicts = BossPledge.Denies(snapshot,claim);
+            DeniedTag = BossPledge.DeniedTag(snapshot,claim);
             Phase = TalkPhase.Sent;
             return true;
         }
@@ -143,7 +143,7 @@ namespace RiggedScale.Core
         // Do not let a provider turn a provably false statement or broken promise
         // into a reward. This is in addition to the per-act controller caps.
         bool FitsLedger(BossActionKind kind) =>
-            (!contradicts && Proof != PledgeProof.Broken) || kind == BossActionKind.None ||
+            (DeniedTag == ItemTag.None && Proof != PledgeProof.Broken) || kind == BossActionKind.None ||
             kind == BossActionKind.WatchTag || kind == BossActionKind.SuspicionPressure ||
             kind == BossActionKind.ShortenCountdown || kind == BossActionKind.LowerStake;
 
@@ -182,7 +182,7 @@ namespace RiggedScale.Core
             Snapshot = default;
             Granted = default;
             proposed = default;
-            contradicts = false;
+            DeniedTag = ItemTag.None;
             Proof = PledgeProof.None;
             PriorTag = ItemTag.None;
             Capped = false;

@@ -301,6 +301,41 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(amount,reply.Proposal.Magnitude);
         }
 
+        [Test]
+        public void ARehearsalAnswersTheExcuseWithoutChangingEitherTutorialContract()
+        {
+            var rc = Fresh();
+            Resolve(rc,S2.Ice);
+            var state = Read(rc);
+            const string excuse = "유품이라 그랬어. 다음엔 온도 조작 안 할게.";
+            Assert.True(BossDecision.TryRead(BossRehearsal.Answer(state,excuse),false,out var opening));
+            Assert.That(opening.Caption,Does.Contain("고인"));
+            Assert.AreEqual(BossActionKind.None,opening.Proposal.Kind);
+            Next(rc);
+            Resolve(rc);
+            var kept = BossRehearsal.Answer(Read(rc),"내 손은 약속을 지켜.",PledgeProof.Kept);
+            Assert.True(BossDecision.TryRead(kept,false,out var reply));
+            Assert.That(reply.Caption,Does.Contain("손"));
+            Assert.That(reply.Caption,Does.Not.Contain("약속은 지켰군"));
+            Assert.AreEqual(BossActionKind.None,reply.Proposal.Kind);
+        }
+
+        [Test]
+        public void ASecondaryDenialShowsItsOwnEvidenceRatherThanWatchingAnUnrelatedTrick()
+        {
+            var rc = Third();
+            const string denial = "속 비우기는 한 번도 안 했어.";
+            var t = Submit(rc,denial);
+            Assert.AreEqual(ItemTag.IceHeat,t.Snapshot.DominantTag);
+            Assert.AreEqual(ItemTag.Hollow,t.DeniedTag);
+            Assert.AreEqual(1,t.Snapshot.Uses(t.DeniedTag));
+            Assert.True(t.Receive(rc,4.1,BossRehearsal.Answer(t.Snapshot,denial)));
+            Assert.AreEqual(BossActionKind.SuspicionPressure,rc.NextTerms.Action.Kind);
+            Assert.AreEqual(ItemTag.None,rc.NextTerms.WatchedTag);
+            t.Close();
+            Assert.AreEqual(ItemTag.None,t.DeniedTag);
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void OneExplicitPromiseSurvivesOnlyTheNextDealWithThisOpponent(bool broken)

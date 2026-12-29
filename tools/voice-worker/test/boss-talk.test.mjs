@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {offline, example as state, response, voiceBindings, revision} from './boss-fixture.mjs';
 import {readTalk, flatDenial, talkPrompt} from '../src/boss-talk.mjs';
 import {actions, bosses} from '../src/boss-schema.mjs';
+import {deniedTag} from '../src/boss-pledge.mjs';
+import {questionFor} from '../src/boss-questions.mjs';
 
 const route = '/v1/boss/talk';
 const cfg = {BOSS_TALK_ENABLED:'1', BOSS_TALK_BUILDS:'test-ko'};
@@ -88,6 +90,26 @@ test('a provably false denial restricts concessions, while a cover story can get
   const watch=response('watch_tag',1,'거짓말. 자석을 지켜보지.');
   assert.deepEqual(await (await send(b,denial,watch)).json(),watch);
   assert.deepEqual(await (await send(run(t))).json(),answer);
+});
+
+test('the contradicted family can differ from the one the boss was asking about', async t=>{
+  const claim='온도 조작은 한 번도 안 했어.';
+  assert.equal(deniedTag(state,claim),'ice');
+  assert.equal(deniedTag(state,claim+' 자성은 한 번도 안 썼어.'),'magnet');
+  assert.equal(deniedTag(state,'얼음은 한 번도 안 썼어.'),null);
+  const f=run(t);
+  assert.equal((await send(f,{state,claim},response('none',0,'네 장부엔 온기가 남아.'))).status,200);
+  const body=f.requests[0].body;
+  assert.equal(JSON.parse(body.contents[0].parts[0].text).denied_tag,'ice');
+  assert.ok(body.systemInstruction.parts[0].text.includes('부인한 수법과 이번 막의 주 수법이 다르다'));
+});
+
+test('repeating the opening question cannot collect a second turn or trigger a reading', async t=>{
+  const f=run(t,voiceBindings);
+  const reply=await send(f,message,response('none',0,questionFor(state)));
+  assert.equal(reply.status,502);
+  assert.equal(reply.headers.get('X-RS-Cue'),null);
+  assert.equal(f.requests.length,1);
 });
 
 test('injection, verbatim playback, unsafe lines and out-of-budget terms never earn a voice cue',async t=>{

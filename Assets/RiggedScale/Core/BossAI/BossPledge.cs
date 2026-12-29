@@ -98,14 +98,20 @@ namespace RiggedScale.Core
             Offerable(state) && Matches(state.DominantTag,claim,false)
                 ? new BossPledge(state.DominantTag,state.DealIndex,state.Act,state.Uses(state.DominantTag)) : default;
 
-        public static bool Denies(BossState state, string claim)
+        public static bool Denies(BossState state, string claim) => DeniedTag(state,claim) != ItemTag.None;
+
+        // A player can deny a less common trick while the boss is asking about
+        // a different one. Show the actual contradiction, never the prop name.
+        public static ItemTag DeniedTag(BossState state, string claim)
         {
+            ItemTag primary = state.DominantTag;
+            if (primary != ItemTag.None && state.Uses(primary) > 0 && Matches(primary,claim,true)) return primary;
             for (int i = 0; i < 5; i++)
             {
                 ItemTag tag = (ItemTag)(1 << i);
-                if (state.Uses(tag) > 0 && Matches(tag,claim,true)) return true;
+                if (tag != primary && state.Uses(tag) > 0 && Matches(tag,claim,true)) return tag;
             }
-            return false;
+            return ItemTag.None;
         }
 
         public PledgeProof Check(BossState state)

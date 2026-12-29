@@ -56,7 +56,14 @@ export function pledgeOf(state, claim) {
 }
 
 export function flatDenial(state, claim) {
-  return Object.entries(state.tag_uses_act).some(([tag, uses]) => uses>0 && complete(tag,claim,true));
+  return deniedTag(state,claim) !== null;
+}
+
+// Match the Unity ledger even if a client orders the tag keys differently.
+export function deniedTag(state, claim) {
+  const hits = tag => state.tag_uses_act[tag] > 0 && complete(tag,claim,true);
+  if (state.dominant_tag !== 'none' && hits(state.dominant_tag)) return state.dominant_tag;
+  return Object.keys(families).find(tag=>tag!==state.dominant_tag && hits(tag)) ?? null;
 }
 
 // Private, short-lived ledger input. Keep only the category and the running count

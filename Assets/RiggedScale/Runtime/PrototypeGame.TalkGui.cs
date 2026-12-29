@@ -142,6 +142,8 @@ namespace RiggedScale
 
         string LedgerEntry(BossState s)
         {
+            if (talk.Phase == TalkPhase.Answered && talk.DeniedTag != ItemTag.None)
+                return "장부와 모순   ·   " + BossPledge.Name(talk.DeniedTag) + " " + s.Uses(talk.DeniedTag) + "회";
             if (talk.Proof != PledgeProof.None)
                 return (talk.Proof == PledgeProof.Kept ? "약속 이행" : "약속 위반") + "   ·   " + BossPledge.Name(talk.PriorTag);
             if (s.DominantTag != ItemTag.None)
@@ -184,7 +186,7 @@ namespace RiggedScale
                 case BossActionKind.SuspicionPressure:
                     result = "의심 배율    " + rc.NextBoss.suspicionMulPercent + "%  →  " +
                         t.SuspicionPercent(rc.NextBoss.suspicionMulPercent) + "%"; break;
-                case BossActionKind.Mercy: result = "한 번의 자비    ·    의심 -10"; break;
+                case BossActionKind.Mercy: result = "한 번의 자비    ·    의심 최대 10 감소"; break;
                 default: result = ""; break;
             }
             if (watch.Length > 0) result = result.Length > 0 ? result + "\n" + watch : watch;
@@ -196,6 +198,7 @@ namespace RiggedScale
 
         static string Tactic(ItemTag tag)
         {
+            if (tag == ItemTag.Conceal) return "은폐";
             string family = BossPledge.Name(tag);
             string label = ItemText.TagName(tag);
             return family == label ? family : family + " (" + label + ")";
@@ -308,14 +311,16 @@ namespace RiggedScale
                 writing ? BossQuestions.For(state,talk.Proof) : talk.Caption;
             PrintTalk(Slip(24,102,486,86),question,27,PaperInk,TextAnchor.MiddleLeft,true,true);
             Flood(Slip(24,199,486,42),DeskInk);
-            Color proof = talk.Proof == PledgeProof.Kept ? JadeInk : talk.Proof == PledgeProof.Broken ? RiskInk : PaperInk;
+            bool contradiction = talk.Phase == TalkPhase.Answered && talk.DeniedTag != ItemTag.None;
+            Color proof = contradiction || talk.Proof == PledgeProof.Broken ? RiskInk :
+                talk.Proof == PledgeProof.Kept ? JadeInk : PaperInk;
             PrintTalk(Slip(37,199,282,42),LedgerEntry(state),17,proof);
             PrintTalk(Slip(324,199,172,42),"의심  " + state.Suspicion + "%",17,
                 state.Suspicion >= 60 ? RiskInk : BrassInk,TextAnchor.MiddleRight);
             if (writing)
             {
                 string advice = talk.Proof == PledgeProof.Broken ? "약속을 어긴 사정을 둘러대 봐. 이번엔 판돈을 못 올려." :
-                    talk.Proof == PledgeProof.Kept ? state.DealIndex <= 2 ? "약속을 지켰다. 다음엔 뭘 걸지 배짱을 보여 줘." :
+                    talk.Proof == PledgeProof.Kept ? state.DealIndex <= 2 ? "약속은 지켰다. 세 번째 거래 뒤엔 판돈도 걸 수 있다." :
                     "약속을 지켰다. 판돈을 올려 달라고 해 봐." :
                     BossPledge.Offerable(state) ? "핑계를 대거나 약속해 봐.  “" + BossPledge.Example(state) + "”" :
                     state.DealIndex <= 2 ? "첫 두 거래는 연습이다. 갚을 돈이 없어도 둘러대 봐." :
