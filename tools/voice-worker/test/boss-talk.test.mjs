@@ -169,6 +169,55 @@ test('a promised change is verified exactly once with same-act tag counts and no
     assert.ok(!after.pledge);
   }
 });
+test('a pledge receipt belongs only to the claim POST, including WebGL preflight',async t=>{
+  const f=run(t,voiceBindings);
+  const {handle}=await import('../src/index.mjs');
+  for(const path of [route,'/v1/boss','/v1/voice','/v1/boss/voice']) {
+    const preflight=await handle(new Request('https://voice.invalid'+path,{
+      method:'OPTIONS',headers:{Origin:'https://game.invalid','Access-Control-Request-Headers':'x-rs-pledge'}
+    }),f.env,{},()=>assert.fail('No provider request during preflight'));
+    assert.equal(preflight.status,204);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Headers').includes('X-RS-Pledge'),path===route);
+    if(path!==route)
+      assert.equal((await f.send(state,answer,{'X-RS-Pledge':'none'},path)).status,400);
+  }
+  assert.equal(f.requests.length,0);
+});
+
+test('a lost or cancelled first answer must not make a player break an unseen pledge',async t=>{
+  const f=run(t), first={state,claim:'다음엔 자성을 안 쓸게.'};
+  const h={...headers,'X-RS-Pledge':'none'};
+  // Worker finished, but Unity never received the answer. It kept the original contract.
+  assert.equal((await f.send(first,response('none',0,'그 손을 기억해 두지.'),h,route)).status,200);
+  const s={...state,deal_index:4,deals_left_act:0,tag_uses_act:{magnet:3,ice:1}};
+  const next=await f.send({state:s,claim},answer,h,route);
+  const input=JSON.parse(f.requests[1].body.contents[0].parts[0].text);
+  assert.equal(input.previous_pledge,undefined);
+  assert.equal(next.status,200);
+  assert.deepEqual(await next.json(),answer);
+});
+
+test('receipt can confirm the ledger, never manufacture, change or reverse a pledge',async t=>{
+  const f=run(t);
+  const post=(note,body=message,value=answer)=>f.send(body,value,
+    {...headers,'X-RS-Pledge':note},route);
+  for(const poison of ['','ice','none, none','metal-kept','ice-kept-then-broken','Ice-broken'])
+    assert.equal((await post(poison)).status,400);
+  assert.equal((await post('magnet-kept')).status,409);
+  assert.equal(f.requests.length,0);
+  assert.equal((await post('none',{state,claim:'다음엔 자성을 안 쓸게.'},
+    response('none',0,'그 손을 기억해 두지.'))).status,200);
+  const next={state:{...state,deal_index:4,deals_left_act:0,tag_uses_act:{magnet:3,ice:1}},claim};
+  for (const mismatch of ['ice-broken','magnet-kept'])
+    assert.equal((await post(mismatch,next)).status,409);
+  assert.equal(f.requests.length,1);
+  assert.equal((await post('magnet-broken',next,
+    response('none',0,'맹세를 저버렸군.'))).status,200);
+  const input=JSON.parse(f.requests[1].body.contents[0].parts[0].text);
+  assert.deepEqual(input.previous_pledge,{tag:'magnet',status:'broken'});
+  assert.equal(Object.keys(input.state).length,17);
+});
+
 test('a pledge never crosses a boss, a skipped deal, a restart or an impossible count transition', async()=>{
   const {checkPledge,pledgeOf}=await import('../src/boss-pledge.mjs');
   const h={last:2,pledge:{tag:'magnet',count:1,act:1}};

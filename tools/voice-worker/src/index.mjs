@@ -1,4 +1,4 @@
-import { speakers, readState, decision } from './boss-schema.mjs';
+import { speakers, tags, readState, decision } from './boss-schema.mjs';
 import { prompt, bossModel } from './boss-model.mjs';
 import { readTalk, talkPrompt, talkDecision } from './boss-talk.mjs';
 import { pledgeOf } from './boss-pledge.mjs';
@@ -14,6 +14,7 @@ const formats = new Set(['audio/pcm', 'audio/raw', 'application/octet-stream', '
 const platforms = new Set(['windows', 'linux', 'macos', 'android', 'ios', 'webgl']);
 const list = (env) => String(env || '').split(',').map((x) => x.trim()).filter(Boolean);
 const csvHeaders = 'Content-Type, X-RS-Build, X-RS-Platform, X-RS-Device, X-RS-Revision, X-RS-Language, X-RS-Cue';
+const receipts = new Set(['none', ...tags.flatMap(tag => [tag+'-kept',tag+'-broken'])]);
 const object = (o) => o !== null && typeof o === 'object' && !Array.isArray(o);
 const exact = (o, names) => object(o) && Object.keys(o).length === names.length &&
   names.every((k) => Object.hasOwn(o, k));
@@ -165,11 +166,13 @@ export async function handle(request, env, ctx, transport) {
     }
     if (request.method === 'OPTIONS' && origin) {
       headers.set('Access-Control-Allow-Methods', 'POST');
-      headers.set('Access-Control-Allow-Headers', csvHeaders);
+      headers.set('Access-Control-Allow-Headers', talk ? csvHeaders + ', X-RS-Pledge' : csvHeaders);
       headers.set('Access-Control-Max-Age', '3600');
       return error(204);
     }
     if (request.method !== 'POST') return error(405);
+    const receipt = request.headers.get('X-RS-Pledge');
+    if (receipt !== null && (!talk || !receipts.has(receipt))) return error(400);
     if (!monthlyCap(env) || !env.VOICE_LIMIT) return error(503);
     if (boss ? env.BOSS_ENABLED !== '1' || env.BOSS_CREDITS_ONLY !== '1' :
       env.LIVE_ENABLED !== '1' || !env.VOICE_KV) return error(503);
@@ -293,7 +296,8 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   const gate = await authorize(env, {op:'gate', ip:address, device:installation});
   if (gate !== 204) return error(gate);
   const id = nonce();
-  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation, talk});
+  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation, talk,
+    receipt:talk ? request.headers.get('X-RS-Pledge') : null});
   if (reserve.status !== 200) return error(limitStatus(reserve));
   const session = await reserve.json();
   const remaining = Math.min(2250, 2350 - (Date.now() - start));

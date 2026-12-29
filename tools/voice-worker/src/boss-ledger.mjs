@@ -69,6 +69,12 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
       ? {last:0, calls:0, recent:[], previous:'none', raises:0} : old;
     if (data.op === 'boss-reserve') {
       if (state.deal_index <= h.last || h.calls >= 20) return reject(409);
+      // A successful write here does not mean Unity saw the preceding reply.
+      // A cancellation, lost response or local cap can all leave an unconfirmed oath.
+      // Older clients omit the receipt. Never derive a pledge or its verdict from it.
+      const pledge = data.talk && data.receipt !== 'none' ? checkPledge(h, state) : null;
+      if (data.talk && data.receipt != null && data.receipt !== 'none' &&
+          (!pledge || data.receipt !== pledge.tag + '-' + pledge.status)) return reject(409);
       if (get('bd' + day) >= caps.daily || get('bm' + month) >= caps.monthly ||
           get('cost' + month) + reserveMicroUsd > caps.budget) return reject(429);
       add('bd' + day, 1, day);
@@ -76,7 +82,6 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
       add('cost' + month, reserveMicroUsd, month);
       const receiving = state.act + (state.deals_left_act === 0 ? 1 : 0);
       if (receiving !== h.act) { h.act = receiving; h.raises = 0; h.watch = false; }
-      const pledge = data.talk ? checkPledge(h, state) : null;
       delete h.pledge;
       h.last = state.deal_index;
       h.calls++;

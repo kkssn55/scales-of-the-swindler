@@ -61,6 +61,10 @@ namespace RiggedScale.Core
         BossPledge proposed;
         public PledgeProof Proof { get; private set; }
         public ItemTag PriorTag { get; private set; }
+        // Report only an oath Unity actually showed and carried into this deal.
+        // A pending draft or a late reply never creates a receipt.
+        public string PledgeReceipt => Proof == PledgeProof.None ? "none" :
+            BossVocabulary.Tag(PriorTag) + (Proof == PledgeProof.Kept ? "-kept" : "-broken");
         public ItemTag Promised => Phase == TalkPhase.Answered && !Capped ? proposed.Tag : ItemTag.None;
 
         public ItemTag Reminder(RunController rc) =>

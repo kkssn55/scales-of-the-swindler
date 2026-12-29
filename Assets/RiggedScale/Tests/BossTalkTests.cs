@@ -125,9 +125,28 @@ namespace RiggedScale.Core.Tests
             Resolve(loaded,broken ? S2.Ice : S2.Magnet);
             Assert.True(after.Begin(loaded));
             Assert.AreEqual(broken ? PledgeProof.Broken : PledgeProof.Kept,after.Proof);
+            Assert.AreEqual(broken ? "ice-broken" : "ice-kept",after.PledgeReceipt);
             after.Close();
+            Assert.AreEqual("none",after.PledgeReceipt);
             Next(loaded);
             Assert.AreEqual(ItemTag.None,after.Reminder(loaded));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void OnlyAnAcceptedAnswerCanBindThePlayerToAPledge(bool cancelled)
+        {
+            var rc = Fresh();
+            Resolve(rc,S2.Ice);
+            var talk = Submit(rc,"다음엔 온도에 손 안 댈게.");
+            Assert.AreEqual("none",talk.PledgeReceipt);
+            if (!cancelled) talk.Fail();
+            talk.Close();
+            Next(rc);
+            Resolve(rc,S2.Ice);
+            Assert.True(talk.Begin(rc));
+            Assert.AreEqual("none",talk.PledgeReceipt);
+            Assert.AreEqual(PledgeProof.None,talk.Proof);
         }
 
         static BossTalk Submit(RunController rc, string line = Line)

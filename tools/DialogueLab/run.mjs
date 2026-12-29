@@ -67,11 +67,12 @@ async function campaign(mode,style,index){
       const proof=oath?oath.broken?'Broken':'Kept':'None';
       const {claim,output}=script(mode,state,oath);
       write(claim);
-      const turn=await next(),ask=await next();
+      const turn=await next(),receipt=await next(),ask=await next();
       assert.ok(turn.startsWith('TURN '));
       assert.deepEqual(JSON.parse(turn.slice(5)),{state,claim});
+      assert.equal(receipt,'RECEIPT '+(oath?oath.tag+'-'+proof.toLowerCase():'none'));
       assert.equal(ask,'ASK '+questionFor(state,proof.toLowerCase()));
-      const result=await worker.send(turn.slice(5),output,{},'/v1/boss/talk');
+      const result=await worker.send(turn.slice(5),output,{'X-RS-Pledge':receipt.slice(8)},'/v1/boss/talk');
       assert.equal(result.status,200,[mode,style,index,n,state.dominant_tag].join('/'));
       const raw=await result.text();
       assert.deepEqual(JSON.parse(raw),output);

@@ -78,6 +78,7 @@ namespace RiggedScale.DialogueLab
                         var start=watch.Elapsed.TotalSeconds;
                         Require(talk.Send(game,start,claim,out string body),"Claim rejected");
                         Console.WriteLine("TURN "+body);
+                        Console.WriteLine("RECEIPT "+talk.PledgeReceipt);
                         Console.WriteLine("ASK "+BossQuestions.For(s,talk.Proof));
                         string answer=Read();
                         Require(talk.Receive(game,watch.Elapsed.TotalSeconds,answer) && !talk.Capped,
