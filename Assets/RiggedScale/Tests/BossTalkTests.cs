@@ -48,6 +48,33 @@ namespace RiggedScale.Core.Tests
             Assert.That(BossQuestions.For(Read(known)),Does.Not.Contain("얼음"));
         }
 
+        [TestCase(false,false,true)]
+        [TestCase(true,false,false)]
+        [TestCase(true,true,true)]
+        public void MissingAnswersRecallTheSameJudgementAtMostOnce(bool played,bool interrupted,bool repeat)
+        {
+            var rc = Fresh();
+            Resolve(rc,S2.Ice);
+            var v = new HudView { rc = rc };
+            var director = new VoiceDirector();
+            director.Tick(v,0);
+            var line = director.Current;
+            Assert.AreEqual("judge",line.Category);
+            if (played) director.StartedVerdict(director.Serial);
+            else director.StartedVerdict(director.Serial-1);
+            director.Cancel();
+            Assert.AreSame(line,director.VerdictFor(rc));
+            Assert.IsNull(director.VerdictFor(Fresh()));
+            Assert.AreEqual(repeat,director.RecallVerdict(rc,interrupted));
+            if (repeat) Assert.AreSame(line,director.Current);
+            else Assert.IsNull(director.Current);
+            director.Cancel();
+            Assert.False(director.RecallVerdict(rc,interrupted));
+            Next(rc);
+            Assert.IsNull(director.VerdictFor(rc));
+            Assert.False(director.RecallVerdict(rc,true));
+        }
+
         static RunController Third()
         {
             var rc = Fresh();

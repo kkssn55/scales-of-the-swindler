@@ -11,6 +11,31 @@ namespace RiggedScale.Core
         public float Age { get; private set; }
         public float Remaining { get; private set; }
 
+#if RIGGEDSCALE_COMON
+        VoiceLine verdict;
+        bool verdictStarted, verdictRecalled;
+
+        // The frozen deal can outlive its caption. Keep the actual judgement,
+        // never reclassify the result using the player's later shop actions.
+        public VoiceLine VerdictFor(RunController rc) =>
+            rc != null && run == rc && rc.DealNumber == deal && rc.Rush == null && !rc.InFall &&
+            (rc.State == DealState.CollapseJudge || rc.State == DealState.Maintenance ||
+                rc.State == DealState.ActSettlement) ? verdict : null;
+
+        public void StartedVerdict(int serial)
+        {
+            if (serial == Serial && verdict != null && Current == verdict) verdictStarted = true;
+        }
+
+        public bool RecallVerdict(RunController rc, bool interrupted)
+        {
+            if (VerdictFor(rc) == null || Current != null || verdictRecalled ||
+                (!interrupted && verdictStarted)) return false;
+            verdictRecalled = Say(verdict.Id);
+            return verdictRecalled;
+        }
+#endif
+
         RunController run;
         int deal;
         string who;
@@ -52,6 +77,10 @@ namespace RiggedScale.Core
             Cancel();
             run = rc;
             deal = rc.DealNumber;
+#if RIGGEDSCALE_COMON
+            verdict = null;
+            verdictStarted = verdictRecalled = false;
+#endif
             who = Dialogue.Rival(rc);
             state = null;
             phase = null;
@@ -239,7 +268,10 @@ namespace RiggedScale.Core
                 case DealOutcome.Forfeit: cue = "forfeit"; break;
                 default: return;
             }
-            Say(who + "_judge_" + cue);
+            if (!Say(who + "_judge_" + cue)) return;
+#if RIGGEDSCALE_COMON
+            verdict = Current;
+#endif
         }
 
         void Settlement(bool entered)

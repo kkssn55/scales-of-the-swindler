@@ -12,6 +12,8 @@ namespace RiggedScale
     {
         readonly BossTalk talk = new BossTalk();
         bool logBoss, talkUndecided, talkAudio, playedTalk;
+        bool interruptedJudge;
+        VoiceLine fallbackJudge;
 #if RIGGEDSCALE_COMON_REHEARSAL
         static float TalkLevel => 0f;
 #else
@@ -82,6 +84,8 @@ namespace RiggedScale
         void BeginTalk()
         {
             if (!TalkAllowed || !talk.Begin(rc)) return;
+            interruptedJudge = Speaking && director.Current?.Category == "judge";
+            fallbackJudge = null;
             StopReaction();
             ReleaseDialogue();
             director.Cancel();
@@ -132,6 +136,8 @@ namespace RiggedScale
             RiggedScale_ClearClaim();
 #endif
             BossLog("close|" + talk.Phase);
+            if (fallbackJudge != null) director.Cancel();
+            fallbackJudge = null;
 #if !RIGGEDSCALE_COMON_REHEARSAL
             talkLevels = null;
 #endif
@@ -198,7 +204,25 @@ namespace RiggedScale
         {
             DisposeTalkPost();
             talk.Fail();
-            if (!talkAudio) talkAnswered = VoiceNow;
+            if (!talkAudio)
+            {
+                talkAnswered = VoiceNow;
+                // Reuse the judgement we already authored. A recording that the
+                // player heard before the modal must not play twice. If only TTS
+                // failed, the validated new caption and its contract stay intact.
+                fallbackJudge = director.VerdictFor(rc);
+                if (fallbackJudge != null)
+                {
+                    bool replay = view.voiceReady && view.voice.Gain > 0f && sound.Effective > 0f &&
+                        director.RecallVerdict(rc,interruptedJudge);
+                    BossLog("fallback|" + fallbackJudge.Id + (replay ? "|recording" : "|caption"));
+                    if (replay)
+                    {
+                        voiceSerial = director.Serial;
+                        StartCoroutine(PlayRecording(fallbackJudge,voiceSerial));
+                    }
+                }
+            }
             BossLog(talkAudio ? "audio-unavailable" : "unavailable");
             talkAudio = false;
         }

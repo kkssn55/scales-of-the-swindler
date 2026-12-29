@@ -283,7 +283,8 @@ namespace RiggedScale
             Flood(Slip(0,3,3,19),accent);
             Flood(Slip(SlipW-3,3,3,19),accent);
             Flood(Slip(24,56,486,1),RuleInk);
-            string mode = Rehearsing ? "기기 내 연습  ·  자막" : talkAudio ? "음성 연결 중" :
+            string mode = Rehearsing ? "기기 내 연습  ·  자막" : failed ? Speaking ? "파일 재생 중" : "기본 판정 자막" :
+                talkAudio ? "음성 연결 중" :
                 playedTalk && Speaking ? "보스 발화 중" : playedTalk ? "음성 재생 완료" :
                 ready ? "자막" : "컴온  ·  음성 담판";
             PrintTalk(Slip(24,10,274,40),"제" + state.Act + "막    /    거래 " + state.DealIndex + "    /    담판",18,BrassInk);
@@ -298,11 +299,11 @@ namespace RiggedScale
                 }
             }
             PrintTalk(Slip(24,67,300,35),rc.boss.displayName,25,accent,TextAnchor.MiddleLeft,true);
-            PrintTalk(Slip(311,68,199,33),ready ? failed ? "연결 끊김" : talk.Capped ? "한도 적용" :
+            PrintTalk(Slip(311,68,199,33),ready ? failed ? "온라인 응답 없음" : talk.Capped ? "한도 적용" :
                 Attitude(talk.Mood) : waiting ? "장부 대조 중" : "심문",17,accent,TextAnchor.MiddleRight);
 
             string question = waiting ? "잠깐. 네 말과 장부를 맞춰 보지." :
-                failed ? "답이 오지 않았다. 기존 계약대로 진행한다." :
+                failed ? fallbackJudge?.Text ?? "답이 오지 않았다. 기존 계약대로 진행한다." :
                 talk.Capped ? "장부에 허용된 범위까지만 계약에 반영했다." :
                 writing ? BossQuestions.For(state,talk.Proof) : talk.Caption;
             PrintTalk(Slip(24,102,486,86),question,27,PaperInk,TextAnchor.MiddleLeft,true,true);

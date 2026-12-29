@@ -314,6 +314,9 @@ namespace RiggedScale
             dialogueSource.clip = clip;
             director.Extend(serial, clip.length + .10f);
             dialogueSource.Play();
+#if RIGGEDSCALE_COMON
+            if (dialogueSource.isPlaying) director.StartedVerdict(serial);
+#endif
             if (queuedStart >= 0) LiveLog("start-" + source, queuedStart);
             if (logVoice) Debug.Log("VOICE|play|" + Time.frameCount + "|" + rc.DealNumber + "|" + rc.State +
                 "|" + rc.Phase + "|" + serial + "|" + line.Id + "|" + source + "|" + clip.samples + "|" +
