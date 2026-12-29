@@ -37,6 +37,38 @@ namespace RiggedScale.Core
     }
 
 #if RIGGEDSCALE_COMON
+#if !RIGGEDSCALE_COMON_REHEARSAL
+    // The 64 seed buckets cannot distinguish a new game on the same table from a
+    // retry. Wrap only the contest profile's outer checkpoint, so the deterministic
+    // RS1 data, the browser's single-write journal and the 17 game fields stay intact.
+    public sealed class TalkCampaign
+    {
+        const string Prefix = "TC1.";
+        const int Size = 32;
+        public string Id { get; private set; }
+
+        public void Start(bool retry, string restored)
+        {
+            if (retry && Id != null) return;
+            Id = ReactionCache.Hex(restored, Size) ? restored : Guid.NewGuid().ToString("N");
+        }
+
+        public string Save(string deal) =>
+            Id == null || string.IsNullOrEmpty(deal) ? deal : Prefix + Id + "." + deal;
+
+        public static string Unpack(string record, out string restored)
+        {
+            restored = null;
+            int end = Prefix.Length + Size;
+            if (string.IsNullOrEmpty(record) || !record.StartsWith(Prefix, StringComparison.Ordinal) ||
+                record.Length <= end || record[end] != '.') return record;
+            string id = record.Substring(Prefix.Length, Size);
+            // A damaged label does not destroy the independently checksummed deal.
+            if (ReactionCache.Hex(id, Size)) restored = id;
+            return record.Substring(end + 1);
+        }
+    }
+#endif
     public enum TalkPhase : byte { Closed, Writing, Sent, Answered, Unavailable }
     public enum TalkInput : byte { Ready, Short, Long, Characters, Contact }
 

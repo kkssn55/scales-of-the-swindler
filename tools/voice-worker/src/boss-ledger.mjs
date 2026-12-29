@@ -63,11 +63,16 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
 
     const state = data.state;
     if (!token(data.id) || !state || !Number.isInteger(state.run_seed_bucket)) return reject(400);
-    const key = 'run:' + data.device + ':' + state.run_seed_bucket;
+    // A 0..63 seed bucket is a gameplay hint, not a campaign identity. Keep the
+    // legacy key for state-only traffic and clients without a campaign header.
+    if (data.campaign !== undefined && !digest(data.campaign)) return reject(400);
+    const key = data.campaign ? 'run:talk:' + data.campaign : 'run:' + data.device + ':' + state.run_seed_bucket;
     const old = read(key);
-    const h = !old || (state.deal_index === 1 && old.last > 1 && data.op === 'boss-reserve')
+    if (old && data.campaign && old.bucket !== state.run_seed_bucket) return reject(409);
+    const h = !old || (!data.campaign && state.deal_index === 1 && old.last > 1 && data.op === 'boss-reserve')
       ? {last:0, calls:0, recent:[], previous:'none', raises:0} : old;
     if (data.op === 'boss-reserve') {
+      if (data.campaign) h.bucket = state.run_seed_bucket;
       if (state.deal_index <= h.last || h.calls >= 20) return reject(409);
       // A successful write here does not mean Unity saw the preceding reply.
       // A cancellation, lost response or local cap can all leave an unconfirmed oath.

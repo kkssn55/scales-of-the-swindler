@@ -166,13 +166,15 @@ export async function handle(request, env, ctx, transport) {
     }
     if (request.method === 'OPTIONS' && origin) {
       headers.set('Access-Control-Allow-Methods', 'POST');
-      headers.set('Access-Control-Allow-Headers', talk ? csvHeaders + ', X-RS-Pledge' : csvHeaders);
+      headers.set('Access-Control-Allow-Headers', talk ? csvHeaders + ', X-RS-Pledge, X-RS-Run' : csvHeaders);
       headers.set('Access-Control-Max-Age', '3600');
       return error(204);
     }
     if (request.method !== 'POST') return error(405);
     const receipt = request.headers.get('X-RS-Pledge');
     if (receipt !== null && (!talk || !receipts.has(receipt))) return error(400);
+    const run = request.headers.get('X-RS-Run');
+    if (run !== null && (!talk || !/^[a-f0-9]{32}$/.test(run))) return error(400);
     if (!monthlyCap(env) || !env.VOICE_LIMIT) return error(503);
     if (boss ? env.BOSS_ENABLED !== '1' || env.BOSS_CREDITS_ONLY !== '1' :
       env.LIVE_ENABLED !== '1' || !env.VOICE_KV) return error(503);
@@ -296,7 +298,11 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   const gate = await authorize(env, {op:'gate', ip:address, device:installation});
   if (gate !== 204) return error(gate);
   const id = nonce();
-  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation, talk,
+  // Same seed, different game. Scope the history only. The spend/rate gates
+  // and one-use audio tickets always remain bound to the installation.
+  const run = talk && request.headers.get('X-RS-Run');
+  const campaign = run ? await sha('campaign\n' + installation + '\n' + run) : undefined;
+  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation, campaign, talk,
     receipt:talk ? request.headers.get('X-RS-Pledge') : null});
   if (reserve.status !== 200) return error(limitStatus(reserve));
   const session = await reserve.json();
@@ -322,7 +328,7 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     const profile = await configure(env.VOICE_PROFILE);
     if (profile && profile.revision === revision) cue = nonce();
   }
-  const accepted = await callLedger(env, {op:'boss-accept', device:installation, id, state, reply,
+  const accepted = await callLedger(env, {op:'boss-accept', device:installation, campaign, id, state, reply,
     pledge:talk ? pledgeOf(state, claim) : undefined,
     actor:speakers[state.act - 1], cue, revision:cue ? revision : undefined});
   if (accepted.status !== 200) return error(limitStatus(accepted));

@@ -79,7 +79,8 @@ try {
   await mf.ready;
   assert.equal((await send('{"text":"대사"}')).status,400);
   const talk = () => mf.dispatchFetch('https://voice.invalid/v1/boss/talk',
-    {method:'POST',headers,body:JSON.stringify({state,claim:bluff})});
+    {method:'POST',headers:{...headers,'X-RS-Run':'a7'.repeat(16),'X-RS-Pledge':'none'},
+      body:JSON.stringify({state,claim:bluff})});
   const answer = await talk();
   assert.equal(answer.status,200);
   const cue = answer.headers.get('X-RS-Cue');

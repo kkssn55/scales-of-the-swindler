@@ -16,6 +16,66 @@ const answer = response('raise_stake',1,line);
 const headers = {'X-RS-Revision':revision};
 const send = (f, msg=message, value=answer) => f.send(msg,value,headers,route);
 
+test('replaying a seed with two silent opening deals starts a fresh ledger without replaying a call',async t=>{
+  const f=run(t,{BOSS_DAILY_CALLS:'2'});
+  const attempt=(id,msg=message)=>f.send(msg,answer,
+    {...headers,'X-RS-Run':id,'X-RS-Pledge':'none'},route);
+  const before='ab'.repeat(16), again='cd'.repeat(16);
+  assert.equal(state.deal_index,3);
+  assert.equal((await attempt(before)).status,200);
+  assert.equal((await attempt(before)).status,409);
+  assert.equal((await attempt(again)).status,200);
+  // The same run cannot reset its ledger by changing bucket or going back to deal one.
+  assert.equal((await attempt(again,{...message,state:{...state,run_seed_bucket:1}})).status,409);
+  const one={...state,deal_index:1,deals_left_act:3,streak_success:1,tag_uses_act:{magnet:1}};
+  assert.equal((await attempt(again,{...message,state:one})).status,409);
+  assert.equal((await attempt('ce'.repeat(16))).status,429);
+  assert.equal(f.requests.length,2);
+  for (const request of f.requests) {
+    assert.deepEqual(JSON.parse(request.body.contents[0].parts[0].text).recent_lines,[]);
+    assert.ok(!JSON.stringify(request).includes(before) && !JSON.stringify(request).includes(again));
+  }
+  const rows=f.db.prepare("SELECT * FROM boss_cache WHERE k LIKE 'run:%'").all();
+  assert.equal(rows.length,2);
+  assert.ok(!JSON.stringify(rows).includes(before) && !JSON.stringify(rows).includes(again));
+});
+
+test('a restored campaign alone can prove its oath, even with an identical seed and device',async t=>{
+  const f=run(t);
+  const first='09'.repeat(16), second='10'.repeat(16);
+  const attempt=(run,msg,receipt,reply)=>f.send(msg,reply,
+    {...headers,'X-RS-Run':run,'X-RS-Pledge':receipt},route);
+  const ask={state,claim:'다음엔 자력을 안 쓸게.'};
+  const next={state:{...state,deal_index:4,deals_left_act:0},claim:'손을 깨끗이 씻었다고.'};
+  assert.equal((await attempt(first,ask,'none',response('none',0,'그 말 기억하마.'))).status,200);
+  assert.equal((await attempt(second,next,'magnet-kept',answer)).status,409);
+  assert.equal((await attempt(second,next,'none',answer)).status,200);
+  assert.equal((await attempt(first,next,'magnet-kept',response('none',0,'이번엔 약속을 지켰군.'))).status,200);
+  const [a,b,c]=f.requests.map(x=>JSON.parse(x.body.contents[0].parts[0].text));
+  assert.equal(a.offered_pledge,'magnet');
+  assert.equal(b.previous_pledge,undefined);
+  assert.deepEqual(b.recent_lines,[]);
+  assert.deepEqual(c.previous_pledge,{tag:'magnet',status:'kept'});
+  assert.deepEqual(c.recent_lines,['그 말 기억하마.']);
+});
+
+test('campaign scope is valid only on the dialogue route, never numeric or voice paths',async t=>{
+  const f=run(t,voiceBindings);
+  const {handle}=await import('../src/index.mjs');
+  for(const id of ['','abc','x'.repeat(32),'F'.repeat(32),'a'.repeat(31),'e'.repeat(33)])
+    assert.equal((await f.send(message,answer,{'X-RS-Run':id},route)).status,400);
+  for(const path of [route,'/v1/boss','/v1/voice','/v1/boss/voice']) {
+    const preflight=await handle(new Request('https://voice.invalid'+path,{
+      method:'OPTIONS',headers:{Origin:'https://game.invalid','Access-Control-Request-Headers':'x-rs-run'}
+    }),f.env,{},()=>assert.fail('No provider request during preflight'));
+    assert.equal(preflight.status,204);
+    assert.equal(preflight.headers.get('Access-Control-Allow-Headers').includes('X-RS-Run'),path===route);
+    if(path!==route)
+      assert.equal((await f.send(state,answer,{'X-RS-Run':'ab'.repeat(16)},path)).status,400);
+  }
+  assert.equal(f.requests.length,0);
+});
+
 test('contest dialogue is opt-in per deployment and build; text never enters ordinary routes', async t=>{
   for (const opts of [{BOSS_TALK_ENABLED:''},{BOSS_TALK_BUILDS:''},{ALLOWED_BUILDS:'retail'},
     {BOSS_CREDITS_ONLY:'0'},{BOSS_MONTHLY_MICRO_USD:'1'},{GEMINI_API_KEY:''}]) {

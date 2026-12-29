@@ -371,7 +371,7 @@ namespace RiggedScale
                 PrintTalk(Slip(24,374,430,28),disclosure,14,QuietInk);
                 PrintTalk(Slip(454,374,56,28),draft.Length+"/64",14,QuietInk,TextAnchor.MiddleRight);
                 PrintTalk(Slip(24,398,486,27),Rehearsing ? "한 거래에 한 번  ·  말을 고르는 동안 시간은 멈춥니다." :
-                    "개인정보 금지  ·  서버에 임의 설치 번호와 빌드, 기기 종류도 전송",14,QuietInk);
+                    "개인정보 금지  ·  서버에 임의 설치·회차 번호, 빌드, 기기 종류 전송",14,QuietInk);
                 if (TalkButton(1,Slip(24,439,174,52),"침묵하기",false,19)) FinishTalk();
                 if (TalkButton(2,Slip(211,439,299,52),Rehearsing ? "대꾸하기" : "동의하고 보내기",true) && !ime)
                     Defer(SubmitTalk);

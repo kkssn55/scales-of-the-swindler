@@ -99,6 +99,63 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
+#if !RIGGEDSCALE_COMON_REHEARSAL
+        [Test]
+        public void RetryKeepsTheSameLedgerWhileAnIntentionalReplayStartsFresh()
+        {
+            var run = new TalkCampaign();
+            run.Start(false,null);
+            string first = run.Id;
+            Assert.True(ReactionCache.Hex(first,32));
+            Assert.AreEqual("",run.Save(""));
+            run.Start(true,null);
+            Assert.AreEqual(first,run.Id);
+            run.Start(false,null);
+            Assert.True(ReactionCache.Hex(run.Id,32));
+            Assert.AreNotEqual(first,run.Id);
+        }
+
+        [Test]
+        public void BrowserRecoveryKeepsTheLedgerAndTheExactOriginalDeal()
+        {
+            var rc = Fresh();
+            Resolve(rc,S2.Ice);
+            Next(rc);
+            string deal = rc.SaveDeal();
+            Assert.IsNotEmpty(deal);
+            var active = new TalkCampaign();
+            active.Start(false,null);
+            var journal = new BrowserSave { revision=3, seed=8, deal=active.Save(deal) };
+            Assert.True(BrowserSave.TryReadNewer(journal.ToText(),2,out var pending));
+            string restored = TalkCampaign.Unpack(pending.deal,out string id);
+            Assert.AreEqual(deal,restored);
+            var loaded = RunController.ResumeDeal(restored,rc.catalog,rc.acts,rc.rules,new ScriptedSolver(),1,false);
+            Assert.NotNull(loaded);
+            var next = new TalkCampaign();
+            next.Start(false,id);
+            Assert.AreEqual(active.Id,next.Id);
+            Assert.AreEqual(journal.deal,next.Save(loaded.SaveDeal()));
+            Resolve(loaded,S2.Magnet);
+            Assert.False(Read(loaded).ToJson().Contains(id));
+        }
+
+        [Test]
+        public void OldOrDamagedCampaignLabelDoesNotEraseTheDeal()
+        {
+            const string deal = "RS1.abcdefgh.rest";
+            var run = new TalkCampaign();
+            run.Start(false,null);
+            foreach (var slot in new[] {deal,run.Save(deal).Replace(run.Id,new string('?',32))})
+            {
+                Assert.AreEqual(deal,TalkCampaign.Unpack(slot,out var id));
+                Assert.IsNull(id);
+                var resumed = new TalkCampaign();
+                resumed.Start(false,id);
+                Assert.True(ReactionCache.Hex(resumed.Id,32));
+                Assert.AreNotEqual(run.Id,resumed.Id);
+            }
+        }
+#endif
         [TestCase(true)]
         [TestCase(false)]
         public void NewSessionRecallsOneCategoryFromTheCheckpointWithoutTheChat(bool broken)

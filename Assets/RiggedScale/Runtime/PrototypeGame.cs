@@ -175,6 +175,9 @@ namespace RiggedScale
             dealStart = rc.SaveDeal();
             if (!fresh || unlockAllCycles || dealStart.Length == 0) return;
             string data = dealStart;
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            if (!demo) data = talkCampaign.Save(data);
+#endif
             SaveChanges(() =>
             {
                 PlayerPrefs.SetString(Profile(DealKey), data);
@@ -257,6 +260,10 @@ namespace RiggedScale
             }
 
             string data = rush != null ? "" : retry ? dealStart : boot && fresh && !unlockAllCycles ? PlayerPrefs.GetString(Profile(DealKey), "") : "";
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            string savedCampaign = null;
+            if (boot && !demo && !retry) data = TalkCampaign.Unpack(data, out savedCampaign);
+#endif
             var loaded = RunController.ResumeDeal(data, catalog, acts, rules, usePhysX ? sim : null,
                 unlockAllCycles ? 3 : meta.HighestCycle, unlockAllCycles || meta.JobsUnlocked);
             // 첫 거래는 같은 시드로 재현한다. 그 뒤에는 이 거래의 기록을 읽을 수 있을 때만 교체한다.
@@ -277,6 +284,9 @@ namespace RiggedScale
                 job = loaded.Job;
             }
             rc = loaded ?? new RunController(catalog, acts, rules, (uint)seed, usePhysX ? sim : null);
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            if (!demo && rush == null) talkCampaign.Start(retry, loaded != null ? savedCampaign : null);
+#endif
             rc.DuelsEnabled = !demo;
             drag = new DragSession(rc);
             view.rc = rc;
@@ -316,6 +326,12 @@ namespace RiggedScale
             {
                 PlayerPrefs.SetInt(Profile(SeedKey), NextSeed(seed));
                 if (loaded == null) PlayerPrefs.DeleteKey(Profile(DealKey));
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+                // Upgrade a previous contest checkpoint once, before the first
+                // request. Reopening it must not buy another turn on this deal.
+                else if (boot && !demo && savedCampaign == null)
+                    PlayerPrefs.SetString(Profile(DealKey), talkCampaign.Save(data));
+#endif
             });
             if (data.Length > 0 && loaded == null)
                 view.Say("이어할 기록을 읽지 못했습니다. 새 판을 시작합니다", true, 5f);

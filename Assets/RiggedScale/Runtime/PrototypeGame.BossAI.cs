@@ -17,6 +17,7 @@ namespace RiggedScale
 #if RIGGEDSCALE_COMON_REHEARSAL
         static float TalkLevel => 0f;
 #else
+        readonly TalkCampaign talkCampaign = new TalkCampaign();
         float[] talkLevels;
         bool notedPlayhead, paintedAnswer;
         // The editor and the player share this modal. Only renderers already
@@ -384,7 +385,7 @@ namespace RiggedScale
             LocalBossProbe(body, cue, ref local);
             if (local != null) return local;
 #endif
-            return new WebBossPost(bossConfig, body, Installation(), BossRevision, cue,
+            return new WebBossPost(bossConfig, body, Installation(), BossRevision, cue, talkCampaign.Id,
                 cue == null ? talk.PledgeReceipt : null);
         }
 
@@ -397,7 +398,8 @@ namespace RiggedScale
             readonly UnityWebRequest request;
             readonly bool audio;
 
-            public WebBossPost(BossTalkConfig config, string body, string device, string revision, string cue, string receipt)
+            public WebBossPost(BossTalkConfig config, string body, string device, string revision, string cue,
+                string campaign, string receipt)
             {
                 audio = cue != null;
                 request = new UnityWebRequest(config.endpoint + (audio ? "/voice" : "/talk"), "POST");
@@ -414,7 +416,11 @@ namespace RiggedScale
                     request.SetRequestHeader("X-RS-Build", config.build);
                     if (revision != null) request.SetRequestHeader("X-RS-Revision", revision);
                     if (audio) request.SetRequestHeader("X-RS-Cue", cue);
-                    else request.SetRequestHeader("X-RS-Pledge", receipt);
+                    else
+                    {
+                        request.SetRequestHeader("X-RS-Pledge", receipt);
+                        request.SetRequestHeader("X-RS-Run", campaign);
+                    }
                     request.SendWebRequest();
                 }
                 catch { request.Dispose(); throw; }
