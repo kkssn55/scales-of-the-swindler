@@ -61,7 +61,7 @@ namespace RiggedScale
             // 흔들리지 않는 접시(빔 0°)의 자리로 센다: 놓을 때의 출렁임을 마우스가 따라다니지 않는다
             Vec3f p = StagePose.Pan(1, 0f).Point(new Vec3f(ScaleGeometry.PanCenterX + (col - 1f) * ScaleGeometry.CellSize,
                 -ScaleGeometry.PanDrop + height, (row - 1f) * ScaleGeometry.CellSize));
-            return cam.WorldToScreenPoint(root.TransformPoint(V(p))) / look.ScreenToScene;
+            return WindowPoint(p);
         }
 
         /// <summary>3초 계산을 PhysX로 할지 해석 적분기로 할지. 다음 Countdown부터 적용된다.</summary>
@@ -373,6 +373,7 @@ namespace RiggedScale
             // A fixed-rate film needs fresh rain and lighting even on a CPU renderer.
             look.Still = replaying || CaptureDirector.Film ? 0 : view.atDoor ? 1 : !fresh ? 0 : pause.IsPaused ? 2 : view.route ? 3
                 : rc.State == DealState.Maintenance && rc.SinceVerdict > 3f && rc.MaintPhase == MaintenancePhase.Open ? 10 + rc.DealNumber : 0;
+            look.PortraitStill = view.atDoor && look.Still != 0;
             // 리플레이를 보거나 내보내는 동안에는 게임이 멈춰 있고, 장면은 리플레이가 그린다
             if (replaying)
             {
@@ -384,6 +385,7 @@ namespace RiggedScale
             if (talk.Visible)
             {
                 dt = 0f;
+                look.PortraitStill = true;
                 // Let slow renderers keep the graded 3D portrait behind the live text
                 // editor. A different key forces a fresh frame for the boss reaction.
 #if RIGGEDSCALE_COMON_REHEARSAL

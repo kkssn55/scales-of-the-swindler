@@ -47,7 +47,7 @@ namespace RiggedScale.Core
             KeyPos = new Vec4f(StagePlan.BulbAt, 0.050f);
             KeyDir = new Vec4f(0f, -1f, 0f, V3.Cos(KeyConeDeg * V3.Deg));
             KeyColor = new Vec4f(V3.Mul(m.key, m.keyPower), V3.Cos(KeyCoreDeg * V3.Deg));
-            ShadowInfo = new Vec4f(1f / ShadowSize, 0.0016f, 2f * (float)Math.Tan(ShadowFovDeg * 0.5f * V3.Deg), 1f);
+            ShadowInfo = new Vec4f(1f / ShadowSize, 0.0016f, 2f * (float)Math.Tan(ShadowFovDeg * 0.5f * V3.Deg), .84f);
             for (int i = 0; i < Points; i++) { PtPos[i] = new Vec4f(0f, -50f, 0f, 1f); PtCol[i] = new Vec4f(0f, 0f, 0f, 0f); }
             Point(0, V3.Of(-0.75f, 0.42f, -1.05f), V3.Of(0.115f, 0.080f, 0.062f), 3.0f);        // 카메라 뒤에서 비껴드는 약한 빛
             Point(1, V3.Of(0.75f, 0.40f, 1.05f), V3.Mul(m.neon, 0.34f * m.neonPower), 2.6f);    // 네온이 옆에서 긋는 윤곽
@@ -66,9 +66,11 @@ namespace RiggedScale.Core
             Lens = new Vec4f(1.32f, 0.16f, 0.018f, 0.050f);
             Beam = new Vec4f(m.beam, 0.62f, 18f, 0f);
             BloomInfo = new Vec4f(1.05f, 0.7f, 0.11f, 0.68f);
-            Grade = new Vec4f(m.exposure, m.saturation, m.contrast, 0.020f);
+            // Keep the film texture below the contrast of fine engraving.
+            // Strong colour separation is reserved for the rewind (Fx.x).
+            Grade = new Vec4f(m.exposure, m.saturation, m.contrast, 0.006f);
             Lift = new Vec4f(m.lift, m.vignette);
-            Gain = new Vec4f(m.gain, 0.010f);
+            Gain = new Vec4f(m.gain, 0.0015f);
             Fx = new Vec4f(0f, 1f, 0f, 0f);
             Flash = new Vec4f(1f, 1f, 1f, 1f);
             MoteBox = new Vec4f(0.75f, 0.62f, 0.55f, 0.0042f);

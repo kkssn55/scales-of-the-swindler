@@ -16,24 +16,7 @@ namespace RiggedScale
         /// <summary>그림자를 드리우는 것의 레이어와, 드리우지 않는 것(방, 유령, 표시)의 레이어. 유니티에 처음부터 있는 레이어만 쓴다.</summary>
         public const int CastLayer = 0, PlainLayer = 1;
 
-        /// <summary>화질 한 단계. 장치가 느리면 아래 단계로 내려간다.</summary>
-        public struct Quality
-        {
-            public float scale;         // 화면 크기에 대한 장면의 크기
-            public int msaa, shadow;
-            public bool lens;           // 초점 흐림과 빛줄기
-            public Quality(float scale, int msaa, int shadow, bool lens) { this.scale = scale; this.msaa = msaa; this.shadow = shadow; this.lens = lens; }
-        }
-
-        static readonly Quality[] Steps =
-        {
-            new Quality(1.00f, 4, 2048, true), new Quality(0.80f, 4, 2048, true), new Quality(0.66f, 2, 1024, true),
-            // Keep the chain links, pointer and pan rim continuous on a slow
-            // renderer. HUD text is always rasterised at the full panel size.
-            new Quality(0.58f, 2, 1024, false), new Quality(0.46f, 2, 768, false),
-        };
-        public const int LowestStep = 4;
-        const float MaxHeight = 1440f;          // 4K 화면에서도 장면은 이 높이까지만 그린다
+        public const int LowestStep = SceneSampling.LowestStep;
 
         /// <summary>0이 가장 좋다. 느린 장치에서는 저절로 올라간다 (PicturePace).</summary>
         public int Step { get; private set; }
@@ -44,14 +27,19 @@ namespace RiggedScale
         /// <summary>끄면 저절로 화질을 낮추지 않는다 (스크린샷).</summary>
         public bool AutoStep = true;
         public int Still { get; set; }
+        public bool PortraitStill { get; set; }
+        internal bool ObserveSampling { get; set; }
+        internal bool CachesStills { get { return SoftwareRenderer || Step >= 3; } }
         int stillKey, stillStep;
         bool keptFrame;
 
         public readonly NoirRig rig = new NoirRig();
 
         Camera scene, output, keyCam;
-        RenderTexture sceneTex, shadowTex;
-        int requestedSamples;
+        RenderTexture sceneTex, shadowTex, filmTex;
+        int requestedSamples, requestedWidth, requestedHeight;
+        bool compact, lens, filmReady, directOnly;
+        int textureLimit;
         Shader shadowShader;
         Material post, standard;
         readonly Material[] skins = new Material[7];
@@ -93,6 +81,9 @@ namespace RiggedScale
             string device = (SystemInfo.graphicsDeviceName ?? "").ToLowerInvariant();
             SoftwareRenderer = device.Contains("llvmpipe") || device.Contains("softpipe") || device.Contains("swiftshader") || device.Contains("basic render");
             Step = SoftwareRenderer ? LowestStep : 0;
+            compact = Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer ||
+                (SystemInfo.graphicsMemorySize > 0 && SystemInfo.graphicsMemorySize < 1536 && !SoftwareRenderer);
+            textureLimit = SystemInfo.maxTextureSize;
 
             Shader lit = Load("RsLit"), gem = Load("RsGem"), window = Load("RsWindow"), postShader = Load("RsPost");
             Shader patina = Load("RsPatina");
@@ -246,7 +237,7 @@ namespace RiggedScale
 
         // ───── 화면 크기 ─────
 
-        /// <summary>화면의 픽셀이 장면 그림에서 몇 배인가 (마우스 좌표를 옮길 때).</summary>
+        /// <summary>재생 로그와 캡처 검사용 실제 MSAA 배수와 가로 렌더링 배율.</summary>
         public int SceneSamples { get { return sceneTex != null ? sceneTex.antiAliasing : 1; } }
         public float ScreenToScene { get { return sceneTex != null && Screen.width > 0 ? sceneTex.width / (float)Screen.width : 1f; } }
 
@@ -257,54 +248,77 @@ namespace RiggedScale
             pace.Settle();
         }
 
-        void Fit()
+        // Ask about the actual HDR/depth combination. A device that can
+        // render one format with MSAA need not support all sample counts.
+        static int SupportedSamples(int w, int h, int samples)
         {
-            Quality q = Steps[Step];
-            // Step 0 writes every still and every film frame. ExportReplay
-            // uses step 3 or 0. Neither path ever uses the transition target.
-            q.msaa = PicturePace.SceneSamples(q.msaa, SoftwareRenderer, CaptureDirector.StillsOnly, Step == LowestStep);
-            float scale = Mathf.Min(q.scale, MaxHeight / Mathf.Max(1f, Screen.height));
-            int w = Mathf.Max(16, Mathf.RoundToInt(Screen.width * scale)), h = Mathf.Max(16, Mathf.RoundToInt(Screen.height * scale));
-            if (sceneTex == null || sceneTex.width != w || sceneTex.height != h || requestedSamples != q.msaa || !sceneTex.IsCreated())
+            if (samples == 1) return 1;
+            var desc = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGBHalf, 24)
+                { msaaSamples = samples, sRGB = false };
+            int supported = SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc);
+            if (PicturePace.ProbeFourSamples(samples, supported, w, h))
+            {
+                desc.msaaSamples = 4;
+                supported = SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc);
+            }
+            return Mathf.Max(1, supported);
+        }
+
+        bool CreateScene(int w, int h, int samples)
+        {
+            int supported = SupportedSamples(w, h, samples);
+            if (samples == 4 && supported < 2) supported = SupportedSamples(w, h, 2);
+            sceneTex = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+            {
+                name = "rs scene", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false,
+            };
+            while (true)
+            {
+                sceneTex.antiAliasing = supported;
+                if (sceneTex.Create()) return true;
+                if (supported <= 1) { Drop(ref sceneTex); return false; }
+                int half = supported == 4 ? SupportedSamples(w, h, 2) : 1;
+                supported = half == 2 ? 2 : 1;
+            }
+        }
+
+        bool Fit()
+        {
+            var q = SceneSampling.Plan(Screen.width, Screen.height, Step, AutoStep, PortraitStill, compact, textureLimit);
+            lens = q.lens;
+            int samples = PicturePace.SceneSamples(q.msaa, SoftwareRenderer, CaptureDirector.StillsOnly, Step == LowestStep);
+            if (sceneTex == null || requestedWidth != q.width || requestedHeight != q.height ||
+                requestedSamples != samples || !sceneTex.IsCreated())
             {
                 scene.targetTexture = null;
+                Drop(ref filmTex);
                 Drop(ref sceneTex);
-                // Some drivers expose HDR but not every MSAA sample
-                // count. Negotiate once per resize instead of reallocating
-                // every frame if the driver only supports a lower count.
-                requestedSamples = q.msaa;
-                var desc = new RenderTextureDescriptor(w, h, RenderTextureFormat.ARGBHalf, 24)
-                { msaaSamples = requestedSamples, sRGB = false };
-                int supported = Mathf.Max(1, SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc));
-                // 4x-only HDR targets are also possible on desktop (e.g.
-                // D3D11 over OpenGL). Keep the pointer and chain links
-                // continuous when switching to a small power-saving target.
-                if (PicturePace.ProbeFourSamples(requestedSamples, supported, w, h))
-                {
-                    desc.msaaSamples = 4;
-                    supported = Mathf.Max(supported, SystemInfo.GetRenderTextureSupportedMSAASampleCount(desc));
-                }
-                sceneTex = new RenderTexture(w, h, 24, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
-                {
-                    name = "rs scene", antiAliasing = supported, filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false,
-                };
-                if (!sceneTex.Create() && supported > 1)
-                {
-                    sceneTex.antiAliasing = 1;
-                    sceneTex.Create();
-                }
+                directOnly = false;
+                // Cache the request separately. Never reallocate every frame
+                // just because a driver granted fewer samples or pixels.
+                requestedWidth = q.width;
+                requestedHeight = q.height;
+                requestedSamples = samples;
+                if (!CreateScene(q.width, q.height, samples) &&
+                    !CreateScene(Mathf.Max(16, q.width / 2), Mathf.Max(16, q.height / 2), 1)) return false;
                 scene.targetTexture = sceneTex;
+                if (ObserveSampling)
+                    Debug.Log("RS-AA|" + Time.frameCount + "|" + Screen.width + "x" + Screen.height + "|" +
+                        sceneTex.width + "x" + sceneTex.height + "|" + sceneTex.antiAliasing + "|" +
+                        Step + "|" + (PortraitStill ? "portrait" : "scene"));
             }
             if (shadowTex == null || shadowTex.width != q.shadow || !shadowTex.IsCreated())
             {
+                keyCam.targetTexture = null;
                 Drop(ref shadowTex);
                 shadowTex = new RenderTexture(q.shadow, q.shadow, 24, RenderTextureFormat.RFloat, RenderTextureReadWrite.Linear)
                 {
                     name = "rs shadow", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, useMipMap = false,
                 };
-                shadowTex.Create();
+                if (!shadowTex.Create()) return false;
                 keyCam.targetTexture = shadowTex;
             }
+            return true;
         }
 
         static void Drop(ref RenderTexture t)
@@ -335,8 +349,27 @@ namespace RiggedScale
         {
             if (!Supported) return;
             var before = sceneTex;
-            Fit();
-            int key = SoftwareRenderer || Step >= 3 ? Still : 0;
+            if (!Fit())
+            {
+                // The existing renderers still hold the instanced skin
+                // materials. Switch those as well as new objects to the
+                // self-lit fallback if even a smaller HDR target fails.
+                Debug.LogWarning("[화면] HDR 그림을 할당할 수 없어 화면에 직접 그립니다.");
+                scene.targetTexture = null;
+                keyCam.targetTexture = null;
+                scene.enabled = true;
+                scene.allowHDR = false;
+                standard = Plain();
+                foreach (var skin in skins)
+                    if (skin != null) skin.shader = standard.shader;
+                Supported = false;
+                enabled = output.enabled = false;
+                Drop(ref sceneTex);
+                Drop(ref shadowTex);
+                Drop(ref filmTex);
+                return;
+            }
+            int key = CachesStills ? Still : 0;
             keptFrame = key != 0 && key == stillKey && Step == stillStep && before == sceneTex && sceneTex.IsCreated();
             stillKey = key;
             stillStep = Step;
@@ -363,9 +396,12 @@ namespace RiggedScale
             Transform t = scene.transform;
             float tan = Mathf.Tan(scene.fieldOfView * 0.5f * Mathf.Deg2Rad);
             Shader.SetGlobalVector(Id("_RsCamPos"), With(t.position, tan));
-            Shader.SetGlobalVector(Id("_RsCamRight"), With(t.right, sceneTex.width / (float)sceneTex.height));
+            float aspect = sceneTex.width / (float)sceneTex.height;
+            Shader.SetGlobalVector(Id("_RsCamRight"), With(t.right, aspect));
             Shader.SetGlobalVector(Id("_RsCamUp"), With(t.up, 0f));
-            Shader.SetGlobalVector(Id("_RsCamFwd"), With(t.forward, 0f));
+            // Keep the volumetric light rays aligned with an off-axis lens.
+            var forward = t.forward + t.right * (scene.projectionMatrix.m02 * tan * aspect);
+            Shader.SetGlobalVector(Id("_RsCamFwd"), With(forward, 0f));
         }
 
         static Vector4 With(Vector3 v, float w) { return new Vector4(v.x, v.y, v.z, w); }
@@ -384,16 +420,26 @@ namespace RiggedScale
         /// <summary>장면 그림에 렌즈와 필름을 입혀 화면에 그린다. 순서는 tools/NoirPreview/view.html과 같다.</summary>
         void OnPostRender()
         {
-            if (!Supported || sceneTex == null) return;
+            if (!Supported || sceneTex == null || Screen.width <= 0 || Screen.height <= 0) return;
             RenderTexture screen = RenderTexture.active;
             int w = sceneTex.width, h = sceneTex.height;
-            bool lens = Steps[Step].lens;
+            if (keptFrame && filmReady && filmTex != null && filmTex.IsCreated())
+            {
+                Present();
+                return;
+            }
+            filmReady = false;
             RenderTexture half = Temp(w / 2, h / 2), bokeh = null, soft = null;
             Graphics.Blit(sceneTex, half, post, 0);
-            if (lens)
+            // A held close-up only pays for depth of field once. Keep
+            // the street behind the face soft even if beams were disabled.
+            if (lens || (AutoStep && PortraitStill && stillKey != 0))
             {
                 bokeh = Temp(w / 2, h / 2);
                 Graphics.Blit(half, bokeh, post, 1);
+            }
+            if (lens)
+            {
                 RenderTexture beams = Temp(w / 2, h / 2);
                 soft = Temp(w / 2, h / 2);
                 Graphics.Blit(sceneTex, beams, post, 2);
@@ -416,21 +462,35 @@ namespace RiggedScale
                 low = up[i];
             }
 
-            RenderTexture.active = screen;
-            post.SetTexture(Id("_MainTex"), sceneTex);
-            post.SetTexture(Id("_RsBokeh"), lens ? (Texture)bokeh : clear);
+            post.SetTexture(Id("_RsBokeh"), bokeh != null ? (Texture)bokeh : clear);
             post.SetTexture(Id("_RsBeams"), lens ? (Texture)soft : clear);
             post.SetTexture(Id("_RsBloom"), low);
-            post.SetPass(6);
-            GL.PushMatrix();
-            GL.LoadOrtho();
-            GL.Begin(GL.QUADS);
-            GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f);
-            GL.TexCoord2(0f, 1f); GL.Vertex3(0f, 1f, 0f);
-            GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0f);
-            GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
-            GL.End();
-            GL.PopMatrix();
+
+            // Resolve after tonemapping: a single bright brass highlight
+            // must not whiten an entire group of subpixels. The same target
+            // lets a held scene skip all lens work during text input.
+            bool resolve = !directOnly && (w > Screen.width || h > Screen.height || stillKey != 0);
+            if (resolve && filmTex == null)
+            {
+                filmTex = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32)
+                {
+                    name = "rs film", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, useMipMap = false
+                };
+            }
+            if (resolve && (filmTex.IsCreated() || filmTex.Create()))
+            {
+                Graphics.Blit(sceneTex, filmTex, post, 6);
+                filmReady = true;
+            }
+            else if (resolve)
+            {
+                // Keep drawing straight to the panel until the next resize.
+                directOnly = true;
+                Drop(ref filmTex);
+            }
+            RenderTexture.active = screen;
+            if (filmReady) Present();
+            else DrawDirect();
 
             RenderTexture.ReleaseTemporary(half);
             if (bokeh != null) RenderTexture.ReleaseTemporary(bokeh);
@@ -443,6 +503,31 @@ namespace RiggedScale
             }
         }
 
+        // Blit(null) may redirect into Camera.main.targetTexture. Explicitly
+        // draw to the output camera, before the native-resolution HUD.
+        void Present()
+        {
+            GL.PushMatrix();
+            GL.LoadPixelMatrix(0, Screen.width, Screen.height, 0);
+            Graphics.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), filmTex);
+            GL.PopMatrix();
+        }
+
+        void DrawDirect()
+        {
+            post.SetTexture(Id("_MainTex"), sceneTex);
+            post.SetPass(6);
+            GL.PushMatrix();
+            GL.LoadOrtho();
+            GL.Begin(GL.QUADS);
+            GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f);
+            GL.TexCoord2(0f, 1f); GL.Vertex3(0f, 1f, 0f);
+            GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0f);
+            GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
+            GL.End();
+            GL.PopMatrix();
+        }
+
         void OnDestroy()
         {
             // 빌려 쓴 장면 카메라는 화면에 바로 그리게 돌려놓는다
@@ -453,6 +538,7 @@ namespace RiggedScale
             }
             Drop(ref sceneTex);
             Drop(ref shadowTex);
+            Drop(ref filmTex);
             foreach (Material m in skins) if (m != null) Destroy(m);
             foreach (Material m in new[] { post, standard, ghostMat, puffMat, moteMat }) if (m != null) Destroy(m);
             foreach (UnityEngine.Object o in new UnityEngine.Object[] { noise, relief, clear, motes }) if (o != null) Destroy(o);

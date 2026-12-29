@@ -43,7 +43,7 @@ namespace RiggedScale.Core
     /// <summary>놋쇠 천칭의 부품: 받침, 기둥, 소용돌이 장식을 단 팔, 바늘과 눈금판의 틀, 접시와 사슬.</summary>
     public static class BalanceParts
     {
-        static readonly Paint Brass = Paint.Of(0.83f, 0.61f, 0.29f, 1f, 0.30f);
+        static readonly Paint Brass = Paint.Of(0.83f, 0.61f, 0.29f, 1f, 0.365f);
         static readonly Paint Dark = Paint.Of(0.50f, 0.34f, 0.16f, 1f, 0.46f);
 
         /// <summary>높이에 따라 홈이 깊어지는 돋을새김: 홈은 어둡고 거칠게 칠한다.</summary>
@@ -382,7 +382,9 @@ namespace RiggedScale.Core
                 float a = ChainAngles[i] * V3.Deg, r = StageGeometry.PanRimR + 0.0075f;
                 var from = V3.Of(V3.Cos(a) * r, StageGeometry.PanRimH + 0.0125f, V3.Sin(a) * r);
                 var to = V3.Of(V3.Cos(a) * 0.004f, top - 0.010f, V3.Sin(a) * 0.004f);
-                m.Append(Shapes.Chain(from, to, 0.0150f, 0.0094f, 0.00165f, 18, 7, Paint.Of(0.74f, 0.53f, 0.25f, 1f, 0.34f)));
+                // Broader, brushed highlights survive the move from the
+                // editing close-up to sub-pixel links in the wide shot.
+                m.Append(Shapes.Chain(from, to, 0.0150f, 0.0094f, 0.00180f, 18, 8, Paint.Of(0.79f, 0.58f, 0.28f, .93f, 0.46f)));
             }
             m.Append(Shapes.Link(0.022f, 0.0125f, 0.0021f, 22, 8, Brass), Xform.Move(0f, top - 0.003f, 0f) * Xform.RotY(90f));
             m.Append(Shapes.Ball(0.0058f, 0.0050f, 0.0058f, 14, Brass), Xform.Move(0f, top - 0.0135f, 0f));

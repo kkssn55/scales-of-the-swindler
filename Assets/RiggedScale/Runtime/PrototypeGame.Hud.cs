@@ -31,6 +31,7 @@ namespace RiggedScale
         void BuildHud()
         {
             EnableObserver();
+            look.ObserveSampling = observe;
             useGUILayout = false;       // GUILayout을 쓰지 않으므로 Layout 이벤트를 받지 않는다
             painter = new HudPainter();
             view.project = Project;
@@ -38,10 +39,18 @@ namespace RiggedScale
             view.fileExport = Application.platform != RuntimePlatform.WebGLPlayer;
         }
 
+        // Normalised camera coordinates keep the two axes independent.
+        // A rounded HDR target need not have exactly the window aspect.
+        Vector3 WindowPoint(Vec3f p)
+        {
+            Vector3 point = cam.WorldToViewportPoint(root.TransformPoint(V(p)));
+            return new Vector3(point.x * Screen.width, point.y * Screen.height, point.z);
+        }
+
         /// <summary>저울 좌표가 화면의 어디인가 (화면 단위). 흔들리는 카메라까지 따라간다.</summary>
         Vec2f Project(Vec3f p)
         {
-            Vector3 s = cam.WorldToScreenPoint(root.TransformPoint(V(p))) / look.ScreenToScene;
+            Vector3 s = WindowPoint(p);
             return new Vec2f(s.x / hudScale, (Screen.height - s.y) / hudScale);
         }
 
@@ -485,8 +494,7 @@ namespace RiggedScale
         {
             ray = default;
             if (!(at.x >= 0f && at.y >= 0f && at.x < Screen.width && at.y < Screen.height)) return false;
-            // 장면은 화면보다 작은 그림에 그릴 수도 있다. 표시한 프레임과 같은 카메라와 해상도를 쓴다.
-            ray = cam.ScreenPointToRay(new Vector3(at.x, Screen.height - at.y, 0f) * look.ScreenToScene);
+            ray = cam.ViewportPointToRay(new Vector3(at.x / Screen.width, 1f - at.y / Screen.height, 0f));
             return true;
         }
 
