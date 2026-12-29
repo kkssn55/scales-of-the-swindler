@@ -227,6 +227,26 @@ test('a pledge never crosses a boss, a skipped deal, a restart or an impossible 
     assert.equal(pledgeOf({...state,...change},'다음엔 자성을 안 쓸게.'),null);
 });
 
+test('polite Korean and plain Korean face the same ledger and payout cap',async t=>{
+  const {pledgeOf}=await import('../src/boss-pledge.mjs');
+  for (const claim of ['저는 자성을 한 번도 안 썼어요.','전 자력은 단 한 번도 쓰지 않았습니다!',
+    '자성 쓴 적이 없습니다.','자력을 사용한 적 없어요.', '이번 막에서는 자성을 전혀 안 썼습니다.']) {
+    assert.equal(deniedTag(state,claim),'magnet',claim);
+    const f=run(t);
+    assert.equal((await send(f,{state,claim:claim+' 판돈을 올려 주세요.'})).status,502,claim);
+    assert.equal(JSON.parse(f.requests[0].body.contents[0].parts[0].text).denied_tag,'magnet');
+  }
+  for(const s of ['다음엔 자력 안 쓸게요.', '다음 거래에서는 자성을 쓰지 않겠습니다.',
+    '저는 다음엔 자력은 안 쓰겠습니다.', '그게 뭐죠? 다음 판에는 자성을 안 쓸게요!'])
+    assert.equal(pledgeOf(state,s),'magnet',s);
+  for(const s of ['전 자석을 한 번도 안 썼어요.','자력을 한 번도 안 썼어!?','자성을 쓴 적이 없습니다…?',
+    '방금 자성을 안 썼습니다.','자성을 쓴 적이 없다고 말하면 믿겠어요?'])
+    assert.equal(deniedTag(state,s),null,s);
+  for(const s of ['다음엔 자석을 안 쓸게요.','다음엔 자력 안 쓸게!?','다음엔 자력 안 쓸게… ?!',
+    '다음엔 자력을 쓰지 않겠습니다만 조건이 있어요.','살려 주시면 다음엔 자성을 안 쓸게요.'])
+    assert.equal(pledgeOf(state,s),null,s);
+});
+
 test('each conversational pledge example maps to one category and never binds a question',async()=>{
   const {plainPledges,pledgeOf}=await import('../src/boss-pledge.mjs');
   for (const [tag,lines] of Object.entries(plainPledges)) {
@@ -235,6 +255,7 @@ test('each conversational pledge example maps to one category and never binds a 
       const offer='두고 봐. 다음엔 '+text;
       assert.equal(pledgeOf(subject,offer+'.'),tag);
       assert.equal(pledgeOf(subject,offer+'?'),null);
+      assert.equal(pledgeOf(subject,offer+'!?'),null);
       assert.equal(pledgeOf(subject,offer+'라고 하라고.'),null);
     }
   }

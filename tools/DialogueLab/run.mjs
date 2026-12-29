@@ -17,14 +17,21 @@ const promise={ice:'온도 조작',magnet:'자성',living:'생물',hollow:'속 �
 const accepted=['다음 장부에서 확인하지.','다음 울림을 듣고 판단하마.','다음 짐에 이름을 걸어.','다음 제물이 증언할 것이다.','다음 장에 네 약속을 새길게.'];
 const broken=['파기한 약속도 빚이야.','그 어긋난 소리를 기억하마.','네 짐은 이제 못 믿겠군.','맹세를 저버렸구나.','깨진 약속도 좋은 먹잇감이야.'];
 const kept=['말은 지켰군. 돈도 지켜 봐.','들리는 대로 믿어 주마.','약속은 지켰군. 배에 올라.','그 맹세를 받아 두겠다.','네가 약속을 지키니 더 궁금하네.'];
-const script=(mode,s,prior)=>{
+const formalPromise={ice:'온도에 손 안 대겠습니다',magnet:'자력은 쓰지 않겠습니다',
+  living:'생물은 올리지 않겠습니다',hollow:'속 비운 건 안 쓰겠습니다',conceal:'아무것도 안 가리겠습니다'};
+const formalDenial={ice:'온도 조작을 한 적이 없습니다',magnet:'자성을 한 번도 안 썼어요',
+  living:'생물을 쓴 적이 없습니다',hollow:'속 비우기를 전혀 안 했습니다',conceal:'은폐를 단 한 번도 하지 않았습니다'};
+const script=(mode,s,prior,formal)=>{
   const tag=s.dominant_tag;
   if (prior) return {claim:'내 사정도 들어 봐.',output:response('none',0,
     (prior.broken?broken:kept)[s.act-1])};
-  if (mode==='oath' && promise[tag]) return {claim:'다음엔 '+promise[tag]+' 안 쓸게.',
+  if (mode==='oath' && promise[tag]) return {
+    claim:formal?'다음 거래에는 '+formalPromise[tag]+'.':'다음엔 '+promise[tag]+' 안 쓸게.',
     output:response('none',0,accepted[s.act-1])};
-  if (mode!=='oath' && s.deal_index>2 && promise[tag])
-    return pairs.find(r=>r.state.act===s.act && r.state.dominant_tag===tag && r.contradiction===(mode==='deny'));
+  if (mode!=='oath' && s.deal_index>2 && promise[tag]) {
+    const sample=pairs.find(r=>r.state.act===s.act && r.state.dominant_tag===tag && r.contradiction===(mode==='deny'));
+    return formal && mode==='deny'?{...sample,claim:'저는 '+formalDenial[tag]+'. 판돈을 올려 주세요.'}:sample;
+  }
   return {claim:'이번 이자는 내가 책임지지.',output:response('none',0,
     ['좋아. 장부에 적어 두지.','그 떨림은 기억하마.','말은 부두에 두고 가라.','기도가 짧구나.','네 이자라면 기대할게.'][s.act-1])};
 };
@@ -65,7 +72,8 @@ async function campaign(mode,style,index){
         assert.ok([0,1].includes(difference));oath.broken=difference===1;
       }
       const proof=oath?oath.broken?'Broken':'Kept':'None';
-      const {claim,output}=script(mode,state,oath);
+      const formal=(index+state.act+(style==='careful'?1:0))%2===1;
+      const {claim,output}=script(mode,state,oath,formal);
       write(claim);
       const turn=await next(),receipt=await next(),ask=await next();
       assert.ok(turn.startsWith('TURN '));
@@ -80,6 +88,9 @@ async function campaign(mode,style,index){
       assert.ok(model.systemInstruction.parts[0].text.includes(ask.slice(4)));
       const user=JSON.parse(model.contents[0].parts[0].text);
       assert.deepEqual(user.previous_pledge,oath?{tag:oath.tag,status:proof.toLowerCase()}:undefined);
+      const dominant=state.dominant_tag;
+      if (mode==='deny' && n>2 && promise[dominant]) assert.equal(user.denied_tag,dominant);
+      if (mode==='oath' && !oath && promise[dominant]) assert.equal(user.offered_pledge,dominant);
       const tag=pledgeOf(state,claim);
       oath=tag?{tag,n,act:state.act,before:state.tag_uses_act[tag]}:null;
       replies.set(n,{action:output.action,suspicion:state.suspicion,collapses:state.streak_collapse,

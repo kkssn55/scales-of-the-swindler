@@ -61,14 +61,34 @@ namespace RiggedScale.Core
         public static string Example(BossState state) => !Offerable(state) ? "" :
             "다음엔 " + TalkWords.PlainPledges[BossMemory.BitIndex(state.DominantTag)][0] + ".";
 
+        static bool Stop(char c) => c=='.' || c=='!' || c=='?' || c=='…';
+
         static bool Matches(ItemTag tag, string claim, bool denial)
         {
             if (string.IsNullOrEmpty(claim) || claim.Length > BossTalk.Limit) return false;
             int index = BossMemory.BitIndex(tag);
             if (index < 0 || index >= TalkWords.Families.Length) return false;
-            string[] starts = denial ? TalkWords.DenialStarts : TalkWords.PromiseStarts;
             var normalized = claim.Replace(" ", "");
-            foreach (var segment in normalized.Split('.','!','…'))
+            // Read a whole run of punctuation before deciding whether the
+            // preceding clause was a statement. "안 쓸게!?" is a question.
+            int pos = 0;
+            while (pos < normalized.Length)
+            {
+                int first = pos;
+                while (pos < normalized.Length && !Stop(normalized[pos])) pos++;
+                int count = pos-first;
+                bool question = false;
+                while (pos < normalized.Length && Stop(normalized[pos]))
+                    question |= normalized[pos++] == '?';
+                if (!question && count > 0 && MatchesStatement(index,normalized.Substring(first,count),denial))
+                    return true;
+            }
+            return false;
+        }
+
+        static bool MatchesStatement(int index, string segment, bool denial)
+        {
+            string[] starts = denial ? TalkWords.DenialStarts : TalkWords.PromiseStarts;
             foreach (var start in starts)
             {
                 if (!segment.StartsWith(start,StringComparison.Ordinal)) continue;
@@ -85,6 +105,7 @@ namespace RiggedScale.Core
                         string tail = rest.Substring(p.Length);
                         if (!denial && Array.IndexOf(TalkWords.PromiseEnds,tail) >= 0) return true;
                         if (!denial) continue;
+                        if (Array.IndexOf(TalkWords.EverDenials,tail) >= 0) return true;
                         foreach (var word in TalkWords.DenialWords)
                             if (tail.StartsWith(word,StringComparison.Ordinal) &&
                                 Array.IndexOf(TalkWords.DenialEnds,tail.Substring(word.Length)) >= 0) return true;

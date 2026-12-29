@@ -10,27 +10,41 @@ export const families = {
 
 // The first line in each family is also a playable example. Keep every variant
 // a promise covering the whole tag. Promising to stop using one prop is narrower.
+// Expand a closed vocabulary once, including the honorific forms players use
+// with a creditor. Do not trim arbitrary suffixes off a player's actual words.
+const polite = phrases => phrases.flatMap(s=>/[게어해써]$/u.test(s) ? [s,s+'요'] : [s]);
 export const plainPledges = {
-  ice:['온도에 손 안 댈게','온도 안 바꿀게','온도는 안 건드릴게'],
-  magnet:['자력은 안 쓸게','자력 안 쓸게','자력은 쓰지 않을게'],
-  living:['생물은 안 올릴게','살아 있는 건 안 쓸게','생물 안 넣을게'],
-  hollow:['속 비운 건 안 쓸게','속 빈 건 안 쓸게','속 파낸 건 안 쓸게'],
-  conceal:['아무것도 안 가릴게','아무것도 안 숨길게','안 가릴게','숨기지 않을게'],
+  ice:polite(['온도에 손 안 댈게','온도 안 바꿀게','온도는 안 건드릴게','온도에 손 안 대겠습니다','온도를 바꾸지 않겠습니다']),
+  magnet:polite(['자력은 안 쓸게','자력 안 쓸게','자력은 쓰지 않을게']),
+  living:polite(['생물은 안 올릴게','살아 있는 건 안 쓸게','생물 안 넣을게','생물은 올리지 않겠습니다']),
+  hollow:polite(['속 비운 건 안 쓸게','속 빈 건 안 쓸게','속 파낸 건 안 쓸게','속 비운 건 안 쓰겠습니다']),
+  conceal:polite(['아무것도 안 가릴게','아무것도 안 숨길게','안 가릴게','숨기지 않을게',
+    '아무것도 안 가리겠습니다','아무것도 숨기지 않겠습니다','가리지 않겠습니다']),
 };
 
-export const promiseStarts = ['다음엔','다음에','다음판엔','다음거래엔','다음거래에','다음판에','다음에는'];
-export const promiseEnds = ['안쓸게','안써','안쓸거야','안쓰겠다','안할게','안하겠다','안해','쓰지않을게','쓰지않겠다','하지않을게','하지않겠다'];
+export const promiseStarts = ['다음엔','다음에','다음에는','다음판엔','다음판에','다음판에는','다음판에서는',
+  '다음거래엔','다음거래에','다음거래에는','다음거래에서는','저는다음엔','전다음엔','난다음엔','나는다음엔'];
+export const promiseEnds = polite(['안쓸게','안써','안쓸거야','안쓰겠다','안할게','안하겠다','안해',
+  '쓰지않을게','쓰지않겠다','하지않을게','하지않겠다','안쓰겠습니다','안하겠습니다','쓰지않겠습니다',
+  '하지않겠습니다','사용하지않겠습니다','안쓸거예요']);
 export const particles = ['','은','는','을','를','도'];
 
-export const denialStarts = ['','난','나는','이번막엔','이번막에','나도'];
+export const denialStarts = ['','난','나는','나도','전','저는','저도','이번막엔','이번막에','이번막에는','이번막에서는'];
 export const denialWords = ['한번도','단한번도','절대','결코','전혀'];
-export const denialEnds = ['안썼어','안했다','안했어','쓰지않았어','쓰지않았다','쓴적없어','한적없어','하지않았어','사용한적없어','사용하지않았어'];
+// "한 적이 없다" is exhaustive on its own. "안 했다" on its own can refer
+// to just one deal, so it still needs an explicit qualifier such as "한 번도".
+export const everDenials = ['한','쓴','사용한','해본','써본'].flatMap(verb=>
+  ['적','적이'].flatMap(noun=>['없어','없어요','없다','없습니다'].map(end=>verb+noun+end)));
+export const denialEnds = polite(['안썼어','안했다','안했어','안썼다','쓰지않았어','쓰지않았다',
+  '하지않았어','사용하지않았어','하지않았다','안했습니다','안썼습니다','쓰지않았습니다',
+  '하지않았습니다','사용하지않았습니다']).concat(everDenials);
 
 // Match a whole clause, never a conditional, quotation fragment, or question.
 function complete(tag, claim, denial) {
   const leads = denial ? denialStarts : promiseStarts;
   const endings = denial ? denialEnds : promiseEnds;
-  for (const segment of claim.replaceAll(' ','').split(/[.!…]/u)) {
+  for (const [,segment,stops] of claim.replaceAll(' ','').matchAll(/([^.!?…]+)([.!?…]*)/gu)) {
+    if (stops.includes('?')) continue;
     for (const pre of leads) {
       if (!segment.startsWith(pre)) continue;
       if (!denial && plainPledges[tag].some(x=>segment===pre+x.replaceAll(' ',''))) return true;
@@ -41,6 +55,7 @@ function complete(tag, claim, denial) {
           if (!rest.startsWith(p)) continue;
           const tail = rest.slice(p.length);
           if (!denial && endings.includes(tail)) return true;
+          if (denial && everDenials.includes(tail)) return true;
           if (denial && denialWords.some(w => tail.startsWith(w) && endings.includes(tail.slice(w.length)))) return true;
         }
       }

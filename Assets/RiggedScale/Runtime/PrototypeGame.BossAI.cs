@@ -30,6 +30,16 @@ namespace RiggedScale
 #endif
         double talkStart, talkOpened, talkAnswered;
         string draft = "", talkError, talkQuote;
+        bool draftPledge;
+
+        // IMGUI calls the panel several times per frame. Parse a preview only
+        // on edits, and always check again against the frozen ledger on send.
+        void ChangeDraft(string value)
+        {
+            draft = value;
+            talkError = null;
+            draftPledge = value.Length > 0 && BossPledge.From(talk.Snapshot,value).Tag != ItemTag.None;
+        }
         bool talkFocus, talkIme;
         IMECompositionMode previousIme;
 #if RIGGEDSCALE_COMON_REHEARSAL
@@ -114,8 +124,8 @@ namespace RiggedScale
             keysDown.Clear();
             view.mouseDown = volumeHeld = false;
             hud.CancelConfirmations();
-            draft = "";
-            talkQuote = talkError = null;
+            ChangeDraft("");
+            talkQuote = null;
             playedTalk = talkAudio = false;
 #if !RIGGEDSCALE_COMON_REHEARSAL
             talkLevels = null;
@@ -162,8 +172,8 @@ namespace RiggedScale
             talkLevels = null;
 #endif
             talk.Close();
-            talkQuote = talkError = null;
-            draft = "";
+            talkQuote = null;
+            ChangeDraft("");
             talkFocus = talkBusyKey = composing = false;
             talkButton = 0;
             if (talkIme)
@@ -200,8 +210,7 @@ namespace RiggedScale
 #endif
             if (talkUndecided) RememberTalk(true);
             talkQuote = claim;
-            draft = "";
-            talkError = null;
+            ChangeDraft("");
             talkStart = start;
             BossLog("sent");
             PlayFx(FxSound.Tick);

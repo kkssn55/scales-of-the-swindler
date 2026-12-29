@@ -5,8 +5,9 @@ const output = new URL('../../Assets/RiggedScale/Core/BossAI/BossQuestions.cs', 
 const tags=['ice','magnet','living','hollow','conceal','collapse','rewind','none'];
 const lines = questions.map(row=>'            new[] {\n' +
   tags.map(tag=>'                '+JSON.stringify(row[tag])+',').join('\n')+'\n            },').join('\n');
-const words = ['particles','promiseStarts','promiseEnds','denialStarts','denialWords','denialEnds'];
-const array = items => 'new[] { ' + items.map(s=>JSON.stringify(s)).join(', ') + ' }';
+const words = ['particles','promiseStarts','promiseEnds','denialStarts','denialWords','denialEnds','everDenials'];
+const array = items => 'new[] { ' + items.map((s,i)=>
+  (i && i%7===0?'\n                ':i?' ':'')+JSON.stringify(s)).join(',') + ' }';
 const vocab = [
   '    internal static class TalkWords', '    {',
   '        internal static readonly string[][] Families = {',

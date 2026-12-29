@@ -349,7 +349,7 @@ namespace RiggedScale
                     state.DealIndex <= 2 ? "첫 두 거래는 연습이다. 갚을 돈이 없어도 둘러대 봐." :
                     state.DominantTag != ItemTag.None ? "흔적은 남았다. 그럴듯한 핑계로 판돈을 더 걸어 봐." :
                     "허세로 판돈을 올리거나, 시간을 더 달라고 해 봐.";
-                if (BossPledge.From(state,draft).Tag != ItemTag.None) advice = "서약   ·   다음 거래가 끝나면 보스가 이 약속을 확인합니다.";
+                if (draftPledge) advice = "서약   ·   다음 거래가 끝나면 보스가 이 약속을 확인합니다.";
                 PrintTalk(Slip(24,246,486,35),talkError ?? advice,16,talkError == null ? QuietInk : RiskInk);
                 Inset(Slip(24,286,486,86),talkError == null ? BrassInk : RiskInk,new Color32(18,11,10,255));
                 if (native == 0)
@@ -357,7 +357,7 @@ namespace RiggedScale
                     GUI.SetNextControlName(TalkFieldName);
                     talkField.fontSize = Mathf.Max(11,Mathf.RoundToInt(18f*talkScale));
                     string change = GUI.TextArea(Slip(36,291,462,75),draft,BossTalk.Limit,talkField);
-                    if (change != draft) { draft = change; talkError = null; }
+                    if (change != draft) ChangeDraft(change);
                     if (talkFocus && e.type == EventType.Repaint)
                     {
                         GUI.FocusControl(TalkFieldName);

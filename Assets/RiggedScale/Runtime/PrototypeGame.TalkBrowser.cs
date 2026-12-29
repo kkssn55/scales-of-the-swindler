@@ -28,7 +28,7 @@ namespace RiggedScale
             if (state == 1 || state == 2)
             {
                 string update = RiggedScale_ReadClaim();
-                if (update != null && update != draft) { draft = update; talkError = null; }
+                if (update != null && update != draft) ChangeDraft(update);
             }
             return state;
         }

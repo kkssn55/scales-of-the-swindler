@@ -286,16 +286,39 @@ namespace RiggedScale.Core.Tests
             Assert.False(rc.Terms.Changed);
         }
 
-        [Test]
-        public void ClientDeclinesRewardsForAnExplicitContradiction()
+        [TestCase("온도 조작은 한 번도 안 했어.")]
+        [TestCase("저는 온도 조작을 한 번도 안 했어요. 판돈을 올려 주세요.")]
+        [TestCase("전 온도 조작을 단 한 번도 하지 않았습니다.")]
+        [TestCase("이번 막에서는 온도 조작을 전혀 안 했습니다.")]
+        [TestCase("온도 조작을 한 적이 없습니다.")]
+        [TestCase("온도 조작을 사용한 적 없어요.")]
+        public void ClientDeclinesRewardsForAnExplicitContradiction(string claim)
         {
             var rc=Third();
-            var t=Submit(rc,"온도 조작은 한 번도 안 했어.");
+            var t=Submit(rc,claim);
+            Assert.AreEqual(ItemTag.IceHeat,t.DeniedTag);
             Assert.False(t.Receive(rc,4.2,Reply));
             Assert.AreEqual(TalkPhase.Unavailable,t.Phase);
             Assert.False(rc.NextTerms.Changed);
             Assert.IsNull(t.Caption);
             Assert.False(t.Receive(rc,4.3,Reply));
+        }
+
+        [Test]
+        public void PolitenessAndPunctuationDoNotTurnAQuestionOrAPropIntoAnOath()
+        {
+            var s=Read(Third());
+            foreach (string text in new[]{"다음 거래에서는 온도 조작을 하지 않겠습니다.",
+                "저는 다음엔 온도에 손 안 댈게요.","그게 뭐죠? 다음 판에는 온도에 손 안 대겠습니다!"})
+                Assert.AreEqual(ItemTag.IceHeat,BossPledge.From(s,text).Tag,text);
+            foreach (string text in new[]{"다음엔 온도에 손 안 댈게!?","다음엔 온도 조작 안 할게… ?!",
+                "다음에는 얼음 안 쓸게요.","다음엔 온도 조작을 하지 않겠습니다만 조건이 있어요.",
+                "살려 주시면 다음엔 온도 조작 안 할게요."})
+                Assert.AreEqual(ItemTag.None,BossPledge.From(s,text).Tag,text);
+            foreach (string text in new[]{"저는 얼음을 한 번도 안 썼어요.","온도 조작은 한 번도 안 했어!?",
+                "온도 조작을 한 적이 없습니다…?","방금 온도 조작을 안 했습니다.",
+                "온도 조작을 한 적이 없다고 말하면 믿겠어요?"})
+                Assert.False(BossPledge.Denies(s,text),text);
         }
 
 #if RIGGEDSCALE_COMON_REHEARSAL
