@@ -12,7 +12,7 @@ import math
 import re
 import subprocess
 import sys
-from voice_reactions import generate_reactions, private_profile, read as reaction_spec
+from voice_reactions import SONIC_EMOTIONS, generate_reactions, private_profile, read as reaction_spec
 from voice_review import review, samples
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,7 +60,8 @@ def profiles(path, approved=False):
         require(type(v['speed']) in (int, float) and .6 <= v['speed'] <= 1.5, k)
         require(round(v['speed'], 3) == v['speed'], 'Limit speed to three decimals')
         require(v['name'] and isinstance(v['name'], str), k)
-        require('emotion' not in v or (isinstance(v['emotion'], str) and re.fullmatch('[a-z_]{1,40}', v['emotion'])), k)
+        require('emotion' not in v or v['emotion'] in SONIC_EMOTIONS,
+                'Unsupported Sonic emotion for ' + k)
         for attr in ['casting', 'direction', 'audition']:
             require(isinstance(v[attr], str) and v[attr].strip(), k)
         if approved or v['voice_id'] is not None:

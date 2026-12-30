@@ -226,7 +226,7 @@ test('private cue is one use, installation bound, no free text, at most 4s and i
   assert.equal((await audio.arrayBuffer()).byteLength,18000);
   assert.equal((await take(cue)).status,404);
   assert.equal(f.requests[1].body.transcript,response().line_ko);
-  assert.equal(f.requests[1].body.generation_config.emotion,'serious');
+  assert.equal(f.requests[1].body.generation_config.emotion,'determined');
   const again=await f.send({...s,run_seed_bucket:20},response(),talking);
   const cached=await take(again.headers.get('X-RS-Cue'));
   assert.equal(cached.headers.get('X-RS-Cache'),'hit');
@@ -234,4 +234,22 @@ test('private cue is one use, installation bound, no free text, at most 4s and i
   const long=await f.send(next(4),response('none',0,'다음은 네 차례지.'),talking);
   assert.equal((await take(long.headers.get('X-RS-Cue'),{},null,96001)).status,502);
   assert.equal((await f.send(next(5))).status,200);
+});
+
+test('all six boss moods select supported Cartesia emotion names and respect Sonic speed limits',async t=>{
+  const names = {calm:'calm', mocking:'sarcastic', threatening:'determined',
+    furious:'angry', pleased:'content', suspicious:'skeptical'};
+  let bucket=21;
+  for (const [mood,expected] of Object.entries(names)) {
+    const f=run(t,voiceBindings);
+    const r=await f.send({...s,run_seed_bucket:bucket++},{...response(),emotion:mood},talking);
+    assert.equal(r.status,200);
+    const cue=r.headers.get('X-RS-Cue');
+    const audio=await f.send(null,()=>new Response(new Int16Array(7200).fill(120).buffer,
+      {headers:{'Content-Type':'audio/pcm'}}),{...talking,'X-RS-Cue':cue},'/v1/boss/voice');
+    assert.equal(audio.status,200);
+    const {emotion,speed}=f.requests[1].body.generation_config;
+    assert.equal(emotion,expected);
+    assert.ok(speed>=.6 && speed<=1.5);
+  }
 });

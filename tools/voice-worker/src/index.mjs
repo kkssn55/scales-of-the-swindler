@@ -83,7 +83,7 @@ export async function configure(raw) {
         typeof p.voice_id !== 'string' || !actorPattern.test(p.voice_id) ||
         !Number.isFinite(p.speed) || p.speed < 0.6 || p.speed > 1.5 ||
         Math.round(p.speed * 1000) / 1000 !== p.speed ||
-        ('emotion' in p && (typeof p.emotion !== 'string' || !/^[a-z_]{1,40}$/.test(p.emotion)))) return null;
+        ('emotion' in p && !spec.provider.emotions.includes(p.emotion))) return null;
     parts.push([name, p.voice_id, p.speed, p.emotion || '']);
   }
   const cast = await sha(JSON.stringify(parts));
@@ -234,7 +234,7 @@ export async function handle(request, env, ctx, transport) {
 // Each returned cue is opaque, installation-bound, single-use and expires in 3s. A client cannot
 // pick a transcript, a speaker or an emotion. Synthesis is separate so a slow TTS never delays the ruling.
 const moods = {
-  calm:['calm', .98], mocking:['sarcastic', 1.03], threatening:['serious', .96],
+  calm:['calm', .98], mocking:['sarcastic', 1.03], threatening:['determined', .96],
   furious:['angry', 1.06], pleased:['content', 1.01], suspicious:['skeptical', .98],
 };
 const nonce = () => crypto.randomUUID().replace(/-/g, '');
@@ -264,7 +264,9 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     const original = profile.speakers[line.actor];
     profile.speakers[line.actor] = {...original, emotion,
       speed:Math.max(.6, Math.min(1.5, Math.round(original.speed * factor * 1000) / 1000))};
-    const key = await sha('boss-tts-v1\n' + JSON.stringify([revision, line.actor, line.emotion, line.text]));
+    // A direction change must never serve a different take from an old KV entry.
+    const key = await sha('boss-tts-v2\n' + JSON.stringify([revision, line.actor, emotion,
+      profile.speakers[line.actor].speed, line.text]));
     const saved = await env.VOICE_KV.get(key, 'arrayBuffer');
     let data = saved && new Uint8Array(saved);
     const hit = pcm(data) && data.byteLength <= 192000;

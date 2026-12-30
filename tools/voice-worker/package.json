@@ -1,0 +1,10 @@
+{
+  "name": "riggedscale-worker-checks",
+  "private": true,
+  "scripts": {
+    "test": "node test/boss-emulator.mjs && node test/emulator.mjs"
+  },
+  "devDependencies": {
+    "miniflare": "4.20260730.0"
+  }
+}

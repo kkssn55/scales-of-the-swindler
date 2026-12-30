@@ -65,6 +65,18 @@ class Recordings(unittest.TestCase):
             self.assertEqual('ko', body['language'])
             self.assertEqual(24000, body['output_format']['sample_rate'])
 
+    def test_cast_uses_supported_sonic_emotions_before_recording(self):
+        path = self.temp / 'selected.json'
+        for emotion in ('serious', 'hostile', 'calm ', 'CALM', None, 8, []):
+            cast = dict(self.approved, lender=dict(self.approved['lender'], emotion=emotion))
+            path.write_text(json.dumps(cast), encoding='utf8')
+            with self.assertRaisesRegex(ValueError, 'emotion'):
+                voice.profiles(path, True)
+        for emotion in ('determined', 'skeptical', 'content'):
+            cast = dict(self.approved, lender=dict(self.approved['lender'], emotion=emotion))
+            path.write_text(json.dumps(cast), encoding='utf8')
+            self.assertEqual(cast, voice.profiles(path, True))
+
     def test_reject_long_and_silent_audio(self):
         for line in (self.bark, self.short):
             limit = int(line['max_ms'])

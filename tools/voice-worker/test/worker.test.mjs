@@ -19,6 +19,15 @@ config.speakers.lender.speed = .93;
 config.speakers.lender.emotion = 'calm';
 const profile = JSON.stringify(config);
 const { revision } = await configure(profile);
+test('only the supported Sonic emotion names reach the recording and live voice routes', async () => {
+  assert.equal(new Set(spec.provider.emotions).size,58);
+  for (const mood of [...spec.provider.emotions,'serious','bad_voice',null,'',4]) {
+    const copy=JSON.parse(profile);
+    copy.speakers.lender.emotion=mood;
+    const result=await configure(JSON.stringify(copy));
+    assert.equal(!!result,spec.provider.emotions.includes(mood));
+  }
+});
 const signal = new Int16Array(5000).fill(150).buffer;
 const edge = 'https://voice.invalid/v1/voice';
 const requestHeaders = {

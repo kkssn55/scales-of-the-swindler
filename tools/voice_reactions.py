@@ -13,6 +13,18 @@ CS = ROOT / 'Assets/RiggedScale/Core/Voice/Reaction.Generated.cs'
 JS = ROOT / 'tools/voice-worker/src/reactions.generated.mjs'
 KEYS = ['amount', 'debt', 'deal', 'bars', 'suspicion', 'rewinds', 'tricks']
 
+# Cartesia-Version 2026-08-14, components.schemas.Emotion in
+# https://docs.cartesia.ai/api-reference/tts/bytes.md . Keep the same vocabulary
+# for the artist's offline requests and the Worker, outside the caption hash.
+SONIC_EMOTIONS = (
+    'neutral happy excited enthusiastic elated euphoric triumphant amazed surprised flirtatious '
+    'curious content peaceful serene calm grateful affectionate trust sympathetic anticipation mysterious '
+    'angry mad outraged frustrated agitated threatened disgusted contempt envious sarcastic ironic sad '
+    'dejected melancholic disappointed hurt guilty bored tired rejected nostalgic wistful apologetic '
+    'hesitant insecure confused resigned anxious panicked alarmed scared proud confident distant '
+    'skeptical contemplative determined'
+).split()
+
 
 def check(ok, message):
     if not ok:
@@ -28,6 +40,7 @@ def read(speakers):
     check(set(data) == {'language', 'provider', 'ranges', 'templates'} and data['language'] == 'ko', 'Language')
     check(set(data['provider']) == {'api_version', 'models'}, 'Invalid provider fields')
     datetime.date.fromisoformat(data['provider']['api_version'])
+    data['provider']['emotions'] = SONIC_EMOTIONS
     check(all(re.fullmatch(r'sonic-\d+(?:\.\d+)?', s) for s in data['provider']['models']), 'Invalid model')
     check(list(data['ranges']) == KEYS, 'Unexpected parameter names')
     for key, (low, high) in data['ranges'].items():

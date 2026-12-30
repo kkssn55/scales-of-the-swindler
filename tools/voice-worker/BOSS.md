@@ -33,7 +33,15 @@
 
 ## 로컬 검사
 
-저장소 루트에서 Node 24의 `node --test tools/voice-worker/test/*.test.mjs`를 실행한다. Miniflare 4가 준비된 환경에서는 `node tools/voice-worker/test/boss-emulator.mjs`로 실제 workerd, SQLite, KV의 연결을 확인한다. 두 검사는 외부 공급자를 로컬 응답으로 대체한다. 실제 Gemini 대사의 품질이나 Cartesia의 음색을 입증하지 않는다.
+저장소 루트에서 Node 24로 아래 검사를 실행한다. workerd에서 담판과 음성 모듈 전체를 로드해 SQLite 장부, KV 캐시와 일회용 음성 요청까지 검사한다. 두 검사 모두 외부 공급자를 로컬 응답으로 대체한다. 실제 Gemini 대사의 품질이나 Cartesia의 음색은 별도로 확인한다.
+
+```sh
+node --test tools/voice-worker/test/*.test.mjs
+npm ci --prefix tools/voice-worker --ignore-scripts --no-audit --no-fund
+npm test --prefix tools/voice-worker
+```
+
+녹음용 배역과 서버 설정은 [Cartesia TTS Bytes](https://docs.cartesia.ai/api-reference/tts/bytes.md)의 2026-08-14 버전 감정 목록을 함께 사용한다. 위협에는 `determined`를 사용한다. 음색을 바꾸지 않고 감정 지시나 속도만 바꾸어도 기존 담판 캐시를 재생하지 않는다.
 
 ## 대꾸 한 줄의 영향 검수
 

@@ -32,6 +32,8 @@ jobs:
         run: |
           node tools/voice-worker/sync-questions.mjs --check
           node --test tools/voice-worker/test/*.test.mjs tools/BossBalance/*.test.mjs tools/DialogueLab/*.test.mjs
+          npm ci --prefix tools/voice-worker --ignore-scripts --no-audit --no-fund
+          npm test --prefix tools/voice-worker
       - name: Verify one paired campaign across three play styles and four local boss policies
         run: |
           dotnet build tools/BossBalance --configuration Release

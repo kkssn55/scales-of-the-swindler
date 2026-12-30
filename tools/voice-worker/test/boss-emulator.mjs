@@ -1,6 +1,7 @@
 // Optional local workerd integration. Both external hosts are intercepted. No paid calls or deployment.
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
+import {readdirSync} from 'node:fs';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {example, response, candidate, fixtureBindings, voiceBindings, revision, defaultHeaders} from './boss-fixture.mjs';
@@ -9,7 +10,7 @@ const root=fileURLToPath(new URL('../src/',import.meta.url));
 const seen=[];
 const mf=new Miniflare({
   host:'127.0.0.1', port:0, cf:false, liveReload:false, modulesRoot:root,
-  modules:['index.mjs','budget.mjs','reactions.generated.mjs','boss-ledger.mjs','boss-model.mjs','boss-schema.mjs']
+  modules:['index.mjs',...readdirSync(root).filter(n=>n.endsWith('.mjs') && n!=='index.mjs')]
     .map(name=>({type:'ESModule',path:join(root,name)})),
   compatibilityDate:'2026-01-01',
   kvNamespaces:['VOICE_KV'],
