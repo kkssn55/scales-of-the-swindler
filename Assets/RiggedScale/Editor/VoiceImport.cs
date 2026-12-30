@@ -79,6 +79,8 @@ namespace RiggedScale.EditorTools
                 var config = JsonUtility.FromJson<BossTalkConfig>(text);
                 if (config == null || !config.Matches(text))
                     throw new BuildFailedException("Unexpected or private fields in BossTalk.json.");
+                if (required && !config.HasDeploymentAddress())
+                    throw new BuildFailedException("The COM:ON jury build cannot use a local or example address.");
             }
             if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
                 File.Exists("Assets/StreamingAssets/BossLive.json") || File.Exists("Assets/StreamingAssets/BossTalk.json"))

@@ -282,6 +282,23 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void AReviewBuildCannotShipTheOfflineExampleOrADevelopmentHostname()
+        {
+            var config = new BossTalkConfig {build="preview",revision=new string('a',64)};
+            foreach (var host in new[] {"game.invalid","example.org","api.example.net","api.example.com",
+                "test.localhost","broker.local","preview.test","app.example","127.0.0.1","192.168.1.34",
+                "boss.home.arpa","worker.internal","127.1"})
+            {
+                config.endpoint = "https://" + host + "/v1/boss";
+                Assert.False(config.HasDeploymentAddress(),host);
+            }
+            config.endpoint = "https://comon-qa.account.workers.dev/v1/boss";
+            Assert.True(config.HasDeploymentAddress());
+            config.endpoint += "/talk";
+            Assert.False(config.HasDeploymentAddress());
+        }
+
+        [Test]
         public void OnlyPublicSettingsAndAnExactBossPathCanActivateContestTalk()
         {
             string hash = new string('a',64);

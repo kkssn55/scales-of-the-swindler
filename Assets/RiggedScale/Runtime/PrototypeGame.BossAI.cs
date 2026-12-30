@@ -83,6 +83,10 @@ namespace RiggedScale
         {
             view.bossAvailable = false;
             logBoss = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-boss-log") >= 0;
+#if !RIGGEDSCALE_COMON_REHEARSAL && UNITY_STANDALONE
+            recordReplies = logBoss && Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-voice-log") >= 0 &&
+                Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-record-replies") >= 0;
+#endif
             if (logBoss)
             {
 #if RIGGEDSCALE_BOSS_QA || RIGGEDSCALE_VOICE_QA
@@ -192,6 +196,9 @@ namespace RiggedScale
 #if !RIGGEDSCALE_COMON_REHEARSAL
             talkLevels = null;
             heardReply = null;
+#if UNITY_STANDALONE
+            ClearReview();
+#endif
 #endif
             talkReceipt = default;
             talk.Close();
@@ -280,6 +287,9 @@ namespace RiggedScale
                 }
             }
             BossLog(talkAudio ? "audio-unavailable" : "unavailable");
+#if !RIGGEDSCALE_COMON_REHEARSAL && UNITY_STANDALONE
+            ClearReview();
+#endif
             talkAudio = false;
         }
 
@@ -340,6 +350,9 @@ namespace RiggedScale
                 // Play() alone is not proof that the mixer advanced.
                 BossLog((repeatedReply ? "audio-replay-progress|" : "audio-progress|") + dialogueSource.timeSamples);
                 notedPlayhead = true;
+#if UNITY_STANDALONE
+                if (!repeatedReply) WriteReview();
+#endif
             }
             if (bossPost == null) return;
             try
@@ -363,6 +376,9 @@ namespace RiggedScale
                 if (ReactionCache.Hex(cue, 32) && TalkAudible && Reaction.OnTime(VoiceNow - talkStart))
                 {
                     talkAudio = true;
+#if UNITY_STANDALONE
+                    if (recordReplies) reviewTicket = cue;
+#endif
                     bossPost = BeginBossPost(null, cue);
                 }
             }
@@ -390,6 +406,9 @@ namespace RiggedScale
                 playedTalk = dialogueSource.isPlaying;
                 if (!playedTalk) { ReleaseDialogue(); return false; }
                 heardReply = clip;
+#if UNITY_STANDALONE
+                if (recordReplies) reviewPcm = data;
+#endif
                 BossLog("audio-start|" + samples.Length + "|" + clip.frequency);
                 talkLevels = BossSpeech.Measure(samples);
                 return true;

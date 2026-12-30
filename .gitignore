@@ -73,3 +73,4 @@ sysinfo.txt
 /Voice/**/*.ogg
 /Voice/*.zip
 /Voice/recordings/
+**/COMON-review/

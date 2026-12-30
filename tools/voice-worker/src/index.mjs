@@ -4,6 +4,7 @@ import { readTalk, talkPrompt, talkDecision } from './boss-talk.mjs';
 import { pledgeOf } from './boss-pledge.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
+import { reviewFor } from './review.mjs';
 export { VoiceLimit } from './budget.mjs';
 
 const encoder = new TextEncoder();
@@ -102,7 +103,7 @@ function pcm(data) {
   return false;
 }
 
-async function generate(env, profile, line, transport, timeout = 5500) {
+async function generate(env, profile, line, transport, timeout = 5500, meta) {
   const actor = profile.speakers[line.actor];
   const config = { speed: actor.speed };
   if (actor.emotion) config.emotion = actor.emotion;
@@ -123,6 +124,7 @@ async function generate(env, profile, line, transport, timeout = 5500) {
         output_format: { container: 'raw', encoding: 'pcm_s16le', sample_rate: 24000 },
       }),
     });
+    if (meta) meta.status = upstream.status;
     const type = (upstream.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
     // Workers support manual redirects only. Do not forward the server credential to any redirect.
     if (upstream.status !== 200 || !formats.has(type)) return null;
@@ -245,6 +247,7 @@ const limitStatus = response => [400, 404, 409, 429].includes(response.status) ?
 
 async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip, talk) {
   const start = Date.now();
+  const review = (talk || wantsClip) && reviewFor(env,request,ctx,transport) || null;
   const revision = request.headers.get('X-RS-Revision');
   const installation = await sha('install\n' + device);
   if (wantsClip) {
@@ -277,12 +280,14 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
       if (charge !== 204) return error(charge);
       const remaining = Math.min(2100, line.deadline - Date.now());
       if (remaining <= 0) return error(504);
-      data = await generate(env, profile, line, transport, remaining);
-      if (!data || data.byteLength > 192000) return error(502);
+      try { data = await generate(env, profile, line, transport, remaining, review?.meta); }
+      catch { review?.failure('synthesis'); return error(502); }
+      if (!data || data.byteLength > 192000) { review?.failure('synthesis'); return error(502); }
       ctx.waitUntil(Promise.resolve().then(() => env.VOICE_KV.put(
         key, data.slice().buffer, {expirationTtl:30 * 86400})).catch(() => {}));
     }
     if (Date.now() >= line.deadline) return error(504);
+    review?.clip(cue,line,profile.model,hit,data);
     headers.set('Content-Type', 'application/octet-stream');
     headers.set('X-RS-Revision', revision);
     headers.set('X-RS-Cache', hit ? 'hit' : 'miss');
@@ -318,14 +323,14 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   try {
     raw = await Promise.race([
       bossModel.generate(env, talk ? talkPrompt(state, session, claim) : prompt(state, session),
-        transport, bounded, controller.signal),
+        transport, bounded, controller.signal, review?.meta),
       new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, remaining); }),
     ]);
-  } catch { return error(502); }
+  } catch { review?.failure('model'); return error(502); }
   finally { clearTimeout(timer); }
-  if (controller.signal.aborted || Date.now() - start > 2400) return error(504);
+  if (controller.signal.aborted || Date.now() - start > 2400) { review?.failure('deadline'); return error(504); }
   const reply = talk ? talkDecision(raw, state, session.recent, claim, session.pledge) : decision(raw, state, session.recent);
-  if (!reply) return error(502);
+  if (!reply) { review?.failure(raw ? 'ruling' : 'model'); return error(502); }
   if (talk && (!session.allowed.includes(reply.action.type) ||
       (reply.action.type === 'raise_stake' && reply.action.magnitude > session.remaining))) return error(502);
   let cue;
@@ -341,7 +346,10 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   if (Date.now() - start > 2500) return error(504);
   headers.set('Content-Type', 'application/json; charset=utf-8');
   if (!result.line_ko) headers.set('X-RS-Fallback', 'file');
-  else if (cue) headers.set('X-RS-Cue', cue);
+  else if (cue) {
+    headers.set('X-RS-Cue', cue);
+    review?.turn(cue,state,result,revision);
+  }
   return new Response(JSON.stringify(result), {status:200, headers});
 }
 

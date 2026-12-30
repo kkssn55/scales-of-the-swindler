@@ -14,6 +14,8 @@ BOSS_TTS_ENABLED = "0"
 # Separate opt-in for the private COM:ON contest build only. Keep empty on all other deployments.
 BOSS_TALK_ENABLED = "0"
 BOSS_TALK_BUILDS = ""
+# Private, short-lived operator check. Empty = no COM:ON review events.
+BOSS_PROOF_BUILD = ""
 # Inert example. Select one approved stable Flash-Lite model for the server account.
 BOSS_MODEL = "gemini-3.1-flash-lite"
 BOSS_DAILY_CALLS = "0"

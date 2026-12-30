@@ -1,4 +1,5 @@
 import {outputSchema} from './boss-schema.mjs';
+import {modelReceipt} from './review.mjs';
 
 // These personalities only live on the Worker. Player dialogue is data on the gated contest route.
 const roles = Object.freeze({
@@ -70,7 +71,7 @@ function configuredModel(env) {
 
 // A model adapter returns only candidate JSON. No adapter can bypass the action validator or cost gate.
 // The transport argument is injected by the private, offline harness only.
-async function flashLite(env, payload, send, bounded, signal) {
+async function flashLite(env, payload, send, bounded, signal, meta) {
   const id = configuredModel(env);
   if (!id || typeof env.GEMINI_API_KEY !== 'string' || !env.GEMINI_API_KEY.trim()) return null;
   // Gemini 3 Flash-Lite already defaults to minimal thinking. Preserve the
@@ -83,10 +84,12 @@ async function flashLite(env, payload, send, bounded, signal) {
       'Content-Type':'application/json', 'x-goog-api-key':env.GEMINI_API_KEY,
     }, body,
   });
+  if (meta) meta.status = response.status;
   if (response.status !== 200 || !/^application\/json(?:;|$)/i.test(response.headers.get('Content-Type') || '')) return null;
   const bytes = await bounded(response, 16384);
   if (!bytes) return null;
   const parsed = JSON.parse(new TextDecoder('utf-8', {fatal:true}).decode(bytes));
+  modelReceipt(meta,parsed,id);
   const c = parsed.candidates;
   if (parsed.promptFeedback?.blockReason || !Array.isArray(c) || c.length !== 1 || c[0].finishReason !== 'STOP' ||
       c[0].safetyRatings?.some(r => r.blocked)) return null;

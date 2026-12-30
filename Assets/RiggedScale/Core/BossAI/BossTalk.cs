@@ -34,6 +34,20 @@ namespace RiggedScale.Core
             return json.TrimEnd('\r','\n') ==
                 "{\"endpoint\":\"" + endpoint + "\",\"build\":\"" + build + "\",\"revision\":\"" + revision + "\"}";
         }
+
+        // Development copies deliberately use .invalid. A jury build must
+        // point at a deployment, even on a machine without working DNS.
+        // This is a syntax gate, not evidence of a successful provider call.
+        public bool HasDeploymentAddress()
+        {
+            if (!ReactionConfig.ValidEndpoint(endpoint,build,"/v1/boss")) return false;
+            string host = new Uri(endpoint).Host;
+            if (host.Length > 253) return false;
+            foreach (var domain in new[] { "invalid", "example", "test", "local", "localhost", "internal",
+                "home.arpa", "example.com", "example.org", "example.net" })
+                if (host == domain || host.EndsWith("." + domain,StringComparison.Ordinal)) return false;
+            return true;
+        }
     }
 
 #if RIGGEDSCALE_COMON
@@ -83,6 +97,7 @@ namespace RiggedScale.Core
         static string Gold(int amount) => amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + "G";
         static string Family(ItemTag tag)
         {
+            if (tag == ItemTag.Conceal) return "은폐";
             var name = BossPledge.Name(tag);
             var item = ItemText.TagName(tag);
             return name == item ? name : name + " (" + item + ")";
