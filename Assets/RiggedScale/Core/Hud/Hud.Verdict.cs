@@ -91,7 +91,7 @@ namespace RiggedScale.Core
             if (t > 0.55f)
             {
                 float was = g.Alpha(V3.Step(0.55f, 0.8f, t));
-                string line = "가장 기운 순간 " + F2(Math.Abs(r.worstDeg)) + "°" + (r.swindledKg > 0.05f ? "  ·  속인 무게 " + F1(r.swindledKg) + "kg" : "");
+                string line = "도장 구간 최대 " + F2(Math.Abs(r.worstDeg)) + "°" + (r.swindledKg > 0.05f ? "  ·  속인 무게 " + F1(r.swindledKg) + "kg" : "");
                 if (rc.Terms.RewardPercent != 100) line = "보스 조건   " + BossClause() + "    ·    " + line;
                 g.Text(line, x + 4f, y + 146f, 20f, Ivory, Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
                 g.Alpha(was);

@@ -807,7 +807,10 @@ namespace RiggedScale.Core.Tests
             Heard(said, "사기!");
             Heard(said, "새 수법");
             Heard(said, "기세 ×2");
-            Heard(said, "가장 기운 순간");
+            // The beam can swing farther before the stamp. The receipt reports
+            // the judged interval, not the peak over the entire countdown.
+            float stampPeak = Math.Max(Math.Abs(rc.Result.windowMinDeg), Math.Abs(rc.Result.windowMaxDeg));
+            Heard(said, "도장 구간 최대 " + stampPeak.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "°");
         }
 
         /// <summary>금괴 경고는 지금 들어가는 거래의 봉인으로 센다. 그다음 거래에 봉인될 것까지 빼면 거짓 경고가 된다.</summary>
