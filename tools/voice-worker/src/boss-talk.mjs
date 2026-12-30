@@ -36,6 +36,25 @@ const brief = [
 ].join('\n');
 
 const pressure = new Set(['none','watch_tag','suspicion_pressure','shorten_countdown','lower_stake']);
+
+// Constrain generation itself. Every anyOf branch binds both keys, so e.g.
+// "none" with magnitude 1 and an already spent timer never enter the menu.
+// The independent response checks, ledger and Unity caps remain authoritative.
+function turnSchema(base, session) {
+  const groups = [[],[],[]];
+  for (const type of session.allowed) {
+    if (type === 'none') groups[0].push(type);
+    else if (type === 'raise_stake') {
+      if (session.remaining > 0) groups[Math.min(2,session.remaining)].push(type);
+    } else groups[type === 'lower_stake' ? 2 : 1].push(type);
+  }
+  const cases = groups.flatMap((choices,max) => choices.length ? [{
+    type:'object', additionalProperties:false, required:['type','magnitude'],
+    properties:{type:{type:'string',enum:choices},magnitude:{type:'integer',minimum:max?1:0,maximum:max}},
+  }] : []);
+  return {...base, properties:{...base.properties, action:cases.length===1 ? cases[0] : {anyOf:cases}}};
+}
+
 function challenge(state, session, denied, broken, promised) {
   // The numeric route has no player choice. Its default advice to rest after a
   // hard deal would contradict the bluff challenge or suggest a forbidden reward.
@@ -66,6 +85,7 @@ export function talkPrompt(state, session, claim) {
   const scoped = denial || broken ? {...session, allowed:session.allowed.filter(x => pressure.has(x)), remaining:0} : session;
   const promised = pledgeOf(state,claim);
   const body = prompt(state, scoped, challenge(state,scoped,denied,broken,promised));
+  body.generationConfig.responseJsonSchema = turnSchema(body.generationConfig.responseJsonSchema,scoped);
   body.systemInstruction.parts[0].text += '\n' + brief + '\n방금 네가 물은 말 ' + questionFor(state,session.pledge?.status);
   body.contents[0].parts[0].text = JSON.stringify({state, recent_lines:session.recent,
     player_claim:claim, contradicts_ledger:denial, denied_tag:denied ?? undefined,

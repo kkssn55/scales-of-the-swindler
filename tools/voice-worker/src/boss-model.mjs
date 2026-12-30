@@ -10,7 +10,7 @@ const roles = Object.freeze({
 });
 const directions = [
   '너는 사기꾼의 저울에서 방금 거래를 끝낸 손님이다. 제공된 상태가 판단의 유일한 근거다.',
-  '한국어 한두 문장, 공백 포함 60자 이하. 천천히 읽어도 4초에 들릴 만큼 12~22자를 권한다. 직전 두 문장과 표현을 바꿔라.',
+  '한국어 한두 문장, 공백 포함 60자 이하. 한 호흡에 들리게 12~18자를 권한다. 최근 대사와 표현을 바꿔라.',
   '화자명, 무대 지시, 외국어, 마크업, 실존 인물, 혐오, 욕설을 금한다. 협박은 게임 속 거래와 빚에 한정한다.',
   '없는 숫자를 짓지 마라. 숫자는 아라비아 숫자로만, 빚은 debt_g 골드, 의심은 suspicion 퍼센트, 횟수는 해당 필드 그대로 쓴다.',
   'magnet 자석, ice 얼음과 열, hollow 속을 판 금괴, living 생물, conceal 덮개. counter_active이면 기존 대응을 새 조건처럼 말하지 마라.',
@@ -43,17 +43,19 @@ function pace(s, session) {
 
 export function prompt(state, session, exchange) {
   let approach = '';
-  if (!exchange && state.boss_id === 'demon') {
+  if (state.boss_id === 'demon') {
     approach = session.previous === 'lower_stake' ? '방금 유인했다. 이번에는 계약의 대가를 물어라.'
       : state.player_style.greed >= temptation ? '탐욕이 두드러진다. 부담을 덜어 주는 척 유인하라.'
       : state.player_style.caution >= 0.6 ? '신중함이 두드러진다. 배짱을 건드려라.' : '가장 약한 약속 하나를 찾아라.';
+    if (exchange) approach += ' 말투에만 반영하고 장부와 대꾸를 우선하라.';
   }
   return {
     systemInstruction:{parts:[{text:[directions, roles[state.boss_id], approach,
       state.deals_left_act === 0 && state.deal_index < 20 ? '막의 끝이다. 다음 거래는 다른 상대의 몫이다.' : '',
       exchange || pace(state, session),
       '이번에 허용한 행동 ' + session.allowed.join(', '),
-      '판돈 인상 가능 최대 magnitude ' + session.remaining].filter(Boolean).join('\n')}]},
+      session.allowed.includes('raise_stake') ? '판돈 인상 가능 최대 magnitude ' + session.remaining : ''
+    ].filter(Boolean).join('\n')}]},
     contents:[{role:'user', parts:[{text:JSON.stringify({state, recent_lines:session.recent})}]}],
     generationConfig:{temperature:0.72, maxOutputTokens:512, responseMimeType:'application/json',
       responseJsonSchema:outputSchema},
@@ -61,10 +63,9 @@ export function prompt(state, session, exchange) {
 }
 
 function configuredModel(env) {
-  // The model ID is a server binding. It cannot contain an authority, path, query or method.
-  return typeof env.BOSS_MODEL === 'string' &&
-    /^gemini-[0-9]\.[0-9]-flash-lite(?:-preview(?:-[a-z0-9]{2,8}){0,3})?$/.test(env.BOSS_MODEL) ?
-    env.BOSS_MODEL : null;
+  // Only stable IDs with a price reservation. No unreviewed previews or silent fallback.
+  return ['gemini-2.5-flash-lite','gemini-3.1-flash-lite','gemini-3.5-flash-lite'].includes(env.BOSS_MODEL)
+    ? env.BOSS_MODEL : null;
 }
 
 // A model adapter returns only candidate JSON. No adapter can bypass the action validator or cost gate.
@@ -72,7 +73,10 @@ function configuredModel(env) {
 async function flashLite(env, payload, send, bounded, signal) {
   const id = configuredModel(env);
   if (!id || typeof env.GEMINI_API_KEY !== 'string' || !env.GEMINI_API_KEY.trim()) return null;
-  const body = JSON.stringify(payload);
+  // Gemini 3 Flash-Lite already defaults to minimal thinking. Preserve the
+  // recommended sampling settings on these models; keep 2.5 behaviour intact.
+  const body = JSON.stringify(id.startsWith('gemini-3.') ?
+    {...payload,generationConfig:{...payload.generationConfig,temperature:undefined}} : payload);
   if (new TextEncoder().encode(body).length > 8192) return null;
   const response = await send('https://generativelanguage.googleapis.com/v1beta/models/' + id + ':generateContent', {
     method:'POST', redirect:'manual', signal, headers:{

@@ -253,11 +253,12 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
         (await bounded(request, 1))?.byteLength !== 0)) return error(400);
     const profile = await configure(env.VOICE_PROFILE);
     if (!profile || revision !== profile.revision) return error(403);
-    const gate = await authorize(env, {op:'gate', ip:await sha('ip\n' + ip), device:installation});
-    if (gate !== 204) return error(gate);
-    const claim = await callLedger(env, {op:'boss-audio', device:installation, cue});
+    const claim = await callLedger(env, {op:'boss-audio', ip:await sha('ip\n' + ip), device:installation, cue});
     if (claim.status !== 200) return error(limitStatus(claim));
     const line = await claim.json();
+    // Single-use tickets may survive for cleanup, but never start a fresh
+    // synthesis after the original judgement's shared deadline.
+    if (!Number.isSafeInteger(line.deadline) || Date.now() >= line.deadline) return error(504);
     if (line.revision !== revision || !speakers.includes(line.actor) ||
         !Object.hasOwn(moods, line.emotion) || !line.text || line.text.length > 60) return error(403);
     const [emotion, factor] = moods[line.emotion];
@@ -271,13 +272,17 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     let data = saved && new Uint8Array(saved);
     const hit = pcm(data) && data.byteLength <= 192000;
     if (!hit) {
+      if (Date.now() >= line.deadline) return error(504);
       const charge = await authorize(env, {op:'charge', characters:line.text.length});
       if (charge !== 204) return error(charge);
-      data = await generate(env, profile, line, transport, 2100);
+      const remaining = Math.min(2100, line.deadline - Date.now());
+      if (remaining <= 0) return error(504);
+      data = await generate(env, profile, line, transport, remaining);
       if (!data || data.byteLength > 192000) return error(502);
       ctx.waitUntil(Promise.resolve().then(() => env.VOICE_KV.put(
         key, data.slice().buffer, {expirationTtl:30 * 86400})).catch(() => {}));
     }
+    if (Date.now() >= line.deadline) return error(504);
     headers.set('Content-Type', 'application/octet-stream');
     headers.set('X-RS-Revision', revision);
     headers.set('X-RS-Cache', hit ? 'hit' : 'miss');
@@ -297,14 +302,12 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   if (!state) return error(400);
   if (!bossModel.ready(env)) return error(503);
   const address = await sha('ip\n' + ip);
-  const gate = await authorize(env, {op:'gate', ip:address, device:installation});
-  if (gate !== 204) return error(gate);
   const id = nonce();
   // Same seed, different game. Scope the history only. The spend/rate gates
   // and one-use audio tickets always remain bound to the installation.
   const run = talk && request.headers.get('X-RS-Run');
   const campaign = run ? await sha('campaign\n' + installation + '\n' + run) : undefined;
-  const reserve = await callLedger(env, {op:'boss-reserve', id, state, device:installation, campaign, talk,
+  const reserve = await callLedger(env, {op:'boss-reserve', id, state, ip:address, started:start, device:installation, campaign, talk,
     receipt:talk ? request.headers.get('X-RS-Pledge') : null});
   if (reserve.status !== 200) return error(limitStatus(reserve));
   const session = await reserve.json();

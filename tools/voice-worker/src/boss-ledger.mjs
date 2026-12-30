@@ -10,10 +10,10 @@ export const accountLimits = env => ({
   monthly:positive(env.BOSS_MONTHLY_CALLS, 100000),
   budget:positive(env.BOSS_MONTHLY_MICRO_USD, 10000000),
 });
-// A conservative reservation, never a refund. At the design's stated rates a prompt capped at 8192
-// bytes and 512 output tokens is at most 2816 micro-USD under a one-input-token-per-byte assumption.
-// This local allowance does not verify actual credit balances or replace provider billing controls.
-export const reserveMicroUsd = 3000;
+// No refunds. At 8192 input bytes + 512 output tokens, estimate one input token per byte.
+// Reserve more for Flash-Lite 3.5 ($0.30 / $2.50 per million, versus $0.25 / $1.50 for 3.1).
+// Neither estimate verifies credit balances or replaces provider billing controls.
+export const reservation = model => model === 'gemini-3.5-flash-lite' ? 4000 : 3000;
 
 function available(s, h) {
   const remaining = Math.min(2, 3 - h.raises);
@@ -35,13 +35,17 @@ const reject = status => new Response(null, {status});
 const digest = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 const token = s => typeof s === 'string' && /^[a-f0-9]{32}$/.test(s);
 
-export function bossOperation(storage, env, data, now, day, month, get, add) {
+export function bossOperation(storage, env, data, now, day, month, get, add, admit) {
   const caps = accountLimits(env);
   if (env.BOSS_ENABLED !== '1' || env.BOSS_CREDITS_ONLY !== '1' ||
       !caps.daily || !caps.monthly || !caps.budget) return reject(503);
   if (!digest(data.device)) return reject(400);
   const sql = storage.sql;
   return storage.transactionSync(() => {
+    if (data.op === 'boss-reserve' || data.op === 'boss-audio') {
+      const status = admit();
+      if (status !== 204) return reject(status);
+    }
     sql.exec('CREATE TABLE IF NOT EXISTS boss_cache (k TEXT PRIMARY KEY, value TEXT NOT NULL, expiry INTEGER NOT NULL)');
     sql.exec('CREATE INDEX IF NOT EXISTS boss_expiry ON boss_cache(expiry)');
     sql.exec('DELETE FROM boss_cache WHERE k IN (SELECT k FROM boss_cache WHERE expiry <= ? ORDER BY expiry LIMIT 64)', now);
@@ -80,6 +84,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
       const pledge = data.talk && data.receipt !== 'none' ? checkPledge(h, state) : null;
       if (data.talk && data.receipt != null && data.receipt !== 'none' &&
           (!pledge || data.receipt !== pledge.tag + '-' + pledge.status)) return reject(409);
+      const reserveMicroUsd = reservation(env.BOSS_MODEL);
       if (get('bd' + day) >= caps.daily || get('bm' + month) >= caps.monthly ||
           get('cost' + month) + reserveMicroUsd > caps.budget) return reject(429);
       add('bd' + day, 1, day);
@@ -91,7 +96,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
       h.last = state.deal_index;
       h.calls++;
       h.pending = data.id;
-      h.until = now + 2500;
+      h.until = Math.min(now, data.started ?? now) + 2500;
       write(key, h, now + 86400000);
       return json({...available(state, h), ...(pledge ? {pledge} : {})});
     }
@@ -115,6 +120,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
       case 'mercy': h.mercy = true; break;
     }
     h.previous = reply.action.type;
+    const deadline = h.until;
     delete h.pending;
     delete h.until;
     if (reply.line_ko) h.recent = [...h.recent, reply.line_ko].slice(-2);
@@ -125,7 +131,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add) {
     write(key, h, now + 86400000);
     if (reply.line_ko && token(data.cue)) {
       write('clip:' + data.device + ':' + data.cue,
-        {actor:data.actor, text:reply.line_ko, emotion:reply.emotion, revision:data.revision}, now + 3000);
+        {actor:data.actor, text:reply.line_ko, emotion:reply.emotion, revision:data.revision, deadline}, now + 3000);
     }
     return json(reply);
   });

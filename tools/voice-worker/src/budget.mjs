@@ -37,20 +37,22 @@ export class VoiceLimit {
     const add = (key, value, until) => sql.exec(
       'INSERT INTO usage (k,n,expiry) VALUES (?,?,?) ON CONFLICT(k) DO UPDATE SET n = n + excluded.n',
       key, value, until);
-    if (typeof data.op === 'string' && data.op.startsWith('boss-')) {
-      return bossOperation(this.storage, this.env, data, now, day, nextMonth, get, add);
-    }
-    if (data.op === 'gate' && validHash(data.ip) && validHash(data.device)) {
+    // Charge the request limit inside the same transaction that reserves a
+    // judgement or consumes a voice cue. No network gap between the two.
+    const admit = () => {
+      if (!validHash(data.ip) || !validHash(data.device)) return 400;
       const ip = 'i' + minute + data.ip;
       const device = 'd' + day + data.device;
-      return deny(this.storage.transactionSync(() => {
-        sql.exec('DELETE FROM usage WHERE k IN (SELECT k FROM usage WHERE expiry <= ? ORDER BY expiry LIMIT 64)', now);
-        if (get(ip) >= 20 || get(device) >= 200) return 429;
-        add(ip, 1, minute);
-        add(device, 1, day);
-        return 204;
-      }));
+      sql.exec('DELETE FROM usage WHERE k IN (SELECT k FROM usage WHERE expiry <= ? ORDER BY expiry LIMIT 64)', now);
+      if (get(ip) >= 20 || get(device) >= 200) return 429;
+      add(ip, 1, minute);
+      add(device, 1, day);
+      return 204;
+    };
+    if (typeof data.op === 'string' && data.op.startsWith('boss-')) {
+      return bossOperation(this.storage, this.env, data, now, day, nextMonth, get, add, admit);
     }
+    if (data.op === 'gate') return deny(this.storage.transactionSync(admit));
     if (data.op === 'charge' && Number.isSafeInteger(data.characters) &&
         data.characters > 0 && data.characters <= 128) {
       return deny(this.storage.transactionSync(() => {
