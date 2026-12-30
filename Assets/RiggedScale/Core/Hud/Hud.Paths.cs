@@ -123,6 +123,8 @@ namespace RiggedScale.Core
                 return deal + BossPledge.Name(rc.Terms.WatchedTag) + " 감시 +" + BossTerms.WatchCost + "%p   ·   " +
                     (risk < 100 ? "감시를 빼면 의심 " + risk + "%" : "감시가 없어도 의심 100%");
             }
+            string miss = MissedClock(r);
+            if (miss != null) return deal + miss + "   ·   수평 실패";
             if (r.outcome != DealOutcome.Success || r.payoutG <= 0 || !r.countdownRan) return null;
             int difference = r.payoutG - r.sleightG - rc.Round.requiredBars * rc.Round.payoutPerBarG;
             if (rc.Terms.Action.Kind == BossActionKind.RaiseStake && difference > 0)

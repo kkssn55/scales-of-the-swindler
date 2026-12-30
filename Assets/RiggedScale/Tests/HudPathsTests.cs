@@ -15,7 +15,7 @@ namespace RiggedScale.Tests
         }
 
 #if RIGGEDSCALE_COMON
-        static RunController LastContract(BossActionKind kind,int cash,int suspicion,bool repeatWatch = true)
+        static RunController LastOffer(BossActionKind kind,int cash,int suspicion)
         {
             var game = BossAIStateTests.Fresh();
             game.DebugJumpToAct(4);
@@ -30,10 +30,65 @@ namespace RiggedScale.Tests
             BossAIStateTests.Next(game);
             game.bag.cashG = cash;
             game.DebugSetSuspicion(suspicion);
+            return game;
+        }
+
+        static RunController LastContract(BossActionKind kind,int cash,int suspicion,bool repeatWatch = true)
+        {
+            var game = LastOffer(kind,cash,suspicion);
             var r=BossAIStateTests.Resolve(game,kind == BossActionKind.WatchTag && repeatWatch ? S2.Ice : null);
             Assert.AreEqual(DealOutcome.Success,r.outcome);
             if (game.State == DealState.CollapseJudge) Assert.True(game.ConfirmResult());
             return game;
+        }
+
+        [TestCase(BossActionKind.ShortenCountdown,270,"2.7초",false)]
+        [TestCase(BossActionKind.ExtendCountdown,330,"3.3초",false)]
+        [TestCase(BossActionKind.ShortenCountdown,270,"2.7초",true)]
+        [TestCase(BossActionKind.ExtendCountdown,330,"3.3초",true)]
+        public void ClockDealShowsTheActualStampOnBothReceipts(BossActionKind kind,int steps,string duration,bool missed)
+        {
+            var rc = LastOffer(kind,0,0);
+            // Larger swing in the middle. Only the very last step decides the miss.
+            rc.SetSolver(new ScriptedSolver { script = s => s == 140 ? 4f :
+                s == steps - 1 ? (missed ? -3.09f : -2.99f) : 0f });
+            var r = BossAIStateTests.Resolve(rc);
+            Assert.AreEqual(steps,r.stepsRun);
+            Assert.AreEqual(missed ? DealOutcome.Unlevel : DealOutcome.Success,r.outcome);
+            var peak = "도장 구간 최대 " + (missed ? "3.09°" : "2.99°");
+            var time = "3.0초 → " + duration;
+            rc.Tick(1f);
+            foreach (var size in HudLint.Sizes)
+            {
+                var bad = HudLint.Look(rc,size,null,5f,out var hud,out _);
+                Assert.IsEmpty(bad,string.Join("\n",bad));
+                var copy = new System.Text.StringBuilder();
+                foreach (var d in hud.g.draws) if (d.kind == HudKind.Text) copy.AppendLine(d.text);
+                string text = copy.ToString();
+                StringAssert.Contains(time,text);
+                StringAssert.Contains(peak,text);
+                Assert.AreEqual(!missed && steps == 330,text.Contains("보상 -5%"));
+            }
+            if (!missed) return;
+            Assert.True(rc.ConfirmResult());
+            Assert.AreEqual(Fate.Defaulted,rc.FinalFate);
+            string map = RouteCopy(rc,rc.FinalFate);
+            StringAssert.Contains(time,map);
+            StringAssert.Contains(peak,map);
+            StringAssert.Contains("수평 실패",map);
+            StringAssert.DoesNotContain(time,RouteCopy(rc,Fate.Paid));
+            Verify(rc);
+        }
+
+        [Test]
+        public void ClockDealForfeitedBeforeTheBellHasNoStampOrCompletedTimer()
+        {
+            var rc = LastOffer(BossActionKind.ShortenCountdown,0,0);
+            S2.ForfeitDeal(rc);
+            Assert.AreEqual(0,rc.Result.stepsRun);
+            string map = RouteCopy(rc,rc.FinalFate);
+            StringAssert.DoesNotContain("2.7초",map);
+            StringAssert.DoesNotContain("도장 구간 최대",map);
         }
 
         [TestCase(0)]

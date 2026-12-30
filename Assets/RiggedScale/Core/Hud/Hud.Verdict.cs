@@ -9,7 +9,7 @@ namespace RiggedScale.Core
         // 결과가 새로 나오거나 확정될 때 한 번만 짓는 글
         readonly List<string> marks = new List<string>();
         readonly List<string> lines = new List<string>();
-        string failMiss = "", failHint = "", comboNames = "";
+        string failMiss = "", failHint = "", comboNames = "", failedClock;
         int verdictBuild = -2;
         float moneyAt;              // 첫 금화가 내려앉은 때 (판정부터의 초)
         bool verdictFixed;
@@ -33,6 +33,7 @@ namespace RiggedScale.Core
         {
             verdictFixed = r.committed;
             failMiss = failHint = comboNames = "";
+            failedClock = MissedClock(r);
             marks.Clear();
             lines.Clear();
             if (r.outcome == DealOutcome.Success)
@@ -49,6 +50,18 @@ namespace RiggedScale.Core
                 failHint = ItemText.FailHint(rc);
             }
             if (r.committed) ResultLines(r, lines);
+        }
+
+        static string StampPeak(DealResult r) => "도장 구간 최대 " + F2(Math.Abs(r.worstDeg)) + "°";
+
+        // The agreed duration also exists on an abandoned deal. Only a completed
+        // weighing can attribute the stamp reading to that clock.
+        string MissedClock(DealResult r)
+        {
+            if (r.outcome != DealOutcome.Unlevel || !r.countdownRan || r.stepsRun != rc.CountdownSteps) return null;
+            var kind = rc.Terms.Action.Kind;
+            if (kind != BossActionKind.ShortenCountdown && kind != BossActionKind.ExtendCountdown) return null;
+            return "담판   3.0초 → " + F1(r.stepsRun * ScaleGeometry.Dt) + "초   ·   " + StampPeak(r);
         }
 
         // ───── 성사 ─────
@@ -91,8 +104,9 @@ namespace RiggedScale.Core
             if (t > 0.55f)
             {
                 float was = g.Alpha(V3.Step(0.55f, 0.8f, t));
-                string line = "도장 구간 최대 " + F2(Math.Abs(r.worstDeg)) + "°" + (r.swindledKg > 0.05f ? "  ·  속인 무게 " + F1(r.swindledKg) + "kg" : "");
-                if (rc.Terms.RewardPercent != 100) line = "보스 조건   " + BossClause() + "    ·    " + line;
+                string line = StampPeak(r) + (r.swindledKg > 0.05f ? "  ·  속인 무게 " + F1(r.swindledKg) + "kg" : "");
+                if (rc.Terms.RewardPercent != 100 || rc.Terms.Action.Kind == BossActionKind.ShortenCountdown)
+                    line = "보스 조건   " + BossClause() + "    ·    " + line;
                 g.Text(line, x + 4f, y + 146f, 20f, Ivory, Ivory, HudAlign.Left, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
                 g.Alpha(was);
             }
@@ -158,6 +172,7 @@ namespace RiggedScale.Core
                 float was = g.Alpha(V3.Step(0.12f, 0.32f, ft));
                 float ly = y + 74f;
                 if (failMiss.Length > 0) { Caption(failMiss, x + 4f, ly, 32f, HudAlign.Left); ly += 44f; }
+                if (failedClock != null) { Caption(failedClock, x + 4f, ly, 23f, HudAlign.Left, GoldTop); ly += 36f; }
                 if (failHint.Length > 0) { Caption(failHint, x + 4f, ly, 25f, HudAlign.Left); ly += 42f; }
                 g.Alpha(was);
                 if (r.committed) Aftermath(r, x, ly + 6f);
