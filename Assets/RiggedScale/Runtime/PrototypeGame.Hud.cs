@@ -365,7 +365,7 @@ namespace RiggedScale
 #if RIGGEDSCALE_COMON
             if (hit.act == HudAct.Parley)
             {
-                if (hit.on && rc.ShopOpen && !rc.LootOpen) BeginTalk();
+                if (hit.on && rc.ShopOpen) BeginTalk();
                 return;
             }
 #endif

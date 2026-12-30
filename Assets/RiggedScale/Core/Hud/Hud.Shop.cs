@@ -129,6 +129,13 @@ namespace RiggedScale.Core
         /// <summary>석 장이 하나씩 날아와 놓인다. 하나를 고르면 나머지는 사라진다.</summary>
         void LootCards()
         {
+#if RIGGEDSCALE_COMON
+            // The verdict can advance while the player reaches for the
+            // invitation. Keep that same turn available above the rewards.
+            if (v.canTalk)
+                Button(w * .5f - 128f, Edge, 256f, 82f, v.touch ? "담판하기" : "담판하기   T",
+                    Look.Plain, HudAct.Parley, size: 24f);
+#endif
             const float cw = 250f, ch = 336f, gap = 28f;
             float t = lootAge, top = h * 0.485f - ch * 0.5f, x0 = w * 0.5f - (rc.lootOffer.Count * (cw + gap) - gap) * 0.5f;
             float was = g.Alpha(V3.Step(0f, 0.2f, t));

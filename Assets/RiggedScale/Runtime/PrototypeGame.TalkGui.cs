@@ -251,21 +251,23 @@ namespace RiggedScale
             }
             if (!TalkAllowed || !talk.Eligible(rc)) return false;
             bool verdict = rc.State == DealState.CollapseJudge && rc.SinceVerdict >= .45f;
-            if (!verdict && !(rc.ShopOpen && !rc.LootOpen)) return false;
+            if (!verdict && !rc.ShopOpen) return false;
             if (e.type == EventType.KeyDown && e.keyCode == KeyCode.T && !view.mouseDown)
             {
                 e.Use();
                 Defer(BeginTalk);
                 return true;
             }
-            if (!verdict || view.mouseDown) return false;
+            // A press on the verdict can end a frame later over the reward
+            // screen. Finish it at its original bounds, never on a loot card.
+            bool held = talkButton == 4;
+            if (view.mouseDown || (!verdict && !(held && e.rawType == EventType.MouseUp && e.button == 0))) return false;
             LayoutTalk();
             var r = new Rect((Screen.width-186*talkScale)*.5f, Screen.height-61*talkScale,
                 186*talkScale, 48*talkScale);
             if (e.type == EventType.Repaint) DrawScreen();
             TalkStyles();
             bool inside = r.Contains(e.mousePosition);
-            bool held = talkButton == 4;
             if (TalkButton(4,r,view.touch ? "담판하기" : "담판하기    T",false,18)) Defer(BeginTalk);
             return e.type == EventType.Repaint || held || (inside && (e.isMouse || e.type == EventType.Used));
         }
