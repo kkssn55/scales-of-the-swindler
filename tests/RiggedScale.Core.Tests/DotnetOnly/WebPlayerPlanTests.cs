@@ -24,7 +24,14 @@ namespace RiggedScale.Tests
                 Follow(plan, width, cycle, expected, deals);
         }
 
-        static void Follow(string plan, int width, int cycle, Fate expected, int deals)
+        [TestCase(1600)]
+        [TestCase(1200)]
+        public void EarlyConfirmOnlyCarriesACommittedVerdictIntoItsOwnReward(int width)
+        {
+            Follow("voice-sweep", width, 1, Fate.Paid, 20, true);
+        }
+
+        static void Follow(string plan, int width, int cycle, Fate expected, int deals, bool fastSweep = false)
         {
             uint seed = 20261220u;
             for (int i = 1; i < cycle; ++i) seed = unchecked(seed * 1664525u + 1013904223u);
@@ -42,6 +49,7 @@ namespace RiggedScale.Tests
             var openings = new System.Collections.Generic.HashSet<int>();
             int serial = -1;
             var verdicts = new System.Collections.Generic.HashSet<int>();
+            int quickConfirm = 0;
             string lastEnding = null;
 
             void Frame(float dt = .04f)
@@ -58,7 +66,13 @@ namespace RiggedScale.Tests
                     if (v.spoken?.Category == "ending") lastEnding = v.spoken.Id;
                     if (plan == "voice-sweep" && v.spoken?.Category == "judge")
                     {
-                        Assert.AreEqual(DealState.CollapseJudge, rc.State, action);
+                        Assert.True(rc.Result.committed && !rc.Result.busted, action);
+                        if (fastSweep)
+                        {
+                            Assert.AreEqual(quickConfirm, rc.DealNumber, action);
+                            Assert.True(rc.ShopOpen && rc.LootOpen, action);
+                        }
+                        else Assert.AreEqual(DealState.CollapseJudge, rc.State, action);
                         Assert.AreEqual(DealOutcome.Success, rc.Result.outcome, action);
                         Assert.AreEqual(Dialogue.Rival(rc), v.spoken.Speaker, action);
                         Assert.True(verdicts.Add(rc.DealNumber), action);
@@ -144,10 +158,28 @@ namespace RiggedScale.Tests
                 {
                     // Exercise both a quick confirm (no request out of scene) and a natural
                     // commit (numeric reactions allowed after the rewind window closes).
-                    if (width == 1948)
+                    if (width == 1948 || (plan == "voice-sweep" && !fastSweep))
                         Until(() => rc.State != DealState.CollapseJudge || rc.Result.committed);
                     Until(() => rc.State != DealState.CollapseJudge || Find(HudAct.Confirm).on);
-                    if (rc.State == DealState.CollapseJudge) Click(HudAct.Confirm);
+                    if (rc.State == DealState.CollapseJudge)
+                    {
+                        if (fastSweep)
+                        {
+                            Assert.False(rc.Result.committed, action);
+                            quickConfirm = rc.DealNumber;
+                        }
+                        Click(HudAct.Confirm);
+                        if (fastSweep)
+                        {
+                            Assert.AreEqual(quickConfirm, rc.DealNumber, action);
+                            if (rc.State == DealState.ActSettlement)
+                                Assert.AreEqual("ending", v.spoken?.Category, action);
+                            else if (rc.MaintPhase == MaintenancePhase.Tidy)
+                                Assert.AreEqual("inspector", v.spoken?.Speaker, action);
+                            else Assert.AreEqual("judge", v.spoken?.Category, action);
+                        }
+                        quickConfirm = 0;
+                    }
                 }
                 if (rc.State == DealState.ActSettlement) Until(() => rc.StateTime > 1.35f);
             }
@@ -237,7 +269,15 @@ namespace RiggedScale.Tests
             Assert.NotNull(lastEnding, plan + " ending");
             if (plan == "voice-sweep")
             {
-                Assert.AreEqual(20, verdicts.Count, "Require a successful voice cue at every judgment");
+                // Early confirmation can lead straight to the inspector or
+                // the settlement narrator. Those scenes own the next line.
+                if (fastSweep)
+                {
+                    var searches = commands.Where(s => s.EndsWith(" Search", StringComparison.Ordinal))
+                        .Select(s => int.Parse(s.Split(' ')[0]));
+                    CollectionAssert.AreEquivalent(Enumerable.Range(1, 20).Where(d => d % 4 != 0).Except(searches), verdicts);
+                }
+                else Assert.AreEqual(20, verdicts.Count, "Require a successful voice cue at every judgment");
                 Assert.AreEqual("narrator_ending_paid", lastEnding);
             }
             if (width == 1948 && deals == 20)
