@@ -47,6 +47,10 @@ sysinfo.txt
 # Private recording handoff, local caches and deployment settings
 /Assets/RiggedScale/Resources/Voice/
 /Assets/RiggedScale/Resources/Voice.meta
+/Assets/RiggedScale/Resources/EnglishOpening/
+/Assets/RiggedScale/Resources/EnglishOpening.meta
+/Assets/StreamingAssets/EnglishOpening/
+/Assets/StreamingAssets/EnglishOpening.meta
 /Assets/RiggedScale/Resources/VoiceLive.json*
 /Assets/StreamingAssets/Voice/
 /Assets/StreamingAssets/Voice.meta
@@ -61,7 +65,7 @@ sysinfo.txt
 /tools/**/__pycache__/
 /tools/voice-worker/wrangler.toml
 /tools/voice-worker/**/*.wav
-/tools/voice-worker/.env.*
+/tools/voice-worker/**/.env.*
 **/worker-profile.json
 **/VoiceLive.json
 **/BossLive.json

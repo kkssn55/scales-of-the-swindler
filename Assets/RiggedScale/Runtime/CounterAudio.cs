@@ -100,8 +100,14 @@ namespace RiggedScale
         EndingPhase audioEnding;
         float nextFoley;
 
+        AudioClip doorSlide;
+
         void BeginCounterAudio()
         {
+            // Warm the existing in-world cue before the first gesture, including WebGL PCM.
+            doorSlide = CounterAudio.Named("paper_slide");
+            if (doorSlide != null && doorSlide.loadState == AudioDataLoadState.Unloaded)
+                doorSlide.LoadAudioData();
             crowd = Source("Fx Alley");
             crowd.clip = CounterAudio.Named("crowd_murmur_loop");
             crowd.volume = 0f;

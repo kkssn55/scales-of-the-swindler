@@ -5,7 +5,7 @@ import { pledgeOf } from './boss-pledge.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
 import { reviewFor } from './review.mjs';
-import { bodyLimit, configured, model, parseWav, readVoice, synthesize, voiceRevision } from './english-voice.mjs';
+import { bodyLimit, configured, model, parseWav, readLimited, readVoice, voiceRevision } from './english-voice.mjs';
 export { VoiceLimit } from './budget.mjs';
 
 const encoder = new TextEncoder();
@@ -247,25 +247,54 @@ const moods = {
   furious:['angry', 1.06], pleased:['content', 1.01], suspicious:['skeptical', .98],
 };
 const nonce = () => crypto.randomUUID().replace(/-/g, '');
-const canVoice = env => env.BOSS_TTS_ENABLED === '1' && env.LIVE_ENABLED === '1' &&
-  env.OVERAGE_DISABLED === '1' && !!env.VOICE_KV && typeof env.CARTESIA_API_KEY === 'string' &&
-  !!env.CARTESIA_API_KEY.trim();
+const boundVoice = env => typeof env.CARTESIA_TTS?.fetch === 'function';
+const canVoice = (env,english=false) => env.BOSS_TTS_ENABLED === '1' && env.LIVE_ENABLED === '1' &&
+  env.OVERAGE_DISABLED === '1' && !!env.VOICE_KV && (english ? boundVoice(env) : configured(env));
 const limitStatus = response => [400, 404, 409, 429].includes(response.status) ? response.status : 503;
 
-async function englishClip(env, ctx, transport, headers, error, review, cue, revision, line, echo) {
+// A service binding keeps the proxy private. Never forward the player's headers,
+// claim, ticket or subtitle. A failed binding must not trigger another paid call.
+async function boundClip(binding,line,revision,timeoutMs,meta) {
+  if (timeoutMs<=0) return {status:504};
+  const controller=new AbortController();
+  let timer;
+  async function send() {
+    const reply=await binding.fetch('https://riggedscale-english.internal/tts',{
+      method:'POST',redirect:'manual',signal:controller.signal,
+      headers:{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en'},
+      body:JSON.stringify(line),
+    });
+    if (meta) meta.status=reply.status;
+    if (reply.status!==200) return {status:[429,503,504].includes(reply.status)?reply.status:502};
+    const source=reply.headers.get('X-RS-Cache');
+    if (reply.headers.get('Content-Type')!=='audio/wav' ||
+        reply.headers.get('X-RS-Revision')!==revision || !['hit','miss'].includes(source)) return {status:502};
+    const clip=parseWav(await readLimited(reply));
+    return clip ? {status:200,edgeHit:source==='hit',...clip} : {status:502};
+  }
+  try {
+    return await Promise.race([send(),new Promise(resolve=>{
+      timer=setTimeout(()=>{resolve({status:504});controller.abort();},timeoutMs);
+    })]);
+  } catch { return {status:controller.signal.aborted?504:502}; }
+  finally { clearTimeout(timer);controller.abort(); }
+}
+
+async function englishClip(env, ctx, headers, error, review, cue, revision, line, echo) {
   if (line.revision !== revision || line.actor !== echo.boss || line.speech !== echo.text) return error(403);
   const key = await sha('boss-wave-en-v1\n' + JSON.stringify([revision,echo.boss,echo.text]));
   const saved = await env.VOICE_KV.get(key,'arrayBuffer');
   let clip = saved && parseWav(new Uint8Array(saved));
   const playable = v => !!v && v.pcm.byteLength<=192000 && pcm(v.pcm);
-  const hit = playable(clip);
+  let hit = playable(clip);
   if (!hit) {
     if (Date.now()>=line.deadline) return error(504);
     const gate = await authorize(env,{op:'charge',characters:echo.text.length});
     if (gate!==204) return error(gate);
     // Use the server's approved values, even though the body was checked above.
-    clip = await synthesize(env,{boss:line.actor,text:line.speech},transport,
-      Math.min(2100,line.deadline-Date.now()),review?.meta);
+    const approved={boss:line.actor,text:line.speech}, timeout=Math.min(2100,line.deadline-Date.now());
+    clip = await boundClip(env.CARTESIA_TTS,approved,revision,timeout,review?.meta);
+    hit = clip.edgeHit === true;
     if (clip.status!==200 || !playable(clip)) {
       review?.failure('synthesis');
       return error(clip.status===200 ? 502 : clip.status);
@@ -291,10 +320,10 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     request.headers.get('X-RS-Platform')]) : undefined;
   if (wantsClip) {
     const cue = request.headers.get('X-RS-Cue');
-    if (!canVoice(env) || !/^[a-f0-9]{32}$/.test(cue || '')) return error(400);
+    if (!canVoice(env,english) || !/^[a-f0-9]{32}$/.test(cue || '')) return error(400);
     let echo, profile;
     if (english) {
-      if (!configured(env) || revision!==await voiceRevision()) return error(403);
+      if (revision!==await voiceRevision()) return error(403);
       try {
         const bytes=await bounded(request,bodyLimit);
         if (!bytes) return error(413);
@@ -312,7 +341,7 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     // Single-use tickets may survive for cleanup, but never start a fresh
     // synthesis after the original judgement's shared deadline.
     if (!Number.isSafeInteger(line.deadline) || Date.now() >= line.deadline) return error(504);
-    if (english) return englishClip(env,ctx,transport,headers,error,review,cue,revision,line,echo);
+    if (english) return englishClip(env,ctx,headers,error,review,cue,revision,line,echo);
     if (line.speech || line.revision !== revision || !speakers.includes(line.actor) ||
         !Object.hasOwn(moods, line.emotion) || !line.text || line.text.length > 60) return error(403);
     const [emotion, factor] = moods[line.emotion];
@@ -367,7 +396,7 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     receipt:talk ? request.headers.get('X-RS-Pledge') : null});
   if (reserve.status !== 200) return error(limitStatus(reserve));
   const session = await reserve.json();
-  const bilingual = !!(english && revision && canVoice(env) && configured(env) && revision===await voiceRevision());
+  const bilingual = !!(english && revision && canVoice(env,true) && revision===await voiceRevision());
   const remaining = Math.min(2250, 2350 - (Date.now() - start));
   if (remaining <= 0) return error(504);
   const controller = new AbortController();

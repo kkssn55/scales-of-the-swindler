@@ -2,8 +2,9 @@
   "name": "riggedscale-worker-checks",
   "private": true,
   "scripts": {
-    "start": "node english/server.mjs",
-    "test": "node test/english-emulator.mjs && node test/boss-emulator.mjs && node test/emulator.mjs"
+    "test:idle": "node test/cold-worker.mjs --idle-15m",
+    "test:voice": "node --test english/*.test.mjs test/english.test.mjs && node test/english-emulator.mjs && node test/cold-worker.mjs",
+    "test": "node test/cold-worker.mjs && node test/english-emulator.mjs && node test/boss-emulator.mjs && node test/emulator.mjs"
   },
   "devDependencies": {
     "miniflare": "4.20260730.0"

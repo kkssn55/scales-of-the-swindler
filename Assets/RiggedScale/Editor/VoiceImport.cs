@@ -37,6 +37,7 @@ namespace RiggedScale.EditorTools
         const string Profile = "Assets/RiggedScale/Resources/VoiceLive.json";
         const string BossProfile = "Assets/RiggedScale/Resources/BossLive.json";
         const string TalkProfile = "Assets/RiggedScale/Resources/BossTalk.json";
+        const string Opening = "Assets/RiggedScale/Resources/EnglishOpening";
 
         [Serializable]
         sealed class Entry
@@ -82,13 +83,18 @@ namespace RiggedScale.EditorTools
                 if (required && !config.HasDeploymentAddress())
                     throw new BuildFailedException("The COM:ON jury build cannot use a local or example address.");
             }
-            if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
+            if (!contest && Directory.Exists(Opening) && Directory.GetFiles(Opening, "*.bytes").Length != 0)
+                throw new BuildFailedException("Remove the private COM:ON introduction before a non-contest build.");
+            if (Directory.Exists("Assets/StreamingAssets/EnglishOpening") ||
+                Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
                 File.Exists("Assets/StreamingAssets/BossLive.json") || File.Exists("Assets/StreamingAssets/BossTalk.json"))
                 throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
             if (contest)
             {
                 if (Directory.Exists(Pack) || File.Exists(Profile))
                     throw new BuildFailedException("Remove the Korean voice pack and VoiceLive.json for the English contest build.");
+                if (!File.Exists(Opening + "/lender_intro_first.bytes"))
+                    Debug.LogWarning("COM:ON opening recording missing. The first click plays foley with Korean subtitles.");
                 Debug.Log("COM:ON uses Korean subtitles and English boss replies only.");
                 return;
             }

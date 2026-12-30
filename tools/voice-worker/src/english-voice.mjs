@@ -1,4 +1,4 @@
-// Server-only. Shared by the loopback POST server and the ticketed COM:ON Worker.
+// Server-only. Shared by the TTS Worker and the ticketed COM:ON Worker.
 // Nothing in the request can select credentials, URLs, voice IDs, models or output options.
 export const model = 'sonic-3.6';
 export const apiVersion = '2026-08-14';
@@ -45,7 +45,7 @@ export function configured(env) {
   return typeof env.CARTESIA_API_KEY === 'string' && /^[\x21-\x7e]+$/.test(env.CARTESIA_API_KEY);
 }
 
-async function readLimited(reply) {
+export async function readLimited(reply) {
   const len = reply.headers.get('content-length');
   if (!reply.body || (len !== null && (!/^\d+$/.test(len) || +len > wavLimit))) return null;
   const reader = reply.body.getReader(), pieces = [];

@@ -107,6 +107,23 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void EnglishOpenerCanBeLongerThanALiveVerdictButCannotBypassAudioChecks()
+        {
+            var longer = Wave(5 * Reaction.SampleRate * 2);
+            Assert.IsNotNull(Dialogue.Find(BossSpeech.OpeningId));
+            Assert.IsNull(BossSpeech.Pcm(longer));
+            Assert.AreEqual(longer.Length - 44, BossSpeech.OpeningPcm(longer).Length);
+            Assert.IsNotNull(BossSpeech.OpeningPcm(Wave(Reaction.MaxBytes)));
+            Assert.IsNull(BossSpeech.OpeningPcm(Wave(Reaction.MaxBytes + 2)));
+            Assert.IsNull(BossSpeech.OpeningPcm(null));
+            longer[24] = 0;
+            Assert.IsNull(BossSpeech.OpeningPcm(longer));
+            var silent = Wave(48000);
+            Array.Clear(silent, 44, silent.Length - 44);
+            Assert.IsNull(BossSpeech.OpeningPcm(silent));
+        }
+
+        [Test]
         public void VoicePlayerStripsTheWholeWavHeaderAndRejectsCorruptionBeforePlayback()
         {
             Assert.IsNull(BossSpeech.Pcm(null));

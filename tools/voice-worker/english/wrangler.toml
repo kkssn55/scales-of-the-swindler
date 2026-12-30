@@ -1,0 +1,16 @@
+# Private TTS service. Bind to the existing game Worker as CARTESIA_TTS.
+# Add CARTESIA_API_KEY only as a Secret in the Cloudflare dashboard.
+name = "riggedscale-english"
+main = "server.mjs"
+compatibility_date = "2026-01-01"
+workers_dev = false
+preview_urls = false
+
+[observability]
+enabled = false
+
+# Pick an unused namespace in the deployment account. Per-location burst guard.
+[[ratelimits]]
+name = "TTS_LIMIT"
+namespace_id = "37016"
+simple = { limit = 12, period = 60 }

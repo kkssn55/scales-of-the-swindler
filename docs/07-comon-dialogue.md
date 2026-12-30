@@ -71,11 +71,13 @@ Unity 6000.0.23f1에서 대상 플랫폼을 선택한다. 컴온용 메뉴는 **
 | `RiggedScale.EditorTools.CaptureBuild.BuildPlayer` | 일반 빌드, `build/` |
 
 1. 공모전판은 [영어 음성 프록시](../tools/voice-worker/english/README.md)의 배역 5개를 쓴다. `Resources/Voice`, `VoiceLive.json`, 이전 한국어 녹음과 QA용 기호는 제외한다.
-2. Node.js 22 이상에서 공개 설정을 로컬로 생성한다. 아래 예약 도메인은 연결용으로 사용할 수 없다. 실제 심사에는 승인된 비공개 Worker 주소와 등록한 빌드명이 필요하다.
+2. [비공개 음성 Worker 배포와 첫 대사 설치](../tools/voice-worker/english/README.md)를 따른다. 음성 Worker는 게임 Worker에서만 `CARTESIA_TTS` 서비스 바인딩으로 호출한다. `CARTESIA_API_KEY`는 음성 Worker의 대시보드 Secret이다. 실시간 연결 없이도 입장 효과음과 자막은 나온다. 첫 클릭에 고리대금업자 목소리까지 들으려면 승인된 `lender_intro_first.wav`를 빌드 전에 `pack-opening.mjs`로 설치한다.
+
+   Node.js 24에서 공개 설정을 로컬로 생성한다. 아래 예약 도메인은 연결용으로 사용할 수 없다. 실제 심사에는 승인된 비공개 Worker 주소와 등록한 빌드명이 필요하다.
 
 ```sh
 mkdir -p Voice/private/comon-config
-node tools/voice-worker/english/server.mjs --config https://game.invalid/v1/boss review-en > Voice/private/comon-config/BossTalk.json
+node tools/voice-worker/english/config.mjs https://game.invalid/v1/boss review-en > Voice/private/comon-config/BossTalk.json
 test -s Voice/private/comon-config/BossTalk.json
 ```
 

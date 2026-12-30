@@ -1,88 +1,105 @@
-# 사기꾼의 저울 · 실시간 영어 보스 음성
+# 사기꾼의 저울 · Cloudflare Workers 영어 음성
 
-한 줄의 영어 대사를 Cartesia Sonic 3.6으로 합성해 WAV로 돌려준다. 한국어 자막은 게임에 남는다. 마이크, 브라우저 SDK, Gemini 계정 없이도 단독 프록시를 실행할 수 있다.
+공모전판에서 Unity가 기존 담판 Worker에 한국어로 대꾸를 보낸다. 담판 Worker가 한국어 자막과 조건을 먼저 돌려주고, 일회용 음성 요청을 검증한 뒤 비공개 서비스 바인딩 `CARTESIA_TTS`로 영어 한 줄만 전달한다. 음성 Worker는 Cartesia Sonic 3.6의 결과를 WAV로 반환한다. 플레이어가 입력한 문장, 한국어 자막, 기기 식별자, Gemini 인증 정보는 음성 Worker에 전달하지 않는다.
 
-## 단독 서버 시작
+`server.mjs`의 진입점은 `export default { async fetch(request, env, ctx) }`다. 서버를 상시 실행하거나 주기적으로 호출할 필요가 없다. Node.js는 개발용 검사, 설정 생성, 배포 도구에만 사용한다.
 
-Node.js 22 이상을 사용한다. 검증에는 Node.js 24를 썼다. 패키지 설치는 필요 없다. 저장소에서는 `tools/voice-worker`로 이동한다. 별도 ZIP에서는 압축을 푼 뒤 `english`와 `src` 폴더가 보이는 위치에서 실행한다.
+## 1. 비공개 음성 Worker 배포
 
-1. 서버 운영 환경의 비밀 변수 **CARTESIA_API_KEY**를 서버 프로세스에만 제공한다. 게임, 실행 인자, 저장소, 로그, 채팅에는 넣지 않는다. 이 프로그램은 환경 파일을 읽지 않는다.
-2. 첫 번째 터미널에서 서버를 시작한다.
+이미 승인된 Cloudflare 계정과 환경에서 진행한다. 배포 권한이 없다면 아래 `--dry-run`까지만 실행한다. 로컬 검사에는 공급자 계정이 필요 없다.
 
-```sh
-node english/server.mjs
-```
-
-3. 다른 터미널에서 준비 상태를 확인한다. 이 요청은 Cartesia를 호출하지 않는다. 설정이 있으면 200, 없으면 503이다. 200은 키의 유효성이나 잔액까지 검증하지 않는다.
+1. 프로젝트에서는 `tools/voice-worker/english` 폴더로 이동한다. 단일 파일 배포 ZIP은 풀어서 `worker.js`와 `wrangler.toml`이 있는 폴더로 이동한다. ZIP의 진입점은 두 모듈을 합친 `worker.js`다. 두 방식 중 하나를 사용한다.
+2. `wrangler.toml`의 이름 `riggedscale-english`, `workers_dev = false`, `preview_urls = false`와 `TTS_LIMIT`의 네임스페이스를 확인한다. `37016`이 같은 계정에서 다른 한도에 쓰이면 미사용 번호로 바꾼다. 외부 경로를 추가하지 않는다.
+3. Node.js 24와 Wrangler 4로 묶음과 바인딩 구성을 검사한다.
 
 ```sh
-curl -i http://127.0.0.1:8787/healthz
+npx wrangler@4.177.0 deploy --dry-run --config wrangler.toml
 ```
 
-4. 다음 요청은 **실제 합성 사용량이 발생할 수 있다**. 사용이 승인된 서버에서만 실행한다. 결과는 현재 폴더에 저장된다. Windows PowerShell에서는 `curl.exe`를 사용한다.
+4. 승인된 계정에서 비공개 Worker를 배포한다. 같은 이름이 있으면 먼저 배포 대상을 확인한다. 이미 같은 계정에서 쓰는 다른 서비스를 덮어쓰지 않는다.
 
 ```sh
-curl --fail --silent --show-error http://127.0.0.1:8787/v1/boss/voice \
-  -H 'Content-Type: application/json' \
-  --data '{"boss":"lender","text":"Your gold is light. Try again."}' \
-  --output lender.wav
+npx wrangler@4.177.0 whoami
+npx wrangler@4.177.0 deploy --config wrangler.toml
 ```
 
-Windows PowerShell에서 따옴표 변환을 피하려면 다음 명령을 대신 쓸 수 있다.
+5. Cloudflare 대시보드에서 **Workers & Pages → riggedscale-english → Settings → Variables and Secrets → Add → Secret**을 선택한다. 이름은 **CARTESIA_API_KEY**로 지정하고 값은 이 대시보드 입력란에만 등록한 뒤 **Deploy**를 누른다. 일반 변수, 명령줄, 로컬 환경 파일, Wrangler 설정, Unity, 채팅에 값을 복사하지 않는다. `Settings → Domains & Routes`에서 공개 주소와 미리보기가 꺼져 있는지 확인한다.
+6. 게임 Worker에 **Service binding**을 추가한다. 변수명은 `CARTESIA_TTS`, 대상은 `riggedscale-english`다. Wrangler로 게임 Worker를 관리한다면 아래 항목을 기존 설정에 유지한다. 다음 배포 시 대시보드에서만 추가한 바인딩이 유실될 수 있다.
 
-```powershell
-$body = @{boss="lender"; text="Your gold is light. Try again."} | ConvertTo-Json -Compress
-Invoke-WebRequest -Uri http://127.0.0.1:8787/v1/boss/voice -Method Post -ContentType application/json -Body $body -OutFile lender.wav
+```toml
+[[services]]
+binding = "CARTESIA_TTS"
+service = "riggedscale-english"
 ```
 
-서버를 중지하려면 Ctrl+C를 누른다. 기본 포트는 8787이며 서버 환경 변수 `PORT`로 변경할 수 있다. 이 실행 파일은 `127.0.0.1`에만 바인딩한다. 비공개 개발 환경의 HTTP 테스트용이다. 사용자 기기에 서버와 키를 같이 배포하거나, 포트를 인터넷에 직접 노출하지 않는다.
+게임 Worker의 코드도 이번 버전으로 바꾼다. `tools/voice-worker/wrangler.example.toml`은 기본 비활성 예제다. 기존 `VOICE_KV`, SQLite Durable Object `VOICE_LIMIT`, 허용 빌드·플랫폼·출처와 예산을 보존한다. 영어 경로는 게임 Worker에 Cartesia 키가 없어도 작동한다. 기존 담판 Worker의 Gemini 설정은 그대로 둔다. 비공개 음성 Worker에는 KV, Gemini 키, 별도 도메인이 필요 없다.
 
-## HTTP 형식
+`BOSS_ENGLISH_ONLY=1`을 유지한다. 승인된 사용량과 공급자의 초과 과금 차단을 확인한 환경에서만 `BOSS_ENABLED`, `BOSS_TALK_ENABLED`, `BOSS_TTS_ENABLED`, `LIVE_ENABLED` 및 한도를 설정한다. `BOSS_CREDITS_ONLY`와 `OVERAGE_DISABLED`는 운영자가 실제 상태를 확인한 뒤 설정하는 보호 장치다. 이 값으로 공급자 요금제가 바뀌지는 않는다. 두 빌드 허용 목록 `ALLOWED_BUILDS`와 `BOSS_TALK_BUILDS`에 출품 빌드명이 있어야 한다. 세부 사항은 프로젝트의 `tools/voice-worker/BOSS.md`를 따른다.
 
-- `POST /v1/boss/voice`와 단독 서버의 단축 경로 `POST /tts`를 지원한다. 요청은 UTF-8 JSON 1,024바이트 이하이며 필드는 `boss`와 `text` 두 개다. 추가 필드, 중복 필드, 미등록 배역을 거절한다.
-- `text`는 양 끝 공백 없이 최대 160자다. 영문자 한 글자 이상, 숫자와 일반 문장부호를 허용하며 한글·제어문자·마크업은 거절한다. 이 검사는 문자 집합을 제한한다. 영어 번역이나 자연어 감별 기능은 없다.
-- 성공하면 `200 audio/wav`로 24,000 Hz, 16비트 정수 PCM, 단일 채널, 44바이트 표준 헤더가 붙은 WAV를 반환한다. 응답의 `X-RS-Revision`은 공개 배역 해시다. 클라이언트에서 Base64 변환이나 인증 헤더가 필요 없다.
-- [Cartesia Bytes API](https://docs.cartesia.ai/api-reference/tts/bytes)에 `sonic-3.6`, `en`, 지정한 성우 ID와 WAV 형식만 요청한다. API 버전은 `2026-08-14`로 고정했다. 외부 주소·인증·모델을 요청 본문으로 바꿀 수 없다.
+## 2. 요청과 응답
 
-| boss | 배역 | voice_id |
+`POST /tts`와 기존 `POST /v1/boss/voice`가 같은 형식을 받는다. 이 두 주소는 음성 Worker 내부 경로다. Unity의 기존 `/v1/boss/voice`는 담판 Worker에서 발행된 일회용 티켓도 검사한다. Unity 설정은 계속 **게임 Worker**를 가리켜야 한다.
+
+```json
+{"boss":"lender","text":"Your gold is light. Try again."}
+```
+
+- `Content-Type: application/json`을 사용한다. 두 필드만 허용하며 전체 본문은 1,024바이트, 영어 문장은 160자 이하다. 실제 담판에서는 승인된 60자·9단어·4초 이내의 대사만 사용한다.
+- `POST https://api.cartesia.ai/tts/bytes`에 모델 `sonic-3.6`, 버전 `2026-08-14`, 언어 `en`을 고정한다. 응답은 `audio/wav`, 24 kHz, 16비트 리틀 엔디언 모노 PCM이다. 최대 20초로 제한하며 스트리밍 길이 표기와 부가 청크를 정규화한다.
+- `GET /healthz`는 서비스 바인딩을 통해 호출한다. 200은 Secret 등록, 503은 설정 누락을 뜻한다. 음성 합성이나 유효성·잔액 조회는 하지 않는다. CORS 설정은 접근 권한을 대체하지 않는다. 이 Worker를 공개 주소에 연결하면 임의 합성 비용이 발생할 수 있다.
+- 게임 Worker가 바인딩을 찾지 못하면 음성을 요청하지 않는다. 합성 실패 시 재시도 없이 한국어 자막과 판정을 유지한다. 심사 중 긴급히 실시간 합성을 끄려면 게임 Worker에서 `BOSS_TTS_ENABLED`를 `0`으로 바꾼다. 번들 첫 음성과 자막은 그대로 남는다.
+
+| boss | 배역 | 고정 voice_id |
 | --- | --- | --- |
 | lender | 고리대금업자 | b24f41fd-00a3-4cd8-992a-a0c9f13f3ef1 |
-| appraiser | 맹인 감정사 | aa2cafe9-97ba-4052-ac3c-875000f95212 |
+| appraiser | 감정사 | aa2cafe9-97ba-4052-ac3c-875000f95212 |
 | captain | 밀수선장 | 55f006ff-520f-4413-8c01-b37d4555b194 |
 | zealot | 광신도 | 630ed21c-2c5c-41cf-9d82-10a7fd668370 |
 | devil | 악마 | 5ee9feff-1265-424a-9d7f-8e4d431a12c7 |
 
-| 응답 코드 | 의미 |
+| 상태 | 확인할 사항 |
 | --- | --- |
-| 400, 413, 415 | 요청 형식, 대사·배역, 용량 또는 미디어 유형 확인 |
-| 403, 404, 405 | 호스트·출처·클라이언트 인증 헤더, 주소 또는 메서드 확인 |
-| 429 | 로컬 한도 또는 제공자 제한. 자동 재요청 없음 |
-| 502 | 합성 거부, 네트워크 오류, 리디렉션, 잘못된 오디오 형식 |
-| 503 | 서버 키 설정 누락 |
-| 504 | 제공자 응답 본문까지 2.3초 초과 |
+| 400 / 413 / 415 | 영어·배역·필드, 크기, 미디어 형식 |
+| 403 / 404 / 405 | 주소, 출처, 버전, 인증 헤더, 메서드 |
+| 429 | 동시 중복, 호출 한도 또는 공급자 제한 |
+| 502 | 공급자 오류, 리디렉션 또는 잘못된 WAV |
+| 503 | Secret 누락 또는 서비스 설정 오류 |
+| 504 | 응답 지연. 음성 Worker는 최대 2.3초, 담판 경로는 남은 시간을 반영해 더 일찍 취소 |
 
-서버는 같은 배역과 문장의 동시 요청을 하나로 합친다. 새 합성은 동시 2개, 60초당 12개로 제한한다. 길이 20초 이하로 확인된 성공 WAV만 메모리에 10분간 최대 16개 보관한다. `X-RS-Cache`는 최초 합성 `miss`, 캐시 재생 `hit`, 진행 중인 요청 공유 `shared`를 구분한다. 서버를 재시작하면 캐시와 호출 횟수가 초기화된다. 로컬 한도는 계정의 결제 제한을 대체하지 않는다.
+## 3. 첫 클릭과 음성 검수
 
-## 키 없이 검사
+네트워크 합성 시간은 변동한다. Unity가 문을 열기 전에 기존 `paper_slide` 효과음과 승인된 영어 도입부를 미리 불러온다. 첫 거래에서 입장 클릭과 같은 프레임에 자막과 재생을 요청한다. 소리 끄기와 일시정지 규칙을 지키고, 카운트다운에 긴 대사를 이어 틀지 않는다.
 
-```sh
-node --test english/server.test.mjs
-```
-
-로컬 HTTP로 다섯 배역, 요청·WAV 형식, 키 미설정, 호출 제한, 캐시, 시간 초과와 응답 오류를 검사한다. 외부 연결을 모의 처리하며 실제 음성이나 자격 증명은 사용하지 않는다.
-
-## Unity 공모전판
-
-실제 심사판은 기존 비공개 HTTPS Worker를 사용한다. 단독 서버는 담판이나 인증을 처리하지 않는다. Worker는 동일한 합성 코드를 공유하며 승인된 한 문장에만 일회용 요청을 허용한다.
-
-1. `POST /v1/boss/talk`가 거래 판정과 한국어 자막 `line_ko`를 돌려준다. 영어 재생이 가능하면 같은 의미의 `line_en`과 `X-RS-Cue`를 함께 준다.
-2. Unity는 한국어 자막과 거래 조건을 즉시 표시한다. 영어 대사만 `{"boss":"lender","text":"..."}` 형태로 `POST /v1/boss/voice`에 전송한다. 이때 기존 기기·빌드·플랫폼·배역 버전 헤더와 `X-RS-Language: en`, 일회용 `X-RS-Cue`가 필요하다. 짧은 영어 대사는 최대 9단어, 60자, 재생 4초 이내다.
-3. 음소거, 불일치, 응답 오류, 담판 시작 후 2.5초 초과 시 자막과 판정을 유지한다. 다시 듣기는 새 합성을 요청하지 않는다. 로컬의 한국어 음성 팩은 공모전판에서 재생하지 않는다.
-
-승인된 Worker 주소용 공개 설정 파일을 만들 때는 다음 형식을 쓴다. 예약 도메인 예시는 실제 제출용으로 사용할 수 없다. 단독 서버에 이 설정은 필요 없다.
+나비에게 전달할 `opening.json`의 `lender_intro_first` 대사는 기존 212줄 대사표에서 가져왔다. 한국어 자막은 “금 두 덩이에 이 킬로. 자네 손이 떨리는데, 내가 종을 쳐 줄까?”다. 승인된 영어 WAV를 받은 후 프로젝트 루트에서 오프라인으로 설치한다. 24 kHz 모노 16비트 PCM, 10초 이내, 첫 100 ms 안에 소리가 나는 파일을 사용한다. 도구가 발화자와 대사 일치를 판별할 수 없으므로 원본을 직접 듣고 확인한다.
 
 ```sh
-node english/server.mjs --config https://game.invalid/v1/boss review-en > BossTalk.json
+node tools/voice-worker/english/pack-opening.mjs --install-approved /private/lender_intro_first.wav
+node tools/voice-worker/english/pack-opening.mjs --check
 ```
 
-출력은 주소, 빌드 이름, 공개 배역 버전 해시 세 필드만 포함한다. 전체 저장소의 `docs/07-comon-dialogue.md`와 `tools/voice-worker/BOSS.md`에서 Unity 설정 및 제출 전 검수를 확인할 수 있다.
+검사된 `Assets/RiggedScale/Resources/EnglishOpening/lender_intro_first.bytes`는 버전 관리에서 제외된다. 심사판 빌드 전에 설치하고 일반판과 리허설을 만들기 전에는 제거한다. 빌드 후 데스크톱에만 설치할 때는 같은 파일을 `StreamingAssets/EnglishOpening/`에 둔다. 내장 파일이 우선한다. 녹음이 없거나 손상된 경우 **영어 대사 없이 효과음과 자막**으로 진행한다. 이 저장소에는 임시 음성을 넣지 않는다.
+
+Unity 연결용 공개 설정 생성 예시다. 예약 도메인과 빌드명을 실제 승인된 값으로 바꾼다. 결과는 주소, 빌드명, 공개 배역 해시 세 항목뿐이다.
+
+```sh
+mkdir -p Voice/private/comon-config
+node tools/voice-worker/english/config.mjs https://game.invalid/v1/boss review-en > Voice/private/comon-config/BossTalk.json
+```
+
+`BossTalk.json`을 `Assets/RiggedScale/Resources/`에 넣고 출품판을 만든다. 최종 확인은 네트워크를 끈 첫 입장, 복구 후 새 담판, 한국어 자막과 영어 발화 일치, 판정 반영, 다시 듣기, 음소거 순으로 한다. 실제 합성은 사용량을 소모할 수 있다. 제출 증거는 `docs/07-comon-dialogue.md`의 녹음·검토 절차로 확보한다.
+
+## 4. 로컬 검사와 운영 한계
+
+다음 명령은 Unity 프로젝트 루트 기준이다. 모의 공급자와 로컬 workerd를 사용하며 외부 합성 요청은 없다. 마지막 검사는 15분 10초 동안 요청을 보내지 않는다.
+
+```sh
+npm ci --prefix tools/voice-worker --ignore-scripts --no-audit --no-fund
+npm run test:voice --prefix tools/voice-worker
+npm run test:idle --prefix tools/voice-worker
+```
+
+- 성공한 WAV만 캐시한다. 게임 Worker의 KV 보관 기간은 30일이다. 음성 Worker는 배역·모델·대사 등의 해시로 위치별 Cache API에 최대 24시간 저장한다. 캐시는 조기 삭제될 수 있다. `X-RS-Cache`가 `hit` 또는 `miss`로 표시된다. 대시보드 미리보기에서는 실제 캐시 동작을 확인할 수 없다.
+- 한 실행 인스턴스에서 동시 합성 2개, 60초 동안 최대 12개로 제한한다. `TTS_LIMIT`은 위치별 추가 제한이다. 전역 사용량 관리는 기존 담판 Worker의 장부가 담당한다. KV 미적중 시 음성 Worker의 캐시 적중 여부와 무관하게 보수적으로 문자 수를 예약한다.
+- Workers Free의 일 100,000건은 계정 한도다. HTTP 요청당 CPU 제한 10 ms와 외부 응답 대기 시간은 구분한다. Cloudflare의 무료 범위와 Cartesia·Gemini 사용료는 별개다. 로컬 지연값을 실서비스 속도로 해석하지 않는다.
+
+[Cloudflare Secrets](https://developers.cloudflare.com/workers/configuration/secrets/) · [Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) · [Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/) · [Workers 한도](https://developers.cloudflare.com/workers/platform/limits/) · [Cartesia Bytes](https://docs.cartesia.ai/api-reference/tts/bytes)

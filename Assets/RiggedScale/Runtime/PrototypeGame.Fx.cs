@@ -235,6 +235,9 @@ namespace RiggedScale
         void OnDestroy()
         {
             EndVoices();
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            if (englishOpening != null) Destroy(englishOpening);
+#endif
 #if RIGGEDSCALE_COMON && UNITY_STANDALONE_WIN
             if (talkSkin != null) Destroy(talkSkin);
 #endif

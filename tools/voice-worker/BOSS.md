@@ -37,7 +37,7 @@
 
 - Gemini는 `GEMINI_API_KEY`와 `BOSS_MODEL`, 차단 스위치 `BOSS_ENABLED`, `BOSS_CREDITS_ONLY`를 모두 검사한다. 서버에서 허용한 고정 ID 가운데 하나만 선택한다. 자동 모델 전환은 없다. [Google의 모델 지원 일정](https://ai.google.dev/gemini-api/docs/deprecations)에 따르면 2.5 Flash-Lite는 기존 사용 이력이 필요하다. 예시는 3.1 Flash-Lite를 사용하며, 3.5 Flash-Lite를 선택할 때도 계정 지원과 가격을 따로 확인한다. 크레딧 전용 스위치는 운영자 확인 값이다. 잔액, 크레딧 차감 순서와 지급 보장을 조회하지 않는다. 제공자 계정의 과금 차단과 가용 모델을 별도로 확인하기 전에는 켜지 않는다.
 - `BOSS_DAILY_CALLS`는 최대 10,000회, `BOSS_MONTHLY_CALLS`는 최대 100,000회, `BOSS_MONTHLY_MICRO_USD`는 최대 10,000,000이다. 0, 누락, 최대 초과는 거부한다. [표준 텍스트 단가](https://ai.google.dev/gemini-api/docs/pricing)에 맞춰 요청 최대 8,192바이트와 출력 512토큰을 기준으로 2.5·3.1 Flash-Lite는 1건당 3,000마이크로달러, 3.5 Flash-Lite는 4,000마이크로달러를 선점한다. 월 예산이 최대치여도 각각 3,333건과 2,500건까지다. 추정치이며 실청구액 확인이 필요하다. 응답 실패와 시간 초과에도 사용량을 복원하지 않는다.
-- 보스 음성에는 `BOSS_TTS_ENABLED`, `LIVE_ENABLED`, `OVERAGE_DISABLED`가 모두 켜져 있어야 한다. `CARTESIA_API_KEY`는 Worker 비밀 변수로만 제공한다. `VOICE_PROFILE`은 필요 없다. `BOSS_ENGLISH_ONLY=1`을 유지한다. 기존 `MONTHLY_CHARACTERS`와 SQLite Durable Object를 공유하므로 Gemini 전용 설정에도 문자 한도는 필요하다.
+- 보스 음성에는 `BOSS_TTS_ENABLED`, `LIVE_ENABLED`, `OVERAGE_DISABLED`가 모두 켜져 있어야 한다. 게임 Worker에서 `CARTESIA_TTS` 서비스 바인딩을 비공개 `riggedscale-english` Worker에 연결한다. `CARTESIA_API_KEY`는 음성 Worker의 대시보드 Secret으로만 등록한다. 바인딩이 없으면 영어 음성 요청 없이 한국어 자막으로 진행한다. `VOICE_PROFILE`은 필요 없다. `BOSS_ENGLISH_ONLY=1`을 유지한다. 기존 `MONTHLY_CHARACTERS`와 SQLite Durable Object를 공유하므로 Gemini 전용 설정에도 문자 한도는 필요하다.
 - 게임 요청 한도는 IP당 분당 20회, 설치당 하루 200회다. 공용 객체에는 해시, UTC 사용량, 최대 24시간의 보스 기록과 3초 동안의 음성 교환 참조를 저장한다. 키가 만료되면 읽기에서 제외하고 후속 요청에서 조금씩 정리한다. 음성은 본문과 배역의 해시로 KV에 30일 보관한다. 시드 구간은 인증 수단이 아니며 같은 구간의 빠른 재시작 시 보수적으로 폴백할 수 있다. 같은 판정에 대한 재요청과 중복 청구를 우선 차단한다.
 
 ## 로컬 검사
@@ -45,7 +45,7 @@
 저장소 루트에서 Node 24로 아래 검사를 실행한다. workerd에서 담판과 음성 모듈 전체를 로드해 SQLite 장부, KV 캐시와 일회용 음성 요청까지 검사한다. 두 검사 모두 외부 공급자를 로컬 응답으로 대체한다. 실제 Gemini 대사의 품질이나 Cartesia의 음색은 별도로 확인한다.
 
 ```sh
-node --test tools/voice-worker/test/*.test.mjs
+node --test tools/voice-worker/english/*.test.mjs tools/voice-worker/test/*.test.mjs
 npm ci --prefix tools/voice-worker --ignore-scripts --no-audit --no-fund
 npm test --prefix tools/voice-worker
 ```

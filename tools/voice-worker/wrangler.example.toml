@@ -29,7 +29,12 @@ ALLOWED_BUILDS = ""
 ALLOWED_PLATFORMS = "windows,linux,macos,webgl,android,ios"
 ALLOWED_ORIGINS = ""
 
-# English speech reads only the CARTESIA_API_KEY secret. No voice profile or key ships in Unity.
+# The private TTS Worker owns the Cartesia dashboard Secret. This game Worker
+# uses only the binding below and its existing Gemini dashboard Secret.
+[[services]]
+binding = "CARTESIA_TTS"
+service = "riggedscale-english"
+
 # Bind an existing private KV namespace named VOICE_KV in the deployment environment.
 # [[kv_namespaces]]
 # binding = "VOICE_KV"

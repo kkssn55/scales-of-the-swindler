@@ -125,7 +125,14 @@ namespace RiggedScale
             if (look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(NoirLook.LowestStep);
             warmFrames = 2;
             fxSeen = false;
-            Foley("paper_slide", 0.62f);
+            if (doorSlide != null && doorSlide.loadState == AudioDataLoadState.Loaded)
+                Foley("paper_slide", 0.62f);
+            else PlayFx(FxSound.Tick);
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            if (logVoice) Debug.Log("VOICE|counter-click|" + Time.frameCount + "|" + rc.DealNumber);
+            if (rc.State == DealState.DealIntro && rc.DealNumber == 1 && rc.Rush == null)
+                SyncVoices(0f); // Same input frame as the gesture. VoiceDirector owns cancellation and mute.
+#endif
         }
     }
 }

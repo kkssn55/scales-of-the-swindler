@@ -3,14 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
-import {createServer, request as http} from 'node:http';
+import {createServer} from 'node:http';
 import {randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {createProxy} from './server.mjs';
+import worker,{createVoiceHandler} from './server.mjs';
 import {parseWav, voiceRevision, voices, wavLimit} from '../src/english-voice.mjs';
 
-delete process.env.CARTESIA_API_KEY;
 const proof = 'c4239eb2502dc1a1b622782d8ca1fc7a53cdf5878701e351ac4b7313251609fc';
 const line = {boss:'lender',text:"You're short on gold."};
 const demo = (pad=false) => {
@@ -26,38 +25,58 @@ const demo = (pad=false) => {
 };
 const wav=(data=demo(),type='audio/wav') => new Response(data,{headers:{'Content-Type':type}});
 
-async function open(t,transport,opts={}) {
-  const server = createProxy({transport,...opts});
-  server.listen(0,'127.0.0.1');
-  await once(server,'listening');
-  t.after(()=>{delete process.env.CARTESIA_API_KEY;server.close();server.closeAllConnections();});
-  const base='http://127.0.0.1:'+server.address().port;
-  process.env.CARTESIA_API_KEY=randomBytes(24).toString('hex');
+const host='https://voice.invalid';
+function simulatedCache(now) {
+  const entries=new Map();
+  return {
+    entries,
+    async put(request,response){
+      assert.ok(/^https:\/\/voice\.invalid\/\.rs-private\/en-v1\/[a-f0-9]{64}$/.test(request.url));
+      assert.equal(request.method,'GET');
+      const [,seconds]=response.headers.get('cache-control').match(/^public, max-age=(\d+)$/);
+      entries.set(request.url,{until:now()+Number(seconds)*1000,bytes:await response.arrayBuffer()});
+    },
+    async match(request) {
+      const entry=entries.get(request.url);
+      return entry && entry.until>now() ? wav(entry.bytes.slice(0)) : undefined;
+    },
+  };
+}
+function open(t,transport,opts={}) {
+  const env={CARTESIA_API_KEY:randomBytes(32).toString('hex')};
+  const cache=simulatedCache(opts.clock||Date.now);
+  const handler=createVoiceHandler({cache,transport,...opts});
+  async function send(path,init) {
+    const waiting=[];
+    const result=await handler(new Request(new URL(path,host),init),env,{waitUntil:p=>waiting.push(p)});
+    await Promise.all(waiting);
+    return result;
+  }
   function post(value=line,headers={},path='/v1/boss/voice'){
-    return fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...headers},
+    return send(path,{method:'POST',headers:{'Content-Type':'application/json',...headers},
       body:typeof value==='string'||Buffer.isBuffer(value)?value:JSON.stringify(value)});
   }
-  return {post,base,server};
+  return {post,send,env,cache};
 }
 
-test('POST boss + text over real HTTP reaches precisely the five pinned Sonic 3.6 voices, in English',async t=>{
+test('Worker POST boss + text reaches precisely the five pinned Sonic 3.6 voices, in English',async t=>{
   let count=0;
   assert.deepEqual(Object.keys(voices),['lender','appraiser','captain','zealot','devil']);
   assert.equal(new Set(Object.values(voices)).size,5);
   assert.equal(await voiceRevision(),proof);
-  const {post,base}=await open(t,async (url,init)=>{
+  const {post,send,env}=await open(t,async (url,init)=>{
     const boss=Object.keys(voices)[count++];
     assert.equal(url,'https://api.cartesia.ai/tts/bytes');
     assert.equal(init.method,'POST');
     assert.equal(init.redirect,'manual');
     assert.equal(init.headers['Cartesia-Version'],'2026-08-14');
-    assert.ok(init.headers.Authorization==='Bearer '+process.env.CARTESIA_API_KEY);
-    assert.ok(!init.body.includes(process.env.CARTESIA_API_KEY));
+    assert.ok(init.headers.Authorization==='Bearer '+env.CARTESIA_API_KEY);
+    assert.ok(!init.body.includes(env.CARTESIA_API_KEY));
     assert.deepEqual(JSON.parse(init.body),{model_id:'sonic-3.6',language:'en',voice:{id:voices[boss]},
       transcript:line.text,output_format:{container:'wav',encoding:'pcm_s16le',sample_rate:24000}});
     return wav(demo(true),'audio/x-wav; rate=24000');
   });
-  assert.deepEqual(await (await fetch(base+'/healthz')).json(),{ready:true});
+  assert.deepEqual(await (await send('/healthz')).json(),{ready:true});
   for(const boss of Object.keys(voices)){
     const res=await post({...line,boss});
     assert.equal(res.status,200);assert.equal(res.headers.get('Content-Type'),'audio/wav');
@@ -70,13 +89,13 @@ test('POST boss + text over real HTTP reaches precisely the five pinned Sonic 3.
   assert.equal(count,5);
 });
 
-test('loopback upstream receives a fixed English request and streams chunked WAV back to a real HTTP client',async t=>{
+test('loopback upstream receives a fixed English request and streams chunked WAV to the Worker',async t=>{
   let fields,auth=false;
   const upstream=createServer((req,res)=>{
     const data=[];
     req.on('data',part=>data.push(part)).on('end',()=>{
       fields=JSON.parse(Buffer.concat(data));
-      auth=req.headers.authorization==='Bearer '+process.env.CARTESIA_API_KEY;
+      auth=req.headers.authorization==='Bearer '+env.CARTESIA_API_KEY;
       const source=demo(true);
       res.writeHead(200,{'Content-Type':'audio/x-wav; charset=binary'});
       res.write(source.subarray(0,13));
@@ -87,7 +106,7 @@ test('loopback upstream receives a fixed English request and streams chunked WAV
   await once(upstream,'listening');
   t.after(()=>{upstream.close();upstream.closeAllConnections();});
   const url='http://127.0.0.1:'+upstream.address().port;
-  const {post}=await open(t,(_,init)=>fetch(url,init));
+  const {post,env}=await open(t,(_,init)=>fetch(url,init));
   const text='Is that “gold”? I’ll weigh it — twice.';
   const res=await post({text,boss:'zealot'},{'X-RS-Revision':proof,'Content-Type':'application/json; charset="utf-8"'});
   assert.equal(res.status,200);
@@ -99,18 +118,18 @@ test('loopback upstream receives a fixed English request and streams chunked WAV
 
 test('missing/empty key is fail-closed, including readiness, and does not trigger a provider call',async t=>{
   let calls=0;
-  const {base,post}=await open(t,()=>{calls++;return wav()});
-  delete process.env.CARTESIA_API_KEY;
-  assert.equal((await fetch(base+'/healthz')).status,503);
+  const {send,post,env}=await open(t,()=>{calls++;return wav()});
+  delete env.CARTESIA_API_KEY;
+  assert.equal((await send('/healthz')).status,503);
   assert.equal((await post()).status,503);
-  process.env.CARTESIA_API_KEY=' ';
+  env.CARTESIA_API_KEY=' ';
   assert.equal((await post()).status,503);
   assert.equal(calls,0);
 });
 
 test('refuse extra/duplicate fields, wrong language and malformed, encoded or too large requests',async t=>{
   let calls=0;
-  const {base,post}=await open(t,()=>{calls++;return wav()});
+  const {send,post,env}=await open(t,()=>{calls++;return wav()});
   const bad=[null,[],1,false,{},[],line.text,'{','{"boss":"captain","boss":"lender","text":"Hello"}',
     '{"boss":"lender","text":"A","\\u0074ext":"B"}',Buffer.from([0xff,0xd8]),
     ...['','Lender','__proto__','toString','demon','lender ',null,{},['lender']].map(boss=>({...line,boss})),
@@ -119,13 +138,11 @@ test('refuse extra/duplicate fields, wrong language and malformed, encoded or to
     ...['url','api_key','voice_id','voice','model_id','language','output_format','__proto__'].map(x=>({...line,[x]:'extra'}))];
   for (const b of bad) assert.equal((await post(b)).status,400);
   assert.equal((await post(' '.repeat(1025))).status,413);
-  const over = await new Promise((resolve,reject)=>{
-    const req=http(base+'/tts',{method:'POST',headers:{'content-type':'application/json'}},res=>{
-      res.resume();resolve(res.statusCode);
-    });
-    req.on('error',reject);req.write(' '.repeat(1000));req.end(JSON.stringify(line));
-  });
-  assert.equal(over,413);
+  const over=await send('/tts',{method:'POST',headers:{'Content-Type':'application/json'},duplex:'half',
+    body:new ReadableStream({start(c){
+      c.enqueue(Buffer.alloc(1000,32));c.enqueue(Buffer.from(JSON.stringify(line)));c.close();
+    }})});
+  assert.equal(over.status,413);
   assert.equal((await post(line,{'Content-Type':'text/plain'})).status,415);
   assert.equal((await post(line,{'Content-Encoding':'gzip'})).status,415);
   assert.equal((await post(line,{Origin:'https://foreign.invalid'})).status,403);
@@ -134,7 +151,7 @@ test('refuse extra/duplicate fields, wrong language and malformed, encoded or to
   for (const type of ['application/json; charset="utf-8', 'application/json; charset=utf-8"'])
     assert.equal((await post(line,{'Content-Type':type})).status,415);
   assert.equal((await post(line,{},'/tts?boss=devil')).status,404);
-  assert.equal((await fetch(base+'/tts')).status,405);
+  assert.equal((await send('/tts')).status,405);
   assert.equal(calls,0);
 });
 
@@ -158,7 +175,7 @@ test('WAV parsing respects the PCM size, padding, format and chunk boundaries',(
 test('upstream errors, redirects, response bodies and internal errors cannot escape or poison cache',async t=>{
   let count=0;
   function intercept() {
-    const secret=process.env.CARTESIA_API_KEY;
+    const secret=env.CARTESIA_API_KEY;
     switch (count++){
       case 0: return new Response(secret,{status:401});
       case 1: return new Response(secret,{status:429});
@@ -171,38 +188,40 @@ test('upstream errors, redirects, response bodies and internal errors cannot esc
       default: return wav();
     }
   }
-  const {post}=await open(t,intercept);
+  const {post,env}=await open(t,intercept);
   for (const code of [502,429,502,502,502,502,502,502]){
     const r=await post();assert.equal(r.status,code);
     const safe=await r.text()+JSON.stringify([...r.headers]);
-    assert.ok(!safe.includes(process.env.CARTESIA_API_KEY)&&!safe.includes(line.text));
+    assert.ok(!safe.includes(env.CARTESIA_API_KEY)&&!safe.includes(line.text));
   }
   assert.equal((await post()).status,200);assert.equal(count,9);
 });
 
-test('one paid attempt per identical in-flight pair. Bound concurrency, cache TTL and rate',async t=>{
-  let unlock,now=0,calls=0;
-  const wait=new Promise(resolve=>unlock=resolve);
-  const {post,server}=await open(t,async()=>{calls++;await wait;return wav()},{now:()=>now});
-  // Wait for the first three bodies before racing the third distinct line.
-  // The order in which loopback sockets are scheduled is not guaranteed.
-  let incoming=0;
-  const ready=new Promise(resolve=>server.on('request',req=>req.once('end',()=>{
-    if (++incoming===3) setImmediate(resolve);
-  })));
-  const group=[post(),post(),post({...line,boss:'devil'})];
-  await ready;
-  const other=await post({...line,boss:'zealot'});unlock();
-  assert.equal(other.status,429);
-  const responses=await Promise.all(group);
-  assert.deepEqual(responses.map(r=>r.headers.get('x-rs-cache')).sort(),['miss','miss','shared']);
+test('no duplicate synthesis, no cross-request stream sharing, and a bounded per-isolate burst',async t=>{
+  const started=Promise.withResolvers(), startedTwo=Promise.withResolvers(), pause=Promise.withResolvers();
+  let now=0,calls=0;
+  const {post}=open(t,async()=>{
+    if (++calls===1) started.resolve();
+    if (calls===2) startedTwo.resolve();
+    await pause.promise;
+    return wav();
+  },{clock:()=>now});
+  const a=post();
+  await started.promise;
+  assert.equal((await post()).status,429);
+  const b=post({...line,boss:'devil'});
+  await startedTwo.promise;
+  assert.equal((await post({...line,boss:'zealot'})).status,429);
+  pause.resolve();
+  for(const result of await Promise.all([a,b])) assert.equal(result.status,200);
   assert.equal(calls,2);
-  for(let i=0;i<10;i++)assert.equal((await post({...line,text:'Item '+i})).status,200);
+  for(let i=0;i<10;i++) assert.equal((await post({...line,text:'Item '+i})).status,200);
   assert.equal((await post({...line,text:'Another.'})).status,429);
-  now=60000;
-  assert.equal((await post()).headers.get('x-rs-cache'),'hit');
-  now=600001;
-  assert.equal((await post()).headers.get('x-rs-cache'),'miss');
+  assert.equal((await post()).headers.get('X-RS-Cache'),'hit');
+  now=16*60000;
+  assert.equal((await post()).headers.get('X-RS-Cache'),'hit');
+  now=86400001;
+  assert.equal((await post()).headers.get('X-RS-Cache'),'miss');
   assert.equal(calls,13);
 });
 
@@ -216,7 +235,72 @@ test('the deadline covers the response body, even if a stream never closes',asyn
 });
 
 test('Unity config emits only public metadata without a server secret',()=>{
-  const run=execFileSync(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url)),
-    '--config','https://private.invalid/v1/boss','english-1'],{encoding:'utf8',env:{}});
+  const run=execFileSync(process.execPath,[fileURLToPath(new URL('./config.mjs',import.meta.url)),
+    'https://private.invalid/v1/boss','english-1'],{encoding:'utf8',env:{}});
   assert.deepEqual(JSON.parse(run),{endpoint:'https://private.invalid/v1/boss',build:'english-1',revision:proof});
+});
+
+test('module entry is safe without a secret and rejects all public routes except documented paths',async()=>{
+  assert.equal((await worker.fetch(new Request(host+'/healthz'),{},{})).status,503);
+  for(const path of ['/','/raw','/v1/voice','/voice','/tts/','/tts?unused=1','/.rs-private/en-v1/xyz'])
+    assert.equal((await worker.fetch(new Request(host+path),{},{})).status,404);
+  assert.equal((await worker.fetch(new Request('http://voice.invalid/tts'),{},{})).status,404);
+});
+
+test('cache holds only WAV and hashes. Clearing the Secret disables both old and new requests immediately',async t=>{
+  let calls=0;
+  const {post,env,cache}=open(t,async()=>{calls++;return wav()});
+  assert.equal((await post()).status,200);
+  assert.equal(cache.entries.size,1);
+  const key=[...cache.entries.keys()][0];
+  assert.ok(!key.includes(line.text)&&!key.includes(env.CARTESIA_API_KEY)&&!key.includes('lender'));
+  assert.deepEqual(Buffer.from(cache.entries.get(key).bytes),demo());
+  delete env.CARTESIA_API_KEY;
+  assert.equal((await post()).status,503);
+  assert.equal((await post({...line,text:'One more.'})).status,503);
+  assert.equal(calls,1);
+});
+
+test('invalid cache, unsupported Cache API, delayed lookup and failed write never suppress healthy synthesis',async t=>{
+  const bad = async()=>{throw Error('outage')};
+  for(const cache of [null,{match:bad,put:bad},
+    {match:()=>wav(Buffer.alloc(333)),put:bad},
+    {match:()=>new Promise(()=>{}),put:bad}]){
+    let calls=0;
+    const {post}=open(t,async()=>{calls++;return wav()},{cache});
+    const res=await post();
+    assert.equal(res.status,200);assert.equal(res.headers.get('X-RS-Cache'),'miss');
+    assert.equal(calls,1);
+  }
+});
+
+test('CORS for browser development requires an exact HTTPS origin. OPTIONS is free of synthesis',async t=>{
+  const {post,send,env}=open(t,async()=>wav());
+  env.ALLOWED_ORIGINS='https://jury.invalid, https://demo.invalid';
+  const preflight=(origin,method)=>send('/tts',{method:'OPTIONS',headers:{
+    Origin:origin,'Access-Control-Request-Method':method}});
+  for(const origin of ['http://jury.invalid','https://jury.invalid.more','null','*'])
+    assert.equal((await preflight(origin,'POST')).status,403);
+  const approved='https://jury.invalid';
+  assert.equal((await preflight(approved,'DELETE')).status,403);
+  const reply=await preflight(approved,'POST');
+  assert.equal(reply.status,204);
+  assert.equal(reply.headers.get('Access-Control-Allow-Origin'),approved);
+  assert.equal(reply.headers.get('Access-Control-Allow-Methods'),'POST');
+  assert.ok(!reply.headers.get('Access-Control-Allow-Headers').toLowerCase().includes('authorization'));
+  const clip=await post(line,{Origin:approved});
+  assert.equal(clip.status,200);
+  assert.equal(clip.headers.get('Access-Control-Allow-Origin'),approved);
+  assert.equal((await post(line,{Origin:'https://other.invalid'})).status,403);
+  assert.equal((await post(line,{'X-RS-Language':'ko'})).status,400);
+});
+
+test('location limit failures never invoke synthesis, even after an isolate restart',async t=>{
+  const {post,env}=open(t,()=>{assert.fail('provider must not be called')});
+  env.TTS_LIMIT={limit:async()=>({success:false})};
+  assert.equal((await post()).status,429);
+  env.TTS_LIMIT={limit:async()=>{throw Error('internal')}};
+  const response=await post();
+  assert.equal(response.status,503);
+  assert.ok(!(await response.text()).includes('internal'));
 });

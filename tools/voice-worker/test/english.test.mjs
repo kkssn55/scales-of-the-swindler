@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {example,offline,response} from './boss-fixture.mjs';
+import {createVoiceHandler} from '../english/server.mjs';
 import {voiceRevision,voices} from '../src/english-voice.mjs';
 import {bosses,speakers,outputSchema} from '../src/boss-schema.mjs';
 import {talkPrompt} from '../src/boss-talk.mjs';
@@ -14,8 +15,16 @@ const answer={...response('raise_stake',1,ko),line_en:en};
 const session = (t,overrides={}) => {
   const env={BOSS_TALK_BUILDS:'test-ko',BOSS_TALK_ENABLED:'1',BOSS_ENGLISH_ONLY:'1',
     BOSS_TTS_ENABLED:'1',LIVE_ENABLED:'1',OVERAGE_DISABLED:'1',...overrides};
-  if(!Object.hasOwn(overrides,'CARTESIA_API_KEY')) env.CARTESIA_API_KEY=randomBytes(24).toString('hex');
   const f=offline(env);
+  if (!Object.hasOwn(overrides,'CARTESIA_TTS')) {
+    const stub={CARTESIA_API_KEY:randomBytes(24).toString('hex')};
+    const handle=createVoiceHandler({cache:null,transport:(url,init)=>{
+      const body=JSON.parse(init.body);
+      f.requests.push({url,body,init});
+      return f.reply(url,body,init);
+    }});
+    f.env.CARTESIA_TTS={fetch:(url,init)=>handle(new Request(url,init),stub,{})};
+  }
   t.after(f.close);
   return f;
 };
@@ -23,8 +32,11 @@ function turn(f,n=1,a=answer,act=1,headers=base,words=claim){
   const state={...example,boss_id:bosses[act-1],act,deal_index:(act-1)*4+3,run_seed_bucket:n};
   return f.send({state,claim:words},a,headers,'/v1/boss/talk');
 }
-const sound=(f,cue,boss='lender',text=en,fn=wave,headers={})=>
-  f.send({boss,text},fn,{...base,'X-RS-Cue':cue,...headers},'/v1/boss/voice');
+function sound(f,cue,boss='lender',text=en,fn=wave,headers={}) {
+  f.reply=fn;
+  return f.send({boss,text},()=>assert.fail('Game Worker bypassed the binding'),
+    {...base,'X-RS-Cue':cue,...headers},'/v1/boss/voice');
+}
 function wave(){
   const b=Buffer.from('52494646e45d000057415645666d74201000000001000100c05d000080bb00000200100064617461c05d0000','hex');
   return new Response(Buffer.concat([b,Buffer.alloc(24000,5)]),{headers:{'Content-Type':'audio/wav'}});
@@ -96,8 +108,8 @@ test('missing, unsafe, contradictory or copied English keeps the subtitle and co
   assert.equal(f.requests.length,n);
 });
 
-test('no key, no voice request. English-only is the safe default even without the deployment flag',async t=>{
-  const f=session(t,{CARTESIA_API_KEY:undefined,BOSS_ENGLISH_ONLY:undefined});
+test('no binding, no voice request, even with a legacy key or without the deployment flag',async t=>{
+  const f=session(t,{CARTESIA_TTS:undefined,CARTESIA_API_KEY:randomBytes(24).toString('hex'),BOSS_ENGLISH_ONLY:undefined});
   const prompt=await turn(f,1,response());
   assert.equal(prompt.status,200);
   assert.equal(prompt.headers.get('x-rs-cue'),null);
@@ -139,5 +151,57 @@ test('pin public revision to Unity, check max prompt bytes and English-only depl
       'lower_stake','shorten_countdown','extend_countdown'],remaining:2,recent:['갑'.repeat(60),'을'.repeat(60)]},
     '변'.repeat(64),true);
     assert.ok(Buffer.byteLength(JSON.stringify(body))<8192);
+  }
+});
+test('private service forwards only the approved line and actor, even when the caller sends custom headers',async t=>{
+  let seen=0;
+  const f=session(t,{CARTESIA_API_KEY:undefined,CARTESIA_TTS:{async fetch(url,init) {
+    assert.equal(url,'https://riggedscale-english.internal/tts');
+    assert.equal(init.method,'POST');
+    assert.equal(init.redirect,'manual');
+    assert.deepEqual(init.headers,{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en'});
+    assert.deepEqual(JSON.parse(init.body),{boss:'lender',text:en});
+    seen++;
+    const clip=wave();
+    clip.headers.set('X-RS-Revision',revision);
+    clip.headers.set('X-RS-Cache','hit');
+    return clip;
+  }}});
+  const r=await turn(f);
+  const clip=await sound(f,r.headers.get('x-rs-cue'),'lender',en,wave,{'X-Private':'not forwarded'});
+  assert.equal(clip.status,200);
+  assert.equal(clip.headers.get('x-rs-cache'),'hit');
+  assert.equal(seen,1);
+  assert.equal(f.requests.length,1);
+});
+
+test('binding failures keep the contract and never retry, switch providers, expose errors or replace a missing receipt',async t=>{
+  for(const mode of ['throw','failure','redirect','empty','wrong','unattributed','invalid','too-long']){
+    let calls=0;
+    const f=session(t,{CARTESIA_TTS:{async fetch(){
+      calls++;
+      if (mode==='throw') throw new Error('service unavailable');
+      if (mode==='failure') return new Response('provider details',{status:429});
+      if (mode==='redirect') return Response.redirect('https://wrong.invalid',302);
+      const clip=wave();
+      if (mode!=='unattributed') clip.headers.set('X-RS-Cache','miss');
+      clip.headers.set('X-RS-Revision',mode==='wrong'?'0'.repeat(64):revision);
+      if (mode==='empty') return new Response(null,{headers:clip.headers});
+      if (mode==='invalid') return new Response('not an audio clip',{headers:clip.headers});
+      if (mode==='too-long') {
+        const raw=Buffer.from(await clip.arrayBuffer());
+        raw.writeUInt32LE(200036,4);raw.writeUInt32LE(200000,40);
+        return new Response(Buffer.concat([raw,Buffer.alloc(176000,6)]),{headers:clip.headers});
+      }
+      return clip;
+    }}});
+    const turnResult=await turn(f);
+    assert.deepEqual(await turnResult.json(),answer);
+    const cue=turnResult.headers.get('X-RS-Cue');
+    const audio=await sound(f,cue);
+    assert.equal(audio.status,mode==='failure'?429:502,mode);
+    assert.equal(await audio.text(),'');
+    assert.equal((await sound(f,cue)).status,404);
+    assert.equal(calls,1);assert.equal(f.kv.size,0);assert.equal(f.requests.length,1);
   }
 });

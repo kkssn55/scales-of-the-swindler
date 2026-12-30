@@ -44,6 +44,45 @@ namespace RiggedScale
             }
         }
 
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+        AudioClip englishOpening;
+
+        // No HTTP, disk access, decoding or clip creation in the click callback.
+        // This fixed English recording is supplied privately with the jury build.
+        void PreloadEnglishOpening()
+        {
+            AudioClip clip = null;
+            try
+            {
+                const string path = "EnglishOpening/" + BossSpeech.OpeningId;
+                var resource = Resources.Load<TextAsset>(path);
+                byte[] wav = resource != null ? resource.bytes : null;
+#if UNITY_STANDALONE && !UNITY_EDITOR
+                if (wav == null)
+                {
+                    var file = new FileInfo(Path.Combine(Application.streamingAssetsPath, path + ".bytes"));
+                    if (file.Exists && file.Length <= BossSpeech.HeaderBytes + Reaction.MaxBytes)
+                        wav = File.ReadAllBytes(file.FullName);
+                }
+#endif
+                var samples = Reaction.Decode(BossSpeech.OpeningPcm(wav));
+                if (samples == null) return;
+                clip = AudioClip.Create(BossSpeech.OpeningId, samples.Length, 1, Reaction.SampleRate, false);
+                if (clip == null || !clip.SetData(samples, 0)) return;
+                englishOpening = clip;
+            }
+            catch (Exception e)
+            {
+                if (logVoice) Debug.Log("VOICE|opening-error|" + e.GetType().Name);
+            }
+            finally
+            {
+                if (clip != null && clip != englishOpening) Destroy(clip);
+                if (logVoice) Debug.Log("VOICE|opening|" + (englishOpening != null ? "ready" : "caption-only"));
+            }
+        }
+#endif
+
         void BuildVoices()
         {
             localPack = false;
@@ -56,6 +95,9 @@ namespace RiggedScale
             // English contest track. Keep all authored Korean subtitle events.
             view.voiceReady = false;
             if (logVoice) Debug.Log("VOICE|pack|subtitles|resources|" + Dialogue.CatalogHash);
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            PreloadEnglishOpening();
+#endif
             ConfigureBoss();
 #else
             LoadRecordings();
@@ -214,6 +256,11 @@ namespace RiggedScale
                         rc.State + "|" + rc.Phase + "|" + voiceSerial + "|" + view.spoken.Id);
                     if (VoicePermitted(voiceSerial))
                     {
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+                        if (englishOpening != null && view.spoken.Id == BossSpeech.OpeningId)
+                            PlayVoice(view.spoken, voiceSerial, englishOpening, false, "english-intro");
+                        else
+#endif
                         if (!TryReaction(view.spoken, voiceSerial) && view.voiceReady)
                             StartCoroutine(PlayRecording(view.spoken, voiceSerial));
                     }

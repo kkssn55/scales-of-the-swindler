@@ -32,9 +32,16 @@ namespace RiggedScale.Core
 
         // The proxy flattens optional RIFF chunks. Fail closed on any other layout
         // so a WAV header, compressed bytes or a different sample rate can never play.
-        public static byte[] Pcm(byte[] wav)
+        public static byte[] Pcm(byte[] wav) => ReadWave(wav, MaxPcmBytes);
+
+        // The pre-recorded introduction precedes the deal. Its longer limit must
+        // never affect the four-second ceiling for live decisions.
+        public const string OpeningId = "lender_intro_first";
+        public static byte[] OpeningPcm(byte[] wav) => ReadWave(wav, Reaction.MaxBytes);
+
+        static byte[] ReadWave(byte[] wav, int maxBytes)
         {
-            if (wav == null || wav.Length <= HeaderBytes || wav.Length > HeaderBytes + MaxPcmBytes) return null;
+            if (wav == null || wav.Length <= HeaderBytes || wav.Length > HeaderBytes + maxBytes) return null;
             int n = wav.Length - HeaderBytes;
             int At32(int p) => wav[p] | wav[p+1]<<8 | wav[p+2]<<16 | wav[p+3]<<24;
             if (At32(0) != 0x46464952 || At32(4) != wav.Length - 8 || At32(8) != 0x45564157 ||
