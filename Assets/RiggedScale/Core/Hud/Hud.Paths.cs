@@ -141,6 +141,15 @@ namespace RiggedScale.Core
                 return deal + "3.3초 버티기   ·   연장 대가 " + Money(-difference);
             if (rc.Terms.Action.Kind == BossActionKind.ShortenCountdown)
                 return deal + "담판으로 2.7초 버티기 성사";
+            // A standing watch can outlast the dialogue that created it.
+            // Use the settled tray and risk, never a hypothetical extra fine.
+            ItemTag watch = rc.Terms.WatchedTag;
+            if (fate == Fate.Paid && !r.busted && watch != ItemTag.None)
+            {
+                string result = (r.tags & watch) == 0 ? "회피" : "+" + BossTerms.WatchCost + "%p";
+                return deal + BossPledge.Name(watch) + " 감시 " + result +
+                    "   ·   의심 " + r.suspicionAfter + "%로 완납";
+            }
             return null;
         }
 #endif

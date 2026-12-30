@@ -15,7 +15,7 @@ namespace RiggedScale.Tests
         }
 
 #if RIGGEDSCALE_COMON
-        static RunController LastContract(BossActionKind kind,int cash,int suspicion)
+        static RunController LastContract(BossActionKind kind,int cash,int suspicion,bool repeatWatch = true)
         {
             var game = BossAIStateTests.Fresh();
             game.DebugJumpToAct(4);
@@ -30,7 +30,7 @@ namespace RiggedScale.Tests
             BossAIStateTests.Next(game);
             game.bag.cashG = cash;
             game.DebugSetSuspicion(suspicion);
-            var r=BossAIStateTests.Resolve(game,kind == BossActionKind.WatchTag ? S2.Ice : null);
+            var r=BossAIStateTests.Resolve(game,kind == BossActionKind.WatchTag && repeatWatch ? S2.Ice : null);
             Assert.AreEqual(DealOutcome.Success,r.outcome);
             if (game.State == DealState.CollapseJudge) Assert.True(game.ConfirmResult());
             return game;
@@ -53,6 +53,27 @@ namespace RiggedScale.Tests
             else StringAssert.DoesNotContain("인상분을 빼면",text);
             StringAssert.DoesNotContain("담판으로",RouteCopy(rc,Fate.Caught));
             Verify(rc);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void PaidWatchRecordsWhetherIChangedMethodsAndWhatActuallySettled(bool repeat)
+        {
+            var rc = LastContract(BossActionKind.WatchTag,1000,18,repeat);
+            Assert.AreEqual(Fate.Paid,rc.FinalFate);
+            Assert.IsTrue(rc.Result.committed);
+            Assert.AreEqual(repeat,(rc.Terms.WatchedTag & rc.Result.tags)!=ItemTag.None);
+            int risk = rc.Result.suspicionAfter, funds = rc.FundsG;
+            string text = RouteCopy(rc,Fate.Paid);
+            StringAssert.Contains(repeat ? "온도 조작 감시 +10%p" : "온도 조작 감시 회피",text);
+            StringAssert.Contains("의심 " + risk + "%로 완납",text);
+            StringAssert.DoesNotContain(repeat ? "감시 회피" : "감시 +10%p",text);
+            StringAssert.DoesNotContain("감시를 빼면",text);
+            StringAssert.DoesNotContain("온도 조작 감시",RouteCopy(rc,Fate.Caught,true));
+            StringAssert.DoesNotContain("온도 조작 감시",RouteCopy(rc,Fate.Defaulted));
+            Verify(rc);
+            Assert.AreEqual(risk,rc.Result.suspicionAfter);
+            Assert.AreEqual(funds,rc.FundsG);
         }
 
         [Test]
