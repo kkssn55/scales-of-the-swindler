@@ -43,8 +43,10 @@ namespace RiggedScale
         // caching the 3D scene use these keys. Present the caption first and
         // keep the HUD live through the clip before repainting an expensive
         // portrait. Fast GPUs always render the animated head and mouth.
+        // A repeat already has the graded reaction. Swapping it back to
+        // the question would stall the playhead meter on a slow renderer.
         bool RefreshTalkScene => paintedAnswer && !talkAudio &&
-            !(Speaking && (playedTalk || fallbackJudge != null));
+            (repeatedReply || !(Speaking && (playedTalk || fallbackJudge != null)));
         float TalkLevel => playedTalk && Speaking && !view.reduceMotion ?
             BossSpeech.At(talkLevels, dialogueSource.timeSamples) : 0f;
 #endif

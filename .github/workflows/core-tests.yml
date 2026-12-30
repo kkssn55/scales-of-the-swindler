@@ -53,7 +53,7 @@ jobs:
         run: dotnet test tests/RiggedScale.Core.Tests --logger "console;verbosity=normal"
       - name: Verify the core without rehearsal shortcuts and with all contest features disabled
         run: |
-          dotnet test tests/RiggedScale.Core.Tests --no-restore -p:Contest=false -p:DefineConstants=RIGGEDSCALE_COMON --filter "FullyQualifiedName~BossTalkTests|FullyQualifiedName~ParleyHudTests"
+          dotnet test tests/RiggedScale.Core.Tests --no-restore -p:Contest=false -p:DefineConstants=RIGGEDSCALE_COMON --filter "FullyQualifiedName~BossTalkTests|FullyQualifiedName~ParleyHudTests|FullyQualifiedName~HudPathsTests"
           dotnet test tests/RiggedScale.Core.Tests --no-restore -p:Contest=false
       # 효과음 전부와 리플레이 소리 두 줄을 WAV로 뽑아 올린다. CI에는 소리 장치가 없어서, 귀로 들어 볼 파일을 따로 남긴다.
       # 숫자가 아닌 샘플이나 넘친 샘플이 있으면 여기서 실패한다

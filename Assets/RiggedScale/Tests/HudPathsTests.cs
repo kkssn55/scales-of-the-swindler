@@ -14,6 +14,68 @@ namespace RiggedScale.Tests
             return rc;
         }
 
+#if RIGGEDSCALE_COMON
+        static RunController LastContract(BossActionKind kind,int cash,int suspicion)
+        {
+            var game = BossAIStateTests.Fresh();
+            game.DebugJumpToAct(4);
+            for (int i=0;i<2;i++)
+            {
+                BossAIStateTests.Resolve(game);
+                BossAIStateTests.Next(game);
+            }
+            BossAIStateTests.Resolve(game,S2.Ice);
+            Assert.True(game.TryOfferBossAction(19,new BossAction(kind,2),out var grant));
+            Assert.AreEqual(kind,grant.Action.Kind);
+            BossAIStateTests.Next(game);
+            game.bag.cashG = cash;
+            game.DebugSetSuspicion(suspicion);
+            var r=BossAIStateTests.Resolve(game,kind == BossActionKind.WatchTag ? S2.Ice : null);
+            Assert.AreEqual(DealOutcome.Success,r.outcome);
+            if (game.State == DealState.CollapseJudge) Assert.True(game.ConfirmResult());
+            return game;
+        }
+
+        [TestCase(0)]
+        [TestCase(2500)]
+        public void FinalMapOnlyAttributesARealShortfallToTheExtraStake(int wallet)
+        {
+            var rc = LastContract(BossActionKind.RaiseStake,wallet,0);
+            Assert.AreEqual(Fate.Paid,rc.FinalFate);
+            string text = RouteCopy(rc,Fate.Paid);
+            StringAssert.Contains("담판으로 +264G",text);
+            int gap = rc.Settlement.mandatoryG - 1320 - wallet;
+            if (wallet==0)
+            {
+                Assert.Greater(gap,0);
+                StringAssert.Contains("상환에 " + gap + "G 부족",text);
+            }
+            else StringAssert.DoesNotContain("인상분을 빼면",text);
+            StringAssert.DoesNotContain("담판으로",RouteCopy(rc,Fate.Caught));
+            Verify(rc);
+        }
+
+        [Test]
+        public void FinalWatchExplainsThePreClampDifferenceAndDoesNotGuaranteeAWin()
+        {
+            var baseline = LastContract(BossActionKind.WatchTag,1000,0);
+            int charge = baseline.Result.suspicionAdded;
+            Assert.That(charge,Is.InRange(11,99));
+            var rc = LastContract(BossActionKind.WatchTag,1000,103-charge);
+            Assert.AreEqual(Fate.Caught,rc.FinalFate);
+            Assert.AreEqual(100,rc.Suspicion);
+            Assert.AreEqual(93,rc.RiskWithoutWatch);
+            string text = RouteCopy(rc,Fate.Caught);
+            StringAssert.Contains("온도 조작 감시 +10%p",text);
+            StringAssert.Contains("감시를 빼면 의심 93%",text);
+            StringAssert.DoesNotContain("감시를 빼면",RouteCopy(rc,Fate.Paid));
+            Verify(rc);
+            var caughtAnyway = LastContract(BossActionKind.WatchTag,1000,99);
+            Assert.AreEqual(100,caughtAnyway.RiskWithoutWatch);
+            StringAssert.Contains("감시가 없어도 의심 100%",RouteCopy(caughtAnyway,Fate.Caught));
+        }
+#endif
+
         [Test]
         public void MapDoesNotOpenOnAnUnsettledTrade()
         {

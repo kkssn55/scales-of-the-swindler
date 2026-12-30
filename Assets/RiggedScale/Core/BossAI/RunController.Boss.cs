@@ -18,6 +18,19 @@ namespace RiggedScale.Core
         // must never spend a raise, a timer change or the one offer itself.
         internal BossTerms Forecast(BossState ledger, BossActionKind kind) =>
             bossLimits.Limit(new BossAction(kind,2), ledger, Job == JobKind.Watchmaker);
+
+        // Remove the flat watch charge BEFORE the 100% clamp. It is wrong
+        // to subtract ten from an already saturated suspicion meter.
+        public int RiskWithoutWatch
+        {
+            get
+            {
+                var r = Result;
+                if (r == null || !r.committed) return Suspicion;
+                int before = r.suspicionReset ? 0 : replaySuspicionBefore;
+                return System.Math.Min(100,before + r.suspicionAdded - Terms.SuspicionAdded(0,100,r.tags));
+            }
+        }
 #endif
 
         // Read the next contract while shopping, including an existing watch

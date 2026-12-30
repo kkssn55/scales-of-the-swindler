@@ -97,6 +97,42 @@ namespace RiggedScale.Core
             g.Hit(new HudHit { act = HudAct.InspectFate, on = true, a = index, x = x, y = y, w = bw, h = 124f });
         }
 
+#if RIGGEDSCALE_COMON
+        // One arithmetic comparison with the same decisions. Never claim
+        // the player would have won a different game or invent past dialogue.
+        string LastBargain(Fate fate)
+        {
+            var r = rc.Result;
+            if (r == null || !r.committed || fate == Fate.Free || !rc.Terms.Changed) return null;
+            string deal = "거래 " + rc.DealNumber + "   /   ";
+            if (r.busted && fate == Fate.Caught && (rc.Terms.WatchedTag & r.tags) != 0)
+            {
+                int risk = rc.RiskWithoutWatch;
+                return deal + BossPledge.Name(rc.Terms.WatchedTag) + " 감시 +" + BossTerms.WatchCost + "%p   ·   " +
+                    (risk < 100 ? "감시를 빼면 의심 " + risk + "%" : "감시가 없어도 의심 100%");
+            }
+            if (r.outcome != DealOutcome.Success || r.payoutG <= 0 || !r.countdownRan) return null;
+            int difference = r.payoutG - r.sleightG - rc.Round.requiredBars * rc.Round.payoutPerBarG;
+            if (rc.Terms.Action.Kind == BossActionKind.RaiseStake && difference > 0)
+            {
+                string sentence = deal + "담판으로 +" + Money(difference);
+                // What remains after full payment includes compressed gold
+                // and any stash that wasn't needed for this settlement.
+                int gap = difference - rc.FundsG - rc.StashG;
+                if (fate == Fate.Paid && rc.Settlement?.fullRepay == true && gap > 0)
+                    sentence += "   ·   인상분을 빼면 상환에 " + Money(gap) + " 부족";
+                return sentence;
+            }
+            if (rc.Terms.Action.Kind == BossActionKind.LowerStake && difference < 0)
+                return deal + "담판으로 판돈 " + Money(-difference) + " 감소";
+            if (rc.Terms.Action.Kind == BossActionKind.ExtendCountdown && difference < 0)
+                return deal + "3.3초 버티기   ·   연장 대가 " + Money(-difference);
+            if (rc.Terms.Action.Kind == BossActionKind.ShortenCountdown)
+                return deal + "담판으로 2.7초 버티기 성사";
+            return null;
+        }
+#endif
+
         // Trace the actual deals, including losses and forfeits. Each act has
         // its own length, so a shortened campaign cannot draw phantom deals.
         void Paths()
@@ -105,6 +141,9 @@ namespace RiggedScale.Core
             float y = h * 0.5f - 423f;
             Fate fate = rc.FinalFate, focus = v.focusFate;
             if (focus < Fate.Paid || focus > Fate.Free) focus = fate;
+#if RIGGEDSCALE_COMON
+            string bargain = focus == fate ? LastBargain(fate) : null;
+#endif
             int mask = v.meta.seenFates | (1 << ((int)fate - 1)), total = 0;
             for (int k = 1; k <= 8; k *= 2) if ((mask & k) != 0) total++;
             g.Box(0f, 0f, w, h, Ink.Hex(0x100B10, 0.88f), Ink.Hex(0x0E080B, 0.98f), 0f, 0f, Black);
@@ -140,6 +179,9 @@ namespace RiggedScale.Core
                     if (won || blast) g.Box(tx - 8f, cy - 8f, 16f, 16f, dot, 8f);
                     else if (played) g.Text("×", tx, cy - 1f, 28f, dot, HudAlign.Center);
                     else g.Ring(tx, cy, 8f, 3f, dot);
+#if RIGGEDSCALE_COMON
+                    if (bargain != null && num == rc.DealNumber) g.Ring(tx, cy, 16f, 3f, chosen);
+#endif
                 }
             }
 
@@ -157,7 +199,11 @@ namespace RiggedScale.Core
 
             bool known = (mask & (1 << ((int)focus - 1))) != 0;
             string line = FateClue(focus, known), hint = FateHint(focus);
-            g.Text(known ? FateTitle(focus) : "숨은 결말  0" + (int)focus, cx, y + 536f, 23f, FateColor(focus), HudAlign.Center);
+            string heading = known ? FateTitle(focus) : "숨은 결말  0" + (int)focus;
+#if RIGGEDSCALE_COMON
+            if (bargain != null) heading = bargain;
+#endif
+            g.Text(heading, cx, y + 536f, Fit(heading, span - 40f, 23f), FateColor(focus), HudAlign.Center);
             g.Text(line, cx, y + 599f, Fit(line, span - 80f, 36f, HudFont.Serif), Ivory, HudAlign.Center, HudFont.Serif);
             g.Text(hint, cx, y + 664f, Fit(hint, span - 40f, 25f), GoldTop, HudAlign.Center);
             g.Box(x, y + 710f, span, 1.5f, BrassDim);
