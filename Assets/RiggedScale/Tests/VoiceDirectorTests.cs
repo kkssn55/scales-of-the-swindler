@@ -129,6 +129,77 @@ namespace RiggedScale.Core.Tests
             }
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AFirstVerdictWaitsForCommitIncludingAnEarlyConfirm(bool confirm)
+        {
+            var rc = BossAIStateTests.Fresh();
+            var v = new HudView { rc = rc };
+            var director = new VoiceDirector();
+            S2.ToPlacement(rc);
+            rc.bag.items.Clear();
+            S2.PlaceEmptyBars(rc);
+            Assert.True(rc.RingBell(out _));
+            S2.TickUntil(rc,()=>rc.State==DealState.CollapseJudge);
+            Assert.False(rc.Result.committed);
+            director.Tick(v,0);
+            Assert.IsNull(director.Current);
+            if (confirm) Assert.True(rc.ConfirmResult());
+            else S2.TickUntil(rc,()=>rc.Result.committed);
+            director.Tick(v,.01f);
+            Assert.AreEqual("lender_judge_success",director.Current?.Id);
+            var serial = director.Serial;
+            director.Tick(v,.05f);
+            Assert.AreEqual(serial,director.Serial);
+        }
+
+#if RIGGEDSCALE_COMON
+        [TestCase(0)]
+        [TestCase(99)]
+        public void DoNotPraiseADealBeforeTheWatchSurchargeIsKnown(int risk)
+        {
+            var rc = BossAIStateTests.Fresh();
+            rc.DebugJumpToAct(4);
+            for (int i=0; i<3; i++)
+            {
+                BossAIStateTests.Resolve(rc,i==2 ? S2.Ice : null);
+                if (i==2)
+                {
+                    Assert.True(rc.TryOfferBossAction(19,new BossAction(BossActionKind.WatchTag),out var grant));
+                    Assert.AreEqual(ItemTag.IceHeat,grant.WatchedTag);
+                }
+                BossAIStateTests.Next(rc);
+            }
+            rc.DuelsEnabled = true;
+            rc.DebugSetSuspicion(risk);
+            S2.ToPlacement(rc);
+            rc.bag.items.Clear();
+            S2.PlaceEmptyBars(rc,S2.Ice);
+            Assert.True(rc.RingBell(out _));
+            S2.TickUntil(rc,()=>rc.State==DealState.CollapseJudge);
+            Assert.AreEqual(DealOutcome.Success,rc.Result.outcome);
+            var director = new VoiceDirector();
+            var view = new HudView { rc = rc };
+            director.Tick(view,.01f);
+            Assert.IsNull(director.Current);
+            S2.TickUntil(rc,()=>rc.Result.committed);
+            director.Tick(view,.01f);
+            Assert.GreaterOrEqual(rc.Result.suspicionAdded,10);
+            if (risk==0)
+            {
+                Assert.AreEqual("devil_judge_suspicion",director.Current?.Id);
+                Assert.AreSame(director.Current,director.VerdictFor(rc));
+                return;
+            }
+            Assert.AreEqual(Fate.Caught,rc.FinalFate);
+            Assert.True(rc.InFall);
+            Assert.IsNull(director.Current);
+            S2.TickUntil(rc,()=>!rc.InFall);
+            director.Tick(view,.01f);
+            Assert.AreEqual("narrator_ending_caught",director.Current?.Id);
+        }
+#endif
+
         [Test]
         public void TheVerdictCanFinishOverLootButNeverOverAnotherDeal()
         {

@@ -47,6 +47,7 @@ namespace RiggedScale.Core
         Sleight hand;
         bool returning, danger, sawFree, wasZoom, shopIntel, loot, turn, covered;
         int placed, bagActions, shortage, sold, notice;
+        bool waitingForVerdict;
         float quiet;
         string request;
         readonly HashSet<string> seen = new HashSet<string>();
@@ -162,6 +163,11 @@ namespace RiggedScale.Core
             bool changed = previous != rc.State;
             if (changed)
             {
+                // The beam settles before the ledger charges exposure and
+                // surveillance. Commit may jump directly to a loss, or a fast
+                // confirm may carry a valid ruling to the unopened loot.
+                waitingForVerdict = rc.State == DealState.CollapseJudge ||
+                    (waitingForVerdict && previous == DealState.CollapseJudge && rc.ShopOpen);
                 // An introduction may finish over the empty pan. A confirmed verdict may finish
                 // over the unopened loot. Neither may leak into an inspection, search or a new deal.
                 bool looking = previous == DealState.DealIntro && rc.State == DealState.Placement;
@@ -172,6 +178,11 @@ namespace RiggedScale.Core
                 shop = null;
                 request = null;
                 quiet = 0f;
+            }
+            if (waitingForVerdict && rc.Result != null && rc.Result.committed)
+            {
+                waitingForVerdict = false;
+                if (!rc.Result.busted || rc.Rush != null) Verdict();
             }
             switch (rc.State)
             {
@@ -185,8 +196,7 @@ namespace RiggedScale.Core
                     Inspection();
                     break;
                 case DealState.CollapseJudge:
-                    if (changed) Verdict();
-                    else if (Current == null && rc.Rush != null && !rc.Rush.Settled && quiet > 2f)
+                    if (Current == null && rc.Rush != null && !rc.Rush.Settled && quiet > 2f)
                         Say(Tutor + "risk", true);
                     else if (Current == null && rc.Rush != null && !rc.Rush.Lost && !rc.Rush.Cleared && quiet > 1f)
                         Say(Tutor + (rc.Rush.Multiplier > 1 ? "risk" : "bank"), true);
