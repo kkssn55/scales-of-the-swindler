@@ -68,11 +68,17 @@ namespace RiggedScale.Tests
             string text = RouteCopy(rc,Fate.Caught);
             StringAssert.Contains("온도 조작 감시 +10%p",text);
             StringAssert.Contains("감시를 빼면 의심 93%",text);
+            StringAssert.Contains("얼음/열 감시",text);
+            StringAssert.Contains("붉은 밑줄",text);
+            StringAssert.DoesNotContain("천을 들출",text);
+            StringAssert.DoesNotContain("붉은 밑줄",RouteCopy(rc,Fate.Paid));
             StringAssert.DoesNotContain("감시를 빼면",RouteCopy(rc,Fate.Paid));
             Verify(rc);
             var caughtAnyway = LastContract(BossActionKind.WatchTag,1000,99);
             Assert.AreEqual(100,caughtAnyway.RiskWithoutWatch);
             StringAssert.Contains("감시가 없어도 의심 100%",RouteCopy(caughtAnyway,Fate.Caught));
+            StringAssert.Contains("감시만 피해서는 부족",RouteCopy(caughtAnyway,Fate.Caught));
+            StringAssert.DoesNotContain("붉은 밑줄",RouteCopy(caughtAnyway,Fate.Caught));
         }
 #endif
 

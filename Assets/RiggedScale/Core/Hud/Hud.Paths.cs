@@ -68,6 +68,15 @@ namespace RiggedScale.Core
                 case Fate.Caught:
                     if (rc.FinalFate == fate && (rc.Arrested || rc.LastSearch?.busted == true))
                         return "수색 전엔 자리를 바꾸거나 물건을 버릴 수 있습니다. 흔적이 남은 물건부터 살피세요.";
+#if RIGGEDSCALE_COMON
+                    if (rc.FinalFate == fate && CaughtUnderWatch)
+                    {
+                        if (rc.RiskWithoutWatch >= 100)
+                            return "감시만 피해서는 부족합니다. 같은 수법을 연달아 쓰지 말고 의심을 더 낮추세요.";
+                        return ItemText.TagName(rc.Terms.WatchedTag) +
+                            " 감시가 붙으면 가방의 붉은 밑줄을 확인하고 다른 수법을 골라 보세요.";
+                    }
+#endif
                     return "의심 100% 또는 체포로 끝납니다. 같은 수법을 피하세요. 손님이 천을 들출 수 있습니다.";
                 default:
                     if (v.meta.HighestCycle < 2 && !v.openAll) return "첫 열쇠는 전액 상환. 2회차에서 감찰관을 두 번 통과하고 빚을 모두 갚으세요.";
@@ -98,6 +107,9 @@ namespace RiggedScale.Core
         }
 
 #if RIGGEDSCALE_COMON
+        bool CaughtUnderWatch => rc.Result != null && rc.Result.committed && rc.Result.busted &&
+            (rc.Terms.WatchedTag & rc.Result.tags) != 0;
+
         // One arithmetic comparison with the same decisions. Never claim
         // the player would have won a different game or invent past dialogue.
         string LastBargain(Fate fate)
@@ -105,7 +117,7 @@ namespace RiggedScale.Core
             var r = rc.Result;
             if (r == null || !r.committed || fate == Fate.Free || !rc.Terms.Changed) return null;
             string deal = "거래 " + rc.DealNumber + "   /   ";
-            if (r.busted && fate == Fate.Caught && (rc.Terms.WatchedTag & r.tags) != 0)
+            if (fate == Fate.Caught && CaughtUnderWatch)
             {
                 int risk = rc.RiskWithoutWatch;
                 return deal + BossPledge.Name(rc.Terms.WatchedTag) + " 감시 +" + BossTerms.WatchCost + "%p   ·   " +
