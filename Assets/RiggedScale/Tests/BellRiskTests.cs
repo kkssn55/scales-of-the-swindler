@@ -258,6 +258,129 @@ namespace RiggedScale.Core.Tests
 #endif
 
         [Test]
+        public void LastUseHookWarnsBeforeRingingAndClearsWhenLifted()
+        {
+            var rc = Fresh();
+            rc.DebugJumpToAct(4);
+            Ready(rc,null);
+            rc.DebugSetSuspicion(73);
+            var hook = S2.Give(rc,Stage2Items.UnderWeight);
+            hook.durability = 1;
+            S2.Place(rc,hook,"C2");
+            foreach (var size in HudLint.Sizes.Concat(new[] { new[] { 568,320 },new[] { 800,600 } }))
+            {
+                var bad = HudLint.Look(rc,size,(v,_) => { v.lockLevel=LockOn.Locked; v.lockAt=.7f; },
+                    2f,out var hud,out _);
+                Assert.IsEmpty(bad,string.Join("\n",bad));
+                Assert.True(hud.g.hits.Single(h => h.act==HudAct.Bell).on);
+                var labels = hud.g.draws.Select(d => d.text).ToArray();
+                CollectionAssert.Contains(labels,"73% → 100%");
+                CollectionAssert.Contains(labels,"밑걸이 추 파손   ·   의심 +60");
+                CollectionAssert.Contains(labels,"파손 시 적발");
+                CollectionAssert.DoesNotContain(labels,"맞물렸다!");
+            }
+            Assert.AreEqual(73,rc.Suspicion);
+            Assert.AreEqual(1,hook.durability);
+            Assert.AreEqual(60,rc.RiskAtBell.BreakCost);
+            Assert.AreEqual(73,rc.RiskAtBell.Minimum,"A cancelled or voided deal need not wear down the hook.");
+            Assert.True(rc.RemoveFromPan(hook.uid));
+            Assert.AreEqual(73,rc.RiskAtBell.IfWeighed);
+            HudLint.Look(rc,new[] {960,540},null,2f,out var clean,out _);
+            Assert.False(clean.g.draws.Any(d => d.text?.Contains("파손") == true));
+            S2.Place(rc,hook,"C2");
+            var result = S2.RingAndResolve(rc);
+            Assert.AreEqual(DealOutcome.Success,result.outcome);
+            Assert.AreEqual(60,result.suspicionAdded);
+            Assert.True(result.busted);
+            Assert.AreEqual(1,result.brokenCount);
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AHandedOverBarDoesNotBreakButAFailedOneWearsOnce(bool miss)
+        {
+            var rc = Fresh();
+            Ready(rc,S2.Ice);
+            var bar = rc.bag.items.Single(it => it.IsFilled);
+            bar.durability = bar.core.durability = 1;
+            if (miss) rc.SetSolver(new ScriptedSolver { script = i => 5f });
+            var risk = rc.RiskAtBell;
+            Assert.Zero(risk.BreakCost);
+            Assert.Zero(risk.IfWeighed);
+            Assert.GreaterOrEqual(risk.IfUnlevel,rc.boss.breakAdd);
+            var r = S2.RingAndResolve(rc);
+            Assert.AreEqual(miss ? 1 : 0,r.brokenCount);
+            Assert.AreEqual(miss ? risk.IfUnlevel : risk.IfWeighed,r.suspicionAfter);
+        }
+
+        [Test]
+        public void BreakageSharesRoundingWithTheRepeatCharge()
+        {
+            var rc = Fresh();
+            rc.DebugJumpToAct(4);
+            Resolve(rc,S2.Ice);
+            Next(rc);
+            Ready(rc,S2.Ice);
+            rc.boss.lv1SuspicionAdd = rc.boss.breakAdd = 1;
+            rc.DebugSetSuspicion(0);
+            var hook = S2.Give(rc,Stage2Items.UnderWeight);
+            hook.durability = 1;
+            S2.Place(rc,hook,"C2");
+            var risk = rc.RiskAtBell;
+            Assert.AreEqual(2,risk.RepeatCost);
+            Assert.AreEqual(1,risk.BreakCost);
+            Assert.AreEqual(3,risk.IfWeighed);
+            Assert.AreEqual(3,S2.RingAndResolve(rc).suspicionAdded);
+        }
+
+        [Test]
+        public void WearDoesNotMultiplyTheWatchOrSurviveARepair()
+        {
+            var rc = Watch();
+            Resolve(rc,S2.Ice);
+            Assert.True(rc.TryOfferBossAction(6,new BossAction(BossActionKind.SuspicionPressure),out _));
+            Next(rc);
+            Ready(rc,S2.Ice);
+            var hook = S2.Give(rc,Stage2Items.UnderWeight);
+            hook.durability = 1;
+            S2.Place(rc,hook,"A2");
+            rc.DebugSetSuspicion(0);
+            var risk = rc.RiskAtBell;
+            Assert.AreEqual(10,risk.WatchCost);
+            Assert.AreEqual(52,risk.BreakCost);
+            Assert.AreEqual(risk.Minimum + 52,risk.IfWeighed);
+            Assert.True(rc.RemoveFromPan(hook.uid));
+            hook.Repair();
+            S2.Place(rc,hook,"A2");
+            Assert.Zero(rc.RiskAtBell.BreakCost);
+            Assert.AreEqual(risk.Minimum,rc.RiskAtBell.IfWeighed);
+            Assert.AreEqual(10,rc.RiskAtBell.WatchCost);
+        }
+
+        [Test]
+        public void WearPreviewCountsEachPropOnceAndSkipsCashAndCompressedGold()
+        {
+            var rc = Fresh();
+            Ready(rc,null);
+            var gold = rc.bag.Add(Bag.CompressedGoldDef);
+            gold.durability = 1;
+            S2.Place(rc,gold,"A1");
+            Assert.Zero(rc.RiskAtBell.BreakCost);
+            Assert.True(rc.RemoveFromPan(gold.uid));
+            rc.bag.cashG = 500;
+            Assert.True(rc.TryPlace(Bag.CashUid(0),0,0,false,1,out _));
+            Assert.Zero(rc.RiskAtBell.FragileCount);
+            var hook = S2.Give(rc,Stage2Items.UnderWeight);
+            var lead = S2.Give(rc,S2.Lead);
+            hook.durability = lead.durability = 1;
+            S2.Place(rc,hook,"C2");
+            S2.Place(rc,lead,"A2");
+            Assert.AreEqual(2,rc.RiskAtBell.FragileCount);
+            Assert.AreEqual(2*rc.boss.breakAdd,rc.RiskAtBell.BreakCost);
+            Assert.AreEqual(2,S2.RingAndResolve(rc).brokenCount);
+        }
+
+        [Test]
         public void APlannedBurnDoesNotFalselyPredictArrest()
         {
             var rc = Fresh();
@@ -269,11 +392,14 @@ namespace RiggedScale.Core.Tests
             rc.bag.items.Clear();
             rc.DebugSetSuspicion(99);
             var cloth = S2.Give(rc, S2.Cloth);
+            cloth.durability = 1;
             S2.Place(rc, cloth, "A1");
             S2.Place(rc, S2.GiveBar(rc, S2.Ice), "C1");
             S2.Place(rc, S2.GiveBar(rc), "A3", true);
             Assert.AreEqual(100, rc.RiskAtBell.Minimum);
+            Assert.Greater(rc.RiskAtBell.BreakCost,0);
             Assert.True(rc.TryPlanBurn(cloth.uid, out var why), why);
+            Assert.Zero(rc.RiskAtBell.BreakCost);
             Assert.AreEqual(rc.RiskAtBell.RepeatCost, rc.RiskAtBell.Minimum);
             Assert.True(rc.TryPreviewMove(cloth.uid, 0, 1, false, 1, out _, out _));
             Assert.True(rc.BurnPlanned);

@@ -267,6 +267,9 @@ namespace RiggedScale.Core
 
         // ───── 판이 끝났다 ─────
 
+        bool BustedWithBreakage => !rc.Arrested && rc.LastSearch?.busted != true &&
+            rc.Result?.busted == true && rc.Result.committed && rc.Result.brokenCount > 0 && rc.boss.breakAdd > 0;
+
         void RunOverScreen()
         {
             float t = EndTime(), cx = w * 0.5f;
@@ -278,6 +281,13 @@ namespace RiggedScale.Core
             g.Text(word, cx + shake, 88f, 104f, Ink.Hex(0xFFC4B0), Ink.Hex(0xD0322A), HudAlign.Center, HudFont.Black, 6f, Black.Fade(0.92f), 5f);
             g.Straight();
             string reason = rc.RunOverReason ?? "";
+            if (BustedWithBreakage)
+            {
+                var r = rc.Result;
+                string broken = r.brokenNames.Count == 1 ? r.brokenNames[0] : "소품 " + r.brokenCount + "개";
+                string outcome = r.outcome == DealOutcome.Success ? "저울 통과" : ItemText.Outcome(r.outcome);
+                reason = outcome + "   ·   " + broken + " 파손   ·   의심 100%";
+            }
 #if RIGGEDSCALE_COMON
             // A successful balance may still end the run before the usual receipt.
             // Show the flat surcharge even when the gauge was clamped at 100.

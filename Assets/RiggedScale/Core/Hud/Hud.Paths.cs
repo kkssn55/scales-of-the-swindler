@@ -77,6 +77,8 @@ namespace RiggedScale.Core
                             " 감시가 붙으면 가방의 붉은 밑줄을 확인하고 다른 수법을 골라 보세요.";
                     }
 #endif
+                    if (rc.FinalFate == fate && BustedWithBreakage)
+                        return "소품이 부서져 의심이 올랐습니다. 내구도가 한 칸이면 저울에서 빼거나 정비 때 수리하세요.";
                     return "의심 100% 또는 체포로 끝납니다. 같은 수법을 피하세요. 손님이 천을 들출 수 있습니다.";
                 default:
                     if (v.meta.HighestCycle < 2 && !v.openAll) return "첫 열쇠는 전액 상환. 2회차에서 감찰관을 두 번 통과하고 빚을 모두 갚으세요.";

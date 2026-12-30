@@ -223,6 +223,37 @@ namespace RiggedScale.Tests
             StringAssert.DoesNotContain("천으로 가리세요", text);
         }
 
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AFinalBreakExplainsDetectionEvenWhenTheBeamWasLevel(bool missed)
+        {
+            var rc = BossAIStateTests.Fresh();
+            rc.DebugJumpToAct(4);
+            S2.ToPlacement(rc);
+            rc.bag.items.Clear();
+            S2.PlaceEmptyBars(rc);
+            var hook = S2.Give(rc,Stage2Items.UnderWeight);
+            hook.durability = 1;
+            S2.Place(rc,hook,"C2");
+            if (missed) rc.SetSolver(new ScriptedSolver { script = i => 4f });
+            rc.DebugSetSuspicion(73);
+            var result = S2.RingAndResolve(rc);
+            Assert.True(result.busted);
+            Assert.True(rc.ConfirmResult());
+            Assert.AreEqual(Fate.Caught,rc.FinalFate);
+            rc.Tick(RunController.FallDuration + 1f);
+            foreach (var size in HudLint.Sizes)
+            {
+                var bad = HudLint.Look(rc,size,null,8f,out var hud,out _);
+                Assert.IsEmpty(bad,string.Join("\n",bad));
+                var copy = new System.Text.StringBuilder();
+                foreach (var d in hud.g.draws) if (d.kind == HudKind.Text) copy.AppendLine(d.text);
+                StringAssert.Contains((missed ? "수평 실패" : "저울 통과") + "   ·   밑걸이 추 파손   ·   의심 100%",copy.ToString());
+            }
+            StringAssert.Contains("정비 때 수리",RouteCopy(rc,Fate.Caught));
+            StringAssert.DoesNotContain("정비 때 수리",RouteCopy(rc,Fate.Paid));
+        }
+
         [Test]
         public void CaughtCopyReservesHandcuffsForAnActualArrest()
         {

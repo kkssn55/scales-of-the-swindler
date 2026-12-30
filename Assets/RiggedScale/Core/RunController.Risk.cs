@@ -4,12 +4,14 @@ namespace RiggedScale.Core
 {
     /// <summary>
     /// 종을 울리고 이번 배치로 정산할 때 피할 수 없는 의심의 하한.
-    /// 숨은 소품, 검사, 파손, 움직임은 예측하지 않는다. 되감으면 배치부터 다시 계산한다.
+    /// 검사나 움직임을 예측하지 않는다. 파손은 실제로 저울을 돌렸을 때만 따로 센다.
     /// </summary>
     public readonly struct BellRisk
     {
         public readonly ItemTag Repeated, Watched;
         public readonly int RepeatCost, RewindCost, WatchCost, Minimum, IfUnlevel;
+        public readonly int BreakCost, FragileCount, FragileUid;
+        public int IfWeighed => Math.Min(100, Minimum + BreakCost);
 
         internal BellRisk(RunController rc, ItemTag used, ItemTag repeated)
         {
@@ -28,7 +30,26 @@ namespace RiggedScale.Core
             // may cost more. Apply rounding once to the same full raw sum as the judge.
             int previous = rc.BurnPlanned ? 0 : rc.Suspicion;
             Minimum = Math.Min(100, previous + RepeatCost + RewindCost + WatchCost);
-            IfUnlevel = Math.Min(100, previous + terms.SuspicionAdded(fixedRaw + rc.FailAddNow(false), scale, used));
+
+            // Commit removes visible bars on success, then consumes job items
+            // before charging wear. An unlevel deal hands over no bars.
+            FragileCount = FragileUid = 0;
+            int fragileBars = 0;
+            foreach (var p in rc.layout.placed)
+            {
+                if (p.uid == rc.BurnUid || p.uid == rc.ThrowUid || Bag.IsCashUid(p.uid)) continue;
+                var it = rc.bag.Find(p.uid);
+                if (it == null || !it.BreaksOnUse) continue;
+                if (it.data.Bars > 0) { fragileBars++; continue; }
+                FragileCount++;
+                FragileUid = it.uid;
+            }
+            // Round the combined charge, just like the judge. The flat watch
+            // surcharge must be paid once, outside the percentage calculation.
+            int weighed = fixedRaw + FragileCount * rc.boss.breakAdd;
+            BreakCost = terms.SuspicionAdded(weighed, scale, ItemTag.None) - RepeatCost - RewindCost;
+            int unlevel = weighed + fragileBars * rc.boss.breakAdd + rc.FailAddNow(false);
+            IfUnlevel = Math.Min(100, previous + terms.SuspicionAdded(unlevel, scale, used));
         }
     }
 

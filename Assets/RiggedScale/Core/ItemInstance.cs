@@ -65,6 +65,10 @@ namespace RiggedScale.Core
 
         public bool IsBroken { get { return Durability <= 0; } }
 
+        // One broken assembly counts once even when several parts wear out together.
+        static bool LastUse(ItemInstance part) => part != null && !part.data.noWear && part.durability == 1;
+        internal bool BreaksOnUse => LastUse(this) || LastUse(core) || LastUse(core2);
+
         // 1단계 호출부: 속 아이템이 하나일 때 곡선과 폭주의 주인
         public ItemInstance Active { get { return core ?? this; } }
 

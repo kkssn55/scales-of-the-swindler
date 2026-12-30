@@ -58,7 +58,8 @@ namespace RiggedScale.Core
 
             // 의심: 75%부터 손가락을 튕긴다. 100%면 끝이다
             var risk = rc.RiskAtBell;
-            bool projectRisk = !rc.BurnPlanned && risk.Minimum > rc.Suspicion;
+            int projected = risk.IfWeighed;
+            bool projectRisk = !rc.BurnPlanned && projected > rc.Suspicion;
             float s = Slide(KeySuspicion, rc.Suspicion, 7f), by = y + 66f, bw = projectRisk ? 156f : 240f;
             bool hotSeat = rc.Suspicion >= BossFx.SnapSuspicion;
             float beat = hotSeat ? 0.5f + 0.5f * V3.Sin(v.clock * 9f) : 0f;
@@ -67,7 +68,7 @@ namespace RiggedScale.Core
             if (projectRisk)
             {
                 float start = Math.Max(s, rc.Suspicion) * .01f;
-                float extra = (risk.Minimum * .01f - start) * (bw - 3f);
+                float extra = (projected * .01f - start) * (bw - 3f);
                 if (extra > 1f) g.Box(x + 61.5f + start * (bw - 3f), by - 4.5f, extra, 9f, Warn.Fade(.6f), 3f);
             }
             g.Box(x + 60f + bw * BossFx.SnapSuspicion / 100f, by - 9f, 2f, 18f, Red.Fade(0.8f));
@@ -75,7 +76,7 @@ namespace RiggedScale.Core
             // Keep the moving gauge, but the number must agree with the committed receipt.
             int percent = rc.State == DealState.CollapseJudge && rc.Result.committed
                 ? rc.Result.suspicionAfter : (int)Math.Round(s);
-            string status = projectRisk ? rc.Suspicion + "% → " + (risk.Minimum < 100 ? "최소 " : "") + risk.Minimum + "%" : percent + "%";
+            string status = projectRisk ? rc.Suspicion + "% → " + (projected < 100 ? "최소 " : "") + projected + "%" : percent + "%";
             g.Text(status, x + PlateW - 16f, by + 1f, projectRisk ? Fit(status, 133f, 18f) : 19f,
                 projectRisk ? Warn : hotSeat ? Red : Ivory, HudAlign.Right);
         }
@@ -292,6 +293,13 @@ namespace RiggedScale.Core
             notes.Clear();
             string counter = ItemText.CounterNote(rc), env = ItemText.Env(rc);
             int special = 0;
+            if (risk.BreakCost > 0)
+            {
+                string item = risk.FragileCount == 1 ? rc.bag.Find(risk.FragileUid).data.displayName
+                    : "소품 " + risk.FragileCount + "개";
+                notes.Add(item + " 파손   ·   의심 +" + risk.BreakCost);
+                special++;
+            }
             if (risk.RepeatCost > 0)
             {
                 notes.Add(ItemText.Tags(risk.Repeated) + " 반복   ·   의심 +" + risk.RepeatCost);
@@ -393,7 +401,7 @@ namespace RiggedScale.Core
             if (hover || rc.layout.placed.Count > 0)
                 g.Text(then, cx, y - 25f, Fit(then, 2f * half + 110f, hover ? 22f : 18f), told, told, HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 1f);
             g.Alpha(was);
-            if (level >= 2 && !p.unstable && risk.Minimum < 100) LockWord(level, since);
+            if (level >= 2 && !p.unstable && risk.IfWeighed < 100) LockWord(level, since);
         }
 
         /// <summary>한 단계 다가선 순간 저울 앞에 튀어나왔다 사라지는 말.</summary>
@@ -454,11 +462,12 @@ namespace RiggedScale.Core
         void BellBlock(float x, float y, float bw, BellRisk risk)
         {
             string why;
-            bool can = rc.CanRingBell(out why), caught = can && risk.Minimum >= 100;
+            bool can = rc.CanRingBell(out why), caught = can && risk.IfWeighed >= 100;
             bool ready = can && !caught && v.lockLevel >= LockOn.Locked;
-            string caution = !can ? null : caught ? "의심 100%  ·  적발"
+            string caution = !can ? null : risk.Minimum >= 100 ? "의심 100%  ·  적발"
+                : caught ? "파손 시 적발"
                 : risk.IfUnlevel >= 100 ? "기울기 실패 시 적발"
-                : risk.WatchCost + risk.RepeatCost + risk.RewindCost > 0 ? "의심 최소 " + risk.Minimum + "%" : null;
+                : risk.WatchCost + risk.RepeatCost + risk.RewindCost + risk.BreakCost > 0 ? "의심 최소 " + risk.IfWeighed + "%" : null;
             float beat = ready ? 0.5f + 0.5f * V3.Sin(v.clock * 7f) : 0f;
             if (ready) g.Glow(x + bw * 0.5f, y + 46f, bw * 0.72f, 86f, Gold.Fade(0.22f + 0.30f * beat));
             if (ready) g.Bend(1f + 0.02f * beat, 0f, x + bw * 0.5f, y + 44f);
