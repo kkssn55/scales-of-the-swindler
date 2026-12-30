@@ -60,7 +60,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add, adm
       if (!token(data.cue)) return reject(400);
       const k = 'clip:' + data.device + ':' + data.cue;
       const clip = read(k);
-      if (!clip) return reject(404);
+      if (!clip || clip.scope !== data.scope) return reject(404);
       sql.exec('DELETE FROM boss_cache WHERE k = ?', k);
       return json(clip);
     }
@@ -131,7 +131,8 @@ export function bossOperation(storage, env, data, now, day, month, get, add, adm
     write(key, h, now + 86400000);
     if (reply.line_ko && token(data.cue)) {
       write('clip:' + data.device + ':' + data.cue,
-        {actor:data.actor, text:reply.line_ko, emotion:reply.emotion, revision:data.revision, deadline}, now + 3000);
+        {actor:data.actor, text:reply.line_ko, emotion:reply.emotion, revision:data.revision, deadline,
+          ...(reply.line_en ? {speech:reply.line_en, scope:data.scope} : {})}, now + 3000);
     }
     return json(reply);
   });

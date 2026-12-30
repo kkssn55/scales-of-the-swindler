@@ -68,13 +68,11 @@ namespace RiggedScale
         const string BossPreference = "RiggedScale.Rehearsal.Enabled.1";
         static bool Rehearsing => true;
 #else
-        const string BossPreference = "RiggedScale.Boss.Talk.Consent.1";
+        const string BossPreference = "RiggedScale.Boss.Talk.Consent.English.2";
         static bool Rehearsing => false;
-        const int BossAudioBytes = Reaction.SampleRate * 4 * 2;
         BossTalkConfig bossConfig;
         BossPost bossPost;
-        bool castMatches;
-        bool TalkAudible => castMatches && dialogueSource != null && view.voice.Gain > 0f && sound.Effective > 0f;
+        bool TalkAudible => bossConfig != null && bossConfig.English && dialogueSource != null && view.voice.Gain > 0f && sound.Effective > 0f;
         string BossRevision => TalkAudible ? bossConfig.revision : null;
 #endif
         bool TalkAllowed => view.bossAvailable && (talkUndecided || view.voice.Online) &&
@@ -116,9 +114,8 @@ namespace RiggedScale
                 if (string.IsNullOrEmpty(json) || json.Length > 1024) return;
                 bossConfig = JsonUtility.FromJson<BossTalkConfig>(json);
                 if (bossConfig == null || !bossConfig.Matches(json)) return;
-                // A desktop pack may be replaced separately after a build. A
-                // mismatch keeps the turn captioned without requesting TTS.
-                castMatches = !view.voiceReady || bossConfig.MatchesCast(packCast);
+                // An old voice profile can still receive Korean text. No audio is requested.
+                if (logBoss && bossConfig.English) Debug.Log("VOICE|speech|en|" + bossConfig.revision);
 #endif
                 int enabled = PlayerPrefs.GetInt(BossPreference, Rehearsing ? 1 : -1);
                 talkUndecided = enabled == -1;
@@ -376,13 +373,14 @@ namespace RiggedScale
                 DisposeTalkPost();
                 if (file) { TalkFailed(); return; }
                 if (!TakeAnswer(json)) return;
-                if (ReactionCache.Hex(cue, 32) && TalkAudible && Reaction.OnTime(VoiceNow - talkStart))
+                string speech = BossSpeech.Body(talk.Snapshot.Act, talk.Spoken);
+                if (speech != null && ReactionCache.Hex(cue, 32) && TalkAudible && Reaction.OnTime(VoiceNow - talkStart))
                 {
                     talkAudio = true;
 #if UNITY_STANDALONE
                     if (recordReplies) reviewTicket = cue;
 #endif
-                    bossPost = BeginBossPost(null, cue);
+                    bossPost = BeginBossPost(speech, cue);
                 }
             }
             catch (Exception) { TalkFailed(); }
@@ -392,7 +390,7 @@ namespace RiggedScale
 #if !RIGGEDSCALE_COMON_REHEARSAL
         bool PlayTalkPcm(byte[] data)
         {
-            if (!TalkAudible || data == null || data.Length > BossAudioBytes || talk.Phase != TalkPhase.Answered ||
+            if (!TalkAudible || data == null || data.Length > BossSpeech.MaxPcmBytes || talk.Phase != TalkPhase.Answered ||
                 !Reaction.OnTime(VoiceNow - talkStart)) return false;
             var samples = Reaction.Decode(data);
             if (samples == null) return false;
@@ -455,10 +453,10 @@ namespace RiggedScale
                 {
                     request.timeout = 3;
                     request.redirectLimit = 0;
-                    if (!audio) request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
+                    request.uploadHandler = new UploadHandlerRaw(Encoding.UTF8.GetBytes(body));
                     request.downloadHandler = new DownloadHandlerBuffer();
                     request.SetRequestHeader("Content-Type", "application/json");
-                    request.SetRequestHeader("X-RS-Language", "ko");
+                    request.SetRequestHeader("X-RS-Language", "en");
                     request.SetRequestHeader("X-RS-Device", device);
                     request.SetRequestHeader("X-RS-Platform", VoicePlatform());
                     request.SetRequestHeader("X-RS-Build", config.build);
@@ -475,7 +473,7 @@ namespace RiggedScale
             }
 
             public bool Done => request.isDone;
-            public bool TooLarge => request.downloadedBytes > (ulong)(audio ? BossAudioBytes : BossDecision.MaxBytes);
+            public bool TooLarge => request.downloadedBytes > (ulong)(audio ? BossSpeech.MaxPcmBytes + BossSpeech.HeaderBytes : BossDecision.MaxBytes);
             bool Ok => request.result == UnityWebRequest.Result.Success && request.responseCode == 200 && !TooLarge;
 
             public string Result(out bool file, out string cue)
@@ -495,8 +493,8 @@ namespace RiggedScale
             {
                 if (!audio || !Ok || string.IsNullOrEmpty(revision) ||
                     request.GetResponseHeader("X-RS-Revision") != revision ||
-                    request.GetResponseHeader("Content-Type") != "application/octet-stream") return null;
-                return request.downloadHandler.data;
+                    request.GetResponseHeader("Content-Type") != "audio/wav") return null;
+                return BossSpeech.Pcm(request.downloadHandler.data);
             }
 
             public void Dispose()

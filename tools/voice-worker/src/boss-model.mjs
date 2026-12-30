@@ -42,7 +42,7 @@ function pace(s, session) {
   return '압박은 말로만 하고 감시·의심 가중·시간 단축은 쉬어 가라. 다른 거래를 제안할 근거가 약하면 none을 택하라.';
 }
 
-export function prompt(state, session, exchange) {
+export function prompt(state, session, exchange, english = false) {
   let approach = '';
   if (state.boss_id === 'demon') {
     approach = session.previous === 'lower_stake' ? '방금 유인했다. 이번에는 계약의 대가를 물어라.'
@@ -51,7 +51,8 @@ export function prompt(state, session, exchange) {
     if (exchange) approach += ' 말투에만 반영하고 장부와 대꾸를 우선하라.';
   }
   return {
-    systemInstruction:{parts:[{text:[directions, roles[state.boss_id], approach,
+    systemInstruction:{parts:[{text:[english ? directions.replace('한국어 한두 문장', 'line_ko는 한국어 한두 문장')
+      .replace('외국어, ', '번역 외의 외국어, ') : directions, roles[state.boss_id], approach,
       state.deals_left_act === 0 && state.deal_index < 20 ? '막의 끝이다. 다음 거래는 다른 상대의 몫이다.' : '',
       exchange || pace(state, session),
       '이번에 허용한 행동 ' + session.allowed.join(', '),

@@ -10,14 +10,16 @@ namespace RiggedScale.Core
     public readonly struct BossDecision
     {
         public readonly string Caption;
+        public readonly string Spoken;
         public readonly string Mood;
         public readonly BossAction Proposal;
         public readonly bool UseFile;
         public const int MaxBytes = 2048;
 
-        BossDecision(string caption, string mood, BossAction proposal, bool file)
+        BossDecision(string caption, string mood, BossAction proposal, bool file, string spoken)
         {
             Caption = caption;
+            Spoken = spoken;
             Mood = mood;
             Proposal = proposal;
             UseFile = file;
@@ -54,16 +56,22 @@ namespace RiggedScale.Core
             if (string.IsNullOrEmpty(json) || json.Length > MaxBytes) return false;
             var reader = new Reader(json);
             if (!reader.Take('{')) return false;
-            string line = null, mood = null;
+            string line = null, mood = null, spoken = null;
             BossAction proposal = default;
-            int fields = 0;
-            for (int i = 0; i < 4; ++i)
+            int fields = 0, count = 0;
+            do
             {
-                if (i > 0 && !reader.Take(',')) return false;
+                count++;
                 string key = reader.Word();
                 if (!reader.Take(':')) return false;
                 switch (key)
                 {
+#if RIGGEDSCALE_COMON
+                    case "line_en":
+                        fields |= 16;
+                        if (file || (spoken = reader.Word()) == null) return false;
+                        break;
+#endif
                     case "line_ko":
                         fields |= 1;
                         line = reader.Word();
@@ -84,9 +92,11 @@ namespace RiggedScale.Core
                         break;
                     default: return false;
                 }
-            }
-            if (fields != 15 || !reader.Take('}') || !reader.AtEnd()) return false;
-            decision = new BossDecision(file ? null : line, mood, proposal, file);
+            } while (count < 5 && reader.Take(','));
+            // Require every mandatory field exactly once, plus at most one spoken line.
+            if (!(count == 4 && fields == 15 || count == 5 && fields == 31) ||
+                !reader.Take('}') || !reader.AtEnd()) return false;
+            decision = new BossDecision(file ? null : line, mood, proposal, file, spoken);
             return true;
         }
 

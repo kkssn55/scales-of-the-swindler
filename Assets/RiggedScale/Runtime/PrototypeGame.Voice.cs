@@ -47,10 +47,25 @@ namespace RiggedScale
         void BuildVoices()
         {
             localPack = false;
-            dialogueSource = Source("Korean dialogue");
+            dialogueSource = Source("Boss dialogue");
             dialogueSource.priority = 32;
             view.voice = VoiceSettings.Read(fresh ? PlayerPrefs.GetInt(VoiceKey, 0) : 0);
             logVoice = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-voice-log") >= 0;
+#if RIGGEDSCALE_COMON
+            // A previously installed Korean sidecar must never speak over the
+            // English contest track. Keep all authored Korean subtitle events.
+            view.voiceReady = false;
+            if (logVoice) Debug.Log("VOICE|pack|subtitles|resources|" + Dialogue.CatalogHash);
+            ConfigureBoss();
+#else
+            LoadRecordings();
+            view.bossAvailable = false;
+#endif
+            ConfigureReactions();
+        }
+
+        void LoadRecordings()
+        {
             try
             {
                 var manifest = Resources.Load<TextAsset>("Voice/manifest");
@@ -80,12 +95,6 @@ namespace RiggedScale
                 view.voiceReady = false;
                 if (logVoice) Debug.Log("VOICE|pack|subtitles|" + e.GetType().Name);
             }
-#if RIGGEDSCALE_COMON
-            ConfigureBoss();
-#else
-            view.bossAvailable = false;
-#endif
-            ConfigureReactions();
         }
 
         bool VoiceControl(HudHit hit)

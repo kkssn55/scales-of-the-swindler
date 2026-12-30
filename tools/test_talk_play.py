@@ -1,5 +1,5 @@
 import unittest
-from check_talk_play import verify
+from check_talk_play import ENGLISH_REVISION, verify
 
 PAID = """TALK-RUN|1|fixture
 TALK-RECEIPT|132|19|Success|none|0|none|watch=0|steps=300|baseG=1155|sleightG=0|paidG=1155|risk=76
@@ -103,12 +103,15 @@ class TalkProof(unittest.TestCase):
             verify(PAID.replace('sent','sent|방금한말').splitlines())
         self.assertNotIn('방금한말',str(exc.exception))
 
-    def test_only_an_embedded_contest_session_can_enter_manual_review(self):
-        pack = 'VOICE|pack|navi|resources|'+'a'*64+'\n'
+    def test_only_english_contest_session_can_enter_manual_review(self):
+        pack = 'VOICE|pack|subtitles|resources|'+'a'*64+'\n'
+        pack += 'VOICE|speech|en|'+ENGLISH_REVISION+'\n'
         self.invalid(pack+PAID,review=True)
         marker = pack+PAID.replace('|fixture','|contest')
-        self.assertTrue(verify(marker.splitlines(),review=True)['embeddedNavi'])
-        self.invalid(marker.replace('|navi|','|qa|'),review=True)
+        self.assertTrue(verify(marker.splitlines(),review=True)['englishProfile'])
+        for old,new in [('subtitles','navi'),('subtitles','qa'),('speech|en','speech|ko'),(ENGLISH_REVISION,'0'*64)]:
+            self.invalid(marker.replace(old,new),review=True)
+        self.invalid(pack+marker,review=True)
         self.invalid(marker.replace('resources','installed'),review=True)
 
 

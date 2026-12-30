@@ -16,7 +16,7 @@ namespace RiggedScale.Core
             g.Text("목소리 크기", x, y + 163f, 28f, Ivory);
             string source = v.voiceReady ? "파일 음성" : "자막 전용";
 #if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
-            if (v.bossAvailable && setting.Online) source = "실시간 보스 답변";
+            if (v.bossAvailable && setting.Online) source = "영어 음성 · 한국어 자막";
 #endif
             g.Text(v.muted || v.volume <= 0f ? "전체 소리 꺼짐" : source,
                 x + 788f, y + 163f, 23f, Gold, HudAlign.Right);
@@ -32,10 +32,10 @@ namespace RiggedScale.Core
 #endif
             Button(x + 406f, y + 300f, 382f, 83f, feature + (!connected ? "" : setting.Online ? "   켬" : "   끔"),
                 setting.Online && connected ? Look.Gold : Look.Plain, HudAct.VoiceOnline,
-                connected, connected ? "" : "이 빌드에서는 파일 음성과 자막만 사용합니다", size: 28f);
+                connected, connected ? "" : "이 빌드는 오프라인으로 동작합니다", size: 28f);
             g.Text("목소리를 꺼도 대사 자막은 표시됩니다.", cx, y + 425f, 24f, Ivory, HudAlign.Center);
             string detail = !connected ? "이 빌드는 오프라인으로 동작합니다." :
-                v.bossAvailable ? "담판에서 보내기를 누르면 입력과 거래 기록을 서버에 보냅니다." :
+                v.bossAvailable ? "입력·거래 기록은 Gemini에, 영어 답은 Cartesia에 보냅니다." :
                 "실시간을 끄면 전송 없이 파일 음성과 자막만 사용합니다.";
 #if RIGGEDSCALE_COMON_REHEARSAL
             if (v.bossAvailable) detail = "기기 안에서 담판을 연습합니다. 외부 전송은 없습니다.";

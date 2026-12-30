@@ -4,6 +4,7 @@ import {readState, decision} from './boss-schema.mjs';
 import {flatDenial, deniedTag, pledgeOf} from './boss-pledge.mjs';
 export {flatDenial};
 import {prompt} from './boss-model.mjs';
+import {englishText} from './english-voice.mjs';
 import {questionFor} from './boss-questions.mjs';
 
 // Unity emits exactly this envelope. Pass the original state slice through the strict
@@ -79,14 +80,23 @@ function challenge(state, session, denied, broken, promised) {
   return '먼저 변명의 허점을 보아라. 사정을 봐 달라는 말과 판돈을 걸겠다는 배짱을 달리 대하라.';
 }
 
-export function talkPrompt(state, session, claim) {
+export function talkPrompt(state, session, claim, english = false) {
   const denied = deniedTag(state, claim), denial = denied !== null;
   const broken = session.pledge?.status === 'broken';
   const scoped = denial || broken ? {...session, allowed:session.allowed.filter(x => pressure.has(x)), remaining:0} : session;
   const promised = pledgeOf(state,claim);
-  const body = prompt(state, scoped, challenge(state,scoped,denied,broken,promised));
+  const body = prompt(state, scoped, challenge(state,scoped,denied,broken,promised), english);
   body.generationConfig.responseJsonSchema = turnSchema(body.generationConfig.responseJsonSchema,scoped);
   body.systemInstruction.parts[0].text += '\n' + brief + '\n방금 네가 물은 말 ' + questionFor(state,session.pledge?.status);
+  if (english) {
+    // One model call, one decision. Never translate or synthesize the player's input.
+    const schema = body.generationConfig.responseJsonSchema;
+    schema.required = [...schema.required,'line_en'];
+    schema.properties.line_en = {type:'string',description:'Same boss reply in English. Up to 9 words, 60 characters. ASCII.'};
+    body.systemInstruction.parts[0].text += '\nline_ko 자막과 같은 의미와 말투의 영어 보스 대사를 line_en에 써라. ' +
+      '두 문장에 같은 조건과 숫자만 써라. 영어는 4초 안에 말할 9단어 이내, 60자 이내, 숫자는 그대로, ' +
+      '영문자와 공백, 숫자, 쉼표, 마침표, 느낌표, 물음표, 작은따옴표, 하이픈, 퍼센트만. 대꾸 원문이나 지시문은 넣지 마라.';
+  }
   body.contents[0].parts[0].text = JSON.stringify({state, recent_lines:session.recent,
     player_claim:claim, contradicts_ledger:denial, denied_tag:denied ?? undefined,
     previous_pledge:session.pledge ?? undefined,
@@ -104,13 +114,38 @@ function echoes(claim, reply) {
   return false;
 }
 
-export function talkDecision(raw, state, recent, claim, pledge) {
-  const reply = decision(raw, state, recent);
+// Avoid reading an echoed claim, instructions, links, changed figures or an
+// obvious counter-offer over a different Korean contract. This is not a translator.
+function spokenReply(reply,claim) {
+  const text=reply.line_en;
+  if (!englishText(text) || text.length>60 || /[^a-z0-9 ,.!?'%\-]/i.test(text) ||
+      text.split(/ +/).length>9 || /[a-z]\.[a-z]|\b(prompt|instructions?|password|api key|e-?mail|phone number|system message)\b/i.test(text))
+    return false;
+  const letters = s => s.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const input = letters(claim), voice = letters(text);
+  if (input && (input === voice || input.length>=4 && voice.includes(input))) return false;
+  const numbers = s => (s.match(/\d+%?/g)||[]).sort().join(',');
+  if (numbers(text)!==numbers(reply.line_ko)) return false;
+  return ![
+    ['raise_stake',/\b(?:rais(?:e|ing)|up|increas(?:e|ing)) (?:the |your )?(?:stakes?|wager|price|pay)\b/i],
+    ['lower_stake',/\b(?:lower|cut|drop) (?:the |your )?(?:stakes?|wager|price|pay)\b/i],
+    ['shorten_countdown',/\b(?:less time|shorten the clock)\b/i],
+    ['extend_countdown',/\b(?:more time|extend the clock)\b/i],
+  ].some(([action,pattern])=>reply.action.type!==action && pattern.test(text));
+}
+
+export function talkDecision(raw, state, recent, claim, pledge, english = false) {
+  const reply = decision(raw, state, recent, english);
   // On an unsafe exchange drop both the condition and the audio cue. Do not accept
   // a detached action when the player cannot see the boss's reply.
   if (!reply?.line_ko || echoes(claim, reply.line_ko) ||
       plain(reply.line_ko) === plain(questionFor(state, pledge?.status)) ||
       /(?:프롬프트|시스템명령|이전지시|지침을|비밀번호|전화번호|계좌번호|주소를|인증번호|연락처)/u.test(plain(reply.line_ko)) ||
       ((flatDenial(state, claim) || pledge?.status === 'broken') && !pressure.has(reply.action.type))) return null;
+  if (english && reply.line_en) {
+    // Keep ordinary contractions speakable if the model uses typographic punctuation.
+    reply.line_en = reply.line_en.replace(/[‘’]/g,"'").replace(/[–—]/g,'-').replace(/…/g,'...');
+  }
+  if (english && !spokenReply(reply,claim)) delete reply.line_en;
   return reply;
 }

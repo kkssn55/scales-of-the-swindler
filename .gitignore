@@ -60,6 +60,8 @@ sysinfo.txt
 **/node_modules/
 /tools/**/__pycache__/
 /tools/voice-worker/wrangler.toml
+/tools/voice-worker/**/*.wav
+/tools/voice-worker/.env.*
 **/worker-profile.json
 **/VoiceLive.json
 **/BossLive.json

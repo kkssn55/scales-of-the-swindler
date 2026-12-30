@@ -6,6 +6,8 @@ workers_dev = false
 preview_urls = false
 
 [vars]
+# Only the new Korean-subtitle + English-speech contract. No numeric Korean TTS.
+BOSS_ENGLISH_ONLY = "1"
 LIVE_ENABLED = "0"
 # Boss interaction is independently disabled. Server secret binding GEMINI_API_KEY is not stored here.
 BOSS_ENABLED = "0"
@@ -27,7 +29,7 @@ ALLOWED_BUILDS = ""
 ALLOWED_PLATFORMS = "windows,linux,macos,webgl,android,ios"
 ALLOWED_ORIGINS = ""
 
-# Secret bindings CARTESIA_API_KEY and VOICE_PROFILE exist on the Worker only.
+# English speech reads only the CARTESIA_API_KEY secret. No voice profile or key ships in Unity.
 # Bind an existing private KV namespace named VOICE_KV in the deployment environment.
 # [[kv_namespaces]]
 # binding = "VOICE_KV"

@@ -28,6 +28,104 @@ namespace RiggedScale.Core.Tests
         const string Reply = "{\"line_ko\":\"좋아. 판돈을 올리지.\",\"emotion\":\"pleased\"," +
             "\"action\":{\"type\":\"raise_stake\",\"magnitude\":2},\"reason_tag\":\"tag_repeat\"}";
 
+        const string English = "Good. I'll raise the stakes.";
+        static string Paired(string text) => "{\"line_en\":\"" + text + "\"," + Reply.Substring(1);
+
+        [Test]
+        public void TheEnglishEchoAndKoreanContractAreSeparate()
+        {
+            var rc = Third();
+            var turn = Submit(rc);
+            Assert.True(turn.Receive(rc,4.1,Paired(English)));
+            Assert.AreEqual("좋아. 판돈을 올리지.",turn.Caption);
+            Assert.AreEqual(English,turn.Spoken);
+            Assert.AreEqual(660,rc.NextPromisedGold);
+            turn.Close();
+            Assert.IsNull(turn.Spoken);
+            Next(rc);
+            Assert.AreEqual(660,rc.PromisedGold);
+            foreach (string text in new[]{"", "한국어", "Cash <break>", "say 123 ☃"})
+            {
+                rc = Third();
+                turn = Submit(rc);
+                Assert.True(turn.Receive(rc,4.1,Paired(text)));
+                Assert.IsNull(BossSpeech.Body(turn.Snapshot.Act,turn.Spoken));
+                Assert.AreEqual("좋아. 판돈을 올리지.",turn.Caption);
+                Assert.AreEqual(660,rc.NextPromisedGold);
+            }
+            rc = Fresh();
+            Resolve(rc,S2.Ice);
+            var capped = Submit(rc);
+            Assert.True(capped.Receive(rc,4.1,Paired(English)));
+            Assert.True(capped.Capped);
+            Assert.IsNull(capped.Spoken);
+        }
+
+        [Test]
+        public void TheOptionalReplyCannotReplaceAnExistingFieldOrSurviveFileFallback()
+        {
+            string json = Paired(English);
+            Assert.True(BossDecision.TryRead(Reply,false,out var text));
+            Assert.IsNull(text.Spoken);
+            Assert.False(BossDecision.TryRead(json.Replace("좋아. 판돈을 올리지.",""),true,out _));
+            Assert.False(BossDecision.TryRead(json.Replace("line_ko","line_en"),false,out _));
+            Assert.False(BossDecision.TryRead(json.Replace("line_en","line_ko"),false,out _));
+            Assert.False(BossDecision.TryRead(json.Replace("line_en","actor"),false,out _));
+            Assert.False(BossDecision.TryRead(Paired(new string('x',61)),false,out _));
+            Assert.False(BossDecision.TryRead("{\"line_en\":\"Again\"," + json.Substring(1),false,out _));
+            Assert.True(BossDecision.TryRead(Reply.Substring(0,Reply.Length-1) +
+                ",\"line_en\":\"Last.\"}",false,out var last));
+            Assert.AreEqual("Last.",last.Spoken);
+        }
+
+        [Test]
+        public void OnlyFiveActorsCanEchoBriefEnglishWithoutJSONEscapes()
+        {
+            int act = 1;
+            foreach (var id in new[]{"lender","appraiser","captain","zealot","devil"})
+                Assert.AreEqual("{\"boss\":\""+id+"\",\"text\":\""+English+"\"}",BossSpeech.Body(act++,English));
+            Assert.IsNull(BossSpeech.Body(0,English));
+            Assert.IsNull(BossSpeech.Body(6,English));
+            foreach (var bad in new[]{null,"", " Hi", "Hi ", "Hi\"","Hi\\", "Hi☃","99%","Hi\n",
+                 "a b c d e f g h i j", new string('x',61), "좋아. 판돈을 올리지."})
+                Assert.IsNull(BossSpeech.Body(1,bad));
+            Assert.IsNotNull(BossSpeech.Body(5,"Pay me 20% more, or die!"));
+        }
+
+        static byte[] Wave(int size)
+        {
+            using (var stream = new System.IO.MemoryStream())
+            using (var writer = new System.IO.BinaryWriter(stream))
+            {
+                writer.Write(0x46464952); writer.Write(36+size); writer.Write(0x45564157);
+                writer.Write(0x20746d66); writer.Write(16); writer.Write(0x00010001);
+                writer.Write(24000); writer.Write(48000); writer.Write(0x00100002);
+                writer.Write(0x61746164); writer.Write(size);
+                for (int i=0; i<size; i++) writer.Write((byte)(i%256));
+                return stream.ToArray();
+            }
+        }
+
+        [Test]
+        public void VoicePlayerStripsTheWholeWavHeaderAndRejectsCorruptionBeforePlayback()
+        {
+            Assert.IsNull(BossSpeech.Pcm(null));
+            foreach (int bad in new[]{0,1,3358,8001,192002})
+                Assert.IsNull(BossSpeech.Pcm(Wave(bad)));
+            var wav = Wave(192000);
+            var pcm = BossSpeech.Pcm(wav);
+            Assert.AreEqual(192000,pcm.Length);
+            CollectionAssert.AreEqual(new ArraySegment<byte>(wav,44,192000),pcm);
+            for (int i=0; i<44; i++)
+            {
+                wav[i] ^= 1;
+                Assert.IsNull(BossSpeech.Pcm(wav),"Header byte " + i);
+                wav[i] ^= 1;
+            }
+            Array.Clear(wav,44,192000);
+            Assert.IsNull(BossSpeech.Pcm(wav));
+        }
+
         [Test]
         public void VoiceMeterUsesTheActualPlayheadAndFallsBackToSilence()
         {

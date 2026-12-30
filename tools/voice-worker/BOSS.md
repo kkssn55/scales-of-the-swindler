@@ -4,7 +4,7 @@
 
 ## 요청과 응답
 
-검수용 `POST /v1/boss`는 확정된 거래 상태만 받는다. 기존 숫자 반응의 헤더와 빌드·플랫폼·웹 출처 제한을 공유한다. 본문은 1,536바이트 이하 UTF-8 JSON이며 스키마는 [boss-schema.mjs](src/boss-schema.mjs)의 `readState`와 [BossState](../../Assets/RiggedScale/Core/BossAI/BossState.cs) 두 곳에 고정한다. 보스 5개, 막 1~5, 거래 1~20, 빚 0~99,999G, 의심 0~100, 직전 변화량, 마지막 결과, 연속 성사와 물리 붕괴 횟수, 막별 수법 5종과 최빈 수법, 런 되감기 횟수, 반격 여부, 성향 3개, 막의 남은 거래 수, 시드 구간 0~63만 사용한다. 자유 입력, 무작위 시드 원문, 이름, 중복 키, 숨은 중첩 필드는 거부한다. 최빈 태그가 없으면 `none`이다.
+이전 상태 전용 검사 경로 `POST /v1/boss`는 영어 전용 환경에서 꺼져 있다. 이 경로는 확정된 거래 상태만 받는다. 기존 숫자 반응의 헤더와 빌드·플랫폼·웹 출처 제한을 공유한다. 본문은 1,536바이트 이하 UTF-8 JSON이며 스키마는 [boss-schema.mjs](src/boss-schema.mjs)의 `readState`와 [BossState](../../Assets/RiggedScale/Core/BossAI/BossState.cs) 두 곳에 고정한다. 보스 5개, 막 1~5, 거래 1~20, 빚 0~99,999G, 의심 0~100, 직전 변화량, 마지막 결과, 연속 성사와 물리 붕괴 횟수, 막별 수법 5종과 최빈 수법, 런 되감기 횟수, 반격 여부, 성향 3개, 막의 남은 거래 수, 시드 구간 0~63만 사용한다. 자유 입력, 무작위 시드 원문, 이름, 중복 키, 숨은 중첩 필드는 거부한다. 최빈 태그가 없으면 `none`이다.
 
 ### 컴온판의 대꾸
 
@@ -13,13 +13,16 @@
 - 플레이어는 [담판](../../docs/07-comon-dialogue.md)에서만 `POST /v1/boss/talk`를 보낸다. 본문은 순서가 고정된 `{"state":{…},"claim":"…"}`이다. `state`는 위 17개 필드 그대로다. 전송 시 공백을 추가하지 않는다. UTF-8 전체 1,536바이트 아래에서 거래 1~19의 대꾸 한 줄만 받는다.
 - `BOSS_TALK_ENABLED=1`과 `ALLOWED_BUILDS`, `BOSS_TALK_BUILDS` 두 목록의 일치가 추가로 필요하다. 저장된 설치 번호와 빌드 표시는 인증 수단이 아니다. 접근은 승인된 비공개 환경으로 한정한다. 본문 로깅을 켜지 않는다.
 - [입력 필터와 담판 지시문](src/boss-talk.mjs)이 대꾸를 극중 데이터로 구분한다. [서약 판정](src/boss-pledge.mjs)과 [확정 장부](src/boss-ledger.mjs)가 바로 다음 거래에서 같은 수법을 다시 썼는지 확인한다. 장부와 명시적으로 모순되는 부정이나 파기한 약속에는 유리한 조건을 붙이지 않는다.
-- 대꾸 원문을 그대로 읽으려는 답, 잘못된 문장과 허용되지 않은 조건을 담은 담판은 자막과 행동을 함께 거절한다. `POST /v1/boss/voice`는 본문을 받지 않는다. 발화할 대사와 배역은 서버에서 이미 결정한 값만 쓴다.
+- 대꾸 원문을 그대로 읽으려는 답, 잘못된 한국어 문장이나 허용되지 않은 조건은 채택하지 않는다. 영어 번역이 누락됐거나 위험하면 한국어 자막과 조건만 남긴다. 영어 합성은 [Sonic 3.6 프록시](english/README.md)와 같은 코드를 사용한다.
+
+- `POST /v1/boss/voice`는 `{"boss":"lender","text":"Your gold is light."}` 형식으로 보낸다. 서버는 승인된 배역과 영문을 직접 대조한다. 일회용 번호, 설치 번호, 빌드, 플랫폼, 배역 버전이 맞아야 한다. 음성에는 플레이어가 쓴 대꾸를 싣지 않는다. 실제 전송에는 서버 장부의 검증된 문장을 쓴다. 감정과 조건은 자막 및 연출에만 반영한다.
+- 응답은 `audio/wav`다. 24,000 Hz, 모노, PCM 16비트, 표준 헤더를 확인한 뒤 얼굴 연출·재생·검수용 녹음에 같은 샘플을 사용한다. 4초를 넘거나 유효하지 않은 응답은 버린다.
 
 ### 공통 응답
 
 - Worker가 [보스별 지침](src/boss-model.mjs)과 직전 허용 대사 두 개를 조합해 Gemini Flash-Lite의 구조화 출력을 요청한다. 클라이언트는 지침이나 모델, 호출 대상, 재시도 여부를 지정할 수 없다. `bossModel.ready`와 `bossModel.generate`가 모델 교체 지점이다. 모델을 바꿀 때는 가격과 토큰 한도를 다시 검토한다. 자동 유료 전환은 없다.
 - 출력은 `line_ko`, `emotion`, `action`의 `type`과 `magnitude`, `reason_tag`다. 원문이나 디버그 사유를 게임 로그에 복사하지 않는다. 한국어 두 문장, 공백 포함 60자 이내로 제한한다. 잘못된 문서·후보·길이는 모두 폐기한다. 상태 전용 경로에서 숫자 불일치, 금칙어, 반복, 명시적 조건 모순을 발견하면 문장을 제거하고 `X-RS-Fallback: file`과 검증된 행동만 보낸다. 어휘·문형 필터가 모든 은유나 실존 인명을 판별할 수는 없다.
-- `X-RS-Revision`이 파일 배역과 일치하고 음성이 허용된 경우 헤더 `X-RS-Cue`를 받는다. 같은 설치 정보와 리비전, 이 일회용 값으로 3초 안에 본문 없는 `POST /v1/boss/voice`를 보낼 수 있다. 대사·화자 선택은 서버만 한다. 원본 응답의 자막과 행동을 먼저 적용한다. PCM은 24kHz 모노 16비트, 최대 192,000바이트다. 4초를 넘는 음성은 재생하지 않는다. 합성이나 오디오 전송 실패는 판정을 되돌리지 않는다.
+- 심사판은 `X-RS-Language: en`을 담판과 음성 요청에 공통으로 보낸다. 공개 배역 해시 `X-RS-Revision`이 일치하면 같은 Gemini 응답에 짧은 영어 번역 `line_en`을 추가로 요청한다. 조건과 숫자를 대조하고 허용된 경우에만 `X-RS-Cue`를 발급한다. 목소리를 껐을 때는 영어를 생성하지 않는다.
 - 유효하지 않은 상태는 400, 허용되지 않은 빌드 등은 403, 중복·순서 역전은 409, 한도 소진은 429다. 외부 응답 이상은 502, 구성 누락은 503, 시간 초과는 504가 될 수 있다. 게임은 HTTP 오류에 재시도하거나 오류 창을 띄우지 않는다. 담판의 대사와 행동, 음성은 보내기 시각부터 2.5초를 공유하며 다음 거래가 열리면 즉시 만료한다.
 
 ### 실제 응답 쪽 제약
@@ -34,7 +37,7 @@
 
 - Gemini는 `GEMINI_API_KEY`와 `BOSS_MODEL`, 차단 스위치 `BOSS_ENABLED`, `BOSS_CREDITS_ONLY`를 모두 검사한다. 서버에서 허용한 고정 ID 가운데 하나만 선택한다. 자동 모델 전환은 없다. [Google의 모델 지원 일정](https://ai.google.dev/gemini-api/docs/deprecations)에 따르면 2.5 Flash-Lite는 기존 사용 이력이 필요하다. 예시는 3.1 Flash-Lite를 사용하며, 3.5 Flash-Lite를 선택할 때도 계정 지원과 가격을 따로 확인한다. 크레딧 전용 스위치는 운영자 확인 값이다. 잔액, 크레딧 차감 순서와 지급 보장을 조회하지 않는다. 제공자 계정의 과금 차단과 가용 모델을 별도로 확인하기 전에는 켜지 않는다.
 - `BOSS_DAILY_CALLS`는 최대 10,000회, `BOSS_MONTHLY_CALLS`는 최대 100,000회, `BOSS_MONTHLY_MICRO_USD`는 최대 10,000,000이다. 0, 누락, 최대 초과는 거부한다. [표준 텍스트 단가](https://ai.google.dev/gemini-api/docs/pricing)에 맞춰 요청 최대 8,192바이트와 출력 512토큰을 기준으로 2.5·3.1 Flash-Lite는 1건당 3,000마이크로달러, 3.5 Flash-Lite는 4,000마이크로달러를 선점한다. 월 예산이 최대치여도 각각 3,333건과 2,500건까지다. 추정치이며 실청구액 확인이 필요하다. 응답 실패와 시간 초과에도 사용량을 복원하지 않는다.
-- 보스 음성은 `BOSS_TTS_ENABLED`와 기존 `LIVE_ENABLED`, `OVERAGE_DISABLED`, 서버의 배역 설정 및 Cartesia 환경 변수도 확인한다. 기존 `MONTHLY_CHARACTERS`와 단일 SQLite Durable Object를 공유한다. Gemini 전용으로 운영해도 공용 객체의 문자 한도 설정이 필요하다. 음성을 끄면 합성 요청과 합성 비용은 없다.
+- 보스 음성에는 `BOSS_TTS_ENABLED`, `LIVE_ENABLED`, `OVERAGE_DISABLED`가 모두 켜져 있어야 한다. `CARTESIA_API_KEY`는 Worker 비밀 변수로만 제공한다. `VOICE_PROFILE`은 필요 없다. `BOSS_ENGLISH_ONLY=1`을 유지한다. 기존 `MONTHLY_CHARACTERS`와 SQLite Durable Object를 공유하므로 Gemini 전용 설정에도 문자 한도는 필요하다.
 - 게임 요청 한도는 IP당 분당 20회, 설치당 하루 200회다. 공용 객체에는 해시, UTC 사용량, 최대 24시간의 보스 기록과 3초 동안의 음성 교환 참조를 저장한다. 키가 만료되면 읽기에서 제외하고 후속 요청에서 조금씩 정리한다. 음성은 본문과 배역의 해시로 KV에 30일 보관한다. 시드 구간은 인증 수단이 아니며 같은 구간의 빠른 재시작 시 보수적으로 폴백할 수 있다. 같은 판정에 대한 재요청과 중복 청구를 우선 차단한다.
 
 ## 로컬 검사
@@ -47,7 +50,7 @@ npm ci --prefix tools/voice-worker --ignore-scripts --no-audit --no-fund
 npm test --prefix tools/voice-worker
 ```
 
-녹음용 배역과 서버 설정은 [Cartesia TTS Bytes](https://docs.cartesia.ai/api-reference/tts/bytes.md)의 2026-08-14 버전 감정 목록을 함께 사용한다. 위협에는 `determined`를 사용한다. 음색을 바꾸지 않고 감정 지시나 속도만 바꾸어도 기존 담판 캐시를 재생하지 않는다.
+[Cartesia Bytes API](https://docs.cartesia.ai/api-reference/tts/bytes.md) 버전 `2026-08-14`, 모델 `sonic-3.6`, 영어와 다섯 배역을 고정한다. 모델·배역·형식이 바뀌면 `voiceRevision()` 값이 달라진다. 공개 설정 파일, Unity의 `EnglishRevision`과 검수 도구도 맞춰야 한다.
 
 ## 대꾸 한 줄의 영향 검수
 

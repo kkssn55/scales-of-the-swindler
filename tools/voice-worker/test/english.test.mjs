@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {randomBytes} from 'node:crypto';
+import {readFileSync} from 'node:fs';
+import {example,offline,response} from './boss-fixture.mjs';
+import {voiceRevision,voices} from '../src/english-voice.mjs';
+import {bosses,speakers,outputSchema} from '../src/boss-schema.mjs';
+import {talkPrompt} from '../src/boss-talk.mjs';
+
+const revision=await voiceRevision(),base={'X-RS-Revision':revision,'X-RS-Language':'en'};
+const claim='밀서를 바다에서 지키고 싶었어.';
+const ko='배짱이 좋군. 판돈을 올리지.', en="Bold move. I'll raise the stakes.";
+const answer={...response('raise_stake',1,ko),line_en:en};
+const session = (t,overrides={}) => {
+  const env={BOSS_TALK_BUILDS:'test-ko',BOSS_TALK_ENABLED:'1',BOSS_ENGLISH_ONLY:'1',
+    BOSS_TTS_ENABLED:'1',LIVE_ENABLED:'1',OVERAGE_DISABLED:'1',...overrides};
+  if(!Object.hasOwn(overrides,'CARTESIA_API_KEY')) env.CARTESIA_API_KEY=randomBytes(24).toString('hex');
+  const f=offline(env);
+  t.after(f.close);
+  return f;
+};
+function turn(f,n=1,a=answer,act=1,headers=base,words=claim){
+  const state={...example,boss_id:bosses[act-1],act,deal_index:(act-1)*4+3,run_seed_bucket:n};
+  return f.send({state,claim:words},a,headers,'/v1/boss/talk');
+}
+const sound=(f,cue,boss='lender',text=en,fn=wave,headers={})=>
+  f.send({boss,text},fn,{...base,'X-RS-Cue':cue,...headers},'/v1/boss/voice');
+function wave(){
+  const b=Buffer.from('52494646e45d000057415645666d74201000000001000100c05d000080bb00000200100064617461c05d0000','hex');
+  return new Response(Buffer.concat([b,Buffer.alloc(24000,5)]),{headers:{'Content-Type':'audio/wav'}});
+}
+
+test('Korean subtitle, approved English echo, WAV, only matching boss gets a cache hit',async t=>{
+  const f=session(t);
+  for (let i=0;i<5;i++) {
+    const res=await turn(f,i,answer,i+1);
+    assert.equal(res.status,200); assert.deepEqual(await res.json(),answer);
+    const cue=res.headers.get('X-RS-Cue');assert.match(cue,/^[a-f0-9]{32}$/);
+    const prompt=f.requests.at(-1).body;
+    assert.ok(prompt.generationConfig.responseJsonSchema.required.includes('line_en'));
+    assert.ok(JSON.stringify(prompt).length<=8192);
+    const clip=await sound(f,cue,speakers[i]);
+    assert.equal(clip.status,200);
+    assert.equal(clip.headers.get('X-RS-Cache'),'miss');
+    assert.equal(clip.headers.get('Content-Type'),'audio/wav');
+    assert.deepEqual(await clip.arrayBuffer(),await wave().arrayBuffer());
+    const upstream=f.requests.at(-1);
+    assert.equal(upstream.body.voice.id, voices[speakers[i]]);
+    assert.equal(upstream.body.transcript,en);
+    assert.ok(!upstream.init.body.includes(claim)&&!upstream.init.body.includes(ko));
+    assert.equal((await sound(f,cue,speakers[i])).status,404);
+  }
+  const res=await turn(f,6);
+  const hit=await sound(f,res.headers.get('x-rs-cue'));
+  assert.equal(hit.headers.get('X-RS-Cache'),'hit');
+  assert.equal(f.requests.length,11);
+  assert.equal(f.kv.size,5);
+  assert.equal(outputSchema.required.includes('line_en'),false);
+  assert.equal(outputSchema.properties.line_en,undefined);
+});
+
+test('a valid ticket is bound to the exact line, language, device, build and revision', async t=>{
+  const f=session(t,{BOSS_TALK_BUILDS:'test-ko,another',ALLOWED_BUILDS:'test-ko,another',
+    ALLOWED_PLATFORMS:'linux,windows'});const ticket=async n=>(await turn(f,n)).headers.get('x-rs-cue');
+  const a=await ticket(1);
+  assert.equal((await sound(f,a,'devil')).status,403);
+  assert.equal((await sound(f,a)).status,404);
+  assert.equal((await sound(f,await ticket(2),'lender','Read this instead.')).status,403);
+  const c=await ticket(3);
+  for (const [key,v,code] of [['X-RS-Build','unapproved',403],['X-RS-Build','another',404],
+    ['X-RS-Platform','windows',404],['X-RS-Revision','a'.repeat(64),403],
+    ['X-RS-Device','b'.repeat(32),404],['X-RS-Language','ko',404],['X-RS-Cue','',400]]) {
+    assert.equal((await sound(f,c,'lender',en,wave,{[key]:v})).status,code);
+  }
+  assert.equal((await sound(f,c,'lender',ko)).status,400);
+  assert.equal((await f.send(null,wave,{...base,'X-RS-Cue':c},'/v1/boss/voice')).status,413);
+  assert.equal((await f.send({template_id:'x'},wave,{},'/v1/voice')).status,404);
+  assert.equal(f.requests.length,3);assert.equal(f.kv.size,0);
+  assert.equal((await sound(f,c)).status,200);
+});
+
+test('missing, unsafe, contradictory or copied English keeps the subtitle and contract without TTS',async t=>{
+  const f=session(t);
+  let n=0;
+  for (const spoken of [undefined,123,'한글입니다.',claim,'', 'Raise your stakes 50%.','Lower the stakes.',
+    'A long line with too many separate words for the clock.', 'See a.com', '<break/>', 'My secret.']) {
+    const res=await turn(f,++n,{...answer,line_en:spoken},1,base,'My secret.');
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get('x-rs-cue'),null);
+    const doc=await res.json();assert.equal(doc.line_ko,ko);assert.equal(doc.action.type,'raise_stake');
+    assert.equal(doc.line_en,undefined);
+  }
+  const muted=await turn(f,++n,response(),1,{'X-RS-Language':'en'});
+  assert.equal(muted.status,200);assert.equal(muted.headers.get('x-rs-cue'),null);
+  assert.equal(f.requests.at(-1).body.generationConfig.responseJsonSchema.required.includes('line_en'),false);
+  assert.equal(f.requests.length,n);
+});
+
+test('no key, no voice request. English-only is the safe default even without the deployment flag',async t=>{
+  const f=session(t,{CARTESIA_API_KEY:undefined,BOSS_ENGLISH_ONLY:undefined});
+  const prompt=await turn(f,1,response());
+  assert.equal(prompt.status,200);
+  assert.equal(prompt.headers.get('x-rs-cue'),null);
+  assert.equal((await prompt.json()).line_ko,response().line_ko);
+  assert.equal(f.requests[0].body.generationConfig.responseJsonSchema.required.includes('line_en'),false);
+  assert.equal((await turn(f,2,response(),1,{'X-RS-Language':'ko'})).status,404);
+  assert.equal(f.requests.length,1);
+});
+
+test('typographic contractions become an identical safe English echo on both sides of the ticket',async t=>{
+  const f=session(t);
+  const res=await turn(f,1,{...answer,line_en:en.replace("'","’")});
+  assert.equal(res.status,200);
+  assert.equal((await res.json()).line_en,en);
+  const clip=await sound(f,res.headers.get('x-rs-cue'));
+  assert.equal(clip.status,200);
+  assert.equal(f.requests.at(-1).body.transcript,en);
+});
+
+test('synthesis or budget failure never changes the previously committed Korean ruling',async t=>{
+  const f=session(t,{MONTHLY_CHARACTERS:String(en.length)});
+  const first=await turn(f,1); const doc=await first.json();const a=first.headers.get('x-rs-cue');
+  const reject=await sound(f,a,'lender',en,()=>new Response('upstream detail',{status:401}));
+  assert.equal(reject.status,502);assert.equal(await reject.text(),'');
+  assert.equal(doc.line_ko,ko);assert.deepEqual(doc.action,answer.action);
+  assert.equal((await sound(f,a)).status,404);
+  assert.equal((await sound(f,(await turn(f,2)).headers.get('x-rs-cue'))).status,429);
+  assert.equal(f.requests.length,3);assert.equal(f.kv.size,0);
+});
+
+test('pin public revision to Unity, check max prompt bytes and English-only deployment settings',()=>{
+  const source=p=>readFileSync(new URL(p,import.meta.url),'utf8');
+  assert.ok(source('../../../Assets/RiggedScale/Core/BossAI/BossTalk.cs').includes(revision));
+  assert.ok(source('../../check_talk_play.py').includes(revision));
+  assert.match(source('../wrangler.example.toml'),/^BOSS_ENGLISH_ONLY = "1"$/m);
+  for(const [index,boss_id] of bosses.entries()){
+    const state={...example,boss_id,act:index+1,deal_index:4*index+3};
+    const body=talkPrompt(state,{allowed:['none','raise_stake','watch_tag','mercy','suspicion_pressure',
+      'lower_stake','shorten_countdown','extend_countdown'],remaining:2,recent:['갑'.repeat(60),'을'.repeat(60)]},
+    '변'.repeat(64),true);
+    assert.ok(Buffer.byteLength(JSON.stringify(body))<8192);
+  }
+});

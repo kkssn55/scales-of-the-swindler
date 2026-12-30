@@ -10,6 +10,10 @@ namespace RiggedScale.Core
     {
         public string endpoint = "", build = "", revision = "";
 
+        // Pinned to the Worker's public English profile, never to a provider credential.
+        public const string EnglishRevision = "c4239eb2502dc1a1b622782d8ca1fc7a53cdf5878701e351ac4b7313251609fc";
+        public bool English => revision == EnglishRevision;
+
         // Match the exact public digest produced by voice_reactions.py and the
         // Worker. This needs neither voice IDs nor an extra profile field.
         public bool MatchesCast(string cast)
@@ -186,6 +190,7 @@ namespace RiggedScale.Core
         public string Caption { get; private set; }
         public string Mood { get; private set; }
         public bool Capped { get; private set; }
+        public string Spoken { get; private set; }
         public ItemTag DeniedTag { get; private set; }
         public BossTerms Granted { get; private set; }
         public TalkOutlook Outlook { get; private set; }
@@ -341,6 +346,7 @@ namespace RiggedScale.Core
             Capped = line == null;
             if (!Capped) rc.Pledge = proposed;
             Mood = Capped ? null : reply.Mood;
+            Spoken = Capped ? null : reply.Spoken;
             // A valid manual answer restores normal invitations, including
             // the follow-up on a promise made in this conversation.
             ManualOnly = false;
@@ -359,7 +365,7 @@ namespace RiggedScale.Core
         {
             exchange.Cancel();
             Phase = TalkPhase.Closed;
-            Caption = Mood = null;
+            Caption = Mood = Spoken = null;
             Snapshot = default;
             Granted = default;
             Outlook = default;

@@ -8,17 +8,18 @@ import wave
 
 from check_comon_review import bind, check, locate, media, numpy, SOURCE
 from test_talk_play import PAID
+from check_talk_play import ENGLISH_REVISION
 
 
 def sample(sha='a'*64):
     # Deliberately small bookkeeping fixtures, not a provider or a recording.
-    link, rev, cap = '2'*32, '3'*64, '4'*64
-    pack = 'VOICE|pack|navi|resources|' + sha256(SOURCE.read_bytes()).hexdigest()
+    link, rev, cap = '2'*32, ENGLISH_REVISION, '4'*64
+    pack = 'VOICE|pack|subtitles|resources|' + sha256(SOURCE.read_bytes()).hexdigest()
     marker = '|'.join(['TALK-TAKE','1','contest','19',link,rev,cap,sha])
-    player = [pack] + PAID.replace('|fixture','|contest').replace('TALK|208', marker+'\nTALK|208').splitlines()
+    player = [pack,'VOICE|speech|en|'+rev] + PAID.replace('|fixture','|contest').replace('TALK|208', marker+'\nTALK|208').splitlines()
     worker = [
         f'RS-REVIEW|1|provider|turn|{link}|gemini-3.1-flash-lite|demon|19|raise_stake|2|{rev}|{cap}',
-        f'RS-REVIEW|1|provider|voice|{link}|sonic-3|devil|miss|24000|{rev}|{cap}|{sha}']
+        f'RS-REVIEW|1|provider|voice|{link}|sonic-3.6|devil|miss|24000|{rev}|{cap}|{sha}']
     return player,worker
 
 
@@ -27,7 +28,7 @@ class JuryProof(unittest.TestCase):
         p,w=sample()
         result,_,_=bind(p,w,19)
         self.assertEqual((result['deal'],result['paidG'],result['actor']),(19,1584,'devil'))
-        for old,new in [('provider','fixture'),('devil','captain'),('miss','hit'),('24000','22050'),
+        for old,new in [('provider','fixture'),('devil','captain'),('sonic-3.6','sonic-3'),('miss','hit'),('24000','22050'),
                         ('demon','loan_shark'),('raise_stake|2','raise_stake|1'),('gemini-3.1','gemini-wrong'),
                         ('2'*32,'1'*32),('4'*64,'1'*64),('a'*64,'b'*64)]:
             with self.subTest(old=old),self.assertRaises(ValueError):
@@ -41,7 +42,7 @@ class JuryProof(unittest.TestCase):
         take=next(s for s in p if s.startswith('TALK-TAKE'))
         for bad in ([s for s in p if s!=take],p+[take],[s for s in p if s!=take]+[take],
                     [s.replace('|contest','|fixture') for s in p],
-                    [s.replace('navi','qa') for s in p],
+                    [s.replace('subtitles','navi') for s in p],
                     [s.replace('|resources|','|installed|') for s in p],
                     [s.replace('24000|24000','23001|24000') for s in p]):
             with self.assertRaises(ValueError):

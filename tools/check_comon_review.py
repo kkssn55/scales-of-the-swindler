@@ -9,9 +9,8 @@ import subprocess
 import sys
 import wave
 
-from check_talk_play import verify as check_session
+from check_talk_play import ENGLISH_REVISION, verify as check_session
 from voice import SOURCE, SPEAKERS
-from voice_reactions import read as read_profile
 
 ID = r'[0-9a-f]{32}'
 HASH = r'[0-9a-f]{64}'
@@ -34,8 +33,8 @@ def one(rows, message):
 def bind(player, worker, deal):
     """Join two private operator records to a played, consequential in-game exchange."""
     run = check_session(player, review=True)
-    pack = 'VOICE|pack|navi|resources|' + hashlib.sha256(SOURCE.read_bytes()).hexdigest()
-    need([s for s in player if s.startswith('VOICE|pack|')] == [pack], 'Missing or stale embedded voice pack')
+    pack = 'VOICE|pack|subtitles|resources|' + hashlib.sha256(SOURCE.read_bytes()).hexdigest()
+    need([s for s in player if s.startswith('VOICE|pack|')] == [pack], 'Missing or stale Korean subtitle catalog')
     need(deal in run['playedDeals'] and deal + 1 in run['changedReceipts'],
          'Select a played reply that changed the next receipt')
     turn = next(row for row in run['exchanges'] if row['deal'] == deal)
@@ -49,6 +48,7 @@ def bind(player, worker, deal):
             if int(fields[1]) == deal:
                 takes.append((idx,*fields.groups()[1:]))
     i, link, revision, caption, audio = one(takes, 'Need one original recording for this turn')
+    need(revision == ENGLISH_REVISION, 'Wrong English voice profile in recording')
     previous = next((s for s in reversed(player[:i]) if s.startswith('TALK|')), '')
     need(re.fullmatch(fr'TALK\|[0-9]+\|{deal}\|audio-progress\|[0-9]+\|[0-9]+', previous),
          'The reference was not taken from the original moving playhead')
@@ -62,7 +62,7 @@ def bind(player, worker, deal):
     need(len(model) == 12 and MODEL.fullmatch(model[5]) and
          model[6:] == [turn['boss'],str(deal),action,str(n),revision,caption], 'Gemini turn and displayed ruling differ')
     actor = SPEAKERS[(deal-1)//4]
-    need(len(sound) == 12 and sound[5] in read_profile(SPEAKERS)['provider']['models'] and
+    need(len(sound) == 12 and sound[5] == 'sonic-3.6' and
          sound[6:] == [actor,'miss',str(turn['samples']),revision,caption,audio],
          'Need a fresh synthesis of this reply with the matching voice, samples and version')
     # A watch can be dodged and a promised stake can go unpaid. Prefer

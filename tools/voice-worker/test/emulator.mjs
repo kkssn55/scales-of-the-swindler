@@ -37,6 +37,7 @@ const mf = new Miniflare({
   kvNamespaces:['VOICE_KV'],
   durableObjects:{ VOICE_LIMIT:{className:'VoiceLimit',useSQLite:true} },
   bindings:{
+    BOSS_ENGLISH_ONLY: '0', // Explicitly test the legacy protocol.
     LIVE_ENABLED:'1', OVERAGE_DISABLED:'1', MONTHLY_CHARACTERS:String(chars*2+ruling.line_ko.length),
     BOSS_ENABLED:'1', BOSS_TALK_ENABLED:'1', BOSS_TTS_ENABLED:'1', BOSS_TALK_BUILDS:'local',
     BOSS_CREDITS_ONLY:'1', BOSS_DAILY_CALLS:'2', BOSS_MONTHLY_CALLS:'2', BOSS_MONTHLY_MICRO_USD:'6000',

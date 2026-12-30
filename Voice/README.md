@@ -1,5 +1,7 @@
 # 사기꾼의 저울 한국어 음성
 
+**컴온판**은 [실시간 영어 음성](../tools/voice-worker/english/README.md)과 한국어 자막을 사용한다. 아래 파일 제작 과정은 기존 한국어 자료 전용이다.
+
 5막 20거래의 3초 저울을 위한 연출이다. 저울 판정, 가격, 난수, 되감기 가능 시간과 엔딩 조건은 음성 재생을 기다리지 않는다. 음성 동작은 `VoiceDirector`가 게임의 한 프레임을 관찰해 결정한다. 자막은 화자와 원문을 함께 표시한다.
 
 ## 나비에게 보낼 원고
@@ -38,8 +40,8 @@ python3 tools/voice.py verify --cast Voice/private/cast.json
 
 기존 디렉터리를 덮어쓰지 않는다. 교체할 때는 `Voice/private/new01` 등 새 출력에 만들고 `verify --source Voice/private/new01 --cast Voice/private/cast.json`으로 먼저 확인한다. 합격한 디렉터리만 `Assets/RiggedScale/Resources/Voice`에 놓는다. Unity가 열려 있을 때는 작업 중간 파일을 넣지 않는다. 24 kHz 모노 Vorbis는 기존 압축 패킷을 유지하고 메타데이터를 제거한다. 그 밖의 승인된 원본은 24 kHz 모노 OGG로 변환한다. 매니페스트에 원본과 결과의 SHA-256, 길이, 피크, 화자 설정과 대사표의 해시를 기록한다.
 
-- Unity 편집기의 **Rigged Scale → Verify Korean voice pack**에서 212개 원본의 경로, 길이, 임포트한 채널 수 및 체크섬을 확인한다. 심사 빌드를 만들 때는 Unity 실행 프로세스의 환경 변수 `RIGGEDSCALE_VOICE_REQUIRED=1`을 설정한다. 이때 파일이 없거나 시험 팩이면 빌드가 실패한다. 일반 개발 빌드에서는 폴더 전체가 없으면 자막판으로 실행할 수 있다.
-- 본편과 컴온판 모두 녹음과 자막을 기본으로 한다. 컴온 심사판에만 [담판의 공개 설정](../docs/07-comon-dialogue.md)을 추가한다. `VoiceLive.json`과 `BossTalk.json`을 함께 설치할 수 없다. 시작 시 채팅을 전송하거나 마이크를 열지 않는다.
+- 한국어 녹음 팩 전용 검사는 Unity 편집기의 **Rigged Scale → Verify Korean voice pack**을 쓴다. 이 절차는 컴온판에 사용하지 않는다.
+- 컴온 심사판은 [영어 음성 설정](../docs/07-comon-dialogue.md)과 한국어 자막을 사용한다. `VoiceLive.json`과 이전 파일 팩은 제외한다. `RIGGEDSCALE_VOICE_REQUIRED=1`로 영어 프로필과 사설 배포 주소를 검사한다.
 - 비공개 데스크톱 빌드는 내장 팩이 없는 경우에만 `<게임명>_Data/StreamingAssets/Voice/manifest.json`과 그 옆 `ko/`를 읽을 수 있다. 플레이어를 종료하고 검증된 디렉터리를 통째로 설치한다. WebGL·모바일과 제출용 원본은 Resources로 재빌드한다.
 - `--qa` 출력은 Assets 밖에 둔다. 별도 `RIGGEDSCALE_VOICE_QA` 정의를 사용한 사내 플레이어에서만 시험 팩을 허용한다. 해당 정의와 시험 음원은 출품물에 넣지 않는다.
 - 창 전환, 일시정지, 재생·되감기·장부 전환 시 이전 음성이 끼어들지 않는지 확인한다. 설정의 **대사 음성**에서 0·25·50·75·100%, 목소리 끔, 실시간 끔을 확인한다. 전체 소리와 별개로 대사 자막은 남는다.

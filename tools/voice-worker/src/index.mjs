@@ -5,6 +5,7 @@ import { pledgeOf } from './boss-pledge.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
 import { reviewFor } from './review.mjs';
+import { bodyLimit, configured, model, parseWav, readVoice, synthesize, voiceRevision } from './english-voice.mjs';
 export { VoiceLimit } from './budget.mjs';
 
 const encoder = new TextEncoder();
@@ -149,7 +150,8 @@ async function authorize(env, payload) {
 }
 
 // Only the separately enabled COM:ON route can accept a bounded player line.
-// No route accepts a provider URL, a client-supplied synthesis transcript or a voice ID.
+// The English client echoes the approved line. The actor and words must match
+// the single-use ticket. Neither a new transcript nor a voice ID can be chosen.
 export async function handle(request, env, ctx, transport) {
   const url = new URL(request.url);
   const headers = new Headers({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', Vary: 'Origin' });
@@ -183,15 +185,20 @@ export async function handle(request, env, ctx, transport) {
     if (!/^application\/json(?:;\s*charset=utf-8)?$/i.test(request.headers.get('Content-Type') || ''))
       return error(415);
     const build = request.headers.get('X-RS-Build');
-    if (talk && !list(env.BOSS_TALK_BUILDS).includes(build)) return error(403);
+    const english = request.headers.get('X-RS-Language') === 'en';
+    if (english && !(clip || talk)) return error(400);
+    if (english && env.BOSS_TALK_ENABLED !== '1') return error(404);
+    // Old Korean voice routes are off even if the deployment flag is missing.
+    if (env.BOSS_ENGLISH_ONLY !== '0' && !english) return error(404);
+    if ((talk || english) && !list(env.BOSS_TALK_BUILDS).includes(build)) return error(403);
     const platform = request.headers.get('X-RS-Platform');
     if (!list(env.ALLOWED_BUILDS).includes(build) || !platforms.has(platform) ||
         !list(env.ALLOWED_PLATFORMS).includes(platform) || (platform === 'webgl' && !origin)) return error(403);
-    if (request.headers.get('X-RS-Language') !== spec.language) return error(400);
+    if (!english && request.headers.get('X-RS-Language') !== spec.language) return error(400);
     const ip = request.headers.get('CF-Connecting-IP');
     const device = request.headers.get('X-RS-Device');
     if (!ip || ip.length > 64 || !/^[0-9a-f:.]+$/i.test(ip) || !/^[0-9a-f]{32}$/.test(device || '')) return error(403);
-    if (boss) return await handleBoss(request, env, ctx, transport, headers, error, ip, device, clip, talk);
+    if (boss) return await handleBoss(request, env, ctx, transport, headers, error, ip, device, clip, talk, english);
     let line;
     try {
       const bytes = await bounded(request, limits.body);
@@ -245,24 +252,68 @@ const canVoice = env => env.BOSS_TTS_ENABLED === '1' && env.LIVE_ENABLED === '1'
   !!env.CARTESIA_API_KEY.trim();
 const limitStatus = response => [400, 404, 409, 429].includes(response.status) ? response.status : 503;
 
-async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip, talk) {
+async function englishClip(env, ctx, transport, headers, error, review, cue, revision, line, echo) {
+  if (line.revision !== revision || line.actor !== echo.boss || line.speech !== echo.text) return error(403);
+  const key = await sha('boss-wave-en-v1\n' + JSON.stringify([revision,echo.boss,echo.text]));
+  const saved = await env.VOICE_KV.get(key,'arrayBuffer');
+  let clip = saved && parseWav(new Uint8Array(saved));
+  const playable = v => !!v && v.pcm.byteLength<=192000 && pcm(v.pcm);
+  const hit = playable(clip);
+  if (!hit) {
+    if (Date.now()>=line.deadline) return error(504);
+    const gate = await authorize(env,{op:'charge',characters:echo.text.length});
+    if (gate!==204) return error(gate);
+    // Use the server's approved values, even though the body was checked above.
+    clip = await synthesize(env,{boss:line.actor,text:line.speech},transport,
+      Math.min(2100,line.deadline-Date.now()),review?.meta);
+    if (clip.status!==200 || !playable(clip)) {
+      review?.failure('synthesis');
+      return error(clip.status===200 ? 502 : clip.status);
+    }
+    ctx.waitUntil(Promise.resolve().then(()=>env.VOICE_KV.put(
+      key,clip.wav.slice().buffer,{expirationTtl:30*86400})).catch(()=>{}));
+  }
+  if (Date.now()>=line.deadline) return error(504);
+  // Match the Korean subtitle and actual audio samples. Do not hash the container.
+  review?.clip(cue,line,model,hit,clip.pcm);
+  headers.set('Content-Type','audio/wav');
+  headers.set('X-RS-Revision',revision);
+  headers.set('X-RS-Cache',hit?'hit':'miss');
+  return new Response(clip.wav,{status:200,headers});
+}
+
+async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip, talk, english) {
   const start = Date.now();
   const review = (talk || wantsClip) && reviewFor(env,request,ctx,transport) || null;
   const revision = request.headers.get('X-RS-Revision');
   const installation = await sha('install\n' + device);
+  const scope = english ? JSON.stringify([request.headers.get('X-RS-Build'),
+    request.headers.get('X-RS-Platform')]) : undefined;
   if (wantsClip) {
     const cue = request.headers.get('X-RS-Cue');
-    if (!canVoice(env) || !/^[a-f0-9]{32}$/.test(cue || '') || (request.body !== null &&
-        (await bounded(request, 1))?.byteLength !== 0)) return error(400);
-    const profile = await configure(env.VOICE_PROFILE);
-    if (!profile || revision !== profile.revision) return error(403);
-    const claim = await callLedger(env, {op:'boss-audio', ip:await sha('ip\n' + ip), device:installation, cue});
+    if (!canVoice(env) || !/^[a-f0-9]{32}$/.test(cue || '')) return error(400);
+    let echo, profile;
+    if (english) {
+      if (!configured(env) || revision!==await voiceRevision()) return error(403);
+      try {
+        const bytes=await bounded(request,bodyLimit);
+        if (!bytes) return error(413);
+        echo=readVoice(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+      } catch { return error(400); }
+      if (!echo) return error(400);
+    } else {
+      if (request.body !== null && (await bounded(request, 1))?.byteLength !== 0) return error(400);
+      profile = await configure(env.VOICE_PROFILE);
+      if (!profile || revision !== profile.revision) return error(403);
+    }
+    const claim = await callLedger(env, {op:'boss-audio', ip:await sha('ip\n' + ip), device:installation, cue, scope});
     if (claim.status !== 200) return error(limitStatus(claim));
     const line = await claim.json();
     // Single-use tickets may survive for cleanup, but never start a fresh
     // synthesis after the original judgement's shared deadline.
     if (!Number.isSafeInteger(line.deadline) || Date.now() >= line.deadline) return error(504);
-    if (line.revision !== revision || !speakers.includes(line.actor) ||
+    if (english) return englishClip(env,ctx,transport,headers,error,review,cue,revision,line,echo);
+    if (line.speech || line.revision !== revision || !speakers.includes(line.actor) ||
         !Object.hasOwn(moods, line.emotion) || !line.text || line.text.length > 60) return error(403);
     const [emotion, factor] = moods[line.emotion];
     const original = profile.speakers[line.actor];
@@ -316,31 +367,33 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     receipt:talk ? request.headers.get('X-RS-Pledge') : null});
   if (reserve.status !== 200) return error(limitStatus(reserve));
   const session = await reserve.json();
+  const bilingual = !!(english && revision && canVoice(env) && configured(env) && revision===await voiceRevision());
   const remaining = Math.min(2250, 2350 - (Date.now() - start));
   if (remaining <= 0) return error(504);
   const controller = new AbortController();
   let timer, raw;
   try {
     raw = await Promise.race([
-      bossModel.generate(env, talk ? talkPrompt(state, session, claim) : prompt(state, session),
+      bossModel.generate(env, talk ? talkPrompt(state, session, claim, bilingual) : prompt(state, session),
         transport, bounded, controller.signal, review?.meta),
       new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, remaining); }),
     ]);
   } catch { review?.failure('model'); return error(502); }
   finally { clearTimeout(timer); }
   if (controller.signal.aborted || Date.now() - start > 2400) { review?.failure('deadline'); return error(504); }
-  const reply = talk ? talkDecision(raw, state, session.recent, claim, session.pledge) : decision(raw, state, session.recent);
+  const reply = talk ? talkDecision(raw, state, session.recent, claim, session.pledge, bilingual) : decision(raw, state, session.recent);
   if (!reply) { review?.failure(raw ? 'ruling' : 'model'); return error(502); }
   if (talk && (!session.allowed.includes(reply.action.type) ||
       (reply.action.type === 'raise_stake' && reply.action.magnitude > session.remaining))) return error(502);
   let cue;
-  if (reply.line_ko && revision && canVoice(env)) {
+  if (bilingual && reply.line_ko && reply.line_en) cue = nonce();
+  if (!english && reply.line_ko && revision && canVoice(env)) {
     const profile = await configure(env.VOICE_PROFILE);
     if (profile && profile.revision === revision) cue = nonce();
   }
   const accepted = await callLedger(env, {op:'boss-accept', device:installation, campaign, id, state, reply,
     pledge:talk ? pledgeOf(state, claim) : undefined,
-    actor:speakers[state.act - 1], cue, revision:cue ? revision : undefined});
+    actor:speakers[state.act - 1], cue, scope, revision:cue ? revision : undefined});
   if (accepted.status !== 200) return error(limitStatus(accepted));
   const result = await accepted.json();
   if (Date.now() - start > 2500) return error(504);

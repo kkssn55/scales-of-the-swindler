@@ -8,6 +8,43 @@ namespace RiggedScale.Core
     public static class BossSpeech
     {
         public const int Window = Reaction.SampleRate / 50;
+        public const int MaxPcmBytes = Reaction.SampleRate * 4 * 2;
+        public const int HeaderBytes = 44;
+        static readonly string[] Cast = { "lender", "appraiser", "captain", "zealot", "devil" };
+
+        // Echo only the approved, short spoken reply. Never send a player claim or
+        // a Korean subtitle for synthesis. The server checks both fields against the cue.
+        public static string Body(int act, string line)
+        {
+            if (act < 1 || act > Cast.Length || string.IsNullOrEmpty(line) ||
+                line.Length > 60 || line[0] == ' ' || line[line.Length-1] == ' ') return null;
+            int words = 1;
+            bool alpha = false, space = false;
+            foreach (char c in line)
+            {
+                if (c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z') alpha = true;
+                else if (!(c >= '0' && c <= '9') && " ,.!?'%-".IndexOf(c) < 0) return null;
+                if (c == ' ' && !space && ++words > 9) return null;
+                space = c == ' ';
+            }
+            return alpha ? "{\"boss\":\"" + Cast[act-1] + "\",\"text\":\"" + line + "\"}" : null;
+        }
+
+        // The proxy flattens optional RIFF chunks. Fail closed on any other layout
+        // so a WAV header, compressed bytes or a different sample rate can never play.
+        public static byte[] Pcm(byte[] wav)
+        {
+            if (wav == null || wav.Length <= HeaderBytes || wav.Length > HeaderBytes + MaxPcmBytes) return null;
+            int n = wav.Length - HeaderBytes;
+            int At32(int p) => wav[p] | wav[p+1]<<8 | wav[p+2]<<16 | wav[p+3]<<24;
+            if (At32(0) != 0x46464952 || At32(4) != wav.Length - 8 || At32(8) != 0x45564157 ||
+                At32(12) != 0x20746d66 || At32(16) != 16 || At32(20) != 0x00010001 ||
+                At32(24) != Reaction.SampleRate || At32(28) != Reaction.SampleRate*2 ||
+                At32(32) != 0x00100002 || At32(36) != 0x61746164 || At32(40) != n) return null;
+            var pcm = new byte[n];
+            Buffer.BlockCopy(wav, HeaderBytes, pcm, 0, n);
+            return Reaction.ValidPcm(pcm) ? pcm : null;
+        }
 
         public static float[] Measure(float[] samples)
         {

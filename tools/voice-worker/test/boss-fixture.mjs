@@ -14,6 +14,7 @@ export const example = {
 export const response = (type='raise_stake', magnitude=1, line_ko='빚이 640골드군. 판돈을 올리지.') =>
   ({line_ko, emotion:'threatening', action:{type, magnitude}, reason_tag:'debt'});
 export const fixtureBindings = {
+  BOSS_ENGLISH_ONLY: '0', // Explicitly test the legacy protocol.
   BOSS_ENABLED:'1', BOSS_CREDITS_ONLY:'1', BOSS_DAILY_CALLS:'100', BOSS_MONTHLY_CALLS:'1000',
   BOSS_MONTHLY_MICRO_USD:'3000000', BOSS_MODEL:'gemini-2.5-flash-lite',
   GEMINI_API_KEY:'no-network', MONTHLY_CHARACTERS:'1000000',

@@ -56,6 +56,7 @@ function setup(test, extra = {}) {
   const kv = new Map();
   const sqlStore = storage(test);
   const env = {
+    BOSS_ENGLISH_ONLY: '0', // Explicitly test the legacy protocol.
     LIVE_ENABLED: '1', OVERAGE_DISABLED: '1', MONTHLY_CHARACTERS: '1000000',
     ALLOWED_BUILDS: 'test-ko', ALLOWED_PLATFORMS: 'linux,webgl',
     ALLOWED_ORIGINS: 'https://game.invalid', VOICE_PROFILE: profile,

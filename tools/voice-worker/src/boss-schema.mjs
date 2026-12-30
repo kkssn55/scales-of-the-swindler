@@ -164,9 +164,10 @@ export function safeLine(line, state, recent = []) {
 
 // A bad document invalidates both fields. Only an unsafe or ungrounded sentence can be
 // separated from an otherwise legal decision. Empty text requires the dedicated fallback flag.
-export function decision(raw, state, recent = []) {
+export function decision(raw, state, recent = [], bilingual = false) {
   const o = parse(raw, ['action']);
-  if (!exact(o, outputSchema.required) || !exact(o.action, outputSchema.properties.action.required) ||
+  const fields = bilingual && o && Object.hasOwn(o,'line_en') ? [...outputSchema.required,'line_en'] : outputSchema.required;
+  if (!exact(o, fields) || !exact(o.action, outputSchema.properties.action.required) ||
       !emotions.includes(o.emotion) || !reasons.includes(o.reason_tag) ||
       !actions.includes(o.action.type) || !Number.isSafeInteger(o.action.magnitude) ||
       typeof o.line_ko !== 'string' || !o.line_ko.trim() || [...o.line_ko].length > 60 ||
@@ -180,5 +181,7 @@ export function decision(raw, state, recent = []) {
   magnitude = type === 'none' ? 0 : Math.min(magnitude, stake ? 2 : 1);
   const changed = type !== o.action.type || magnitude !== o.action.magnitude;
   const line = !changed && !contradicts(o.line_ko, type) && safeLine(o.line_ko, state, recent) ? o.line_ko.trim() : '';
-  return {line_ko:line, emotion:o.emotion, action:{type, magnitude}, reason_tag:o.reason_tag};
+  // A missing English rendering may not erase a valid ruling or its Korean subtitle.
+  const speech = bilingual && line && typeof o.line_en === 'string' ? {line_en:o.line_en} : {};
+  return {line_ko:line, ...speech, emotion:o.emotion, action:{type, magnitude}, reason_tag:o.reason_tag};
 }

@@ -70,21 +70,28 @@ namespace RiggedScale.EditorTools
             if (!contest && (File.Exists(TalkProfile) || File.Exists(Profile)))
                 throw new BuildFailedException("Real-time profiles belong only in the COM:ON build.");
             if (contest && required && !File.Exists(TalkProfile))
-                throw new BuildFailedException("A COM:ON jury build requires BossTalk.json and the approved voice pack.");
+                throw new BuildFailedException("A COM:ON jury build requires the English BossTalk.json profile.");
             if (File.Exists(TalkProfile))
             {
                 if (new FileInfo(TalkProfile).Length > 1024 || File.Exists(Profile))
                     throw new BuildFailedException("Use only the public BossTalk.json profile for contest dialogue.");
                 string text = File.ReadAllText(TalkProfile);
                 var config = JsonUtility.FromJson<BossTalkConfig>(text);
-                if (config == null || !config.Matches(text))
-                    throw new BuildFailedException("Unexpected or private fields in BossTalk.json.");
+                if (config == null || !config.Matches(text) || !config.English)
+                    throw new BuildFailedException("Invalid or outdated English BossTalk.json. Regenerate the public profile.");
                 if (required && !config.HasDeploymentAddress())
                     throw new BuildFailedException("The COM:ON jury build cannot use a local or example address.");
             }
             if (Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
                 File.Exists("Assets/StreamingAssets/BossLive.json") || File.Exists("Assets/StreamingAssets/BossTalk.json"))
                 throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
+            if (contest)
+            {
+                if (Directory.Exists(Pack) || File.Exists(Profile))
+                    throw new BuildFailedException("Remove the Korean voice pack and VoiceLive.json for the English contest build.");
+                Debug.Log("COM:ON uses Korean subtitles and English boss replies only.");
+                return;
+            }
             if (!Directory.Exists(Pack) && !required && !File.Exists(Profile))
             {
                 Debug.Log("Voice build check: no recordings installed. Korean subtitles remain available.");
@@ -112,12 +119,7 @@ namespace RiggedScale.EditorTools
                 Directory.GetFiles(Pack, "*.ogg", SearchOption.AllDirectories).Length != pack.count)
                 throw new BuildFailedException("Missing, test-only or stale Korean voice pack.");
             if (File.Exists(TalkProfile))
-            {
-                string text = File.ReadAllText(TalkProfile);
-                var talk = JsonUtility.FromJson<BossTalkConfig>(text);
-                if (talk == null || !talk.Matches(text) || !talk.MatchesCast(pack.cast))
-                    throw new BuildFailedException("Recreate BossTalk.json from the same approved cast as the installed recordings.");
-            }
+                throw new BuildFailedException("Do not mix a Korean pack with the English COM:ON profile.");
             if (File.Exists(Profile))
             {
                 if (new FileInfo(Profile).Length > 2048)

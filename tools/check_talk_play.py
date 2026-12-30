@@ -5,6 +5,7 @@ import re
 import sys
 from pathlib import Path
 
+ENGLISH_REVISION = 'c4239eb2502dc1a1b622782d8ca1fc7a53cdf5878701e351ac4b7313251609fc'
 BOSSES = ('loan_shark', 'blind_appraiser', 'smuggler_captain', 'cultist', 'demon')
 TAG = r'(?:none|ice|magnet|living|hollow|conceal)'
 MOOD = r'(?:calm|mocking|threatening|furious|pleased|suspicious|capped)'
@@ -33,12 +34,20 @@ def valid_action(deal, kind, size, tag):
 def verify(lines, require_audio=False, require_terms=False, review=False):
     """A review log still needs a real recording and human listening for provider attribution."""
     edition = pack = current = None
+    english = False
+    pack_count = speech_count = 0
     receipts, turns, matched = {}, {}, []
     frame = n = 0
     for n, raw in enumerate(lines, 1):
         line = raw.rstrip('\r\n')
         if line.startswith('VOICE|pack|'):
-            pack = 'navi' if re.fullmatch(r'VOICE\|pack\|navi\|resources\|[a-f0-9]{64}', line) else 'other'
+            pack_count += 1
+            m = re.fullmatch(r'VOICE\|pack\|(navi|subtitles)\|resources\|[a-f0-9]{64}', line)
+            pack = m[1] if m else 'other'
+            continue
+        if line.startswith('VOICE|speech|'):
+            speech_count += 1
+            english = line == 'VOICE|speech|en|' + ENGLISH_REVISION
             continue
         if not line.startswith(('TALK|', 'TALK-RUN|', 'TALK-RECEIPT|')):
             continue
@@ -140,9 +149,10 @@ def verify(lines, require_audio=False, require_terms=False, review=False):
     if require_terms or review:
         require(matched, n, 'no changed offer traced to the next receipt')
     if review:
-        require(edition=='contest' and pack=='navi', n, 'requires a contest build with embedded Navi pack')
+        require(edition=='contest' and pack_count == speech_count == 1 and pack=='subtitles' and english,
+                n, 'requires a contest build with Korean captions and the current English speech profile')
         require(any(d-1 in played for d in matched), n, 'require caption, playback and receipt in the same exchange')
-    return dict(edition=edition, embeddedNavi=pack=='navi', playedDeals=played, changedReceipts=matched,
+    return dict(edition=edition, embeddedNavi=pack=='navi', englishProfile=english, playedDeals=played, changedReceipts=matched,
                 exchanges=list(turns.values()), receipts=list(receipts.values()))
 
 
@@ -151,7 +161,7 @@ def main():
     p.add_argument('log', type=Path)
     p.add_argument('--audio', action='store_true', help='Require an advanced playhead and a drawn caption')
     p.add_argument('--terms', action='store_true', help='Require one changed offer and matching next receipt')
-    p.add_argument('--review', action='store_true', help='Also require a contest build and embedded pack marker')
+    p.add_argument('--review', action='store_true', help='Require a contest build with the English speech profile')
     args = p.parse_args()
     try:
         with args.log.open(encoding='utf-8-sig',errors='replace') as f:

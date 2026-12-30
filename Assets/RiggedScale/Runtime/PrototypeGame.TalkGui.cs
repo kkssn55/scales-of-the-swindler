@@ -361,10 +361,10 @@ namespace RiggedScale
             Flood(Slip(0,3,3,19),accent);
             Flood(Slip(SlipW-3,3,3,19),accent);
             Flood(Slip(24,56,486,1),RuleInk);
-            string mode = Rehearsing ? "기기 내 연습  ·  자막" : failed ? Speaking ? "내장 판정 음성" : "기본 판정 자막" :
-                talkAudio ? "음성 연결 중" :
-                playedTalk && Speaking ? "보스 발화 중" : playedTalk ? "음성 재생 완료" :
-                ready ? "자막" : "컴온  ·  음성 담판";
+            string mode = Rehearsing ? "기기 내 연습  ·  자막" : failed ? "기본 판정 자막" :
+                talkAudio ? "영어 음성 연결 중" :
+                playedTalk && Speaking ? "영어 발화 중" : playedTalk ? "영어 재생 완료" :
+                ready ? "한국어 자막" : "컴온  ·  영어 음성";
             PrintTalk(Slip(24,10,274,40),"제" + state.Act + "막    /    거래 " + state.DealIndex + "    /    담판",18,BrassInk);
             PrintTalk(Slip(293,11,217,38),mode,16,QuietInk,TextAnchor.MiddleRight);
             if (playedTalk && Speaking && !view.reduceMotion && talkScale >= .63f && e.type == EventType.Repaint)
@@ -412,7 +412,7 @@ namespace RiggedScale
                         PrintTalk(Slip(43,291,434,34),"여기에 내 변명을 입력…",17,QuietInk);
                 }
                 string disclosure = Rehearsing ? "기기 안에서 정해진 규칙으로만 응수합니다. 전송 없음" :
-                    "입력과 장부는 Gemini에, 보스 답은 Cartesia에 전송";
+                    "입력·장부는 Gemini에, 영어 답은 Cartesia에 전송";
                 PrintTalk(Slip(24,374,430,28),disclosure,14,QuietInk);
                 PrintTalk(Slip(454,374,56,28),draft.Length+"/64",14,QuietInk,TextAnchor.MiddleRight);
                 PrintTalk(Slip(24,398,486,27),Rehearsing ? "한 거래에 한 번  ·  말을 고르는 동안 시간은 멈춥니다." :
