@@ -49,8 +49,8 @@ namespace RiggedScale
             BossSpeech.At(talkLevels, dialogueSource.timeSamples) : 0f;
 #endif
         double talkStart, talkOpened, talkAnswered;
-        string draft = "", talkError, talkQuote;
-        bool draftPledge;
+        string draft = "", talkError, talkQuote, draftTip;
+        bool draftRisk;
 
         // IMGUI calls the panel several times per frame. Parse a preview only
         // on edits, and always check again against the frozen ledger on send.
@@ -58,7 +58,7 @@ namespace RiggedScale
         {
             draft = value;
             talkError = null;
-            draftPledge = value.Length > 0 && BossPledge.From(talk.Snapshot,value).Tag != ItemTag.None;
+            draftTip = talk.Coaching(value,out draftRisk);
         }
         bool talkFocus, talkIme;
         IMECompositionMode previousIme;
@@ -246,7 +246,7 @@ namespace RiggedScale
             BossLog("sent");
             PlayFx(FxSound.Tick);
 #if RIGGEDSCALE_COMON_REHEARSAL
-            TakeAnswer(BossRehearsal.Answer(talk.Snapshot, claim, talk.Proof));
+            TakeAnswer(BossRehearsal.Answer(talk.Snapshot, claim, talk.Proof,talk.Outlook));
 #else
             try
             {
@@ -303,7 +303,8 @@ namespace RiggedScale
             talkAnswered = VoiceNow;
             talkReceipt = new TalkReceipt(rc,talk);
             var terms = rc.NextTerms;
-            if (terms.Changed) PlayFx(terms.Action.Kind == BossActionKind.RaiseStake ? FxSound.Coin : FxSound.Snap);
+            if (terms.Action.Kind != BossActionKind.None)
+                PlayFx(terms.Action.Kind == BossActionKind.RaiseStake ? FxSound.Coin : FxSound.Snap);
             BossLog("accepted|" + terms.Action.Type + "|" + terms.Action.Magnitude + "|" +
                 BossVocabulary.Tag(terms.WatchedTag) + "|" + (talk.Capped ? "capped" : talk.Mood) +
                 "|nextG=" + rc.NextPromisedGold + "|pledge=" + BossVocabulary.Tag(talk.Promised));

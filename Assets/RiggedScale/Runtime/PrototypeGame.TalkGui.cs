@@ -362,15 +362,8 @@ namespace RiggedScale
                 state.Suspicion >= 60 ? RiskInk : BrassInk,TextAnchor.MiddleRight);
             if (writing)
             {
-                string advice = talk.Proof == PledgeProof.Broken ? "약속을 어긴 사정을 둘러대 봐. 이번엔 판돈을 못 올려." :
-                    talk.Proof == PledgeProof.Kept ? state.DealIndex <= 2 ? "약속은 지켰다. 세 번째 거래 뒤엔 판돈도 걸 수 있다." :
-                    "약속을 지켰다. 판돈을 올려 달라고 해 봐." :
-                    BossPledge.Offerable(state) ? "핑계를 대거나 약속해 봐.  “" + BossPledge.Example(state) + "”" :
-                    state.DealIndex <= 2 ? "첫 두 거래는 연습이다. 갚을 돈이 없어도 둘러대 봐." :
-                    state.DominantTag != ItemTag.None ? "흔적은 남았다. 그럴듯한 핑계로 판돈을 더 걸어 봐." :
-                    "허세로 판돈을 올리거나, 시간을 더 달라고 해 봐.";
-                if (draftPledge) advice = "서약   ·   다음 판정 때 확인합니다. 어기면 판돈을 못 올립니다.";
-                PrintTalk(Slip(24,246,486,35),talkError ?? advice,16,talkError == null ? QuietInk : RiskInk);
+                PrintTalk(Slip(24,246,486,35),talkError ?? draftTip,16,
+                    talkError != null || draftRisk ? RiskInk : QuietInk);
                 Inset(Slip(24,286,486,86),talkError == null ? BrassInk : RiskInk,new Color32(18,11,10,255));
                 if (native == 0)
                 {

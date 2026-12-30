@@ -13,6 +13,13 @@ namespace RiggedScale.Core
         public int PromisedGold => Terms.Reward(Round);
         public int NextPromisedGold => NextTerms.Reward(NextRound);
 
+#if RIGGEDSCALE_COMON
+        // Read from the same limits as TryOfferBossAction. Reading a prompt
+        // must never spend a raise, a timer change or the one offer itself.
+        internal BossTerms Forecast(BossState ledger, BossActionKind kind) =>
+            bossLimits.Limit(new BossAction(kind,2), ledger, Job == JobKind.Watchmaker);
+#endif
+
         // Read the next contract while shopping, including an existing watch
         // even when the next reply is missing. Activate only a copy of the caps.
         public BossTerms NextTerms

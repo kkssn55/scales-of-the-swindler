@@ -70,7 +70,8 @@ namespace RiggedScale.Core
             }
         }
 
-        public static string Answer(BossState state, string claim, PledgeProof prior = PledgeProof.None)
+        public static string Answer(BossState state, string claim, PledgeProof prior = PledgeProof.None,
+            TalkOutlook? outlook = null)
         {
             if (BossTalk.Check(claim) != TalkInput.Ready || state.Act < 1 || state.Act > 5) return null;
             int i = state.Act-1;
@@ -114,7 +115,7 @@ namespace RiggedScale.Core
                 return Say(Broken[i], "furious", "suspicion_pressure", 1);
             if (denial)
             {
-                if (state.DealsLeftAct > 0 && denied == state.DominantTag)
+                if (state.DealsLeftAct > 0 && denied == state.DominantTag && outlook?.Watch != false)
                     return Say(Called[i], "suspicious", "watch_tag", 1);
                 return Say("장부에 남았다. 의심만 더 커지는군.", "furious", "suspicion_pressure", 1);
             }
@@ -123,19 +124,28 @@ namespace RiggedScale.Core
             if (refuse || (stakes && smaller) || (time && mention)) return Say(QuestionsBack[i], "suspicious");
             if (prior == PledgeProof.Kept && !stakes)
                 return Say(Kept[i], "pleased");
-            if (state.StreakCollapse >= 2 && (s.Contains("기회") || s.Contains("살려") || s.Contains("자비")))
+            if (outlook?.Mercy != false && state.StreakCollapse >= 2 &&
+                (s.Contains("기회") || s.Contains("살려") || s.Contains("자비")))
                 return Say("바닥까지 갔구나. 이번만 눈감아 주지.", "calm", "mercy", 1);
             if (hurry || (time && smaller))
+            {
+                if (outlook?.Shorten == false) return Say("재촉해 봐야 내 시계는 안 빨라져.", "mocking");
                 return Say("그럼 손이 얼마나 빠른지 볼까.", "mocking", "shorten_countdown", 1);
+            }
             if (s.Contains("천천히") || (time && (s.Contains("줘") || s.Contains("늘") || s.Contains("더") ||
                 s.Contains("연장") || s.Contains("moretime"))))
+            {
+                if (outlook?.Extend == false) return Say("시간까지 외상으로 달라고?", "mocking");
                 return Say("여유를 주지. 대신 네 몫은 줄어들 거야.", "calm", "extend_countdown", 1);
+            }
             if (mention && smaller)
                 return Say("소심하기는. 판돈을 덜어 주지.", "mocking", "lower_stake", 1);
+            int room = outlook?.Raises ?? 2;
+            if (stakes && room == 0) return Say("이미 충분히 걸었어. 이번엔 네 차례야.", "threatening");
             if (stakes && i == 4 && seen && s.Contains("화물"))
-                return Say("화물보다 네 배짱이 비싸겠네. 더 얹어 줄게.", "pleased", "raise_stake", 2);
+                return Say("화물보다 네 배짱이 비싸겠네. 더 얹어 줄게.", "pleased", "raise_stake", room);
             if (stakes)
-                return Say(Raised[i], "pleased", "raise_stake", seen && !denial ? 2 : 1);
+                return Say(Raised[i], "pleased", "raise_stake", seen && !denial ? room : 1);
             if (seen)
                 return Say("용도가 따로 있었다고? 일단 믿어 주지.", "calm");
             return Say(QuestionsBack[i], "suspicious");

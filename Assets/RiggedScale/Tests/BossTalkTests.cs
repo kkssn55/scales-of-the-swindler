@@ -215,6 +215,94 @@ namespace RiggedScale.Core.Tests
             return talk;
         }
 
+        [Test]
+        public void TheWritingHintIsLocalAndDoesNotSpendTheOfferOrTreatAnExcuseAsADenial()
+        {
+            var rc = Third();
+            var t = new BossTalk();
+            Assert.True(t.Begin(rc));
+            var snapshot = Read(rc).ToJson();
+            Assert.AreEqual(2,t.Outlook.Raises);
+            Assert.AreEqual(110,t.Outlook.ExtraGold);
+            const string falsehood = "온도 조작은 한 번도 안 했어.";
+            StringAssert.Contains("온도 조작 1회",t.Coaching(falsehood,out bool danger));
+            Assert.True(danger);
+            StringAssert.Contains("서약",t.Coaching("다음엔 온도에 손 안 댈게.",out danger));
+            Assert.False(danger);
+            foreach (var text in new[] { "", "얼음은 한 번도 안 썼어.", falsehood + "?", Line })
+            {
+                StringAssert.Contains("+110G",t.Coaching(text,out danger));
+                Assert.False(danger);
+            }
+            Assert.AreEqual(ItemTag.None,t.DeniedTag);
+            Assert.AreEqual(ItemTag.None,t.Promised);
+            Assert.AreEqual(snapshot,Read(rc).ToJson());
+            Assert.True(t.Send(rc,4,Line,out _));
+            Assert.True(t.Receive(rc,4.1,Reply));
+            Assert.AreEqual(660,rc.NextPromisedGold);
+            t.Close();
+            Assert.Zero(t.Outlook.ExtraGold);
+            Assert.IsNull(t.Coaching(falsehood,out danger));
+        }
+
+        [Test]
+        public void PromptsRespectProtectionProfessionAndExhaustedCaps()
+        {
+            var rc = Fresh();
+            var t = new BossTalk();
+            Resolve(rc,S2.Ice);
+            Assert.True(t.Begin(rc));
+            Assert.Zero(t.Outlook.ExtraGold);
+            Assert.False(t.Outlook.Extend || t.Outlook.Shorten || t.Outlook.Watch || t.Outlook.Mercy);
+            t.Close();
+            rc = Fresh();
+            rc.SetJob(JobKind.Watchmaker);
+            rc.StartRun();
+            rc.DebugJumpToAct(1);
+            for (int i=0;i<3;i++)
+            {
+                Resolve(rc);
+                Assert.True(t.Begin(rc));
+                Assert.False(t.Outlook.Extend || t.Outlook.Shorten);
+                Assert.AreEqual(2-i,t.Outlook.Raises);
+                string tip = t.Coaching("",out _);
+                StringAssert.DoesNotContain("시간",tip);
+                if (i==2) StringAssert.Contains("한도",tip);
+                else StringAssert.Contains("+"+t.Outlook.ExtraGold+"G",tip);
+                t.Close();
+                Assert.True(rc.TryOfferBossAction(rc.DealNumber,new BossAction(BossActionKind.RaiseStake,2),out var grant));
+                Assert.AreEqual(2-i,grant.Action.Magnitude);
+                Next(rc);
+            }
+            Resolve(rc);
+            Assert.True(t.Begin(rc));
+            Assert.AreEqual(2,t.Outlook.Raises); // A new act starts with fresh stakes.
+        }
+
+#if RIGGEDSCALE_COMON_REHEARSAL
+        [Test]
+        public void PracticeDoesNotPromiseTimeOrGoldThatTheJudgeCannotGive()
+        {
+            var rc = Fresh();
+            rc.SetJob(JobKind.Watchmaker);
+            rc.StartRun();
+            rc.DebugJumpToAct(1);
+            for (int i=0;i<3;i++)
+            {
+                Resolve(rc,S2.Ice);
+                var t=Submit(rc);
+                string time=BossRehearsal.Answer(t.Snapshot,"시간 좀 더 줘.",t.Proof,t.Outlook);
+                Assert.True(BossDecision.TryRead(time,false,out var answer));
+                Assert.AreEqual(BossActionKind.None,answer.Proposal.Kind);
+                Assert.True(t.Receive(rc,4.1,BossRehearsal.Answer(t.Snapshot,Line,t.Proof,t.Outlook)));
+                Assert.AreEqual(2-i,t.Granted.Action.Magnitude);
+                Assert.False(t.Capped);
+                t.Close();
+                Next(rc);
+            }
+        }
+#endif
+
         [TestCase("raise_stake",2,120)]
         [TestCase("lower_stake",1,90)]
         [TestCase("extend_countdown",1,95)]
