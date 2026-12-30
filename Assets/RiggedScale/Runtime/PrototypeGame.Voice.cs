@@ -316,6 +316,9 @@ namespace RiggedScale
             dialogueSource.Play();
 #if RIGGEDSCALE_COMON
             if (dialogueSource.isPlaying) director.StartedVerdict(serial);
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (dialogueSource.isPlaying && talk.Visible && line == fallbackJudge) heardReply = clip;
+#endif
 #endif
             if (queuedStart >= 0) LiveLog("start-" + source, queuedStart);
             if (logVoice) Debug.Log("VOICE|play|" + Time.frameCount + "|" + rc.DealNumber + "|" + rc.State +

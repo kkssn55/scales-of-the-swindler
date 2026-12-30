@@ -11,6 +11,7 @@ namespace RiggedScale
     public sealed partial class PrototypeGame
     {
         readonly BossTalk talk = new BossTalk();
+        TalkReceipt talkReceipt;
         bool logBoss, talkUndecided, talkAudio, playedTalk;
         bool interruptedJudge;
         VoiceLine fallbackJudge;
@@ -20,6 +21,24 @@ namespace RiggedScale
         readonly TalkCampaign talkCampaign = new TalkCampaign();
         float[] talkLevels;
         bool notedPlayhead, paintedAnswer;
+        AudioClip heardReply;
+        bool repeatedReply;
+        bool CanRepeatReply => heardReply != null && dialogueSource != null && !Speaking &&
+            heardReply == dialogueSource.clip && view.voice.Gain > 0f && sound.Effective > 0f &&
+            talk.BelongsTo(rc) && (playedTalk || fallbackJudge != null);
+
+        // Only replay a sound that actually started on this slip. No second
+        // request, no new answer, and no copy of the audio goes to disk.
+        void RepeatReply()
+        {
+            if (!CanRepeatReply) return;
+            dialogueSource.Stop();
+            dialogueSource.Play();
+            if (!Speaking) return;
+            repeatedReply = true;
+            notedPlayhead = false;
+            if (playedTalk) BossLog("audio-replay");
+        }
         // The editor and the player share this modal. Only renderers already
         // caching the 3D scene use these keys. Present the caption first and
         // keep the HUD live through the clip before repainting an expensive
@@ -130,7 +149,8 @@ namespace RiggedScale
             playedTalk = talkAudio = false;
 #if !RIGGEDSCALE_COMON_REHEARSAL
             talkLevels = null;
-            notedPlayhead = paintedAnswer = false;
+            heardReply = null;
+            repeatedReply = notedPlayhead = paintedAnswer = false;
 #endif
             talkStart = talkAnswered = 0;
             talkOpened = VoiceNow;
@@ -171,7 +191,9 @@ namespace RiggedScale
             fallbackJudge = null;
 #if !RIGGEDSCALE_COMON_REHEARSAL
             talkLevels = null;
+            heardReply = null;
 #endif
+            talkReceipt = default;
             talk.Close();
             if (cam != null) cam.ResetProjectionMatrix();
             talkQuote = null;
@@ -240,6 +262,7 @@ namespace RiggedScale
             if (!talkAudio)
             {
                 talkAnswered = VoiceNow;
+                talkReceipt = new TalkReceipt(rc,talk);
                 // Reuse the judgement we already authored. A recording that the
                 // player heard before the modal must not play twice. If only TTS
                 // failed, the validated new caption and its contract stay intact.
@@ -268,6 +291,7 @@ namespace RiggedScale
                 return false;
             }
             talkAnswered = VoiceNow;
+            talkReceipt = new TalkReceipt(rc,talk);
             var terms = rc.NextTerms;
             if (terms.Changed) PlayFx(terms.Action.Kind == BossActionKind.RaiseStake ? FxSound.Coin : FxSound.Snap);
             BossLog("accepted|" + terms.Action.Type + "|" + terms.Action.Magnitude + "|" +
@@ -314,7 +338,7 @@ namespace RiggedScale
             if (logBoss && playedTalk && !notedPlayhead && Speaking && dialogueSource.timeSamples >= BossSpeech.Window)
             {
                 // Play() alone is not proof that the mixer advanced.
-                BossLog("audio-progress|" + dialogueSource.timeSamples);
+                BossLog((repeatedReply ? "audio-replay-progress|" : "audio-progress|") + dialogueSource.timeSamples);
                 notedPlayhead = true;
             }
             if (bossPost == null) return;
@@ -365,6 +389,7 @@ namespace RiggedScale
                 dialogueSource.Play();
                 playedTalk = dialogueSource.isPlaying;
                 if (!playedTalk) { ReleaseDialogue(); return false; }
+                heardReply = clip;
                 BossLog("audio-start|" + samples.Length + "|" + clip.frequency);
                 talkLevels = BossSpeech.Measure(samples);
                 return true;

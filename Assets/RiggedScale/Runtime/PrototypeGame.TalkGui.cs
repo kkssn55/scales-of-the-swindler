@@ -180,40 +180,53 @@ namespace RiggedScale
             }
         }
 
-        string ContractText()
+        void ContractSlip(bool waiting, Color accent)
         {
-            var t = rc.NextTerms;
-            var r = rc.NextRound;
-            var raw = r.requiredBars * r.payoutPerBarG;
-            string watch = t.WatchedTag != ItemTag.None ? Tactic(t.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost : "";
-            string result;
-            switch (t.Action.Kind)
+            Flood(Slip(24,326,486,99),DeskInk);
+            Flood(Slip(24,326,3,99),accent);
+            if (waiting)
             {
-                case BossActionKind.LowerStake:
-                case BossActionKind.RaiseStake:
-                    result = "판돈 " + (t.StakePercent > 100 ? "+" : "") + (t.StakePercent - 100) +
-                        "%    " + raw.ToString("N0") + "G  →  " + t.Target(r).ToString("N0") + "G"; break;
-                case BossActionKind.ShortenCountdown: result = "저울 버티기    3.0초  →  2.7초"; break;
-                case BossActionKind.ExtendCountdown: result = "저울 버티기    3.0초  →  3.3초    ·    보상 -5%"; break;
-                case BossActionKind.SuspicionPressure:
-                    result = "의심 배율    " + rc.NextBoss.suspicionMulPercent + "%  →  " +
-                        t.SuspicionPercent(rc.NextBoss.suspicionMulPercent) + "%"; break;
-                case BossActionKind.Mercy: result = "한 번의 자비    ·    의심 최대 10 감소"; break;
-                default: result = ""; break;
+                PrintTalk(Slip(40,332,454,30),"답을 기다리는 중",16,accent);
+                PrintTalk(Slip(40,362,454,57),"답이 늦으면 기존 조건을 유지합니다.",20,PaperInk);
+                return;
             }
-            if (watch.Length > 0) result = result.Length > 0 ? result + "\n" + watch : watch;
-            if (result.Length == 0) result = "원래 조건 유지";
-            if (talk.Promised != ItemTag.None)
-                result += "\n내 약속   ·   " + Tactic(talk.Promised) + " 없이 거래";
-            return result;
+            Color stamp = talk.Promised != ItemTag.None ? BrassInk :
+                talkReceipt.Difference > 0 ? JadeInk : talkReceipt.Difference < 0 ? RiskInk : QuietInk;
+            PrintTalk(Slip(40,330,194,29),"다음 거래   /   " + (talk.Snapshot.DealIndex+1),16,BrassInk);
+            PrintTalk(Slip(235,330,259,29),talkReceipt.Stamp,17,stamp,TextAnchor.MiddleRight);
+            bool detail = !string.IsNullOrEmpty(talkReceipt.Detail);
+            PrintTalk(Slip(40,358,454,detail ? 32 : 55),talkReceipt.Main,22,PaperInk);
+            if (detail)
+                PrintTalk(Slip(40,389,454,30),talkReceipt.Detail,18,talkReceipt.Warning ? RiskInk : QuietInk);
         }
 
-        static string Tactic(ItemTag tag)
+        void ReplyControls(bool waiting)
         {
-            if (tag == ItemTag.Conceal) return "은폐";
-            string family = BossPledge.Name(tag);
-            string label = ItemText.TagName(tag);
-            return family == label ? family : family + " (" + label + ")";
+            Rect advance = Slip(24,439,486,52);
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (!waiting && heardReply != null && dialogueSource != null && dialogueSource.clip == heardReply)
+            {
+                // Keep both targets stable as the playhead reaches the end.
+                advance = Slip(211,439,299,52);
+                var again = Slip(24,439,174,52);
+                if (CanRepeatReply)
+                {
+                    if (TalkButton(5,again,view.touch ? "다시 듣기" : "다시 듣기    R",false,18)) Defer(RepeatReply);
+                }
+                else
+                {
+                    Inset(again,RuleInk,NightInk);
+                    PrintTalk(again,Speaking ? repeatedReply ? "다시 듣는 중" : "듣는 중" : "음소거",
+                        17,QuietInk,TextAnchor.MiddleCenter);
+                    if (Speaking && !view.reduceMotion && Event.current.type == EventType.Repaint)
+                    {
+                        float portion = Mathf.Clamp01((float)dialogueSource.timeSamples / Mathf.Max(1,heardReply.samples));
+                        if (portion > 0) Flood(Slip(24,488,174 * portion,3),BrassInk);
+                    }
+                }
+            }
+#endif
+            if (TalkButton(3,advance,waiting ? "응답 취소" : "계속하기",!waiting)) FinishTalk();
         }
 
         bool HandleTalkGui(Event e)
@@ -285,6 +298,14 @@ namespace RiggedScale
             if (e.type == EventType.KeyDown && !ime && native < 2)
             {
                 if (e.keyCode == KeyCode.Escape) { FinishTalk(); e.Use(); return; }
+#if !RIGGEDSCALE_COMON_REHEARSAL
+                if (ready && e.keyCode == KeyCode.R && CanRepeatReply)
+                {
+                    Defer(RepeatReply);
+                    e.Use();
+                    return;
+                }
+#endif
                 if (enter)
                 {
                     if (native == 0 && !talkBusyKey && VoiceNow >= suppressReturnUntil)
@@ -308,7 +329,7 @@ namespace RiggedScale
             Flood(Slip(0,3,3,19),accent);
             Flood(Slip(SlipW-3,3,3,19),accent);
             Flood(Slip(24,56,486,1),RuleInk);
-            string mode = Rehearsing ? "기기 내 연습  ·  자막" : failed ? Speaking ? "파일 재생 중" : "기본 판정 자막" :
+            string mode = Rehearsing ? "기기 내 연습  ·  자막" : failed ? Speaking ? "내장 판정 음성" : "기본 판정 자막" :
                 talkAudio ? "음성 연결 중" :
                 playedTalk && Speaking ? "보스 발화 중" : playedTalk ? "음성 재생 완료" :
                 ready ? "자막" : "컴온  ·  음성 담판";
@@ -324,7 +345,7 @@ namespace RiggedScale
                 }
             }
             PrintTalk(Slip(24,67,300,35),rc.boss.displayName,25,accent,TextAnchor.MiddleLeft,true);
-            PrintTalk(Slip(311,68,199,33),ready ? failed ? "온라인 응답 없음" : talk.Capped ? "한도 적용" :
+            PrintTalk(Slip(311,68,199,33),ready ? failed ? "기존 계약" : talk.Capped ? "한도 적용" :
                 Attitude(talk.Mood) : waiting ? "장부 대조 중" : "심문",17,accent,TextAnchor.MiddleRight);
 
             string question = waiting ? "잠깐. 네 말과 장부를 맞춰 보지." :
@@ -348,7 +369,7 @@ namespace RiggedScale
                     state.DealIndex <= 2 ? "첫 두 거래는 연습이다. 갚을 돈이 없어도 둘러대 봐." :
                     state.DominantTag != ItemTag.None ? "흔적은 남았다. 그럴듯한 핑계로 판돈을 더 걸어 봐." :
                     "허세로 판돈을 올리거나, 시간을 더 달라고 해 봐.";
-                if (draftPledge) advice = "서약   ·   다음 거래가 끝나면 보스가 이 약속을 확인합니다.";
+                if (draftPledge) advice = "서약   ·   다음 판정 때 확인합니다. 어기면 판돈을 못 올립니다.";
                 PrintTalk(Slip(24,246,486,35),talkError ?? advice,16,talkError == null ? QuietInk : RiskInk);
                 Inset(Slip(24,286,486,86),talkError == null ? BrassInk : RiskInk,new Color32(18,11,10,255));
                 if (native == 0)
@@ -378,13 +399,8 @@ namespace RiggedScale
             else
             {
                 PrintTalk(Slip(24,250,486,65),"나    “" + talkQuote + "”",17,QuietInk,TextAnchor.MiddleLeft,false,true);
-                Flood(Slip(24,326,486,99),DeskInk);
-                Flood(Slip(24,326,3,99),accent);
-                PrintTalk(Slip(40,332,454,30),waiting ? "답을 기다리는 중" :
-                    "다음 거래   ·   " + (state.DealIndex+1) + "번째",16,accent);
-                PrintTalk(Slip(40,362,454,57),waiting ? "잠시 후 자동으로 기존 조건을 유지합니다." :
-                    ContractText(),22,PaperInk,TextAnchor.MiddleLeft,false,true);
-                if (TalkButton(3,Slip(24,439,486,52),waiting ? "응답 취소" : "계속하기",!waiting)) FinishTalk();
+                ContractSlip(waiting,accent);
+                ReplyControls(waiting);
 #if !RIGGEDSCALE_COMON_REHEARSAL
                 if (ready && !paintedAnswer && e.type == EventType.Repaint)
                 {

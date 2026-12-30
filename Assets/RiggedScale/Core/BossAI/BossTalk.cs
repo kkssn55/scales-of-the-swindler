@@ -72,6 +72,59 @@ namespace RiggedScale.Core
     public enum TalkPhase : byte { Closed, Writing, Sent, Answered, Unavailable }
     public enum TalkInput : byte { Ready, Short, Long, Characters, Contact }
 
+    // One fixed header and two independently measured lines, even when a
+    // previous watch, a new offer and a new promise are all active together.
+    // The broker's numbers come from the judge, never from generated prose.
+    public readonly struct TalkReceipt
+    {
+        public readonly string Stamp, Main, Detail;
+        public readonly int Difference;
+        public readonly bool Warning;
+        static string Gold(int amount) => amount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + "G";
+        static string Family(ItemTag tag)
+        {
+            var name = BossPledge.Name(tag);
+            var item = ItemText.TagName(tag);
+            return name == item ? name : name + " (" + item + ")";
+        }
+
+        public TalkReceipt(RunController rc, BossTalk turn)
+        {
+            var terms = rc.NextTerms;
+            var round = rc.NextRound;
+            var raw = round.requiredBars * round.payoutPerBarG;
+            int reward = terms.Reward(round);
+            Difference = reward - raw;
+            var promise = turn.Promised;
+            bool watch = terms.WatchedTag != ItemTag.None;
+            Warning = watch;
+            Stamp = promise != ItemTag.None ? "서약  ·  " + BossPledge.Name(promise) + " 금지" :
+                Difference != 0 ? "기본 보상  " + (Difference > 0 ? "+" : "") + Gold(Difference) :
+                "기본 보상  " + Gold(reward);
+            Detail = watch ? Family(terms.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost + "%p" :
+                promise != ItemTag.None ? "다음 판정 때 장부와 대조합니다." : "";
+            switch (terms.Action.Kind)
+            {
+                case BossActionKind.LowerStake:
+                case BossActionKind.RaiseStake:
+                    Main = "판돈 " + (Difference > 0 ? "+" : "") + (terms.StakePercent - 100) +
+                        "%    " + Gold(raw) + "  →  " + Gold(reward); break;
+                case BossActionKind.ShortenCountdown: Main = "저울 버티기    3.0초  →  2.7초"; break;
+                case BossActionKind.ExtendCountdown: Main = "저울 버티기    3.0초  →  3.3초    ·    보상 -5%"; break;
+                case BossActionKind.SuspicionPressure:
+                    int initial = rc.NextBoss.suspicionMulPercent;
+                    Main = "의심 배율    " + initial + "%  →  " + terms.SuspicionPercent(initial) + "%"; break;
+                case BossActionKind.Mercy: Main = "한 번의 자비    ·    의심 최대 10 감소"; break;
+                default:
+                    Main = watch ? (terms.Action.Kind == BossActionKind.WatchTag ? "이번 막이 끝날 때까지 감시" : "기존 감시 유지") :
+                        promise != ItemTag.None ? Family(promise) + " 없이 거래" :
+                        turn.Phase == TalkPhase.Answered && turn.Snapshot.DealIndex <= 2 ?
+                            "첫 두 번은 조건 고정   ·   거래 3부터 협상" : "기존 계약 유지";
+                    break;
+            }
+        }
+    }
+
     /// <summary>One optional, explicit player turn per settled campaign deal. Never save a
     /// claim, append it to telemetry, or include it in the voice transport. The state machine
     /// holds a committed snapshot and the accepted response only.</summary>

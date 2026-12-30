@@ -215,6 +215,72 @@ namespace RiggedScale.Core.Tests
             return talk;
         }
 
+        [TestCase("raise_stake",2,120)]
+        [TestCase("lower_stake",1,90)]
+        [TestCase("extend_countdown",1,95)]
+        [TestCase("shorten_countdown",1,100)]
+        [TestCase("suspicion_pressure",1,100)]
+        [TestCase("watch_tag",1,100)]
+        public void SlipIsTheNextJudgesContractNotTheGeneratedLine(string kind,int size,int percent)
+        {
+            var rc = Third();
+            var turn = Submit(rc);
+            var json = Reply.Replace("raise_stake",kind).Replace("magnitude\":2","magnitude\":"+size);
+            Assert.True(turn.Receive(rc,4.15,json));
+            var slip = new TalkReceipt(rc,turn);
+            int promised = rc.NextPromisedGold;
+            int raw = rc.NextRound.requiredBars * rc.NextRound.payoutPerBarG;
+            Assert.AreEqual(Money.CeilPercent(raw,percent),promised);
+            Assert.AreEqual(promised-raw,slip.Difference);
+            Assert.AreEqual(kind=="watch_tag",slip.Warning);
+            Assert.That(slip.Main, Does.Not.Contain("좋아"));
+            if (percent > 100) StringAssert.Contains("+"+(promised-raw)+"G",slip.Stamp);
+            if (percent < 100) StringAssert.Contains((promised-raw)+"G",slip.Stamp);
+            if (kind=="watch_tag") StringAssert.Contains("의심 +10%p",slip.Detail);
+            if (kind=="shorten_countdown") StringAssert.Contains("2.7초",slip.Main);
+            if (kind=="extend_countdown") StringAssert.Contains("3.3초",slip.Main);
+            turn.Close();
+            Next(rc);
+            Assert.AreEqual(promised,rc.PromisedGold);
+            Assert.AreEqual(kind,rc.Terms.Action.Type);
+        }
+
+        [Test]
+        public void RepeatedWatchAndPledgeDoNotCrowdTheMoneyOffTheSlip()
+        {
+            var rc = Fresh();
+            for (int i=0;i<4;i++) { Resolve(rc); Next(rc); }
+            Resolve(rc,S2.Ice);
+            Assert.True(rc.TryOfferBossAction(5,new BossAction(BossActionKind.WatchTag,1),out _));
+            Next(rc);
+            Resolve(rc);
+            var turn = Submit(rc,"다음엔 온도에 손 안 댈게.");
+            Assert.True(turn.Receive(rc,4.2,Reply));
+            var slip = new TalkReceipt(rc,turn);
+            StringAssert.Contains("온도 조작 금지",slip.Stamp);
+            StringAssert.Contains("+20%",slip.Main);
+            StringAssert.Contains("의심 +10%p",slip.Detail);
+            foreach (var row in new[] {slip.Stamp,slip.Main,slip.Detail})
+                StringAssert.DoesNotContain("\n",row);
+        }
+
+        [Test]
+        public void AnUnansweredOrCappedOathNeverPrintsAsBinding()
+        {
+            foreach (bool failed in new[] {false,true})
+            {
+                var rc = Fresh();
+                Resolve(rc,S2.Ice);
+                var turn = Submit(rc,"다음엔 온도에 손 안 댈게.");
+                if (failed) turn.Fail();
+                else { Assert.True(turn.Receive(rc,4.2,Reply)); Assert.True(turn.Capped); }
+                var slip = new TalkReceipt(rc,turn);
+                StringAssert.DoesNotContain("서약",slip.Stamp);
+                Assert.Zero(slip.Difference);
+                Assert.IsEmpty(slip.Detail);
+            }
+        }
+
         [Test]
         public void OnlyPublicSettingsAndAnExactBossPathCanActivateContestTalk()
         {

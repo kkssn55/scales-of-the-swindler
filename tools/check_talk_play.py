@@ -110,9 +110,16 @@ def verify(lines, require_audio=False, require_terms=False, review=False):
                     n, 'invalid audio start')
             t.update(startMs=ms, samples=int(sound[1]))
         elif play := re.fullmatch(r'audio-progress\|(\d+)', what):
-            require('startMs' in t and 'playhead' not in t and 0<int(play[1])<=t['samples'],
+            require('startMs' in t and 'playhead' not in t and 'replays' not in t and 480<=int(play[1])<=t['samples'],
                     n, 'no valid playhead advance')
             t['playhead'] = int(play[1])
+        elif what == 'audio-replay':
+            require('startMs' in t and 'drawnMs' in t, n, 'no reply to replay')
+            t.setdefault('replays',[]).append(dict(startMs=ms))
+        elif replay := re.fullmatch(r'audio-replay-progress\|(\d+)', what):
+            require('replays' in t and 'playhead' not in t['replays'][-1] and 480<=int(replay[1])<=t['samples'],
+                    n, 'no valid replay advance')
+            t['replays'][-1]['playhead'] = int(replay[1])
         elif what == 'audio-unavailable':
             require(t['state']=='Answered' and 'startMs' not in t and 'audioMiss' not in t,
                     n, 'inconsistent audio fallback')

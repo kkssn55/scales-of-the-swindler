@@ -64,6 +64,19 @@ class TalkProof(unittest.TestCase):
         self.assertEqual(verify(watch.splitlines())['receipts'][1]['watchGained'],10)
         self.invalid(watch.replace('watch=10','watch=20'))
 
+    def test_an_optional_replay_is_never_counted_as_a_new_or_on_time_reply(self):
+        repeat = 'TALK|180|19|audio-replay|3126\nTALK|182|19|audio-replay-progress|701|3158\n'
+        recorded = PAID.replace('TALK|208',repeat+'TALK|208')
+        turn = verify(recorded.splitlines(),require_audio=True)['exchanges'][0]
+        self.assertEqual((turn['startMs'],turn['playhead']),(448,1000))
+        self.assertEqual(turn['replays'],[dict(startMs=3126,playhead=701)])
+        only_replay = recorded.replace('TALK|162|19|audio-progress|1000|513\n','')
+        self.invalid(only_replay,require_audio=True)
+        self.invalid(only_replay.replace('audio-replay-progress','audio-progress'))
+        self.invalid(recorded.replace('TALK|180|19|audio-replay|3126\n',''))
+        self.invalid(recorded.replace('TALK|161|19|audio-start|24000|24000|448\n',''))
+        self.invalid(recorded.replace('audio-progress|1000','audio-progress|479'))
+
     def test_decline_and_failure(self):
         t = verify(OFFLINE.splitlines())['exchanges'][0]
         self.assertEqual(t['state'],'Unavailable')
