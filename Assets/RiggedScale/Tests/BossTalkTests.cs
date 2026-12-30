@@ -475,6 +475,58 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
+        public void AnOutageCanPauseAutomaticQuestionsButNeverBlocksAManualRecovery()
+        {
+            var rc = Fresh();
+            var t = new BossTalk();
+            Resolve(rc);
+            Assert.True(t.Begin(rc));
+            Assert.False(t.ToggleInvites());
+            Assert.True(t.Send(rc,1,Line,out _));
+            Assert.False(t.ToggleInvites());
+            t.Fail();
+            Assert.False(t.ManualOnly);
+            Assert.True(t.ToggleInvites());
+            Assert.True(t.ManualOnly);
+            Assert.True(t.ToggleInvites());
+            Assert.False(t.ManualOnly);
+            Assert.True(t.ToggleInvites());
+            Assert.False(rc.NextTerms.Changed);
+            t.Close();
+            Assert.False(t.ToggleInvites());
+            Next(rc);
+            Resolve(rc);
+            Next(rc);
+            Resolve(rc,S2.Ice);
+            S2.TickUntil(rc,()=>rc.SinceVerdict >= BossTalk.ReadVerdictSec);
+            Assert.True(new BossTalk().Invite(rc));
+            Assert.False(t.Invite(rc));
+            Assert.True(t.Eligible(rc));
+            Assert.True(t.Begin(rc));
+            Assert.True(t.Send(rc,4,Line,out _));
+            Assert.True(t.Receive(rc,5,Reply));
+            Assert.False(t.ManualOnly);
+            Assert.False(t.ToggleInvites());
+            Assert.True(rc.NextTerms.Changed);
+        }
+
+        [Test]
+        public void PausingQuestionsNeverFollowsThePlayerToANewRun()
+        {
+            var rc = Third();
+            var t = Submit(rc);
+            t.Fail();
+            Assert.True(t.ToggleInvites());
+            t.Close();
+            var replay = Fresh();
+            Resolve(replay);
+            S2.TickUntil(replay,()=>replay.SinceVerdict >= BossTalk.ReadVerdictSec);
+            Assert.True(t.Invite(replay));
+            Assert.True(t.Begin(replay));
+            Assert.False(t.ManualOnly);
+        }
+
+        [Test]
         public void SilentDismissalAndExpiredSendKeepOriginalTermsAndConsumeTheOpportunity()
         {
             var rc=Third();

@@ -171,6 +171,17 @@ namespace RiggedScale.Core
         int opened;
         public TalkPhase Phase { get; private set; }
         public bool Visible => Phase != TalkPhase.Closed;
+        // A failed conversation can be put on hold without revoking consent
+        // or making the next manual conversation ineligible. Never persist it.
+        public bool ManualOnly { get; private set; }
+        public bool CanPauseInvites => Phase == TalkPhase.Unavailable && Snapshot.DealIndex < 19;
+
+        public bool ToggleInvites()
+        {
+            if (!CanPauseInvites) return false;
+            ManualOnly = !ManualOnly;
+            return true;
+        }
         public BossState Snapshot { get; private set; }
         public string Caption { get; private set; }
         public string Mood { get; private set; }
@@ -229,7 +240,7 @@ namespace RiggedScale.Core
         // each act's last deal. All other exchanges are player-initiated.
         static PledgeProof Verify(RunController rc, BossState state) => rc.Pledge.Check(state);
 
-        public bool Invite(RunController rc) => Eligible(rc) &&
+        public bool Invite(RunController rc) => Eligible(rc) && (!ManualOnly || !ReferenceEquals(rc,owner)) &&
             (rc.DealNumber == 1 || rc.DealNumber % 4 == 3 ||
                 (rc.TryGetBossState(out var state) && Verify(rc,state) != PledgeProof.None)) &&
             (rc.SinceVerdict >= ReadVerdictSec || rc.State != DealState.CollapseJudge);
@@ -237,6 +248,7 @@ namespace RiggedScale.Core
         public bool Begin(RunController rc)
         {
             if (!Eligible(rc) || !rc.TryGetBossState(out var state)) return false;
+            if (!ReferenceEquals(rc,owner)) ManualOnly = false;
             Proof = Verify(rc,state);
             Outlook = new TalkOutlook(rc,state,Proof);
             PriorTag = Proof == PledgeProof.None ? ItemTag.None : rc.Pledge.Tag;
@@ -329,6 +341,9 @@ namespace RiggedScale.Core
             Capped = line == null;
             if (!Capped) rc.Pledge = proposed;
             Mood = Capped ? null : reply.Mood;
+            // A valid manual answer restores normal invitations, including
+            // the follow-up on a promise made in this conversation.
+            ManualOnly = false;
             Phase = TalkPhase.Answered;
             return true;
         }

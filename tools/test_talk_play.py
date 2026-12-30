@@ -26,6 +26,13 @@ class TalkProof(unittest.TestCase):
         with self.assertRaises(ValueError):
             verify(text.splitlines(), **flags)
 
+    def test_allow_pausing_invitations_only_when_the_boss_did_not_answer(self):
+        event = 'TALK|157|1|questions-manual|3139'
+        paused = OFFLINE.replace('TALK|167', event+'\nTALK|167')
+        self.assertTrue(verify(paused.splitlines())['exchanges'][0]['manualOnly'])
+        self.invalid(paused.replace('|unavailable|2520','|questions-auto|2520'))
+        self.invalid(PAID.replace('audio-progress|1000','questions-manual'))
+
     def test_credit(self):
         report = verify(PAID.splitlines(), True, True)
         self.assertEqual(report['playedDeals'],[19])

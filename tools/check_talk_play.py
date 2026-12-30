@@ -100,6 +100,10 @@ def verify(lines, require_audio=False, require_terms=False, review=False):
         elif what == 'unavailable':
             require(t['state']=='Sent', n, 'late failure cannot roll back a contract')
             t['state'] = 'Unavailable'
+        elif what in ('questions-manual','questions-auto'):
+            require(t['state']=='Unavailable' and d<19 and edition!='practice',
+                    n, 'can only defer future invitations after a missed answer')
+            t['manualOnly'] = what=='questions-manual'
         elif what in ('caption-drawn','fallback-drawn'):
             require(t['state']==('Answered' if what=='caption-drawn' else 'Unavailable') and 'drawnMs' not in t,
                     n, 'invalid first repaint')

@@ -278,6 +278,26 @@ namespace RiggedScale
             Defer(StopBoss);
         }
 
+#if !RIGGEDSCALE_COMON_REHEARSAL
+        bool questionHeld;
+
+        void ToggleQuestions()
+        {
+            if (talk.ToggleInvites()) BossLog(talk.ManualOnly ? "questions-manual" : "questions-auto");
+        }
+
+        void FailedQuestions()
+        {
+            // Use the quote row so the continue and replay buttons never move.
+            string action = talk.ManualOnly ? "자동 질문 켜기" : "자동 질문 끄기";
+            if (TalkButton(6,Slip(24,256,200,53),view.touch ? action : action + "   Q",false,17))
+                ToggleQuestions();
+            PrintTalk(Slip(237,250,273,65), talk.ManualOnly ?
+                "다음엔 직접 ‘담판하기’\n답이 오면 자동 질문 재개" :
+                "응답 없음  ·  기존 조건 유지\n다음 거래 후 다시 시도 가능",16,QuietInk);
+        }
+#endif
+
         void TalkModal(Event e)
         {
             bool writing = talk.Phase == TalkPhase.Writing;
@@ -295,10 +315,20 @@ namespace RiggedScale
             composing = ime;
             bool enter = e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter;
             if (e.type == EventType.KeyUp && enter) talkBusyKey = false;
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (!failed || (e.type == EventType.KeyUp && e.keyCode == KeyCode.Q)) questionHeld = false;
+#endif
             if (e.type == EventType.KeyDown && !ime && native < 2)
             {
                 if (e.keyCode == KeyCode.Escape) { FinishTalk(); e.Use(); return; }
 #if !RIGGEDSCALE_COMON_REHEARSAL
+                if (e.keyCode == KeyCode.Q && talk.CanPauseInvites)
+                {
+                    if (!questionHeld) ToggleQuestions();
+                    questionHeld = true;
+                    e.Use();
+                    return;
+                }
                 if (ready && e.keyCode == KeyCode.R && CanRepeatReply)
                 {
                     Defer(RepeatReply);
@@ -391,7 +421,11 @@ namespace RiggedScale
             }
             else
             {
-                PrintTalk(Slip(24,250,486,65),"나    “" + talkQuote + "”",17,QuietInk,TextAnchor.MiddleLeft,false,true);
+#if !RIGGEDSCALE_COMON_REHEARSAL
+                if (talk.CanPauseInvites) FailedQuestions();
+                else
+#endif
+                    PrintTalk(Slip(24,250,486,65),"나    “" + talkQuote + "”",17,QuietInk,TextAnchor.MiddleLeft,false,true);
                 ContractSlip(waiting,accent);
                 ReplyControls(waiting);
 #if !RIGGEDSCALE_COMON_REHEARSAL
