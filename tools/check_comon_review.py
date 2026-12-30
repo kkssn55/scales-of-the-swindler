@@ -67,9 +67,14 @@ def bind(player, worker, deal):
          'Need a fresh synthesis of this reply with the matching voice, samples and version')
     # A watch can be dodged and a promised stake can go unpaid. Prefer
     # a clip showing the actual effect over an uneventful next deal.
+    # TraceContract logs CountdownSteps even when the player forfeited.
+    # Only these two outcomes exclusively originate in JudgeAfterCountdown.
+    # The other paths can end before the last physical step.
+    played_countdown = (receipt['outcome'] in ('Success','Unlevel') and
+                        (action,receipt['steps']) in (('shorten_countdown',270),('extend_countdown',330)))
     applied = ((action in ('raise_stake','lower_stake') and receipt['outcome']=='Success' and receipt['baseG']>0)
                or (action == 'watch_tag' and receipt['watchGained']==10)
-               or (action in ('shorten_countdown','extend_countdown') and receipt['steps'] in (270,330)))
+               or played_countdown)
     need(applied, 'Choose a paid stake, triggered watch or played countdown change to demonstrate its effect')
     result = dict(deal=deal, actor=actor, model=model[5], synthesizer=sound[5],
                   captionMs=turn['drawnMs'], soundMs=turn['startMs'], goal800ms=turn['startMs']<=800,

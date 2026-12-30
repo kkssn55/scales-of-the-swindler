@@ -56,6 +56,24 @@ class JuryProof(unittest.TestCase):
         hit=[s.replace('watch=0|steps=300|baseG=1320','watch=10|steps=300|baseG=1320') for s in lost]
         self.assertEqual(bind(hit,rows,19)[0]['watch'],10)
 
+    def test_contracted_time_alone_cannot_prove_the_scale_ran_to_the_stamp(self):
+        for kind,steps,gold in (('shorten_countdown',270,1320),('extend_countdown',330,1254)):
+            p,w=sample()
+            rows=[s.replace('raise_stake|2',kind+'|1') for s in w]
+            for outcome in ('Forfeit','BarShortage','Voided','Collapse','Unlevel','Success'):
+                paid=gold if outcome=='Success' else 0
+                lines=[s.replace('raise_stake|2',kind+'|1')
+                        .replace('|20|Success|','|20|'+outcome+'|')
+                        .replace('steps=300|baseG=1584',f'steps={steps}|baseG={gold}')
+                        .replace('nextG=1584',f'nextG={gold}').replace('paidG=1584',f'paidG={paid}')
+                        for s in p]
+                with self.subTest(kind=kind,outcome=outcome):
+                    if outcome in ('Success','Unlevel'):
+                        self.assertEqual(bind(lines,rows,19)[0]['steps'],steps)
+                    else:
+                        with self.assertRaisesRegex(ValueError,'played countdown'):
+                            bind(lines,rows,19)
+
     def test_aac_mixed_video_across_fft_block_boundary_and_original_digest(self):
         np=numpy()
         rng=np.random.default_rng(73)
