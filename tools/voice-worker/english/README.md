@@ -36,6 +36,19 @@ service = "riggedscale-english"
 
 `BOSS_ENGLISH_ONLY=1`을 유지한다. 승인된 사용량과 공급자의 초과 과금 차단을 확인한 환경에서만 `BOSS_ENABLED`, `BOSS_TALK_ENABLED`, `BOSS_TTS_ENABLED`, `LIVE_ENABLED` 및 한도를 설정한다. `BOSS_CREDITS_ONLY`와 `OVERAGE_DISABLED`는 운영자가 실제 상태를 확인한 뒤 설정하는 보호 장치다. 이 값으로 공급자 요금제가 바뀌지는 않는다. 두 빌드 허용 목록 `ALLOWED_BUILDS`와 `BOSS_TALK_BUILDS`에 출품 빌드명이 있어야 한다. 세부 사항은 프로젝트의 `tools/voice-worker/BOSS.md`를 따른다.
 
+### Windows 촬영 전 연결 설정 확인
+
+Unity의 `BossTalk.json`, 게임 Worker, 내부 음성 Worker가 같은 연결을 쓰는지 **외부 호출 없이** 확인할 수 있다. Python 3.11 이상으로 `tools/voice-worker` 폴더에서 실행한다. 이번 저장소의 단일 환경 TOML 설정을 기준으로 한다. 명령에는 키를 넣지 않는다.
+
+```sh
+python3 -I -B check_connection.py wrangler.toml english/wrangler.toml ../../Assets/RiggedScale/Resources/BossTalk.json
+```
+
+- 초기 `wrangler.example.toml`은 비활성이므로 `BLOCKED`가 정상이다. 검사기는 설정을 수정하지 않으며 파일 내용이나 경로를 출력하지 않는다. 주소 예시, 배역 버전, 빌드 허용 목록, 비공개 음성 서비스 바인딩, Windows 대상, KV 및 호출 상한을 확인한다.
+- `one-turn-reservation`은 모델 한도가 한 번의 예약에도 모자란다는 뜻이다. `one-full-reply`는 가장 긴 허용 답변 60자를 보장할 수 없는 경우다. 실제 사용량을 확인하지 않고 한도를 올리지 않는다.
+- 승인된 촬영용 빌드에서만 명령 끝에 `--proof`를 붙인다. 이때 `BOSS_PROOF_BUILD`가 클라이언트와 일치해야 한다. 평상시에는 이 값을 비워서 촬영 기록이 남지 않게 한다.
+- `CONFIG_ONLY`는 정적인 설정이 서로 맞는다는 뜻이다. DNS, 실제 비공개 경로와 리소스, 대시보드 Secret, 공급자의 잔액과 초과 요금 차단, 녹음 파일과 실재생은 확인하지 않는다. 별도로 Wrangler 묶음 검사와 플레이 녹화를 진행한다.
+
 ## 2. 요청과 응답
 
 `POST /tts`와 기존 `POST /v1/boss/voice`가 같은 형식을 받는다. 이 두 주소는 음성 Worker 내부 경로다. Unity의 기존 `/v1/boss/voice`는 담판 Worker에서 발행된 일회용 티켓도 검사한다. Unity 설정은 계속 **게임 Worker**를 가리켜야 한다.
