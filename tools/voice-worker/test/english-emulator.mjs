@@ -16,8 +16,9 @@ const headers={...defaultHeaders,'X-RS-Build':build,'X-RS-Language':'en','X-RS-R
 const line_en="Bold move. I'll raise the stakes.";
 const ruling={...response('raise_stake',1,'배짱이 좋군. 판돈을 올리지.'),line_en};
 const claim='밀서를 바다에서 지키고 싶었어.';
+const first={...response('none',0,'수작은 그만. 이번엔 넘어가지.'),line_en:"No more tricks. I'll let this pass."};
 const wav=Buffer.concat([Buffer.from('52494646e45d000057415645666d74201000000001000100c05d000080bb00000200100064617461c05d0000','hex'),Buffer.alloc(24000,5)]);
-let act=0, models=0, clips=0;
+let act=0, models=0, clips=0, expectedTranscript=line_en;
 const canary=randomBytes(24).toString('hex');
 const game={
   name:'game',modulesRoot:root,serviceBindings:{CARTESIA_TTS:'voice'},
@@ -30,10 +31,11 @@ const game={
   outboundService:async req=>{
     const body=await req.json();
     if(new URL(req.url).hostname==='generativelanguage.googleapis.com'){
-      assert.equal(JSON.parse(body.contents[0].parts[0].text).state.act,act);
+      const {state}=JSON.parse(body.contents[0].parts[0].text);
+      assert.equal(state.act,act);
       assert.ok(body.generationConfig.responseJsonSchema.required.includes('line_en'));
       models++;
-      return new LocalResponse(JSON.stringify(candidate(ruling)),{headers:{'Content-Type':'application/json'}});
+      return new LocalResponse(JSON.stringify(candidate(state.deal_index===1?first:ruling)),{headers:{'Content-Type':'application/json'}});
     }
     throw Error('Unexpected game egress');
   },
@@ -51,7 +53,7 @@ const voice={
     assert.ok(req.headers.get('Authorization')==='Bearer '+canary);
     assert.equal(req.url,'https://api.cartesia.ai/tts/bytes');
     assert.equal(req.headers.get('Cartesia-Version'),'2026-08-14');
-    assert.deepEqual(body,{model_id:'sonic-3.6',language:'en',transcript:line_en,voice:{id:voices[speakers[act-1]]},
+    assert.deepEqual(body,{model_id:'sonic-3.6',language:'en',transcript:expectedTranscript,voice:{id:voices[speakers[act-1]]},
       output_format:{container:'wav',encoding:'pcm_s16le',sample_rate:24000}});
     clips++;
     return new LocalResponse(wav,{headers:{'Content-Type':'audio/wav'}});
@@ -82,6 +84,34 @@ async function exchange(n) {
   assert.deepEqual(Buffer.from(await audio.arrayBuffer()),wav);
   if(n===1) assert.equal((await send('voice',body,token)).status,404);
 }
+// One campaign, two protected turns, then a legal raise. On turn two
+// the provider deliberately violates the schema. It must get no speech ticket.
+async function opening() {
+  act=1;
+  const run={'X-RS-Run':randomBytes(16).toString('hex'),'X-RS-Pledge':'none'};
+  const ask=i=>send('talk',{state:{...example,deal_index:i,deals_left_act:4-i,
+    streak_success:i,tag_uses_act:{conceal:1},dominant_tag:'conceal'},
+    claim:i===1?'빗물이 묻을까 봐 천을 덮었어요.':'다음 판돈을 더 올려.'},run);
+  const neutral=await ask(1);
+  assert.equal(neutral.status,200);
+  assert.deepEqual(await neutral.json(),first);
+  const ticket={'X-RS-Cue':neutral.headers.get('X-RS-Cue')};
+  expectedTranscript=first.line_en;
+  const audio=await send('voice',{boss:'lender',text:first.line_en},ticket);
+  assert.equal(audio.status,200);
+  assert.deepEqual(Buffer.from(await audio.arrayBuffer()),wav);
+  expectedTranscript=line_en;
+  const illegal=await ask(2);
+  assert.equal(illegal.status,502);
+  assert.equal(illegal.headers.get('X-RS-Cue'),null);
+  assert.ok(!(await illegal.text()).includes(ruling.line_en));
+  const legal=await ask(3);
+  assert.equal(legal.status,200);
+  assert.deepEqual(await legal.json(),ruling);
+  const accepted=await send('voice',{boss:'lender',text:line_en},{'X-RS-Cue':legal.headers.get('X-RS-Cue')});
+  assert.equal(accepted.status,200);
+  assert.deepEqual(Buffer.from(await accepted.arrayBuffer()),wav);
+}
 try {
   await mf.ready;
   for(let n=1;n<=5;n++) await exchange(n);
@@ -97,5 +127,9 @@ try {
   await exchange(7);
   assert.equal(models,7);
   assert.equal(clips,5);
+  await opening();
+  assert.equal(models,10);
+  assert.equal(clips,6);
+  console.log('PASS Protected opening, refused early contract without audio, third-deal ruling in the same campaign.');
   console.log('PASS Private Worker binding, five voices, bilingual rulings, single-use ticket, WAV, KV and edge replay. Mock providers.');
 } finally { await mf.dispose(); }
