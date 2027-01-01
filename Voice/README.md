@@ -72,7 +72,9 @@ dotnet test tests/RiggedScale.Core.Tests -c Release
 
 ### 실제 플레이 로그와 화면 검수
 
-실행 파일에 `-rs-voice-log -rs-observe -logFile voice-run.log`를 추가하고 매번 다른 로그 파일을 쓴다. 제출용 전체 판은 `python3 tools/check_voice_play.py voice-run.log --jury --csv trade-voices.csv`로 대조한다. 개발용 파일 시험은 `--jury` 대신 `--full`로, 한 장면 점검은 두 옵션 없이 실행한다. 숫자 반응을 켠 시험은 `--jury`와 분리한다. 자막을 띄운 뒤 재생을 취소한 항목은 CSV에 재생 프레임이 비어 있다. 로그 검사는 앱의 판단을 검증한다. 별도의 네트워크 차단과 실제 출력 녹화도 필요하다.
+컴온 심사판은 [영어 녹음과 오프라인 완주 검사](COMON-English.md#오프라인-완주-검사)를 사용한다. 아래 `--jury`는 이전 한국어 팩을 확인하는 옵션이다. 영어판 검수에는 `tools/check_english_offline.py`를 쓴다.
+
+기존 한국어판 실행 파일에 `-rs-voice-log -rs-observe -logFile voice-run.log`를 추가하고 매번 다른 로그 파일을 쓴다. 한국어 전체 녹음은 `python3 tools/check_voice_play.py voice-run.log --jury --csv trade-voices.csv`로 대조한다. 개발용 파일 시험은 `--jury` 대신 `--full`로, 한 장면 점검은 두 옵션 없이 실행한다. 숫자 반응을 켠 시험은 `--jury`와 분리한다. 자막을 띄운 뒤 재생을 취소한 항목은 CSV에 재생 프레임이 비어 있다. 로그 검사는 앱의 판단을 검증한다. 별도의 네트워크 차단과 실제 출력 녹화도 필요하다.
 
 **20거래 전부 성사하는 검수 경로**는 첫 회차 기본 시드에서 쓴다. [기본 경로](../tools/WebQA/plans/path1.txt)의 `18 Bell`까지 실행한 뒤 [새 결말 경로](../tools/WebQA/plans/voice-finish.txt)로 잇는다. 매번 종을 치고 바로 시선을 돌린다. 18·19번째 보상은 의심 완화를 고른다. 이 경로는 마지막 거래까지 종을 치므로 악마의 마지막 판정도 확인할 수 있다. 로그 검사에 `--sweep`을 더하면 20번의 성공과 각 거래의 담당 보스 등장·판정 음성 시작, 상환 결말을 요구한다. `--jury`는 별도의 내장 팩 검사이며 개발용 시험 음원에는 항상 실패해야 한다.
 
