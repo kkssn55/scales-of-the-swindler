@@ -5,12 +5,18 @@ namespace RiggedScale.Core
     public sealed partial class Hud
     {
         /// <summary>계산에 쓰는 스텝으로 금빛 칸과 바늘을 함께 그린다. 떼는 순간이 아니라 누른 순간에 판정한다.</summary>
-        void SleightBar()
+        void SleightBar(bool tiltMissed)
         {
             if (rc.Rush != null && rc.Guard == Parry.Beaten)
             {
                 if (rc.CanRewind)
                     Caption(v.touch ? "오른쪽 *되감기*로 만회!" : "*R*로 되감아라!", w * .5f, h - 80f, 32f);
+                return;
+            }
+            if (tiltMissed)
+            {
+                if (rc.PocketG > 0)
+                    Chip("수평 이탈  ·  보너스 0G", w * .5f, h - 78f, 26f, Ink.Hex(0xFFAB80), .26f, HudAlign.Center);
                 return;
             }
             bool first = rc.Hand == Sleight.Waiting;

@@ -606,10 +606,10 @@ namespace RiggedScale.Core
                 g.Text(time, cx, cy, changedTime ? 54f : 96f, Ivory, Ink.Hex(0xE8D3A8), HudAlign.Center, HudFont.Black, 6f, Black.Fade(0.92f), 4f);
                 g.Straight();
             }
-            else StampFace(cx, cy, steps, stamp, reading);
+            else StampFace(cx, cy, steps, stamp, reading, inside);
             TiltHistory(cx, cy + r + 7f, reading, tol, inside);
             Events(Edge + 6f, h - (rc.HasRaid ? 174f : 74f));
-            SleightBar();
+            SleightBar(reading.Missed);
             RewindButton(w - Edge - 250f, h - 118f, 250f, !inside);
         }
 

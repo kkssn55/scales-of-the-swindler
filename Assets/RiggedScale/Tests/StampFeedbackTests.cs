@@ -160,6 +160,8 @@ namespace RiggedScale.Core.Tests
             StringAssert.DoesNotContain("한 번 더",text);
             To(rc, 265);
             StringAssert.Contains("수평 이탈",Text(rc));
+            StringAssert.Contains("보너스 0G",Text(rc));
+            StringAssert.DoesNotContain("성사하면",Text(rc));
             Assert.AreEqual(10,rc.PocketG);
             for (int i = 0; i < 2; i++)
             {
@@ -184,6 +186,20 @@ namespace RiggedScale.Core.Tests
             string text = Text(rc);
             StringAssert.DoesNotContain("금빛 칸",text);
             StringAssert.Contains("마지막 0.5초",text);
+        }
+
+        [Test]
+        public void AnApproachOutsideTheBandIsAWarningUntilTheFirstJudgedStep()
+        {
+            var rc = Begin(s => s == 249 ? 3.4f : 0f);
+            To(rc,250);
+            StringAssert.Contains("주의!",Text(rc));
+            StringAssert.DoesNotContain("버텨!",Text(rc));
+            StringAssert.DoesNotContain("이탈",Text(rc));
+            To(rc,251);
+            StringAssert.Contains("버텨!",Text(rc));
+            To(rc,300);
+            Assert.AreEqual(DealOutcome.Success,rc.Result.outcome);
         }
 
         [Test]

@@ -6,14 +6,16 @@ namespace RiggedScale.Core
     {
         // The clock and the audible ticks share the recorded solver steps, so an
         // earlier attempt can never leave lit marks in a retried weighing.
-        void StampFace(float cx, float cy, int steps, int stamp, StampReading reading)
+        void StampFace(float cx, float cy, int steps, int stamp, StampReading reading, bool inside)
         {
             int ticks = StampTicks.Count(steps, stamp), lit = reading.LitTicks(steps, stamp);
             int age = reading.Samples - 1 - (stamp + lit * StampTicks.EverySteps);
             bool pulse = !v.reduceMotion && !reading.Missed && lit > 0 && age >= 0 && age < 8;
             if (pulse) g.Bend(1f + .14f * (1f - age / 8f), 0f, cx, cy - 7f);
-            g.Text(reading.Missed ? "이탈!" : "버텨!", cx, cy - 7f, 49f,
-                reading.Missed ? Ink.Hex(0xFFB0A0) : GoldTop, reading.Missed ? Red : GoldBottom,
+            // On the boundary the last visible angle can still be the
+            // unjudged approach. Mark the danger without claiming a loss.
+            g.Text(reading.Missed ? "이탈!" : inside ? "버텨!" : "주의!", cx, cy - 7f, 49f,
+                inside ? GoldTop : Ink.Hex(0xFFB0A0), inside ? GoldBottom : Red,
                 HudAlign.Center, HudFont.Black, 5f, Black.Fade(.9f), 3f);
             g.Straight();
 
