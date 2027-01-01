@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src blob:; img-src blob: data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>사기꾼의 저울 · 영어 녹음 검수</title>
+<style>
+:root{color-scheme:dark;--paper:#f7edda;--muted:#c1b5a9;--line:#504138;--coin:#ffcc72;--good:#8ce6bf;--risk:#ffab96;--surface:#241d19}
+*{box-sizing:border-box}
+body{margin:0;background:#14110f;color:var(--paper);font:15px/1.55 system-ui,"Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:1260px;margin:auto;padding:26px 32px 36px}
+button,select,input{font:inherit;color:inherit;accent-color:var(--coin)}
+button,select,input[type=search]{border:1px solid #685345;border-radius:7px;background:#30251f;min-height:44px;padding:8px 13px;cursor:pointer}
+button:enabled:hover,select:hover{border-color:var(--coin)}
+button:disabled{opacity:.48;cursor:default}
+button.strong{color:#271905;background:var(--coin);font-weight:750}
+button.gold{color:var(--coin)}
+:focus-visible{outline:3px solid #f7dca4;outline-offset:3px}
+p,h1,h2{margin:0}
+h1{font-size:clamp(22px,3vw,33px);margin:4px 0 5px;letter-spacing:-.05em}
+h2{font-size:19px;letter-spacing:-.03em}
+code,.index,output{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+small,footer,.note{font-size:14px;color:var(--muted)}
+.eyebrow{font-size:13px;font-weight:750;color:var(--coin);letter-spacing:.12em}
+.row,.split{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.split{justify-content:space-between}
+header{padding-bottom:22px;border-bottom:1px solid var(--line)}
+.summary{margin:15px 0 13px}
+.summary strong{color:var(--good)}
+#status{color:var(--muted);max-width:100%}
+[hidden]{display:none!important}
+#errors{color:var(--risk);max-height:126px;overflow:auto;white-space:pre-line;margin-bottom:12px}
+#grid{display:grid;grid-template-columns:minmax(270px,31%) minmax(0,1fr);gap:18px}
+aside,.card,.finish{border:1px solid var(--line);border-radius:13px;background:#1e1916;overflow:hidden}
+.filters{padding:15px;display:grid;gap:8px;grid-template-columns:1fr 1fr}
+.filters>*{width:100%;min-width:0}
+#search,#hits{grid-column:1/-1}
+#search{background:#14110f;cursor:text}
+#list{height:clamp(355px,52vh,575px);overflow:auto;scrollbar-color:#786453 #201914}
+#list button{border:none;border-top:1px solid #493831;border-radius:0;padding:13px 15px;width:100%;text-align:left;background:transparent;display:block}
+#list button[aria-current=true]{background:#423021;box-shadow:inset 4px 0 0 var(--coin)}
+#list button:focus-visible{outline-offset:-4px}
+#list button:hover{background:#33261f}
+#list .phrase{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal;color:#e5dace;margin-top:3px}
+#list .split{font-size:13px}
+[data-state=approve]{color:var(--good)}[data-state=check]{color:var(--coin)}[data-state=retake],[data-state=bad]{color:var(--risk)}[data-state=absent]{color:var(--muted)}
+.card{padding:24px;background:radial-gradient(100% 80% at 90% 0%,#38251a,transparent),var(--surface)}
+#part{color:var(--coin);font-weight:650}#position{color:var(--muted)}
+#english{margin:25px 0 11px;font:clamp(23px,2.5vw,34px)/1.24 Georgia,serif;word-break:normal;color:#fff3d9}
+#subtitle{font-weight:550;font-size:clamp(16px,1.6vw,20px);margin-bottom:23px}
+.player{padding:14px 16px;background:#130f0e;border:1px solid var(--line);border-radius:9px}
+audio{display:block;width:100%;height:43px;margin-top:12px}
+#reason{font-size:14px;line-height:1.5}
+#time{font-size:14px}
+.meta{margin:17px 0;font-size:14px;color:var(--muted)}
+.meta div+div{margin-top:4px}
+.meta code{font-size:13px;color:var(--paper)}
+.verdict{padding-top:16px;border-top:1px solid var(--line);margin-top:14px}
+#redo{color:var(--risk)}
+#confirm{background:var(--good);color:#11251c;font-weight:750}
+#memo{display:block;width:100%;margin-top:9px;padding:9px 12px;border-radius:7px;border:1px solid #674f3e;background:#171311}
+.finish{margin-top:18px;padding:18px 22px;display:grid;grid-template-columns:1fr minmax(320px,.83fr);gap:26px}
+.finish label{display:flex;align-items:flex-start;gap:7px;margin-bottom:9px;cursor:pointer}
+input[type=checkbox]{height:19px;width:19px;flex:none}
+.finish p{margin:6px 0 12px}
+.finish button{font-size:14px}
+#export{width:100%;font-size:16px}
+footer{margin:14px 1px}
+@media(max-width:880px){main{padding:18px 15px}#grid,.finish{grid-template-columns:minmax(0,1fr)}#list{height:169px}.filters{grid-template-columns:1fr 1fr;gap:7px}#search{grid-column:auto}#hits{grid-column:1/-1}.card,.finish{padding:17px}.filters{padding:12px}#english{margin-top:19px}.verdict button{flex:auto}.meta code{font-size:12px}.row button{padding:8px 10px}.player{padding:11px}}
+@media(max-width:545px){#search{grid-column:1/-1}.filters select{font-size:14px}header .row{width:100%}header button{flex:1}#back,#next{min-width:63px}.row{gap:7px}#name{font-size:16px}.finish{gap:17px}}
+</style>
+</head>
+<body>
+<main>
+<header class="split">
+ <div>
+  <div class="eyebrow">사기꾼의 저울　 /　 컴온판</div>
+  <h1>영어 녹음 검수</h1>
+  <p class="note">영어 발화 · 한국어 자막　 /　 이 기기에서만 재생하고 검사합니다.</p>
+ </div>
+ <div class="row">
+  <button id="open" class="strong">WAV 열기</button><button id="folder">폴더 열기</button>
+  <input hidden id="files" type="file" multiple accept=".wav"><input hidden id="directory" type="file" webkitdirectory multiple>
+ </div>
+</header>
+<div class="split summary">
+ <div id="summary" aria-live="polite"></div>
+ <div id="status" role="status">검수할 영어 WAV 파일 또는 en 폴더를 여세요.</div>
+</div>
+<div id="errors" role="alert" hidden></div>
+<div id="grid">
+ <aside>
+  <div class="filters">
+   <input id="search" type="search" aria-label="대사 검색" placeholder="영어 · 한국어 · 파일명 검색">
+   <select id="actor" aria-label="화자"><option value="">보스 전체</option></select>
+   <select id="filter" aria-label="검수 상태">
+    <option value="">상태 전체</option><option value="check">검수 대기</option><option value="approve">승인</option>
+    <option value="retake">재녹음</option><option value="bad">파일 오류</option><option value="absent">미입고</option>
+   </select>
+   <small id="hits"></small>
+  </div>
+  <nav aria-label="대사 목록" id="list"></nav>
+ </aside>
+ <section class="card" aria-label="선택한 대사">
+  <div class="split">
+   <div><h2 id="name"></h2><div id="part"></div></div>
+   <div class="row"><span id="position" class="index"></span><button id="back" aria-label="이전 대사">이전</button><button id="next" aria-label="다음 대사">다음</button></div>
+  </div>
+  <p id="english" lang="en"></p>
+  <p id="subtitle"></p>
+  <div class="player">
+   <div class="split"><strong id="reason"></strong><output id="time"></output></div>
+   <audio id="sound" controls preload="metadata" aria-label="선택한 영어 녹음"></audio>
+  </div>
+  <div class="meta">
+   <div>파일　 <code id="path"></code></div>
+   <div>배역　 <code id="voice"></code></div>
+  </div>
+  <p class="note">배역과 발음을 원고에 맞춰 확인하세요. 첫 음절과 말끝이 잘리지 않았는지 듣고 승인합니다.</p>
+  <input id="memo" maxlength="160" placeholder="발음이나 재녹음 메모" aria-label="검수 메모">
+  <div class="row verdict">
+   <button id="confirm" disabled>승인</button><button id="redo" disabled>재녹음</button><button id="hold" disabled>보류</button>
+   <small id="help"></small>
+  </div>
+ </section>
+</div>
+<div class="finish">
+ <section>
+  <h2>검수 이어가기</h2>
+  <p class="note">닫기 전 검수표를 저장하세요. 같은 WAV를 다시 연 뒤 검수표를 불러오면 일치하는 녹음에만 표시와 메모가 복원됩니다. 검수표에는 음성이 들어가지 않습니다.</p>
+  <div class="row">
+   <button id="report">검수표 저장</button><button id="restore">검수표 열기</button>
+   <input id="previous" type="file" hidden accept=".json">
+  </div>
+ </section>
+ <section>
+  <label><input type="checkbox" id="partial">승인한 일부만 설치하고 나머지는 자막으로 유지</label>
+  <label><input type="checkbox" id="genuine">나비가 전달한 실제 영어 녹음을 직접 듣고 확인했습니다.</label>
+  <button class="strong" id="export" disabled>Unity용 ZIP 저장</button>
+  <p class="note" id="gate">첫 대사부터 승인하세요.</p>
+ </section>
+</div>
+<footer>24 kHz · 모노 · 16비트 PCM WAV　 /　 파일 이름으로 배역을 연결합니다. 음성의 주인이나 언어를 자동 판별하지 않습니다. 실험용 소리와 임시 합성본은 설치하지 마세요.</footer>
+</main>
+<script>/* local review */</script>
+</body>
+</html>

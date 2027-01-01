@@ -5,6 +5,9 @@ import {dirname,join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {script,plan,install,check} from './pack-boss.mjs';
 import {voices} from '../src/english-voice.mjs';
+import {Script} from 'node:vm';
+import {crc32} from 'node:zlib';
+import {zipTakes} from './review-desk.mjs';
 
 // Numeric PCM fixtures exist under the test runner's private temp directory
 // only. They never enter the project or the delivery folder.
@@ -103,4 +106,59 @@ test('invalid timing, delayed speech and untrusted links fail before writing an 
     assert.throws(()=>install(info,source,target,true),/regular/);
   }
   assert.ok(!existsSync(target));
+});
+
+test('offline listening desk embeds only the 124-row script and local tools',t=>{
+  const {target}=setup(t);
+  plan(info,target);
+  const page=readFileSync(join(target,'Navi-Review.html'),'utf8');
+  assert.match(page,/connect-src 'none'/);
+  assert.doesNotMatch(page,/CARTESIA_API_KEY|GEMINI_API_KEY|api\.cartesia|https?:\/\/|fetch\s*\(|XMLHttpRequest|WebSocket|\.localStorage|data:audio/i);
+  assert.doesNotMatch(page,/<(?:script|audio|img)[^>]+src=/i);
+  const scripts=Array.from(page.matchAll(/<script>([\s\S]*?)<\/script>/gi));
+  assert.equal(scripts.length,1);
+  const body=scripts[0][1];
+  assert.doesNotThrow(()=>new Script(body));
+  const rows=JSON.parse(body.match(/const info = (.*);/)[1]);
+  assert.deepEqual(rows,info);
+  for (const name of ['intro','wavLimit','approvedAudio','parseWav','promptAudio','validate','manifest','bytesFile'])
+    assert.ok(body.includes('const '+name+' = '),name);
+});
+
+test('the local listening desk emits canonical, independent ZIP entries with matching CRCs',async t=>{
+  const {target,source,put}=setup(t);
+  for(let i=0;i<info.lines.length;i++)put(info.lines[i],fixture(2700+i,100+i));
+  assert.equal(install(info,source,target),124);
+  const files=new Map();
+  for(const line of info.lines){
+    const path=(line===info.lines[0]?'EnglishOpening/':'EnglishBoss/')+line.id+'.bytes';
+    files.set(path,readFileSync(join(target,path)));
+  }
+  files.set('EnglishBoss/manifest.json',readFileSync(join(target,'EnglishBoss/manifest.json')));
+  const zip=Buffer.from(await zipTakes(files).arrayBuffer());
+  const eoc=zip.length-22;
+  assert.equal(zip.readUInt32LE(eoc),0x06054b50);
+  assert.equal(zip.readUInt16LE(eoc+10),125);
+  let p=zip.readUInt32LE(eoc+16);
+  assert.equal(p+zip.readUInt32LE(eoc+12),eoc);
+  for(const [path,bytes] of files) {
+    assert.equal(zip.readUInt32LE(p),0x02014b50);
+    const nameLength=zip.readUInt16LE(p+28);
+    assert.equal(zip.toString('ascii',p+46,p+46+nameLength),path);
+    const local=zip.readUInt32LE(p+42);
+    assert.equal(zip.readUInt32LE(local),0x04034b50);
+    assert.equal(zip.readUInt32LE(local+14),crc32(bytes));
+    assert.equal(zip.readUInt32LE(p+16),crc32(bytes));
+    assert.equal(zip.readUInt16LE(local+8),0);
+    assert.equal(zip.readUInt32LE(local+18),bytes.length);
+    assert.equal(zip.readUInt32LE(p+24),bytes.length);
+    const start=local+30+nameLength;
+    assert.equal(zip.toString('ascii',local+30,start),path);
+    assert.deepEqual(zip.subarray(start,start+bytes.length),bytes);
+    p+=46+nameLength;
+  }
+  assert.equal(p,eoc);
+  files.delete(files.keys().next().value);
+  files.set('../recording.wav',new Uint8Array(48));
+  assert.throws(()=>zipTakes(files),/Unexpected pack entry/);
 });

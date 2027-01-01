@@ -5,6 +5,7 @@ import {dirname,resolve,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {voices,model,voiceRevision,englishText,wavLimit,parseWav} from '../src/english-voice.mjs';
 import {promptAudio} from './pack-opening.mjs';
+import {reviewPage} from './review-desk.mjs';
 
 const here=dirname(fileURLToPath(import.meta.url));
 const root=resolve(here,'../../..');
@@ -56,7 +57,11 @@ function fresh(target) {
 }
 
 export function plan(info, target) {
+  // The delivered HTML receives only the local take validators, never
+  // the Worker source, transport code or any environment bindings.
+  const desk=reviewPage(info,{intro,wavLimit,assert,parseWav,promptAudio,approvedAudio,bytesFile,manifest,validate});
   fresh(target);
+  writeFileSync(join(target,'Navi-Review.html'),desk,{flag:'wx'});
   const columns=['id','boss','voice_id','text','subtitle_ko','category','max_ms','file'];
   const csv=[columns.join(','),...info.lines.map(l=>columns.map(k=>'"'+String(l[k]).replaceAll('"','""')+'"').join(','))];
   writeFileSync(join(target,'Navi-124.csv'),'\uFEFF'+csv.join('\r\n')+'\r\n',{flag:'wx'});
@@ -71,11 +76,17 @@ function readBounded(file,limit) {
 function bytesFile(row) {
   return (row.id===intro?'EnglishOpening':'EnglishBoss')+'/'+row.id+'.bytes';
 }
-function take(line,raw,canonical) {
+function approvedAudio(line,raw) {
   const parsed=parseWav(raw);
-  assert(parsed && (!canonical || raw.equals(parsed.wav)) && promptAudio(parsed.pcm),'Invalid or delayed WAV for '+line.id);
+  assert(parsed,'Invalid WAV for '+line.id);
+  assert(promptAudio(parsed.pcm),'Invalid or delayed onset for '+line.id);
   const bytes=parsed.wav, samples=parsed.pcm.byteLength/2;
   assert(samples<=line.max_ms*24,'Over '+line.max_ms+' ms for '+line.id);
+  return {bytes,samples};
+}
+function take(line,raw,canonical) {
+  const {bytes,samples}=approvedAudio(line,raw);
+  assert(!canonical || raw.equals(bytes),'Invalid WAV container for '+line.id);
   return {bytes,entry:{id:line.id,samples,sha256:digest(bytes)}};
 }
 function dir(path) {
