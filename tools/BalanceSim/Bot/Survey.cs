@@ -21,7 +21,11 @@ namespace RiggedScale.Balance
             BossDef[] table = acts == null ? Stage2Content.Campaign() : acts();
             for (int d = 1; d <= 20; d++) { RecipeBook.For(table, d, false); RecipeBook.For(table, d, true); }
             var s = new Survey { style = style, runs = new RunLog[count] };
-            Parallel.For(0, count, i => s.runs[i] = new Player(style, Seed(first + i), acts == null ? null : acts(), rules == null ? null : rules()).Play());
+            // Long CPU-only runs can make the thread pool keep injecting
+            // workers on a quota-limited host. Keep every seed and its slot.
+            var workers = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
+            Parallel.For(0, count, workers, i => s.runs[i] = new Player(style, Seed(first + i),
+                acts == null ? null : acts(), rules == null ? null : rules()).Play());
             return s;
         }
 

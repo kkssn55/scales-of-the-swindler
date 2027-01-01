@@ -132,7 +132,8 @@ namespace RiggedScale.Balance
                                 list.Add(r);
                             }
                         }
-            Parallel.ForEach(list, r => Solve(r, boss, round, cases, rules));
+            var workers = new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount };
+            Parallel.ForEach(list, workers, r => Solve(r, boss, round, cases, rules));
             return list.Where(r => r.setups != null).ToArray();
         }
 
