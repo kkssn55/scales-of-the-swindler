@@ -103,13 +103,13 @@ def numpy():
     return np
 
 
-def locate(original, mix):
+def locate(original, mix, *, opening=False):
     """Find this exact reply in a potentially compressed game mix, without exporting audio."""
     np = numpy()
     a = np.frombuffer(original, dtype='<i2').astype('float64') / 32768
     b = np.frombuffer(mix, dtype='<i2')
     n = len(a)
-    need(RATE//3 <= n <= RATE*4 and len(b)>=n, 'Need a full recording of the reply')
+    need(RATE//3 <= n <= RATE*(10 if opening else 4) and len(b)>=n, 'Need a full recording of the cue')
     a -= a.mean()
     energy = a @ a
     need(energy/n >= 1e-6, 'Silent reference')
@@ -117,7 +117,7 @@ def locate(original, mix):
     spectrum = np.abs(np.fft.rfft(a*np.hanning(n)))**2
     need(np.partition(spectrum,-12)[-12:].sum() < .70*spectrum.sum(), 'Reference is dominated by a test tone')
     # Normalized cross-correlation, block-wise to bound memory on five-minute files.
-    block = 1 << 18
+    block = 1 << (19 if n > 1 << 17 else 18)
     stride = block - n + 1
     filt = np.fft.rfft(a,n=block).conj()
     best, offset = 0., 0
@@ -144,7 +144,7 @@ def locate(original, mix):
 def media(path):
     need(path.is_file() and 0 < path.stat().st_size <= LIMIT, 'Need one local video, at most 1 GB')
     args = ['-v','error','-protocol_whitelist','file,pipe']
-    report = subprocess.run(['ffprobe',*args,'-show_entries','format=duration:stream=codec_type,width,height,duration',
+    report = subprocess.run(['ffprobe',*args,'-show_entries','format=duration:stream=codec_type,width,height,duration,start_time',
                              '-of','json',str(path.resolve())],check=True,capture_output=True,timeout=45)
     meta = json.loads(report.stdout)
     seconds = float(meta.get('format',{}).get('duration',0))
@@ -152,10 +152,17 @@ def media(path):
     streams = meta.get('streams',[])
     video = one([s for s in streams if s.get('codec_type')=='video'], 'Expected one gameplay video stream')
     need(video.get('width',0)>0 and video.get('height',0)>0, 'Missing gameplay frames')
-    one([s for s in streams if s.get('codec_type')=='audio'], 'Use one mixed audio stream in the review copy')
+    audio = one([s for s in streams if s.get('codec_type')=='audio'], 'Use one mixed audio stream in the review copy')
+    # ffmpeg emits raw PCM beginning at the first audio packet. A capture
+    # may timestamp its video track earlier, especially with an external mic.
+    shift = None
+    if 'start_time' in audio and 'start_time' in video:
+        delta = float(audio['start_time']) - float(video['start_time'])
+        if math.isfinite(delta):
+            shift = round(delta * 1000, 3)
     decoded = subprocess.run(['ffmpeg','-nostdin',*args,'-i',str(path.resolve()),'-map','0:a:0','-t','300',
                               '-ac','1','-ar',str(RATE),'-f','s16le','pipe:1'],capture_output=True,timeout=120,check=True)
-    return decoded.stdout, dict(durationSeconds=round(seconds,3),bytes=path.stat().st_size)
+    return decoded.stdout, dict(durationSeconds=round(seconds,3),bytes=path.stat().st_size,audioTrackOffsetMs=shift)
 
 
 def check(log, worker, takes, video, deal):

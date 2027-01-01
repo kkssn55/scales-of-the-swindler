@@ -9,6 +9,7 @@ import wave
 from check_comon_review import bind, check, locate, media, numpy, SOURCE
 from test_talk_play import PAID
 from check_talk_play import ENGLISH_REVISION
+from check_english_opening import trace as opening_trace, timing as opening_timing, check as check_opening
 
 
 def sample(sha='a'*64):
@@ -120,6 +121,85 @@ class JuryProof(unittest.TestCase):
                         (reply,reply[:n]+silent[:n]),(reply,reply[:n])):
             with self.assertRaises(ValueError):
                 locate(src,mix)
+
+
+class OpeningProof(unittest.TestCase):
+    # Synthetic unit fixtures are never treated as player evidence.
+    def logs(self, samples=24000):
+        def state(name, frame):
+            return f'RS|{name},{frame},960,540,1,1,Open,None,None,300,0,0,Inspection,0,1,0,1,0|'
+        return [
+            'VOICE|pack|subtitles|resources|' + sha256(SOURCE.read_bytes()).hexdigest(),
+            'VOICE|english-index|124|navi-approved',
+            'VOICE|opening|ready', 'TALK-RUN|1|contest',
+            state('Cover', 7),
+            'VOICE|caption|8|1|DealIntro|Inspection|1|lender_intro_first',
+            f'VOICE|play|8|1|DealIntro|Inspection|1|lender_intro_first|english-intro|{samples}|24000|True',
+            state('DealIntro', 8)]
+
+    def test_only_an_approved_same_frame_english_first_click_counts(self):
+        lines = self.logs()
+        self.assertEqual(opening_trace(lines)['frame'],8)
+        for a,b in [('navi-approved','qa-signal'), ('|contest','|fixture'), ('|contest','|practice'),
+                    ('|ready','|caption-only'), ('|play|8|','|play|9|'), ('|caption|8|','|caption|7|'),
+                    ('english-intro','resources'), ('|True','|False'), ('Cover','Placement'),
+                    ('lender_intro_first','lender_intro_second')]:
+            with self.subTest(item=a), self.assertRaises(ValueError):
+                opening_trace([line.replace(a,b) for line in lines])
+        with self.assertRaises(ValueError):
+            opening_trace(lines[:2]+lines[3:5]+[lines[2]]+lines[5:])
+        with self.assertRaises(ValueError):
+            opening_trace(lines+lines)
+
+    def test_countdown_uses_only_warmed_barks_for_the_right_boss(self):
+        lines = self.logs()+[
+            'VOICE|caption|35|1|Countdown|Running|2|lender_bark_safe',
+            'VOICE|play|35|1|Countdown|Running|2|lender_bark_safe|english-bark|23040|24000|True']
+        self.assertEqual(opening_trace(lines)['englishStarts'],2)
+        for a,b in [('23040','24001'), ('english-bark','english-file'), ('|play|35','|play|36'),
+                    ('lender_bark_safe','devil_bark_safe'), ('|Running|','|Inspection|')]:
+            with self.subTest(item=a), self.assertRaises(ValueError):
+                opening_trace([line.replace(a,b) for line in lines])
+
+    def test_timing_accounts_for_silence_video_start_and_delayed_replay(self):
+        np=numpy()
+        noise=np.random.default_rng(372).normal(0,3600,24000*5).astype('<i2')
+        noise[:1200]=0
+        mix=bytes(2*24000)+noise.tobytes()+bytes(2*48000)
+        self.assertEqual(opening_timing(noise.tobytes(), mix, 1000, 125)['onsetDelayMs'],175)
+        with self.assertRaises(ValueError):  # live replies still have the stricter 4 s cap
+            locate(noise.tobytes(),mix)
+        for click,offset in [(500,0),(2150,0),(1000,251),(1000,None),(-1,0)]:
+            with self.subTest(click=click,offset=offset), self.assertRaises(ValueError):
+                opening_timing(noise.tobytes(),mix,click,offset)
+        noise[:2500]=0
+        with self.assertRaises(ValueError):
+            opening_timing(noise.tobytes(),mix,1000,0)
+
+    def test_read_the_mixed_track_and_reject_late_or_unrelated_opening(self):
+        np=numpy()
+        rng=np.random.default_rng(1173)
+        raw=rng.normal(0,2700,24000).astype('<i2')
+        mix=rng.normal(0,390,72000).astype('<i2')
+        mix[25200:49200]+=raw
+        with tempfile.TemporaryDirectory() as td:
+            folder=Path(td)
+            log=folder/'player'
+            log.write_text('\n'.join(self.logs()),encoding='utf8')
+            path=folder/'lender_intro_first.bytes'
+            with wave.open(str(path),'wb') as w:
+                w.setparams((1,2,24000,0,'NONE',''))
+                w.writeframes(raw.tobytes())
+            video=folder/'test.mp4'
+            subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i','color=c=black:s=64x48:r=10:d=3',
+                            '-f','s16le','-ar','24000','-ac','1','-i','pipe:0','-c:a','aac','-b:a','112k',
+                            '-c:v','mpeg4','-threads','1','-shortest',str(video)],input=mix.tobytes(),check=True)
+            self.assertAlmostEqual(check_opening(log,path,video,1000)['onsetDelayMs'],50,delta=3)
+            with self.assertRaises(ValueError):
+                check_opening(log,path,video,500)
+            path.write_bytes(path.read_bytes()[:44]+rng.normal(0,3200,24000).astype('<i2').tobytes())
+            with self.assertRaises(ValueError):
+                check_opening(log,path,video,1000)
 
 
 if __name__ == '__main__':
