@@ -16,6 +16,7 @@ namespace RiggedScale.Core
             g.Text("목소리 크기", x, y + 163f, 28f, Ivory);
             string source = v.voiceReady ? "파일 음성" : "자막 전용";
 #if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            if (v.englishTakes > 0) source = v.englishTakes == 1 ? "영어 도입부 · 한국어 자막" : "영어 녹음 " + v.englishTakes + "개 · 한국어 자막";
             if (v.bossAvailable && setting.Online) source = "영어 음성 · 한국어 자막";
 #endif
             g.Text(v.muted || v.volume <= 0f ? "전체 소리 꺼짐" : source,

@@ -1,4 +1,4 @@
-#if RIGGEDSCALE_COMON
+#if RIGGEDSCALE_COMON || UNITY_EDITOR
 using System;
 
 namespace RiggedScale.Core
@@ -11,6 +11,8 @@ namespace RiggedScale.Core
         public const int MaxPcmBytes = Reaction.SampleRate * 4 * 2;
         public const int HeaderBytes = 44;
         static readonly string[] Cast = { "lender", "appraiser", "captain", "zealot", "devil" };
+
+        public static bool CastMember(string speaker) => Array.IndexOf(Cast, speaker) >= 0;
 
         // Echo only the approved, short spoken reply. Never send a player claim or
         // a Korean subtitle for synthesis. The server checks both fields against the cue.

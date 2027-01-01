@@ -56,20 +56,36 @@ namespace RiggedScale
             {
                 const string path = "EnglishOpening/" + BossSpeech.OpeningId;
                 var resource = Resources.Load<TextAsset>(path);
+                var index = Resources.Load<TextAsset>(EnglishBossPack.Index);
                 byte[] wav = resource != null ? resource.bytes : null;
+                string json = index != null ? index.text : null;
 #if UNITY_STANDALONE && !UNITY_EDITOR
-                if (wav == null)
+                // Never combine the opening of one cast with entries from another build.
+                if (resource == null && index == null)
                 {
                     var file = new FileInfo(Path.Combine(Application.streamingAssetsPath, path + ".bytes"));
                     if (file.Exists && file.Length <= BossSpeech.HeaderBytes + Reaction.MaxBytes)
                         wav = File.ReadAllBytes(file.FullName);
+                    var manifest = new FileInfo(Path.Combine(Application.streamingAssetsPath, EnglishBossPack.Index + ".json"));
+                    if (manifest.Exists)
+                    {
+                        if (manifest.Length > EnglishBossPack.MaxIndex) return;
+                        json = File.ReadAllText(manifest.FullName);
+                        desktopEnglish = true;
+                    }
                 }
 #endif
-                var samples = Reaction.Decode(BossSpeech.OpeningPcm(wav));
+                var pack = json == null ? null : ReadEnglishIndex(json);
+                if (json != null && pack == null) return;
+                var opening = pack?.Find(Dialogue.Find(BossSpeech.OpeningId));
+                var samples = Reaction.Decode(opening == null ? EnglishBossPack.ApprovedPcm(wav) : opening.Read(wav));
                 if (samples == null) return;
                 clip = AudioClip.Create(BossSpeech.OpeningId, samples.Length, 1, Reaction.SampleRate, false);
                 if (clip == null || !clip.SetData(samples, 0)) return;
                 englishOpening = clip;
+                englishFiles = pack;
+                view.englishTakes = pack?.entries.Length ?? 1;
+                if (logVoice) Debug.Log("VOICE|english-index|" + view.englishTakes + "|" + (pack?.source ?? "opening-only"));
             }
             catch (Exception e)
             {
@@ -242,6 +258,9 @@ namespace RiggedScale
                 if (VoicePermitted(voiceSerial)) dialogueSource.UnPause();
                 else ReleaseDialogue();
             }
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            PrepareEnglishClips();
+#endif
             director.Tick(view, dt);
             if (director.Serial != voiceSerial)
             {
@@ -259,9 +278,11 @@ namespace RiggedScale
 #if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
                         if (englishOpening != null && view.spoken.Id == BossSpeech.OpeningId)
                             PlayVoice(view.spoken, voiceSerial, englishOpening, false, "english-intro");
+                        else if (view.spoken.LimitMs > 0)
+                            PlayShortEnglish(view.spoken,voiceSerial);
                         else
 #endif
-                        if (!TryReaction(view.spoken, voiceSerial) && view.voiceReady)
+                        if (!TryReaction(view.spoken, voiceSerial) && HasRecording(view.spoken))
                             StartCoroutine(PlayRecording(view.spoken, voiceSerial));
                     }
                 }
@@ -280,8 +301,20 @@ namespace RiggedScale
             foreach (var src in tuned) if (src != null) src.volume = voiceDip;
         }
 
+        bool HasRecording(VoiceLine line)
+        {
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            return englishFiles?.Find(line) != null;
+#else
+            return view.voiceReady;
+#endif
+        }
+
         IEnumerator PlayRecording(VoiceLine line, int serial, double started = -1)
         {
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            yield return PlayEnglishFile(line, serial);
+#else
             if (!localPack)
             {
                 ResourceRequest task = Resources.LoadAsync<AudioClip>(line.Resource);
@@ -302,6 +335,7 @@ namespace RiggedScale
                 var clip = DownloadHandlerAudioClip.GetContent(task);
                 QueueVoice(line, serial, clip, true, "installed", started);
             }
+#endif
 #endif
         }
 

@@ -275,7 +275,7 @@ namespace RiggedScale
                 fallbackJudge = director.VerdictFor(rc);
                 if (fallbackJudge != null)
                 {
-                    bool replay = view.voiceReady && view.voice.Gain > 0f && sound.Effective > 0f &&
+                    bool replay = HasRecording(fallbackJudge) && view.voice.Gain > 0f && sound.Effective > 0f &&
                         director.RecallVerdict(rc,interruptedJudge);
                     BossLog("fallback|" + fallbackJudge.Id + (replay ? "|recording" : "|caption"));
                     if (replay)

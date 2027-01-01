@@ -10,9 +10,13 @@ const usage='node tools/voice-worker/english/pack-opening.mjs --install-approved
 
 export function opening(wav) {
   const take=parseWav(wav);
-  if (!take || take.pcm.length<3360 || take.pcm.length>480000) return null;
-  const v=new DataView(take.pcm.buffer,take.pcm.byteOffset,take.pcm.byteLength);
-  if ([0x52494646,0x4f676753,0x664c6143].includes(v.getUint32(0))) return null;
+  return take && take.pcm.length<=480000 && promptAudio(take.pcm) ? take.wav : null;
+}
+
+export function promptAudio(pcm) {
+  if (pcm.length<3360) return false;
+  const v=new DataView(pcm.buffer,pcm.byteOffset,pcm.byteLength);
+  if ([0x52494646,0x4f676753,0x664c6143].includes(v.getUint32(0))) return false;
   // Catch accidental silence and leading gaps, without editing the approved performance.
   let above=0, first=-1;
   for (let i=0;i<v.byteLength;i+=2) {
@@ -20,8 +24,7 @@ export function opening(wav) {
     if (first<0) first=i;
     if (++above===120) break;
   }
-  if (above!==120 || first>4800) return null;
-  return take.wav;
+  return above===120 && first<=4800;
 }
 
 export function pack(args,destination=folder) {

@@ -37,7 +37,9 @@ namespace RiggedScale.EditorTools
         const string Profile = "Assets/RiggedScale/Resources/VoiceLive.json";
         const string BossProfile = "Assets/RiggedScale/Resources/BossLive.json";
         const string TalkProfile = "Assets/RiggedScale/Resources/BossTalk.json";
-        const string Opening = "Assets/RiggedScale/Resources/EnglishOpening";
+        const string Content = "Assets/RiggedScale/Resources/";
+        const string Opening = Content + "EnglishOpening";
+        const string English = Content + "EnglishBoss";
 
         [Serializable]
         sealed class Entry
@@ -83,9 +85,9 @@ namespace RiggedScale.EditorTools
                 if (required && !config.HasDeploymentAddress())
                     throw new BuildFailedException("The COM:ON jury build cannot use a local or example address.");
             }
-            if (!contest && Directory.Exists(Opening) && Directory.GetFiles(Opening, "*.bytes").Length != 0)
-                throw new BuildFailedException("Remove the private COM:ON introduction before a non-contest build.");
-            if (Directory.Exists("Assets/StreamingAssets/EnglishOpening") ||
+            if (!contest && (ContainsTakes(Opening) || ContainsTakes(English)))
+                throw new BuildFailedException("Remove private COM:ON recordings before a non-contest build.");
+            if (Directory.Exists("Assets/StreamingAssets/EnglishOpening") || Directory.Exists("Assets/StreamingAssets/EnglishBoss") ||
                 Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
                 File.Exists("Assets/StreamingAssets/BossLive.json") || File.Exists("Assets/StreamingAssets/BossTalk.json"))
                 throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
@@ -93,8 +95,7 @@ namespace RiggedScale.EditorTools
             {
                 if (Directory.Exists(Pack) || File.Exists(Profile))
                     throw new BuildFailedException("Remove the Korean voice pack and VoiceLive.json for the English contest build.");
-                if (!File.Exists(Opening + "/lender_intro_first.bytes"))
-                    Debug.LogWarning("COM:ON opening recording missing. The first click plays foley with Korean subtitles.");
+                VerifyEnglish(required);
                 Debug.Log("COM:ON uses Korean subtitles and English boss replies only.");
                 return;
             }
@@ -104,6 +105,59 @@ namespace RiggedScale.EditorTools
                 return;
             }
             Verify();
+        }
+
+        static bool ContainsTakes(string folder)
+        {
+            if (!Directory.Exists(folder)) return false;
+            return Array.Exists(Directory.GetFiles(folder,"*",SearchOption.AllDirectories),
+                file => !file.EndsWith(".meta",StringComparison.Ordinal));
+        }
+
+        [MenuItem("Rigged Scale/Verify English boss takes")]
+        public static void VerifyEnglishInstall() => VerifyEnglish(true);
+
+        static void VerifyEnglish(bool required)
+        {
+            const string first = Opening + "/" + BossSpeech.OpeningId + ".bytes";
+            const string manifest = Content + EnglishBossPack.Index + ".json";
+            if (!File.Exists(first))
+            {
+                if (required || ContainsTakes(English) || ContainsTakes(Opening))
+                    throw new BuildFailedException("Install the approved English opening before building the jury player.");
+                Debug.LogWarning("COM:ON opening missing. Development build uses foley with Korean subtitles.");
+                return;
+            }
+
+            var allowed = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal) { first };
+            if (ContainsTakes(English))
+            {
+                if (!File.Exists(manifest) || new FileInfo(manifest).Length > EnglishBossPack.MaxIndex)
+                    throw new BuildFailedException("Missing or oversized English recording index.");
+                var pack = JsonUtility.FromJson<EnglishBossPack>(File.ReadAllText(manifest));
+                if (pack == null || !pack.Validate())
+                    throw new BuildFailedException("Unapproved or stale English cast, captions or script.");
+                allowed.Add(manifest);
+                foreach (var take in pack.entries)
+                {
+                    string path = Content + take.Path + ".bytes";
+                    if (!File.Exists(path) || new FileInfo(path).Length != take.Bytes || take.Read(File.ReadAllBytes(path)) == null)
+                        throw new BuildFailedException("Missing, mismatched or overlong English recording: " + take.id);
+                    allowed.Add(path);
+                }
+                Debug.Log("COM:ON verified English takes: " + pack.entries.Length + "/" + EnglishBossPack.Total);
+            }
+            else if (new FileInfo(first).Length > Reaction.MaxBytes + BossSpeech.HeaderBytes ||
+                EnglishBossPack.ApprovedPcm(File.ReadAllBytes(first)) == null)
+                throw new BuildFailedException("Invalid or delayed English opening.");
+
+            foreach (var folder in new[] { Opening, English })
+            {
+                if (!Directory.Exists(folder)) continue;
+                foreach (var file in Directory.GetFiles(folder,"*",SearchOption.AllDirectories))
+                    if (!file.EndsWith(".meta",StringComparison.Ordinal) && !allowed.Contains(file.Replace('\\','/')))
+                        throw new BuildFailedException("Unexpected file in private English recording folder.");
+            }
         }
 
         [MenuItem("Rigged Scale/Verify Korean voice pack")]

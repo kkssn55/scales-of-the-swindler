@@ -92,7 +92,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsNotNull(BossSpeech.Body(5,"Pay me 20% more, or die!"));
         }
 
-        static byte[] Wave(int size)
+        internal static byte[] Wave(int size)
         {
             using (var stream = new System.IO.MemoryStream())
             using (var writer = new System.IO.BinaryWriter(stream))

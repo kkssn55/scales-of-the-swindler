@@ -46,7 +46,7 @@
 
 기존 게임이 있으면 **이어하기**로 표시된다. 세이브, 시드, 회차 기록은 버전별로 분리한다. 화면과 일반 소리 설정은 공유한다. 다음 거래에 확인할 약속이 있으면 거래 체크포인트에 수법 분류 하나만 더 적는다. 예전 체크포인트에는 약속이 없다. 마이크나 음성 인식 권한은 사용하지 않는다.
 
-온라인 설정이 없는 개발용 컴온 빌드는 한국어 자막과 효과음으로 진행한다. 그 상태를 기기 내 담판 연습으로 바꾸지 않는다. 목소리를 끄면 보스 대꾸의 자막과 조건은 유지하고 음성 요청을 생략한다. **일시정지 → 대사 음성 → 보스 담판**에서 담판 자체를 끌 수 있다.
+온라인 설정이 없는 개발용 컴온 빌드는 한국어 자막과 효과음으로 진행하고, 설치된 보스 영어 녹음이 있으면 해당 부분에서 함께 재생한다. 그 상태를 기기 내 담판 연습으로 바꾸지 않는다. 목소리를 끄면 보스 대꾸의 자막과 조건은 유지하고 음성 요청을 생략한다. **일시정지 → 대사 음성 → 보스 담판**에서 담판 자체를 끌 수 있다.
 
 ## 보내는 정보와 실패 처리
 
@@ -70,7 +70,7 @@ Unity 6000.0.23f1에서 대상 플랫폼을 선택한다. 컴온용 메뉴는 **
 | `RiggedScale.EditorTools.CaptureBuild.BuildRehearsal` | 위 기호와 `RIGGEDSCALE_COMON_REHEARSAL`, `build/Rehearsal/` |
 | `RiggedScale.EditorTools.CaptureBuild.BuildPlayer` | 일반 빌드, `build/` |
 
-1. 공모전판은 [영어 음성 프록시](../tools/voice-worker/english/README.md)의 배역 5개를 쓴다. `Resources/Voice`, `VoiceLive.json`, 이전 한국어 녹음과 QA용 기호는 제외한다.
+1. [나비에게 넘길 영어 124개와 오프라인 설치](../Voice/COMON-English.md)를 점검한다. 공모전판은 [영어 음성 프록시](../tools/voice-worker/english/README.md)의 배역 5개를 쓴다. `Resources/Voice`, `VoiceLive.json`, 이전 한국어 녹음과 QA용 기호는 제외한다.
 2. [비공개 음성 Worker 배포와 첫 대사 설치](../tools/voice-worker/english/README.md)를 따른다. 음성 Worker는 게임 Worker에서만 `CARTESIA_TTS` 서비스 바인딩으로 호출한다. `CARTESIA_API_KEY`는 음성 Worker의 대시보드 Secret이다. 실시간 연결 없이도 입장 효과음과 자막은 나온다. 첫 클릭에 고리대금업자 목소리까지 들으려면 승인된 `lender_intro_first.wav`를 빌드 전에 `pack-opening.mjs`로 설치한다.
 
    Node.js 24에서 공개 설정을 로컬로 생성한다. 아래 예약 도메인은 연결용으로 사용할 수 없다. 실제 심사에는 승인된 비공개 Worker 주소와 등록한 빌드명이 필요하다.
@@ -83,7 +83,7 @@ test -s Voice/private/comon-config/BossTalk.json
 
 3. 생성한 `BossTalk.json`만 `Assets/RiggedScale/Resources/`에 넣는다. 내용은 HTTPS 주소·빌드 이름·공개 배역 해시다. 제공자 인증 정보는 서버에서만 관리한다. `BossLive.json`과 `VoiceLive.json`은 담판 빌드에 섞지 않는다. 비공개 데스크톱 개발판은 빌드 후 `StreamingAssets/BossTalk.json`도 읽을 수 있다.
 4. 서버 기본값은 비활성이다. 승인된 사설 환경에서만 [허용 빌드, 예산과 배역 설정](../tools/voice-worker/BOSS.md)을 확인한다. `BOSS_TALK_ENABLED`와 `BOSS_TALK_BUILDS`가 따로 있다. `BOSS_CREDITS_ONLY`는 잔액 조회나 과금 방지를 보장하지 않는다. 예산 또는 접근 승인을 확인할 수 없으면 실제 제공자를 호출하지 않는다.
-5. 검수본은 `RIGGEDSCALE_VOICE_REQUIRED=1`로 **출품용 플레이어 빌드**를 만든다. 편집기가 영어 배역 버전과 주소를 확인하고 한국어 팩 혼입을 차단한다. 실제 호출·녹음 확인은 아래 단계를 따른다.
+5. 검수본은 `RIGGEDSCALE_VOICE_REQUIRED=1`로 **출품용 플레이어 빌드**를 만든다. 편집기가 첫 영어 도입부 WAV, 배역 버전과 주소를 확인하고 한국어 팩 혼입을 차단한다. 선별본은 실제 설치한 대사 수를 따로 표시한다. 실제 호출·녹음 확인은 아래 단계를 따른다.
 
 ## 검증과 제출 직전 확인
 

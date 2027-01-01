@@ -233,6 +233,7 @@ namespace RiggedScale
         {
             EndVoices();
 #if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            ClearEnglishClips();
             if (englishOpening != null) Destroy(englishOpening);
 #endif
 #if RIGGEDSCALE_COMON && UNITY_STANDALONE_WIN

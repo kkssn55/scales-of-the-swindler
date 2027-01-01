@@ -1,0 +1,109 @@
+#if RIGGEDSCALE_COMON
+using System;
+using System.Linq;
+using System.Security.Cryptography;
+using NUnit.Framework;
+
+namespace RiggedScale.Core.Tests
+{
+    public class EnglishBossPackTests
+    {
+        static EnglishBossPack.Take Take(string id, byte[] wave)
+        {
+            using var h = SHA256.Create();
+            return new EnglishBossPack.Take {
+                id = id, samples = (wave.Length-44)/2,
+                sha256 = BitConverter.ToString(h.ComputeHash(wave)).Replace("-","").ToLowerInvariant()
+            };
+        }
+
+        static EnglishBossPack Pack(params EnglishBossPack.Take[] extra)
+        {
+            var opening = Take(BossSpeech.OpeningId,BossTalkTests.Wave(38400));
+            return new EnglishBossPack {
+                schema=1, lang="en", source=EnglishBossPack.Source, model="sonic-3.6", script=EnglishBossPack.ScriptHash,
+                cast=BossTalkConfig.EnglishRevision, catalog=Dialogue.CatalogHash,
+                entries=new[]{opening}.Concat(extra).ToArray()
+            };
+        }
+
+        [Test]
+        public void CatalogCoversAllAndOnlyTheFiveBossVoices()
+        {
+            var all = Enumerable.Range(0,Dialogue.Count).Select(Dialogue.At).ToArray();
+            var assigned = all.Where(l=>BossSpeech.CastMember(l.Speaker)).ToArray();
+            Assert.AreEqual(124,assigned.Length);
+            Assert.AreEqual(88,all.Length-assigned.Length);
+            Assert.AreEqual(20,assigned.Count(l=>l.LimitMs==780));
+            Assert.AreEqual(30,assigned.Count(l=>l.LimitMs==1000));
+            var wav = BossTalkTests.Wave(4800);
+            var pack = Pack(assigned.Where(l=>l.Id!=BossSpeech.OpeningId).Select(l=>Take(l.Id,wav)).ToArray());
+            Assert.IsTrue(pack.Validate());
+            foreach (var l in all)
+            {
+                var t = pack.Find(l);
+                if (!BossSpeech.CastMember(l.Speaker)) { Assert.IsNull(t); continue; }
+                Assert.NotNull(t);
+                Assert.AreEqual((l.Id==BossSpeech.OpeningId ? "EnglishOpening/" : "EnglishBoss/")+l.Id,t.Path);
+                if (l.Id!=BossSpeech.OpeningId)
+                    Assert.AreEqual(4800,t.Read(wav).Length);
+            }
+        }
+
+        [TestCase("lender_inspect_cloth",780)]
+        [TestCase("lender_bark_safe",1000)]
+        [TestCase("lender_intro_second",10000)]
+        public void LocalCueBudgetWinsEvenIfTheManifestClaimsMore(string id,int maxMs)
+        {
+            var ok=BossTalkTests.Wave(maxMs*48);
+            var t=Take(id,ok);
+            Assert.IsTrue(Pack(t).Validate());
+            Assert.AreEqual(maxMs*48,t.Read(ok).Length);
+            ok[111]^=1;
+            Assert.IsNull(t.Read(ok));
+            var longWave=BossTalkTests.Wave(maxMs*48+2);
+            var bad=Take(id,longWave);
+            Assert.IsFalse(Pack(bad).Validate());
+            Assert.IsNull(bad.Read(longWave));
+        }
+
+        [Test]
+        public void NoStalePartialEntriesSurviveARejectedIndex()
+        {
+            var wave=BossTalkTests.Wave(5000);
+            var take=Take("lender_inspect_plain",wave);
+            var pack=Pack(take);
+            Assert.IsTrue(pack.Validate());
+            Assert.IsNull(pack.Find(Dialogue.Find("lender_intro_second")));
+            pack.catalog="stale";
+            Assert.IsFalse(pack.Validate());
+            Assert.IsNull(pack.Find(Dialogue.Find("lender_inspect_plain")));
+            pack=Pack(take); pack.cast="old";
+            Assert.IsFalse(pack.Validate());
+            pack=Pack(take); pack.lang="ko";
+            Assert.IsFalse(pack.Validate());
+            pack=Pack(take); pack.script="unapproved";
+            Assert.IsFalse(pack.Validate());
+            pack=Pack(take); pack.source=EnglishBossPack.Source=="qa-signal" ? "navi-approved" : "qa-signal";
+            Assert.IsFalse(pack.Validate());
+            pack=Pack(take); pack.entries=new[]{take};
+            Assert.IsFalse(pack.Validate());
+            Assert.IsFalse(Pack(take,take).Validate());
+            Assert.IsFalse(Pack(Take("../lender_intro_first",wave)).Validate());
+            Assert.IsFalse(Pack(Take("narrator_tutorial_ready",wave)).Validate());
+        }
+
+        [Test]
+        public void TheFirstClickCannotHaveAnUnboundedLeadIn()
+        {
+            var wav=BossTalkTests.Wave(9600);
+            Array.Clear(wav,44,4800);
+            Assert.NotNull(EnglishBossPack.ApprovedPcm(wav));
+            wav[4844]=wav[4845]=0;
+            Assert.IsNull(EnglishBossPack.ApprovedPcm(wav));
+            Assert.IsNull(EnglishBossPack.ApprovedPcm(null));
+            Assert.IsNull(EnglishBossPack.ApprovedPcm(new byte[44]));
+        }
+    }
+}
+#endif
