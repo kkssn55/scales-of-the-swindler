@@ -295,6 +295,80 @@ namespace RiggedScale.Core.Tests
             Assert.False(VoiceSettings.Read(8).Online);
         }
 
+        [TestCase(1920, 1080, false)]
+        [TestCase(864, 540, false)]
+        [TestCase(1280, 720, true)]
+        [TestCase(1024, 768, true)]
+        [TestCase(844, 390, true)]
+        [TestCase(568, 320, true)]
+        [TestCase(900, 900, true)]
+        [TestCase(1180, 900, true)]
+        [TestCase(1200, 900, false)]
+        [TestCase(1230, 900, true)]
+        [TestCase(1330, 900, true)]
+        [TestCase(1420, 900, false)]
+        public void ZoomedTutorialLeavesTheFirstRowAndRearGoldReachable(int width, int height, bool touch)
+        {
+            var rc = S2.FullCampaign();
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            HudLint.Look(rc, new[] { width, height }, (v, _) => { v.touch = touch; v.panZoom = true; },
+                1f, out var hud, out var view);
+            var edit = CameraPlan.EditPan(width, height);
+            float fov = CameraPlan.EditFov(width, height);
+            float scale = HudLayout.Scale(width, height);
+            Vec3f floor = StagePlan.PanFloor(1, 0f);
+            // The 3D drop targets have no HUD hit boxes. Keep room for a hand
+            // in front of the nearest row and above the face of the far bar.
+            float near = edit.Screen(V3.Add(floor, V3.Of(0f, 0f, -ScaleGeometry.CellSize)),
+                fov, width, height).y / scale;
+            float far = edit.Screen(V3.Add(floor, V3.Of(0f, ItemModels.ItemHeight, ScaleGeometry.CellSize)),
+                fov, width, height).y / scale;
+            for (int hand = 0; hand < 2; hand++)
+            {
+                if (hand == 1) { Assert.True(view.drag.Begin(1)); view.drag.Carry(); }
+                foreach (string cue in new[] { "vertical", "turn", "lead1", "lead2", "cloth", "wrong",
+                    "rear", "move", "uncovered", "hidden", "ready", "shaky", "wait", "rewind", "caught",
+                    "welcome", "second", "assist", "reset", "rush", "next", "focus", "marks" })
+                {
+                    view.spoken = Dialogue.Find("narrator_tutorial_" + cue);
+                    hud.Build(view, 0f);
+                    int label = hud.g.draws.FindLastIndex(d => d.kind == HudKind.Text && d.text == view.spoken.Name);
+                    Assert.Greater(label, 0);
+                    HudDraw box = hud.g.draws[label - 1];
+                    Assert.AreEqual(HudKind.Box, box.kind);
+                    string info = $"{cue} held={hand} panel {box.x},{box.y} to {box.x+box.w},{box.y+box.h}, targets {far} to {near}";
+                    Assert.True(box.y + box.h <= far - 24f || box.y >= near + 38f, info);
+                    foreach (var hit in hud.g.hits.Where(t => t.act == HudAct.PlaceCell ||
+                        t.act == HudAct.PutBack || t.act == HudAct.TurnItem || t.act == HudAct.PanView))
+                        Assert.True(box.x + box.w <= hit.x || box.x >= hit.x + hit.w ||
+                            box.y + box.h <= hit.y || box.y >= hit.y + hit.h, info + " " + hit.act);
+                }
+            }
+        }
+
+        [TestCase("vertical", "씨 일", "C1")]
+        [TestCase("turn", "비 삼", "B3")]
+        [TestCase("lead1", "에이 일", "A1")]
+        [TestCase("lead2", "비 일", "B1")]
+        [TestCase("cloth", "에이 일", "A1")]
+        [TestCase("wrong", "씨 일", "C1")]
+        public void CaptionNamesTheExactCellWithoutChangingTheScript(string cue, string reading, string tile)
+        {
+            var rc = S2.FullCampaign();
+            S2.ToPlacement(rc);
+            rc.Tick(.6f);
+            var line = Dialogue.Find("narrator_tutorial_" + cue);
+            Assert.That(line.Text, Does.Contain(reading));
+            HudLint.Look(rc, new[] {1920, 1080}, (v, _) => { v.panZoom = true; v.spoken = line; },
+                1f, out var hud, out var view);
+            int label = hud.g.draws.FindLastIndex(d => d.kind == HudKind.Text && d.text == line.Name);
+            Assert.Greater(label, 0);
+            string actual = string.Concat(hud.g.draws.Skip(label+1).Where(d => d.kind == HudKind.Text).Select(d => d.text));
+            Assert.AreEqual(line.Text.Replace(reading, tile).Replace(" ", ""), actual.Replace(" ", ""));
+        }
+
+
         [TestCase(568, 320)]
         [TestCase(800, 600)]
         [TestCase(844, 390)]
@@ -323,7 +397,8 @@ namespace RiggedScale.Core.Tests
                 int speaker = hud.g.draws.FindLastIndex(d => d.kind == HudKind.Text && d.text == line.Name);
                 Assert.GreaterOrEqual(speaker, 0);
                 var rows = hud.g.draws.Skip(speaker + 1).Where(x => x.kind == HudKind.Text).ToArray();
-                Assert.AreEqual(line.Text.Replace(" ", ""), string.Concat(rows.Select(x => x.text)).Replace(" ", ""), line.Id);
+                if (line.Category != "tutorial") Assert.AreEqual(line.Text, line.Caption, line.Id);
+                Assert.AreEqual(line.Caption.Replace(" ", ""), string.Concat(rows.Select(x => x.text)).Replace(" ", ""), line.Id);
                 foreach (var r in rows)
                     Assert.True(r.x >= 0 && r.x + r.w <= view.w && r.y >= r.h * .65f && r.y <= view.h, line.Id);
             }

@@ -6,7 +6,7 @@ namespace RiggedScale.Core
     // An id is a recording, never a line assembled from arbitrary user input.
     public sealed class VoiceLine
     {
-        public readonly string Id, Speaker, Name, Category, Text, Resource;
+        public readonly string Id, Speaker, Name, Category, Text, Caption, Resource;
         public readonly int LimitMs;
 
         internal VoiceLine(string id, string speaker, string name, string category, string text, int limit)
@@ -16,6 +16,11 @@ namespace RiggedScale.Core
             Name = name;
             Category = category;
             Text = text;
+            // The recording script spells out the coordinates. On screen use
+            // the same cell labels as the board, even with speech disabled.
+            Caption = category == "tutorial" && speaker == "narrator"
+                ? text.Replace("씨 일", "C1").Replace("비 삼", "B3").Replace("에이 일", "A1").Replace("비 일", "B1")
+                : text;
             LimitMs = limit;
             Resource = "Voice/ko/" + speaker + "/" + id;
         }

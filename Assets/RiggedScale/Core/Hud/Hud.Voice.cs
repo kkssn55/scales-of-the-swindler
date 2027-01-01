@@ -80,7 +80,7 @@ namespace RiggedScale.Core
         void DialogueCaption()
         {
             VoiceLine line = v.spoken;
-            string text = v.spokenText ?? line.Text;
+            string text = v.spokenText ?? line.Caption;
             if (string.IsNullOrEmpty(text)) return;
             bool shortCall = line.LimitMs > 0;
             bool shop = rc.ShopOpen && !rc.LootOpen;
@@ -92,8 +92,14 @@ namespace RiggedScale.Core
             float size = shortCall ? 30f : v.touch ? 28f : 26f;
             float name = HudFonts.Width(HudFont.Sans, line.Name, 22f) + 36f;
             float max = Math.Min(w - 60f, shop ? Math.Max(575f, w * .49f) : board ? 910f : 1120f);
-            if (v.panZoom && board) max = Math.Min(max, w - 432f);
-            float pad = 20f;
+            // The grid has HUD hit boxes. The actual pan cells underneath the
+            // pointer do not. Leave the whole first row visible when zoomed in.
+            bool editing = board && v.panZoom;
+            const float gridEdge = PlateGapLeft + 16f, rewindInset = 132f;
+            if (editing) max = Math.Min(max, w - gridEdge - rewindInset);
+            // Reserve up to 500 layout units for the instruction itself.
+            // On narrow touch screens this keeps long hints within three rows.
+            float pad = editing ? V3.Clamp((max - name - 500f) * .5f, 8f, 20f) : 20f;
             if (fixedBand)
             {
                 // Reserve one row above the ledger or below the caught scorecard.
@@ -115,13 +121,17 @@ namespace RiggedScale.Core
             WrapDialogue(text, size, width - 2f * pad - name);
             if (phraseCount == 0) return;
             float dy = size * 1.23f;
-            float height = Math.Max(54f, phraseCount * dy + 18f);
+            // In a 4:3 window the same tutorial wraps to a third row.
+            // Trim leading before letting that panel reach the rear gold.
+            bool threeRows = editing && phraseCount == 3;
+            if (threeRows) dy = size + 2f;
+            float height = Math.Max(54f, phraseCount * dy + (threeRows ? 12f : 18f));
             float middle = shop ? 18f + width * .5f :
-                board && v.panZoom ? (w + 360f) * .5f :
+                editing ? (w + gridEdge - rewindInset) * .5f :
                 duel ? w * .185f : w * .5f;
             float top = ledger ? 8f : caught ? RunOverCaptionBottom - height :
                 rc.State == DealState.DealIntro ? h - height - 18f :
-                board ? h - 199f - height : duel ? h - 209f - height :
+                editing ? Edge + PlateH + 8f : board ? h - 199f - height : duel ? h - 209f - height :
                 shop ? 129f : rc.State == DealState.CollapseJudge ? 22f : h - height - 21f;
             float cx = Math.Max(16f, Math.Min(w - width - 16f, middle - width * .5f));
             if (verdict)
