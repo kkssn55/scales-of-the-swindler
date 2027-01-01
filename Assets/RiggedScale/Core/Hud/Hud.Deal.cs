@@ -573,7 +573,8 @@ namespace RiggedScale.Core
             float dtStep = ScaleGeometry.Dt, left = Math.Max(0f, (steps - step) * dtStep), total = steps * dtStep;
             bool window = step >= stamp;
             float theta = Math.Abs(rc.CurrentThetaDeg), tol = rc.ToleranceDeg;
-            bool inside = theta <= tol;
+            var reading = rc.CurrentStamp;
+            bool inside = !reading.Missed && !StampReading.Outside(theta, tol);
 
             // Sound captions follow the same cue gate as the audio sources.
             if ((v.captions || v.muted || v.volume == 0f) && v.clock - v.heardAt < 0.9f && v.heard.Length > 0)
@@ -598,31 +599,14 @@ namespace RiggedScale.Core
             {
                 // 3, 2, 1: 초가 바뀔 때마다 튀어나온다
                 float t = 1f - sec;
-                g.Bend(1f + 0.35f * (1f - V3.Step(0f, 0.22f, t)), 0f, cx, cy);
+                g.Bend(v.reduceMotion ? 1f : 1f + 0.35f * (1f - V3.Step(0f, 0.22f, t)), 0f, cx, cy);
                 bool changedTime = steps == 270 || steps == 330;
                 string time = changedTime ? F1((float)Math.Ceiling((steps - step) / 10.0) * .1f) : ((int)Math.Ceiling(left)).ToString();
                 g.Text(time, cx, cy, changedTime ? 54f : 96f, Ivory, Ink.Hex(0xE8D3A8), HudAlign.Center, HudFont.Black, 6f, Black.Fade(0.92f), 4f);
                 g.Straight();
-                float close = V3.Step(0.8f, 1.6f, theta / Math.Max(0.1f, tol));
-                g.Text(GaugeText.Readout(rc.CurrentThetaDeg), cx, cy + r + 20f, 18f, Ink.Mix(Green, Red, close), Ink.Mix(Green, Red, close), HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 0f);
             }
-            else
-            {
-                // 도장 구간: 버티는 토막마다 불이 하나씩 켜진다
-                float age = v.clock - v.tickAt;
-                g.Bend(age < 0.24f ? 1f + 0.22f * (1f - V3.Step(0f, 0.2f, age)) : 1f, inside || v.reduceMotion ? 0f : V3.Sin(v.clock * 60f) * 2f, cx, cy);
-                g.Text(inside ? "버텨!" : "기운다!", cx, cy, 50f, inside ? GoldTop : Ink.Hex(0xFFB0A0), inside ? GoldBottom : Red, HudAlign.Center, HudFont.Black, 5f, Black.Fade(0.92f), 3f);
-                g.Straight();
-                int ticks = (steps - stamp) / StampTicks.EverySteps;
-                for (int i = 0; i < ticks; i++)
-                {
-                    float x = cx + (i - (ticks - 1) * 0.5f) * 26f, y = cy + r + 20f;
-                    bool lit = i < v.tickCount;
-                    g.Ring(x, y, 9f, 9f, Black.Fade(0.7f));
-                    g.Ring(x, y, 7f, 7f, lit ? Gold : Ink.Hex(0x4A3A2C));
-                    if (lit) g.Glow(x, y, 20f, 20f, Gold.Fade(i == v.tickCount - 1 ? Math.Max(0.3f, 1f - age * 4f) : 0.3f));
-                }
-            }
+            else StampFace(cx, cy, steps, stamp, reading);
+            TiltHistory(cx, cy + r + 7f, reading, tol, inside);
             Events(Edge + 6f, h - (rc.HasRaid ? 174f : 74f));
             SleightBar();
             RewindButton(w - Edge - 250f, h - 118f, 250f, !inside);

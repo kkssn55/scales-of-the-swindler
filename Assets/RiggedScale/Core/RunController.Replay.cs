@@ -50,6 +50,7 @@ namespace RiggedScale.Core
             c.steps = recorder.Count;
             c.countdownSteps = CountdownSteps;
             c.stampStartStep = StampStartStep;
+            c.judgeWholeCountdown = boss.judgeMode == JudgeMode.WholeCountdown;
             c.toleranceDeg = ToleranceDeg;
             c.collapseDeg = boss.collapseDeg;
             c.swingLimitDeg = boss.swingAdd > 0 ? boss.swingLimitDeg : 0f;

@@ -65,7 +65,7 @@ namespace RiggedScale.Core
         float MissDeg()
         {
             float worst = 0f;
-            for (int s = Math.Min(clip.stampStartStep, clip.steps - 1); s < clip.steps; s++) worst = Math.Max(worst, Math.Abs(clip.thetaDeg[s]));
+            for (int s = Math.Min(clip.JudgeStartStep, clip.steps - 1); s < clip.steps; s++) worst = Math.Max(worst, Math.Abs(clip.thetaDeg[s]));
             return worst - clip.toleranceDeg;
         }
 
@@ -92,7 +92,9 @@ namespace RiggedScale.Core
         {
             int step = ReplayCut.StepAt(clip, t), total = Math.Max(1, clip.countdownSteps), stamp = clip.stampStartStep;
             float theta = Math.Abs(clip.ThetaAt(step)), left = Math.Max(0f, (total - step) * ScaleGeometry.Dt);
-            bool window = step >= stamp, inside = theta <= clip.toleranceDeg;
+            bool window = step >= stamp;
+            bool inside = !StampReading.Outside(theta, clip.toleranceDeg);
+            var reading = clip.StampAt(step + 1);
             float cy = h * SubY;
 
             // 남은 초: 숫자는 자막 위에서 바뀔 때마다 튄다
@@ -110,14 +112,16 @@ namespace RiggedScale.Core
                 float turn = from + (edge - from) * 0.5f;
                 ReplayLine("*" + (total * ScaleGeometry.Dt).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "초*만 버티면 돼.", pt, from, turn, 56f);
                 // 뒤 자막은 그때의 기울기를 말한다: 보이는 저울과 어긋나지 않게
-                if (inside) ReplayLine("숨도 *쉬지 마*.", pt, turn, edge, 56f);
+                if (reading.Missed) ReplayLine("*판정 이탈*…", pt, turn, edge, 56f, 0f, Ink.Hex(0xFFD0C0));
+                else if (inside) ReplayLine("숨도 *쉬지 마*.", pt, turn, edge, 56f);
                 else ReplayLine("*기운다*…", pt, turn, edge, 56f, 0f, Ink.Hex(0xFFD0C0));
                 return;
             }
             // 도장 구간: 한 낱말이 화면을 쥔다
-            float shake = inside ? 0f : V3.Sin(t * 60f) * 7f, beat = 1f + 0.035f * V3.Sin(t * 18f);
+            float shake = inside || v.reduceMotion ? 0f : V3.Sin(t * 60f) * 7f, beat = 1f + 0.035f * V3.Sin(t * 18f);
             g.Bend(beat * RewardShow.Pop(pt - edge + 0.03f), 0f, w * 0.5f, cy - 20f);
-            if (inside) GoldText("버텨!", w * 0.5f, cy - 20f, 118f, HudAlign.Center);
+            if (reading.Missed) RedText("판정 이탈", w * 0.5f + shake, cy - 20f, 106f);
+            else if (inside) GoldText("버텨!", w * 0.5f, cy - 20f, 118f, HudAlign.Center);
             else RedText("기운다!", w * 0.5f + shake, cy - 20f, 118f);
             g.Straight();
         }

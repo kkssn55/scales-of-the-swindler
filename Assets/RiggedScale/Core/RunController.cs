@@ -822,6 +822,9 @@ namespace RiggedScale.Core
             return th;
         }
 
+        public int JudgeStartStep => boss.judgeMode == JudgeMode.StampWindow ? StampStartStep : 0;
+        public StampReading CurrentStamp => recorder.ReadStamp(JudgeStartStep, ToleranceDeg);
+
         DealOutcome JudgeAfterCountdown()
         {
             bool exposed = !boss.noExposure && model.CountExposed(ClothStripped) != 0;
@@ -830,11 +833,7 @@ namespace RiggedScale.Core
             if (Guard == Parry.Beaten && exposed) return DealOutcome.Voided;
             if (Rush != null && (Guard == Parry.Beaten || exposed)) return DealOutcome.Voided;
             if (model.VisibleBarCount(ClothStripped) < Round.requiredBars) return DealOutcome.BarShortage;
-            int start = boss.judgeMode == JudgeMode.StampWindow ? StampStartStep : 0;
-            float limit = ToleranceDeg + 0.01f;             // 정확히 3.0°는 성사에 포함
-            for (int s = start; s < CountdownSteps; s++)
-                if (Math.Abs(recorder.ThetaAt(s)) > limit) return DealOutcome.Unlevel;
-            return DealOutcome.Success;
+            return CurrentStamp.Missed ? DealOutcome.Unlevel : DealOutcome.Success;
         }
 
         void StartRewindPlayback()
@@ -913,7 +912,7 @@ namespace RiggedScale.Core
             if (recorder.Count > 0)
             {
                 r.finalDeg = recorder.ThetaAt(recorder.Count - 1);
-                int start = Math.Min(StampStartStep, recorder.Count - 1);
+                int start = Math.Min(JudgeStartStep, recorder.Count - 1);
                 float min = float.MaxValue, max = float.MinValue;
                 for (int s = start; s < recorder.Count; s++)
                 {

@@ -38,6 +38,11 @@ namespace RiggedScale.Core
         public float placementSec;              // 배치에 걸린 시간
         public int steps;                       // 실제로 진행한 스텝 수
         public int countdownSteps;              // 끝까지 가면 몇 스텝인가 (270~330, 시계공 150)
+        public bool judgeWholeCountdown;
+        public int JudgeStartStep => judgeWholeCountdown ? 0 : stampStartStep;
+        public StampReading StampAt(int sampleCount) =>
+            new StampReading(thetaDeg, Math.Min(steps, Math.Max(0, sampleCount)), JudgeStartStep, toleranceDeg);
+
         public int stampStartStep;
         public float toleranceDeg = 3f;         // 허용 띠 (시계공 1.2°). 삐걱 소리를 내는 경계이고, 눈금판의 초록 띠다
         public float collapseDeg = 10f;         // 그 거래의 보스가 무너뜨리는 각도 (눈금판의 붉은 구역이 시작하는 곳)
@@ -405,8 +410,9 @@ namespace RiggedScale.Core
             float window = ReplayCut.TimeOfStep(clip, clip.stampStartStep), stop = Math.Min(window, ReplayCut.TimeOfStep(clip, clip.steps));
             if (clip.steps > 0) AddUntil(mix, sample(FxSound.Riser), window - FxSynth.RiserSec, stop, SoundMix.Gain(FxSound.Riser));
             // 도장 구간을 띠 안에서 버티는 똑 소리
+            var reading = clip.StampAt(clip.steps);
             for (int s = clip.stampStartStep; s < clip.steps; s++)
-                if (StampTicks.IsTickStep(s, clip.countdownSteps, clip.stampStartStep) && Math.Abs(clip.thetaDeg[s]) <= clip.toleranceDeg)
+                if (reading.HeardTick(s, clip.countdownSteps, clip.stampStartStep))
                     Add(mix, FxSynth.Pitched(sample(FxSound.Tick), SoundMix.TickPitch(StampTicks.Index(s, clip.stampStartStep))), ReplayCut.TimeOfStep(clip, s), SoundMix.Gain(FxSound.Tick));
 
             if (clip.outcome == DealOutcome.Success)

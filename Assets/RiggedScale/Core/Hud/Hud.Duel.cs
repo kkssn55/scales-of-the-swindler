@@ -97,6 +97,12 @@ namespace RiggedScale.Core
                 string answer = best ? "역공!" : good ? "시선 분산 성공" : "들켰다!";
                 string note = best ? (rc.Rush != null ? "성사 시  +40G  × " + rc.Rush.Multiplier : "두 번째 금빛 칸 확대")
                     : good ? rc.WillLookBack ? "슬쩍하면 다시 검사!" : "이제 금빛 칸을 노려라" : rc.Rush != null ? "되감기로 한 번 더" : "의심 증가  ·  되감기 가능";
+                if (good && rc.Rush == null && !rc.HasGoldAhead)
+                {
+                    float hold = (rc.CountdownSteps - rc.JudgeStartStep) * ScaleGeometry.Dt;
+                    note = rc.CurrentStamp.Missed ? (rc.CanRewind ? "수평 이탈  ·  되감기 가능" : "수평 이탈")
+                        : "마지막 " + F1(hold) + "초   ±" + F1(rc.ToleranceDeg) + "°";
+                }
                 if (!good && !rc.CanRewind) note = rc.Rush != null ? "판돈을 잃는다" : "추가 의심 발생";
                 float age = (rc.StepIndex - rc.GuardStep) * ScaleGeometry.Dt;
                 float pop = v.reduceMotion ? 1f : RewardShow.Pop(age);

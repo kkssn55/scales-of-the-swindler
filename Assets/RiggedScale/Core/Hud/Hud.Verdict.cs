@@ -60,8 +60,12 @@ namespace RiggedScale.Core
         {
             if (r.outcome != DealOutcome.Unlevel || !r.countdownRan || r.stepsRun != rc.CountdownSteps) return null;
             var kind = rc.Terms.Action.Kind;
-            if (kind != BossActionKind.ShortenCountdown && kind != BossActionKind.ExtendCountdown) return null;
-            return "담판   3.0초 → " + F1(r.stepsRun * ScaleGeometry.Dt) + "초   ·   " + StampPeak(r);
+            if (kind == BossActionKind.ShortenCountdown || kind == BossActionKind.ExtendCountdown)
+                return "담판   3.0초 → " + F1(r.stepsRun * ScaleGeometry.Dt) + "초   ·   " + StampPeak(r);
+            var reading = rc.CurrentStamp;
+            if (!reading.Missed || reading.Samples != r.stepsRun) return null;
+            return FirstSlip(reading) + "   ·   " + (reading.MissAngle > 0f ? "보스 쪽 " : "내 쪽 ") +
+                F2(Math.Abs(reading.MissAngle)) + "°   /   허용 " + F1(rc.ToleranceDeg) + "°";
         }
 
         // ───── 성사 ─────

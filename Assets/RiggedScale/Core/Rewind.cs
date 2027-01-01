@@ -38,6 +38,9 @@ namespace RiggedScale.Core
             Count = step + 1;
         }
 
+        public StampReading ReadStamp(int start, float tolerance) =>
+            new StampReading(thetaDeg, Count, start, tolerance);
+
         public float ThetaAt(int step)
         {
             if (Count == 0) return 0f;

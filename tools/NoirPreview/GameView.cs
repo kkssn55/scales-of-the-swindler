@@ -227,11 +227,6 @@ static class GameView
             lockLevel = LockOn.Level(rc.PreviewNow, rc.ToleranceDeg, rc.VisibleBars, rc.Round.requiredBars), lockAt = clock - 0.6f,
             canReplay = rc.State == DealState.Maintenance, maintAt = clock - 5f,
         };
-        if (rc.State == DealState.Countdown && rc.StepIndex >= rc.StampStartStep)
-        {
-            v.tickCount = StampTicks.Index(rc.StepIndex, rc.StampStartStep);
-            v.tickAt = clock - 0.02f;
-        }
         if (rc.Result != null && rc.Result.outcome == DealOutcome.Success && rc.State != DealState.Placement)
         {
             var gold = new Cascade();

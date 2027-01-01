@@ -49,6 +49,12 @@ namespace RiggedScale.Core
             }
         }
 
+        // A late press is still a miss during the existing 15-step tail.
+        // Separately expose whether there is a *future* hit to aim for.
+        public bool HasGoldAhead =>
+            (Hand == Sleight.Waiting && StepIndex < HandEnd(false)) ||
+            (Hand == Sleight.One && StepIndex < HandEnd(true));
+
         public bool InGold
         {
             get

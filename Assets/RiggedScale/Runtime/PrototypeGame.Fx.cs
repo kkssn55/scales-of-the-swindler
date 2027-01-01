@@ -45,8 +45,8 @@ namespace RiggedScale
         int fxMaintActions, fxSwift, fxShopTick;
         bool fxLootSeen;
         // 화면(HUD)이 같이 번쩍일 때를 알려고 들고 있는 것들. 시각은 stageClock이다
-        int lockLevel = -1, tickCount;
-        float lockAt = -10f, tickAt = -10f, maintAt = -10f;
+        int lockLevel = -1;
+        float lockAt = -10f, maintAt = -10f;
         SoundSettings sound = new SoundSettings();
         bool soundDirty;
         /// <summary>소리 설정을 저장하는 PlayerPrefs 키.</summary>
@@ -126,6 +126,7 @@ namespace RiggedScale
             int steps = rc.CountdownSteps, stampStart = rc.StampStartStep;
             float tol = rc.ToleranceDeg;
             if (upTo > rc.recorder.Count) upTo = rc.recorder.Count;
+            var reading = rc.CurrentStamp;
             for (int s = fxStep; s < upTo; s++)
             {
                 if (CountdownFx.IsBeatStep(s, steps, stampStart)) PlayFx(FxSound.Heartbeat, heart: true);
@@ -135,12 +136,8 @@ namespace RiggedScale
                     PlayFx(FxSound.BeamCreak);
                     fxCreakStep = s;
                 }
-                if (StampTicks.IsTickStep(s, steps, stampStart) && Mathf.Abs(rc.recorder.ThetaAt(s)) <= tol)
-                {
+                if (reading.HeardTick(s, steps, stampStart))
                     PlayFx(FxSound.Tick, true, SoundMix.TickPitch(StampTicks.Index(s, stampStart)));
-                    tickCount = StampTicks.Index(s, stampStart);
-                    tickAt = stageClock;
-                }
             }
             if (upTo > fxStep) fxStep = upTo;
         }

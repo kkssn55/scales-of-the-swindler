@@ -164,6 +164,8 @@ namespace RiggedScale.Core
     {
         public const int EverySteps = 10;
 
+        public static int Count(int steps, int stampStart) => Math.Max(0, steps - 1 - stampStart) / EverySteps;
+
         public static bool IsTickStep(int step, int steps, int stampStart)
         {
             int k = step - stampStart;

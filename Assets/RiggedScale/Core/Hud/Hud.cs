@@ -82,8 +82,6 @@ namespace RiggedScale.Core
 
         public int lockLevel;                           // 평형에 다가선 단계 (LockOn.Level)와 올라선 때
         public float lockAt = -10f;
-        public int tickCount;                           // 도장 구간에서 버틴 토막 수와 그때
-        public float tickAt = -10f;
         public float maintAt = -10f;                    // 정비에서 마지막으로 무엇을 한 때
         public float landed;                            // 내려앉은 금화의 비율 (Cascade.Landed)
 

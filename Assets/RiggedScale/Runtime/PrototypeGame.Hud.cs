@@ -167,8 +167,6 @@ namespace RiggedScale
             float shift = view.clock - stageClock;
             view.lockLevel = lockLevel;
             view.lockAt = lockAt + shift;
-            view.tickCount = tickCount;
-            view.tickAt = tickAt + shift;
             view.maintAt = maintAt + shift;
             view.landed = goldShown ? gold.Landed(rc.SinceVerdict) : 0f;
             view.volume = SoundVolume;
