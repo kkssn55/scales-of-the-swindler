@@ -27,6 +27,37 @@ namespace RiggedScale.Core.Tests
             };
         }
 
+        [TestCase(true, "devil_ending_release", "devil_ending_release")]
+        [TestCase(false, "devil_ending_collect", "devil_ending_collect")]
+        [TestCase(true, "devil_ending_collect", "narrator_ending_paid")]
+        [TestCase(false, "devil_ending_release", "narrator_ending_finaldebt")]
+        [TestCase(true, null, "narrator_ending_paid")]
+        [TestCase(false, null, "narrator_ending_finaldebt")]
+        public void FirstLedgerUsesOnlyTheRecordedDevilForItsActualOutcome(bool paid, string recording, string cue)
+        {
+            var run = S2.FullCampaign();
+            run.DebugJumpToAct(4);
+            S2.ForfeitToSettlement(run,paid ? 9000 : 100);
+            var fate = run.FinalFate;
+            var cash = run.bag.cashG;
+            Assert.AreEqual(paid ? Fate.Paid : Fate.Defaulted,fate);
+            var director = new VoiceDirector();
+            if (recording != null)
+            {
+                var pack = Pack(Take(recording,BossTalkTests.Wave(24000)));
+                Assert.True(pack.Validate());
+                director.EnglishRecordings = pack;
+            }
+            var view = new HudView { rc=run };
+            director.Tick(view,0f);
+            Assert.AreEqual(cue,director.Current?.Id);
+            int serial = director.Serial;
+            director.Tick(view,.1f);
+            Assert.AreEqual(serial,director.Serial);
+            Assert.AreEqual(fate,run.FinalFate);
+            Assert.AreEqual(cash,run.bag.cashG);
+        }
+
         [Test]
         public void CatalogCoversAllAndOnlyTheFiveBossVoices()
         {

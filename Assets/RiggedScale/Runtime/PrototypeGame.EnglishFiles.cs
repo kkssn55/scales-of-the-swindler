@@ -11,7 +11,7 @@ namespace RiggedScale
 {
     public sealed partial class PrototypeGame
     {
-        EnglishBossPack englishFiles;
+        EnglishBossPack englishFiles => director.EnglishRecordings;
 #if UNITY_STANDALONE && !UNITY_EDITOR
         bool desktopEnglish;
 #endif

@@ -12,6 +12,9 @@ namespace RiggedScale.Core
         public float Remaining { get; private set; }
 
 #if RIGGEDSCALE_COMON
+        // A validated, read-only index. A partial recording set must never
+        // trigger the other ending or replace a narrator without a take.
+        public EnglishBossPack EnglishRecordings { get; set; }
         VoiceLine verdict;
         bool verdictStarted, verdictRecalled;
 
@@ -311,6 +314,18 @@ namespace RiggedScale.Core
             }
             else if (s != null && !s.demoEnd)
             {
+#if RIGGEDSCALE_COMON
+                // The first clean repayment and first final default normally
+                // use narration. Let the devil hand over or take the key when
+                // his matching English part is installed. Later cycles keep
+                // their own epilogues, as do early defaults and the real end.
+                if (s.fullRepay && run.Cycle == 1 && EnglishRecordings != null)
+                {
+                    string close = s.runOver ? "devil_ending_collect" :
+                        run.FinalFate == Fate.Paid ? "devil_ending_release" : null;
+                    if (close != null && EnglishRecordings.Find(Dialogue.Find(close)) != null && Say(close)) return;
+                }
+#endif
                 if (s.runOver)
                     Say(!s.fullRepay ? End + "defaulted" : run.Cycle > 1 ? "devil_ending_collect" : End + "finaldebt");
                 else if (run.FinalFate == Fate.Paid)

@@ -83,7 +83,7 @@ namespace RiggedScale
                 clip = AudioClip.Create(BossSpeech.OpeningId, samples.Length, 1, Reaction.SampleRate, false);
                 if (clip == null || !clip.SetData(samples, 0)) return;
                 englishOpening = clip;
-                englishFiles = pack;
+                director.EnglishRecordings = pack;
                 view.englishTakes = pack?.entries.Length ?? 1;
                 if (logVoice) Debug.Log("VOICE|english-index|" + view.englishTakes + "|" + (pack?.source ?? "opening-only"));
             }

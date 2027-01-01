@@ -8,6 +8,8 @@ import wave
 
 from check_comon_review import bind, check, locate, media, numpy, SOURCE
 from test_talk_play import PAID
+from check_english_offline import audit as offline_audit
+from voice import SPEAKERS, catalog
 from check_talk_play import ENGLISH_REVISION
 from check_english_opening import trace as opening_trace, timing as opening_timing, check as check_opening
 
@@ -132,7 +134,7 @@ class OpeningProof(unittest.TestCase):
             'VOICE|pack|subtitles|resources|' + sha256(SOURCE.read_bytes()).hexdigest(),
             'VOICE|english-index|124|navi-approved',
             'VOICE|opening|ready', 'TALK-RUN|1|contest',
-            state('Cover', 7),
+            state('Cover', 7), 'VOICE|counter-click|8|1',
             'VOICE|caption|8|1|DealIntro|Inspection|1|lender_intro_first',
             f'VOICE|play|8|1|DealIntro|Inspection|1|lender_intro_first|english-intro|{samples}|24000|True',
             state('DealIntro', 8)]
@@ -142,7 +144,7 @@ class OpeningProof(unittest.TestCase):
         self.assertEqual(opening_trace(lines)['frame'],8)
         for a,b in [('navi-approved','qa-signal'), ('|contest','|fixture'), ('|contest','|practice'),
                     ('|ready','|caption-only'), ('|play|8|','|play|9|'), ('|caption|8|','|caption|7|'),
-                    ('english-intro','resources'), ('|True','|False'), ('Cover','Placement'),
+                    ('english-intro','resources'), ('|True','|False'), ('Cover','Placement'), ('counter-click|8','counter-click|9'), ('counter-click','unused'),
                     ('lender_intro_first','lender_intro_second')]:
             with self.subTest(item=a), self.assertRaises(ValueError):
                 opening_trace([line.replace(a,b) for line in lines])
@@ -200,6 +202,74 @@ class OpeningProof(unittest.TestCase):
             path.write_bytes(path.read_bytes()[:44]+rng.normal(0,3200,24000).astype('<i2').tobytes())
             with self.assertRaises(ValueError):
                 check_opening(log,path,video,1000)
+
+
+class OfflineProof(unittest.TestCase):
+    # Only an in-memory event fixture. No audio or production manifest is generated.
+    def session(self, partial=False):
+        entries = {c['line_id']: 12000 for c in catalog() if c['speaker'] in SPEAKERS[:5]}
+        if partial:
+            entries = {'lender_intro_first': 12000}
+        lines = [
+            'VOICE|pack|subtitles|resources|' + sha256(SOURCE.read_bytes()).hexdigest(),
+            f'VOICE|english-index|{len(entries)}|navi-approved', 'VOICE|opening|ready',
+            'TALK-RUN|1|contest', 'RS|Cover,1,960,540,1,1,Open,None,None,300,0,0,Inspection,0,1,0,1,0|',
+            'VOICE|counter-click|10|1']
+        for d in range(1,21):
+            boss = SPEAKERS[(d-1)//4]
+            intro = ('first','second','third','last')[(d-1)%4]
+            shots = [('DealIntro','Inspection',boss+'_intro_'+intro),
+                     ('Countdown','Inspection',boss+'_inspect_cloth'),
+                     ('Countdown','Running',boss+'_bark_safe'),
+                     ('CollapseJudge','Running',boss+'_judge_success')]
+            if d == 20:
+                shots.append(('ActSettlement','Running','narrator_ending_paid' if partial else 'devil_ending_release'))
+            for i,(screen,phase,cue) in enumerate(shots):
+                frame = 10*d+i
+                item = f'{frame}|{d}|{screen}|{phase}|{frame}|{cue}'
+                lines.append('VOICE|caption|'+item)
+                if cue in entries:
+                    source = 'english-intro' if frame == 10 else 'english-bark' if i in (1,2) else 'english-file'
+                    lines.append(f'VOICE|play|{item}|{source}|12000|24000|True')
+                result = 'Success' if i >= 3 else 'None'
+                end = 'Paid' if i == 4 else 'None'
+                lines.append(f'RS|{screen},{frame},960,540,1,{d},Open,{result},{end},300,0,0,{phase},0,1,0,1,0|')
+                if i == 3:
+                    lines.append(f'TALK-RECEIPT|{frame}|{d}|Success|none|0|none|watch=0|steps=300|'
+                                 'baseG=220|sleightG=0|paidG=220|risk=0')
+        return lines,entries
+
+    def test_english_sweep_and_an_explicit_partial_run_are_distinct(self):
+        lines,entries = self.session()
+        verified = offline_audit(lines,entries)
+        self.assertEqual(verified['played'],dict(ending=1,intro=20,inspect=20,judge=20,bark=20))
+        self.assertEqual(verified['successfulReceipts'],20)
+        lines,entries = self.session(partial=True)
+        self.assertEqual(offline_audit(lines,entries,True)['played'],dict(intro=1))
+        with self.assertRaises(ValueError):
+            offline_audit(lines,entries)
+
+    def test_reject_wrong_pack_fixtures_and_live_dialogue(self):
+        lines,entries = self.session()
+        for a,b in [('12000|24000','12001|24000'), ('navi-approved','qa-signal'),
+                    ('1|contest','1|practice'), ('1|contest','1|fixture'),
+                    ('|124|','|123|'), ('|Success|none|','|Success|raise_stake|'),
+                    ('devil_ending_release','devil_ending_collect')]:
+            with self.subTest(a=a,b=b), self.assertRaises(ValueError):
+                offline_audit([s.replace(a,b) for s in lines],entries)
+        for more in ['TALK|34|3|sent|0','TALK|35|3|accepted|none|0|none|1',
+                     'TALK|35|3|audio-start|12345|24000|6', 'QA_ERROR']:
+            with self.subTest(more=more), self.assertRaises(ValueError):
+                offline_audit(lines+[more],entries)
+
+    def test_missing_receipt_missing_playback_or_mismatched_file_are_not_an_offline_sweep(self):
+        lines,entries = self.session()
+        for prefix in ['TALK-RECEIPT|93|9|', 'VOICE|play|120|12|', 'VOICE|play|204|20|']:
+            with self.subTest(prefix=prefix), self.assertRaises(ValueError):
+                offline_audit([s for s in lines if not s.startswith(prefix)],entries)
+        entries['lender_intro_first'] += 1
+        with self.assertRaisesRegex(ValueError,'different length'):
+            offline_audit(lines,entries)
 
 
 if __name__ == '__main__':

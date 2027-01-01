@@ -39,6 +39,11 @@ def trace(lines):
     need(entered and entered[0] == 'DealIntro' and entered[5] == '1', 'Use a fresh first deal')
     first = next((i for i,s in enumerate(lines) if s.startswith('RS|')), -1)
     need(ready < first, 'Audio must be ready before the title appears')
+    clicks = [(i, s) for i, s in enumerate(lines) if s.startswith('VOICE|counter-click|')]
+    click, marker = one(clicks, 'Need the counter input marker from a single run')
+    first_play = next((i for i,s in enumerate(lines) if s.startswith('VOICE|play|')), -1)
+    need(first < click < first_play and marker == 'VOICE|counter-click|' + entered[1] + '|1',
+         'First input, subtitle and playback must share the same entry frame')
     rows = [row for row in table[1:] if row[3]]
     need(rows and rows[0][0:6] == ['1', OPENING, entered[1], entered[1], 'DealIntro', 'Inspection'] and
          rows[0][6] == 'english-intro', 'The first English playback and subtitle must start on the entry frame')
