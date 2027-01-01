@@ -27,6 +27,8 @@ namespace RiggedScale.Core
         public float theta0;            // θ*(0)
         public float theta15;           // θ*(1.5)
         public float theta30;           // 판정 때의 θ*: 3.0초, 시계공은 1.5초
+        public float startKg, finalKg; // net visible pan load, including any melt water taken up by a sponge
+        public bool LoadChanges => Math.Abs(startKg - finalKg) >= .005f;
         public float xCom;              // 무게중심 x (m)
         public float bossTorque;        // 보스 쪽 Σ m·|x| (kg·m)
         public float playerTorque0;     // 플레이어 쪽 Σ m·x, 0초 (kg·m)
@@ -96,6 +98,7 @@ namespace RiggedScale.Core
             PreviewResult r = default(PreviewResult);
             Composite c;
             r.theta0 = scratch.StaticAngleDeg(0f, out c);
+            r.startKg = scratch.PanLoadKg();
             r.xCom = c.MassTotal > 0f ? c.Sx / c.MassTotal : 0f;
             r.bossTorque = boss;
             r.playerTorque0 = c.Sx + boss;
@@ -108,6 +111,7 @@ namespace RiggedScale.Core
             // 얼음 등 연속 변화량은 원래대로 끝 시각을 쓰고 스위치만 마지막 스텝에서 읽는다.
             float lastStep = Math.Max(0f, judgeSec - ScaleGeometry.Dt);
             r.theta30 = scratch.StaticAngleDeg(judgeSec, lastStep, out c);
+            r.finalKg = scratch.PanLoadKg();
             r.playerTorque30 = c.Sx + boss;
             r.forceTorque30 = c.ForceMoment / ScaleGeometry.G;
             r.magnetUncertain = scratch.HasUncertainMagnet();

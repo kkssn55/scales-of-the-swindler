@@ -386,7 +386,8 @@ namespace RiggedScale.Core
             Ink told = p.unstable ? Red : locked ? Gold : Ivory;
             string then = p.unstable ? "자석 불안정   ·   붕괴 주의"
                 : (rc.CountdownSteps != ScaleGeometry.Steps ? F1(rc.CountdownSteps * ScaleGeometry.Dt) : "3") +
-                "초 뒤 예상   " + GaugeText.Readout(p.theta30, rc.ToleranceDeg) + (p.magnetUncertain ? " ?" : "");
+                "초 뒤 예상   " + (p.LoadChanges ? Kg(p.finalKg) + "   ·   " : "") +
+                GaugeText.Readout(p.theta30, rc.ToleranceDeg) + (p.magnetUncertain ? " ?" : "");
             bool hover = v.dropPreview.HasValue && v.drag != null && v.drag.Active && !v.drag.Carried;
             if (hover)
             {
@@ -395,7 +396,7 @@ namespace RiggedScale.Core
             }
             else if (!p.unstable && Math.Abs(p.theta30) >= rc.boss.collapseDeg)
                 then += "   ·   붕괴 주의";
-            else if (!locked && !p.unstable && !p.magnetUncertain && rc.Rush == null &&
+            else if (swapIce == 0 && !locked && !p.unstable && !p.magnetUncertain && rc.Rush == null &&
                 !PreviewBeam.InBand(p, rc.ToleranceDeg) && rc.CanRingBell(out _))
                 then += p.theta30 > 0f ? "   ·   무게를 바깥쪽으로" : "   ·   무게를 안쪽으로";
             if (hover || rc.layout.placed.Count > 0)

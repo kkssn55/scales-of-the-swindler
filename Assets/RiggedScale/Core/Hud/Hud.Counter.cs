@@ -8,12 +8,12 @@ namespace RiggedScale.Core
         // the R1 reference solution. Advice never changes the pan or the timer.
         int exampleUid, exampleCol, exampleRow;
         bool turnExample, exampleReady;
-        int exampleStep;
+        int exampleStep, swapIce;
         string exampleText;
 
         void FirstTip()
         {
-            exampleUid = exampleStep = 0;
+            exampleUid = exampleStep = swapIce = 0;
             exampleReady = false;
             exampleText = null;
             if (rc.Rush != null || rc.DealNumber != 1 || rc.Job != JobKind.None || rc.Round.requiredBars != 2) return;
@@ -46,7 +46,11 @@ namespace RiggedScale.Core
             foreach (ItemInstance item in rc.bag.items)
             {
                 if (item.data.id != id || rc.layout.IsPlaced(item.uid) || rc.IsSealed(item.uid)) continue;
-                if (!rc.CanMove(item.uid, col, row, turn, out _, out _)) break;
+                if (!rc.CanMove(item.uid, col, row, turn, out _, out _))
+                {
+                    if (id == PrototypeContent.Lead && TryIceLesson(item, col, row)) return false;
+                    break;
+                }
                 exampleUid = item.uid;
                 exampleStep = id == PrototypeContent.FakeGold ? (turn ? 2 : 1)
                     : id == PrototypeContent.Lead ? (col == 0 ? 3 : 4) : 5;
@@ -62,13 +66,34 @@ namespace RiggedScale.Core
             return false;
         }
 
+        // Both starting props weigh 600g. Use the actual predicted loss, not
+        // a fixed melt rate, and ask for a replacement only if it would fit.
+        bool TryIceLesson(ItemInstance lead, int col, int row)
+        {
+            var p = rc.PreviewNow;
+            if (!p.LoadChanges || p.finalKg >= p.startKg || p.theta30 <= rc.ToleranceDeg ||
+                p.unstable || p.magnetUncertain || lead.durability <= 1) return false;
+            int i = rc.layout.OccupantAt(col, row, 0);
+            if (i < 0) return false;
+            int uid = rc.layout.placed[i].uid;
+            if (rc.layout.DefOf(uid)?.id != PrototypeContent.Ice || !rc.CanRestoreBalance(uid, lead.uid)) return false;
+            swapIce = uid;
+            exampleCol = col;
+            exampleRow = row;
+            exampleText = SwapCell + " 얼음을 납으로 바꾸자.";
+            return true;
+        }
+
+        string SwapCell => ((char)('A' + exampleCol)).ToString() + (exampleRow + 1);
+
         void DeskTip(float y)
         {
             if (exampleText == null || v.drag != null && v.drag.Active) return;
             float x = Edge, width = PlateW;
             // The tip describes the next legal move. A balanced but exposed
             // stack still risks suspicion and must not get the green prompt.
-            string header = exampleReady ? "3초를 버티면 " + Money(rc.Round.payoutPerBarG * rc.VisibleBars)
+            string header = swapIce != 0 ? "얼음이 녹으면   " + Kg(rc.PreviewNow.startKg) + " → " + Kg(rc.PreviewNow.finalKg)
+                : exampleReady ? "3초를 버티면 " + Money(rc.Round.payoutPerBarG * rc.VisibleBars)
                 : exampleStep == 0 ? "저울의 요령"
                 : exampleStep + "/5  ·  " + (exampleStep == 1 ? "가짜 금괴는 " + Kg(rc.FindDef(PrototypeContent.FakeGold).massKg)
                     : exampleStep == 2 ? "금괴 두 개를 보여라"
@@ -78,7 +103,8 @@ namespace RiggedScale.Core
             g.Box(x + 2f, y + 12f, 4f, 100f, exampleReady ? Green : Gold, 2f);
             g.Text(header, x + 17f, y + 26f, Fit(header, width - 32f, 24f), exampleReady ? Green : Gold);
             g.Text(exampleText, x + 17f, y + 63f, Fit(exampleText, width - 32f, 29f), Ivory);
-            string how = exampleReady ? (rc.RewindLeft > 0 ? "흔들리면 되감기" : "이번엔 되감을 수 없다.")
+            string how = swapIce != 0 ? SwapCell + " 수정  →  가방으로"
+                : exampleReady ? (rc.RewindLeft > 0 ? "흔들리면 되감기" : "이번엔 되감을 수 없다.")
                 : exampleStep > 0 ? "가방에서 선택 후 칸 선택" : "접시 위 물건도 옮길 수 있다";
             g.Text(how, x + 17f, y + 100f, Fit(how, width - 32f, 23f), Muted);
         }
@@ -125,7 +151,8 @@ namespace RiggedScale.Core
             if (originIndex >= 0)
             {
                 string at = ((char)('A' + origin.x)).ToString() + (origin.z == PlacedItem.HangLayer ? " 아래" : (origin.y + 1).ToString());
-                text = SupportsAnother(rc.layout.placed[originIndex])
+                text = swapIce != 0 && d.Uid == swapIce ? "가방으로 보낸 뒤 " + at + "에 납을 놓자."
+                    : SupportsAnother(rc.layout.placed[originIndex])
                     ? at + " 이동 시 위 금괴는 가방으로"
                     : compare ? at + "에서 옮길 칸 선택  ·  목표 " + F1(rc.ToleranceDeg) + "°"
                     : at + "에서 옮길 칸 선택  ·  " + cols + "×" + rows;
@@ -167,7 +194,7 @@ namespace RiggedScale.Core
             if (action) Button(x + 18f, y + 439f, 172f, 72f, item.CanRotate ? "돌리기" : "방향 바꾸기",
                 rotate ? Look.Gold : Look.Plain, HudAct.TurnItem, size: 23f);
             Button(x + (action ? 198f : 18f), y + 439f, action ? 172f : 352f, 72f,
-                d.FromPan ? "가방으로" : "내려놓기", Look.Plain, HudAct.ReturnItem, size: 22f);
+                d.FromPan ? "가방으로" : "내려놓기", swapIce != 0 && d.Uid == swapIce ? Look.Gold : Look.Plain, HudAct.ReturnItem, size: 22f);
         }
 
         string BossLine()

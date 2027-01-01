@@ -118,8 +118,8 @@ namespace RiggedScale.Core
                 if (!held || !rotated) Say(Tutor + "vertical", true);
             }
             else if (bar1 && !bar2 && bars == 1) Say(Tutor + "turn", true);
-            else if (bar1 && bar2 && !first && lead < 2) Say(Tutor + "lead1", true);
-            else if (bar1 && bar2 && first && !second && lead == 1) Say(Tutor + "lead2", true);
+            else if (bar1 && bar2 && !first && lead < 2 && run.layout.OccupantAt(0, 0, 0) < 0) Say(Tutor + "lead1", true);
+            else if (bar1 && bar2 && first && !second && lead == 1 && run.layout.OccupantAt(1, 0, 0) < 0) Say(Tutor + "lead2", true);
             else if (first && second && !cloth) Say(Tutor + "cloth", true);
             else if (evidence && lead >= 2) Say(Tutor + "uncovered", true);
             else if (cloth && quiet >= 3f) Say(Tutor + "hidden", true);

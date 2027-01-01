@@ -548,6 +548,27 @@ namespace RiggedScale.Core
             return ok;
         }
 
+        // Same legal actions as "return to bag, put a spare in this cell".
+        // Used only for teaching the first swap. Never silently drop a support,
+        // a reserved prop, another stack or one of the visible gold bars.
+        internal bool CanRestoreBalance(int from, int spare)
+        {
+            if (State != DealState.Placement || Job != JobKind.None || Rush != null ||
+                IsSealed(from) || IsSealed(spare) || layout.IsPlaced(spare)) return false;
+            int i = layout.IndexOf(from);
+            if (i < 0 || bag.Find(spare) == null) return false;
+            var old = layout.placed[i];
+            if (old.cell.z != 0 || old.onBossPan) return false;
+            trialPan.SmokeDisabled = layout.SmokeDisabled;
+            trialPan.Clear();
+            trialPan.placed.AddRange(layout.placed);
+            if (trialPan.Remove(from) != 1 ||
+                !trialPan.TryPlace(spare, old.cell.x, old.cell.y, false, 1, out _) ||
+                trialPan.VisibleBarCount(false) < Math.Max(VisibleBars, Round.requiredBars)) return false;
+            var p = PreviewFor(trialPan, PlanFor(trialPan));
+            return !p.magnetUncertain && !p.unstable && PreviewBeam.InBand(p, ToleranceDeg);
+        }
+
         public bool TryPreviewMove(int uid, int col, int row, bool rotated, int walkDir, out MovePreview move, out string reason)
         {
             move = default;

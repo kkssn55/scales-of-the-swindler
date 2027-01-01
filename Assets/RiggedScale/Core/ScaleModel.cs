@@ -1143,6 +1143,16 @@ namespace RiggedScale.Core
         }
 
         public int UidOf(int point) { return uid[point]; }
+        // Read after Evaluate/StaticAngleDeg. Only merchandise on this pan
+        // counts. Board weights, thrown props and the customer's side do not.
+        internal float PanLoadKg()
+        {
+            float kg = 0f;
+            for (int i = 0; i < count; ++i)
+                if (!boss[i] && !board[i] && !thrown[i]) kg += curMass[i];
+            return kg;
+        }
+
         public bool IsBossPoint(int point) { return boss[point]; }
         /// <summary>도굴꾼이 보스 접시에 던진 소품의 점인가.</summary>
         public bool IsThrownPoint(int point) { return thrown[point]; }
