@@ -39,14 +39,22 @@ namespace RiggedScale
             notedPlayhead = false;
             if (playedTalk) BossLog("audio-replay");
         }
-        // The editor and the player share this modal. Only renderers already
-        // caching the 3D scene use these keys. Present the caption first and
-        // keep the HUD live through the clip before repainting an expensive
-        // portrait. Fast GPUs always render the animated head and mouth.
-        // A repeat already has the graded reaction. Swapping it back to
-        // the question would stall the playhead meter on a slow renderer.
-        bool RefreshTalkScene => paintedAnswer && !talkAudio &&
-            (repeatedReply || !(Speaking && (playedTalk || fallbackJudge != null)));
+        // TickTalk runs before the scene cache chooses its key. The caption
+        // may already have been painted with the audio request still pending.
+        // Present the final status and controls on the cached frame first.
+        // Keep the reaction on replay. Fast GPUs ignore still keys entirely.
+        bool RefreshTalkScene { get; set; }
+
+        void ReplyPainted(bool failed)
+        {
+            if (!paintedAnswer)
+            {
+                paintedAnswer = true;
+                BossLog(failed ? "fallback-drawn" : "caption-drawn");
+            }
+            if (!talkAudio && (repeatedReply || !(Speaking && (playedTalk || fallbackJudge != null))))
+                RefreshTalkScene = true;
+        }
         float TalkLevel => playedTalk && Speaking && !view.reduceMotion ?
             BossSpeech.At(talkLevels, dialogueSource.timeSamples) : 0f;
 #endif
@@ -153,7 +161,7 @@ namespace RiggedScale
 #if !RIGGEDSCALE_COMON_REHEARSAL
             talkLevels = null;
             heardReply = null;
-            repeatedReply = notedPlayhead = paintedAnswer = false;
+            repeatedReply = notedPlayhead = paintedAnswer = RefreshTalkScene = false;
 #endif
             talkStart = talkAnswered = 0;
             talkOpened = VoiceNow;

@@ -431,11 +431,7 @@ namespace RiggedScale
                 ContractSlip(waiting,accent);
                 ReplyControls(waiting);
 #if !RIGGEDSCALE_COMON_REHEARSAL
-                if (ready && !paintedAnswer && e.type == EventType.Repaint)
-                {
-                    paintedAnswer = true;
-                    BossLog(failed ? "fallback-drawn" : "caption-drawn");
-                }
+                if (ready && e.type == EventType.Repaint) ReplyPainted(failed);
 #endif
             }
         }
