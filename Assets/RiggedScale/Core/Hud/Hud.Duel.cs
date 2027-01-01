@@ -58,32 +58,6 @@ namespace RiggedScale.Core
             }
         }
 
-        string RaidLine()
-        {
-            if (BossChoreography.Uncovers(rc)) return "흔적이 많아 *천이 벗겨진다*";
-            if (rc.Defended)
-            {
-                switch (rc.boss.id)
-                {
-                    case Stage2Content.AppraiserId: return "“잠깐. 전차가 오는군.”";
-                    case Stage2Content.CaptainId: return "“갑판에 누가 있나?”";
-                    case Stage2Content.ZealotId: return "“불이 흔들렸다.”";
-                    case Stage2Content.DevilId: return "“누가 내 이름을 불렀지?”";
-                    default: return "“밖에 누가 왔나?”";
-                }
-            }
-            if (rc.ReadTrick) return "“또 같은 수작이군.”";
-            switch (rc.Threat)
-            {
-                case Raid.Lift: return "“금 거래에 웬 천이야?”";
-                case Raid.Listen: return "“속이 빈 소리가 나는데.”";
-                case Raid.Heel: return "“한 번 흔들어 볼까?”";
-                case Raid.Ember: return "“불 앞에서도 떳떳한가?”";
-                case Raid.Claw: return "“네 목숨도 달아 주마.”";
-                default: return "“접시 좀 보자.”";
-            }
-        }
-
         void GuardBar()
         {
             float bw = Math.Min(368f, w * .5f - 270f), x = Edge, y = h - 136f;

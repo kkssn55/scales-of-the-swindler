@@ -48,6 +48,60 @@ namespace RiggedScale.Core.Tests
             return voice.Current?.Id;
         }
 
+        static void InspectionHud(RunController run, string expected, bool bonus = false)
+        {
+            var voice = new VoiceDirector();
+            voice.Tick(new HudView { rc = run },0f);
+            Assert.AreEqual("inspect",voice.Current?.Category);
+            foreach (var size in HudLint.Sizes.Concat(new[] { new[] {844,390}, new[] {667,375} }))
+            {
+                bool touch = size[0] < 960;
+                var bad = HudLint.Look(run,size,(v,h) =>
+                {
+                    v.touch = touch;
+                    v.spoken = voice.Current;
+                },1f,out var hud,out _);
+                Assert.IsEmpty(bad,string.Join("\n",bad));
+                var lines = hud.g.draws.Where(d => d.kind == HudKind.Text).Select(d => d.text).ToArray();
+                string text = string.Concat(lines);
+                Assert.AreEqual(1,lines.Count(x => x == voice.Current.Text), text);
+                StringAssert.DoesNotContain("“",text);
+                StringAssert.Contains(expected,text);
+                Assert.AreEqual(bonus,text.Contains("+10G"),text);
+                Assert.AreEqual(run.CanDistract,hud.g.hits.Any(x => x.act == HudAct.Distract && x.on));
+                if (touch) Assert.False(lines.Any(x => x == "F" || x == "E"),text);
+            }
+        }
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void OnlyOneInspectionSubtitleAndTheNextUsableAction(bool cloth)
+        {
+            var run = Covered(cloth);
+            Assert.True(run.RingBell(out _));
+            InspectionHud(run,"역공");
+            Assert.True(run.TryDistract());
+            InspectionHud(run,"금빛 칸에서",true);
+            S2.TickUntil(run,()=>run.Phase == CountdownPhase.Running);
+            Assert.AreEqual(Raid.None,run.InspectionAtBell.Threat);
+        }
+
+        [TestCase(false,false)]
+        [TestCase(true,false)]
+        [TestCase(false,true)]
+        [TestCase(true,true)]
+        public void HighTraceOnlyWarnsAboutClothThatIsReallyThere(bool cloth, bool voids)
+        {
+            var run = Covered(cloth);
+            run.bag.Find(3).trace = voids ? run.boss.traceVoidAt : run.boss.traceUncoverAt;
+            var before = run.InspectionAtBell;
+            Assert.True(run.RingBell(out _));
+            Assert.AreEqual(before.Trace,run.InspectionAtBell.Trace);
+            Assert.AreEqual(voids,run.InspectionAtBell.Voids);
+            Assert.AreEqual(!voids && cloth,run.InspectionAtBell.ForcedLift);
+            InspectionHud(run,voids ? "거래 파기" : cloth ? "천이 벗겨진다" : "역공");
+        }
+
         [TestCase(false)]
         [TestCase(true)]
         public void APreventableLiftHasOneWarningAndARealResponse(bool defend)
@@ -122,7 +176,9 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual("narrator_tutorial_marks",Tutor(run));
             Assert.True(run.RingBell(out _));
             Assert.AreEqual(run.boss.traceUncoverAt,run.TraceSumAtBell);
+            InspectionHud(run,"천이 벗겨진다");
             Assert.AreEqual(duels,run.TryDistract());
+            InspectionHud(run,"천이 벗겨진다");
             S2.TickUntil(run, () => run.Phase == CountdownPhase.Running);
             Assert.True(run.ClothStripped);
         }

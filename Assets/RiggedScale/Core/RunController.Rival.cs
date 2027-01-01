@@ -49,6 +49,7 @@ namespace RiggedScale.Core
         void ClearRaid()
         {
             Threat = Raid.None;
+            activeInspection = default;
             Guard = Parry.Waiting;
             Returning = ReadTrick = SpottedHand = false;
             StrikeStep = GuardStep = RecallStep = TargetUid = 0;
@@ -104,14 +105,18 @@ namespace RiggedScale.Core
             }
         }
 
+        Inspection activeInspection;
         public Inspection InspectionAtBell => State == DealState.Placement
-            ? new Inspection(this, TraceSumNow) : default;
+            ? new Inspection(this, TraceSumNow)
+            : State == DealState.Countdown && Phase == CountdownPhase.Inspection ? activeInspection : default;
 
         void PrepareRaid()
         {
             ClearRaid();
-            if (!DuelsEnabled || rules.demo) return;
-            var plan = new Inspection(this, traceSumAtBell);
+            // Keep the exact decision for the inspection HUD. The trace stored
+            // at the bell already includes single-use inspector modifiers.
+            activeInspection = new Inspection(this, traceSumAtBell);
+            var plan = activeInspection;
             if (plan.Threat == Raid.None) return;
             TargetUid = plan.Target;
             Threat = plan.Threat;

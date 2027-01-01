@@ -623,9 +623,19 @@ namespace RiggedScale.Core
         void Inspection()
         {
             float t = rc.StateTime;
-            Caption(rc.HasRaid ? RaidLine() : "보스가 *살핀다*", w * 0.5f, h - 96f, rc.HasRaid ? 28f : 34f);
-            if (rc.Rush != null) Caption("검사를 놓치면 *판돈을 잃는다*", w * 0.5f, h - 48f, 23f);
-            else if (rc.RoundIndex == 0)
+            // VoiceDirector owns the boss's one short line. The centre is for
+            // the current action, not a competing quote or an early E prompt.
+            var check = rc.InspectionAtBell;
+            if (check.Voids)
+                Caption("흔적 " + check.Trace + "  ·  *거래 파기*", w * .5f, h - 96f, 28f);
+            else if (check.ForcedLift)
+                Caption("흔적이 많아 *천이 벗겨진다*", w * .5f, h - 96f, 28f);
+            else if (rc.CanDistract)
+                Caption(v.touch ? "*시선 돌리기*  ·  금빛엔 *역공*" : "*F*로 방어  ·  금빛엔 *역공*", w * .5f, h - 96f, 28f);
+            else if (!rc.HasRaid)
+                Caption("보스가 *살핀다*", w * .5f, h - 96f, 34f);
+            if (rc.Rush != null && !check.Voids) Caption("검사를 놓치면 *판돈을 잃는다*", w * 0.5f, h - 48f, 23f);
+            else if (rc.Rush == null && rc.RoundIndex == 0 && !check.Voids && !check.ForcedLift && (!rc.HasRaid || rc.Defended))
                 Caption("금빛 칸에서 " + (v.touch ? "*터치*" : "*E* 또는 *클릭*") + "  ·  성사하면 *+10G*", w * 0.5f, h - 48f, 23f);
             if (BossChoreography.Knocks(rc) && t > BossFx.KnockStartSec)
             {
