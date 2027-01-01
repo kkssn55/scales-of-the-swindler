@@ -230,9 +230,9 @@ namespace RiggedScale.Core
         void Placement()
         {
             float t = rc.StateTime, come = V3.Step(0f, 0.28f, t), y = ShelfY + 170f * (1f - come);
-            FirstTip();
             bool grid = v.drag != null && v.drag.Carried;
             BellRisk risk = rc.RiskAtBell;
+            FirstTip(risk);
             float notesEnd = grid || rc.Rush != null ? Edge + PlateH : Notes(Edge, Edge + PlateH + 14f, t, risk);
             // 좁은 창에서 첫 안내와 추천 버튼이 손님의 눈과 시가를 가리지 않게 한다.
             float belowFace = w < 1440f ? 278f : 0f;
@@ -402,7 +402,8 @@ namespace RiggedScale.Core
             if (hover || rc.layout.placed.Count > 0)
                 g.Text(then, cx, y - 25f, Fit(then, 2f * half + 110f, hover ? 22f : 18f), told, told, HudAlign.Center, HudFont.Sans, 3f, Black.Fade(0.9f), 1f);
             g.Alpha(was);
-            if (level >= 2 && !p.unstable && risk.IfWeighed < 100) LockWord(level, since);
+            if (level >= 2 && !p.unstable && risk.IfWeighed < 100 &&
+                !risk.Inspection.Voids && !risk.Inspection.ForcedLift) LockWord(level, since);
         }
 
         /// <summary>한 단계 다가선 순간 저울 앞에 튀어나왔다 사라지는 말.</summary>
@@ -464,17 +465,22 @@ namespace RiggedScale.Core
         {
             string why;
             bool can = rc.CanRingBell(out why), caught = can && risk.IfWeighed >= 100;
-            bool ready = can && !caught && v.lockLevel >= LockOn.Locked;
-            string caution = !can ? null : risk.Minimum >= 100 ? "의심 100%  ·  적발"
+            var check = risk.Inspection;
+            bool exposed = can && (check.Voids || check.ForcedLift);
+            bool ready = can && !caught && !exposed && v.lockLevel >= LockOn.Locked;
+            string caution = !can ? null : check.Voids ? "흔적 " + check.Trace + " · 즉시 파기"
+                : risk.Minimum >= 100 ? "의심 100%  ·  적발"
                 : caught ? "파손 시 적발"
                 : risk.IfUnlevel >= 100 ? "기울기 실패 시 적발"
-                : risk.WatchCost + risk.RepeatCost + risk.RewindCost + risk.BreakCost > 0 ? "의심 최소 " + risk.IfWeighed + "%" : null;
+                : check.ForcedLift ? "흔적 " + check.Trace + " · 천 강제 공개"
+                : risk.WatchCost + risk.RepeatCost + risk.RewindCost + risk.BreakCost > 0 ? "의심 최소 " + risk.IfWeighed + "%"
+                : check.Threat == Raid.Lift ? (check.ReadTrick ? "천을 또 노린다!" : "천을 들춘다!") : null;
             float beat = ready ? 0.5f + 0.5f * V3.Sin(v.clock * 7f) : 0f;
             if (ready) g.Glow(x + bw * 0.5f, y + 46f, bw * 0.72f, 86f, Gold.Fade(0.22f + 0.30f * beat));
             if (ready) g.Bend(1f + 0.02f * beat, 0f, x + bw * 0.5f, y + 44f);
-            Button(x, y, bw, 88f, "거래 종", caught ? Look.Red : ready ? Look.Gold : Look.Plain,
+            Button(x, y, bw, 88f, "거래 종", caught || exposed ? Look.Red : ready ? Look.Gold : Look.Plain,
                 HudAct.Bell, can, why ?? "", key: "Space", size: caution == null ? 32f : 28f,
-                detail: caution, detailColor: ready ? Ink.Hex(0x411908) : caught ? Ivory : Warn);
+                detail: caution, detailColor: ready ? Ink.Hex(0x411908) : caught || exposed ? Ivory : Warn);
             g.Straight();
             // 저울 위 폭주 소품의 수: 종에 붉은 불이 켜진다
             int rampage = WearFx.Dots(WearFx.RampageOnPan(rc));

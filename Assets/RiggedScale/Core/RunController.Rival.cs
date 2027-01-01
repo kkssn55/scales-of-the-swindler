@@ -55,36 +55,69 @@ namespace RiggedScale.Core
             DistractedAt = 0;
         }
 
+        // Preview the same physical target the boss will reach for. No strike
+        // time, random draw or memory write until the player rings the bell.
+        public readonly struct Inspection
+        {
+            public readonly int Trace;
+            public readonly bool Voids, ForcedLift, ReadTrick;
+            public readonly Raid Threat;
+            internal readonly int Target, Depth;
+            internal readonly bool Cloth;
+
+            internal Inspection(RunController run, int trace)
+            {
+                this = default;
+                Trace = trace;
+                var boss = run.boss;
+                Voids = trace >= boss.traceVoidAt;
+                if (Voids) return;
+
+                var layout = run.layout;
+                Depth = -2;
+                for (int i = 0; i < layout.placed.Count; i++)
+                {
+                    PlacedItem p = layout.placed[i];
+                    if (p.onBossPan) continue;
+                    ItemDef def = layout.DefOf(p.uid);
+                    if (def != null && def.IsCover)
+                    {
+                        Cloth = true;
+                        Target = p.uid;
+                        break;
+                    }
+                    if (p.cell.z > Depth) { Depth = p.cell.z; Target = p.uid; }
+                }
+
+                // The trace check happens before the timed reaction. A
+                // successful diversion cannot undo an automatic uncover.
+                ForcedLift = Cloth && trace >= boss.traceUncoverAt;
+                if (!run.DuelsEnabled || run.rules.demo) return;
+                Threat = boss.noExposure ? Raid.Listen : Cloth && !ForcedLift ? Raid.Lift :
+                    boss.id == Stage2Content.CaptainId ? Raid.Heel :
+                    boss.id == Stage2Content.ZealotId ? Raid.Ember :
+                    boss.id == Stage2Content.DevilId ? Raid.Claw : Raid.Tap;
+                ItemTag tags = Cloth ? ItemTag.Conceal : layout.TagsOnScale();
+                var memory = run.memory;
+                ReadTrick = (tags & (memory.lastRoundTags | memory.inspectTags)) != 0 ||
+                    (Cloth && memory.dealsInRun[4] >= 2);
+            }
+        }
+
+        public Inspection InspectionAtBell => State == DealState.Placement
+            ? new Inspection(this, TraceSumNow) : default;
+
         void PrepareRaid()
         {
             ClearRaid();
-            // Evidence that already voids a deal is not a reaction challenge.
-            if (!DuelsEnabled || rules.demo || traceSumAtBell >= boss.traceVoidAt) return;
-            int depth = -2;
-            bool cloth = false;
-            for (int i = 0; i < layout.placed.Count; i++)
-            {
-                PlacedItem p = layout.placed[i];
-                if (p.onBossPan) continue;
-                ItemDef def = layout.DefOf(p.uid);
-                if (def != null && def.IsCover)
-                {
-                    cloth = true;
-                    TargetUid = p.uid;
-                    break;
-                }
-                if (p.cell.z > depth) { depth = p.cell.z; TargetUid = p.uid; }
-            }
-            bool lift = cloth && traceSumAtBell < boss.traceUncoverAt;
-            Threat = boss.noExposure ? Raid.Listen : lift ? Raid.Lift :
-                boss.id == Stage2Content.CaptainId ? Raid.Heel :
-                boss.id == Stage2Content.ZealotId ? Raid.Ember :
-                boss.id == Stage2Content.DevilId ? Raid.Claw : Raid.Tap;
-            ItemTag tags = cloth ? ItemTag.Conceal : layout.TagsOnScale();
-            ReadTrick = (tags & (memory.lastRoundTags | memory.inspectTags)) != 0 ||
-                (cloth && memory.dealsInRun[4] >= 2);
+            if (!DuelsEnabled || rules.demo) return;
+            var plan = new Inspection(this, traceSumAtBell);
+            if (plan.Threat == Raid.None) return;
+            TargetUid = plan.Target;
+            Threat = plan.Threat;
+            ReadTrick = plan.ReadTrick;
             int haste = (ReadTrick ? 25 : 0) + Math.Min(18, Suspicion / 4) + Math.Min(10, traceSumAtBell * 3);
-            if (!cloth && depth > 0) haste += 6;
+            if (!plan.Cloth && plan.Depth > 0) haste += 6;
             // A repeat customer remembers both covered goods and conspicuous stacks.
             uint tell = unchecked((runSeed ^ (uint)DealNumber * 0x9E3779B9u) * 2654435761u);
             int reach = (DealNumber == 1 ? 153 : 128 - ActIndex * 5 + (int)((tell >> 16) % 25)) - haste;

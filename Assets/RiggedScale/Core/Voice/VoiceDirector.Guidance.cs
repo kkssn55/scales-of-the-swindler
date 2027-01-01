@@ -121,10 +121,18 @@ namespace RiggedScale.Core
                 Cancel();
             }
             if (quiet < .32f) return;
-            bool ready = bars >= 2 && !evidence && v.lockLevel >= LockOn.Locked && run.CanRingBell(out _);
-            if (ready)
+            bool canRing = bars >= 2 && run.CanRingBell(out _);
+            if (canRing && held) return;
+            var inspection = canRing ? run.InspectionAtBell : default;
+            if (inspection.Voids || inspection.ForcedLift)
             {
-                if (Say(Tutor + "ready", true)) return;
+                Say(Tutor + "marks", true);
+                return;
+            }
+            if (canRing && !evidence && v.lockLevel >= LockOn.Locked)
+            {
+                // "ready" explicitly tells the player to stop a hand lifting the cloth.
+                if (Say(Tutor + (inspection.Threat == Raid.Lift ? "ready" : "shaky"), true)) return;
                 if (quiet > 2.6f && Say(Tutor + "wait", true)) return;
                 if (quiet > 5f && Say(Tutor + "shaky", true)) return;
                 if (quiet > 7f) Say("narrator_bark_steady", true);

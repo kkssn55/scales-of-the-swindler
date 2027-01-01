@@ -4,10 +4,11 @@ namespace RiggedScale.Core
 {
     /// <summary>
     /// 종을 울리고 이번 배치로 정산할 때 피할 수 없는 의심의 하한.
-    /// 검사나 움직임을 예측하지 않는다. 파손은 실제로 저울을 돌렸을 때만 따로 센다.
+    /// 검사 예고와 별개로 움직임과 방어 결과는 비용에 넣지 않는다. 파손은 실제로 저울을 돌렸을 때만 따로 센다.
     /// </summary>
     public readonly struct BellRisk
     {
+        public readonly RunController.Inspection Inspection;
         public readonly ItemTag Repeated, Watched;
         public readonly int RepeatCost, RewindCost, WatchCost, Minimum, IfUnlevel;
         public readonly int BreakCost, FragileCount, FragileUid;
@@ -15,6 +16,7 @@ namespace RiggedScale.Core
 
         internal BellRisk(RunController rc, ItemTag used, ItemTag repeated)
         {
+            Inspection = rc.InspectionAtBell;
             Repeated = repeated;
             Watched = used & rc.Terms.WatchedTag;
             int repeat = repeated != ItemTag.None ? rc.RepeatAddNow(rc.boss) : 0;

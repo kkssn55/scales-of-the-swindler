@@ -214,7 +214,11 @@ namespace RiggedScale.Tests
                 switch (fields[1])
                 {
                     case "Bell":
+                        var warning = rc.RiskAtBell.Inspection;
                         Click(HudAct.Bell);
+                        Assert.AreEqual(warning.Trace, rc.TraceSumAtBell, action);
+                        Assert.AreEqual(warning.Threat, rc.Threat, action);
+                        Assert.AreEqual(warning.ReadTrick, rc.ReadTrick, action);
                         Click(HudAct.Distract);
                         Assert.AreEqual(Parry.Safe, rc.Guard);
                         break;

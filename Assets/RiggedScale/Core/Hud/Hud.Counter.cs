@@ -11,12 +11,17 @@ namespace RiggedScale.Core
         int exampleStep, swapIce;
         string exampleText;
 
-        void FirstTip()
+        void FirstTip(BellRisk risk)
         {
             exampleUid = exampleStep = swapIce = 0;
             exampleReady = false;
             exampleText = null;
             if (rc.Rush != null || rc.DealNumber != 1 || rc.Job != JobKind.None || rc.Round.requiredBars != 2) return;
+            if ((risk.Inspection.Voids || risk.Inspection.ForcedLift) && rc.CanRingBell(out _))
+            {
+                exampleText = "흔적이 적은 소품으로 바꾸자.";
+                return;
+            }
             bool exposed = false;
             foreach (PlacedItem p in rc.layout.placed)
             {
