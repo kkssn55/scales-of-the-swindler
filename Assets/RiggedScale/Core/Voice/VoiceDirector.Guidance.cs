@@ -2,7 +2,7 @@ namespace RiggedScale.Core
 {
     public sealed partial class VoiceDirector
     {
-        int lastMove, selection;
+        int lastMove, lastBars, selection;
         bool hasTouched, wasWrong;
 
         void Placement(HudView v, bool entered, bool rewind)
@@ -55,14 +55,16 @@ namespace RiggedScale.Core
             }
 
             bool bar1 = false, bar2 = false, first = false, second = false, cloth = false, evidence = false;
-            int lead = 0, bars = 0, stamp = 0;
+            int lead = 0, bars = 0, stamp = 0, barStamp = 0;
             foreach (var p in pan)
             {
                 var d = run.layout.DefOf(p.uid);
                 if (d == null || p.onBossPan) continue;
-                stamp = unchecked(stamp * 31 + p.uid * 23 + p.cell.x * 6 + p.cell.y * 2 + (p.rotated ? 1 : 0));
+                int location = unchecked(p.uid * 23 + p.cell.x * 6 + p.cell.y * 2 + (p.rotated ? 1 : 0));
+                stamp = unchecked(stamp * 31 + location);
                 if (d.id == PrototypeContent.FakeGold)
                 {
+                    barStamp = unchecked(barStamp * 31 + location);
                     bars++;
                     bar1 |= p.cell.x == 2 && p.cell.y == 0 && !p.rotated;
                     bar2 |= p.cell.x == 1 && p.cell.y == 2 && p.rotated;
@@ -77,12 +79,14 @@ namespace RiggedScale.Core
                 cloth |= d.IsCover;
             }
             bool moved = lastMove != -1 && n == placed && lastMove != stamp;
+            bool barMoved = moved && lastBars != barStamp;
             bool modified = placed != n || moved || turn != rotated;
             bool newCover = cloth && !covered;
             bool zoomed = zoom && !wasZoom;
             bool wrong = held && rotated && n == 0 && run.layout.DefOf(v.drag.Uid)?.id == PrototypeContent.FakeGold;
             bool turnedWrong = wrong && !wasWrong;
             lastMove = stamp;
+            lastBars = barStamp;
             wasWrong = wrong;
             wasZoom = zoom;
             turn = rotated;
@@ -94,9 +98,22 @@ namespace RiggedScale.Core
             if (wrong) return;
             // A suggestion for a completed move must not be heard over the next one.
             if (modified && Current != null && Current.Category == "tutorial") Cancel();
-            if (held && run.layout.IsPlaced(v.drag.Uid)) { Say(Tutor + "move", true); return; }
+            // The rewind button can lead straight to a covered ice cube.
+            // The instruction about moving a bar only fits a bar.
+            int heldIndex = held ? run.layout.IndexOf(v.drag.Uid) : -1;
+            if (heldIndex >= 0)
+            {
+                var item = pan[heldIndex];
+                var def = run.layout.DefOf(item.uid);
+                string tip = def?.id == PrototypeContent.FakeGold ? Tutor + "move"
+                    : def != null && !def.IsCover && run.layout.IsCovered(item.cell.x, item.cell.y)
+                        ? Tutor + "hidden" : null;
+                if (Current != null && Current.Category == "tutorial" && Current.Id != tip) Cancel();
+                if (tip != null) Say(tip, true);
+                return;
+            }
             if (zoomed && held && bars > 0 && !bar2 && Current == null && Say(Tutor + "rear", true)) return;
-            if (moved && Say(Tutor + "move", true)) return;
+            if (barMoved && Say(Tutor + "move", true)) return;
             if (newCover && evidence && Say(Tutor + "uncovered", true)) return;
             if (Current != null)
             {

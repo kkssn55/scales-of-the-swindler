@@ -71,6 +71,44 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(DealOutcome.Success, r.Result.outcome);
         }
 
+        [TestCase(6, true, "narrator_tutorial_hidden")]
+        [TestCase(3, true, "narrator_tutorial_hidden")]
+        [TestCase(5, true, null)]
+        [TestCase(6, false, null)]
+        [TestCase(1, true, "narrator_tutorial_move")]
+        public void WhenReachingUnderTheClothTeachOnlyTheActionInHand(int uid, bool cover, string expected)
+        {
+            var r = Table(1, cover);
+            var drag = new DragSession(r);
+            var v = new HudView { rc = r, drag = drag };
+            var voice = new VoiceDirector();
+            voice.Tick(v, 0f);
+            voice.Tick(v, .01f);
+            Assert.IsTrue(drag.Begin(uid));
+            drag.Carry();
+            voice.Tick(v, .01f);
+            Assert.AreEqual(expected, voice.Current?.Id);
+            voice.Tick(v, .1f);
+            Assert.AreEqual(expected, voice.Current?.Id);
+        }
+
+        [Test]
+        public void ANewCellForIceDoesNotConsumeTheGoldBarHint()
+        {
+            var r = Table(1, false);
+            var v = new HudView { rc = r, drag = new DragSession(r) };
+            var voice = new VoiceDirector();
+            voice.Tick(v, 0f);
+            voice.Tick(v, .01f);
+            Assert.IsTrue(r.TryMove(6,0,1,false,1,out var why), why);
+            voice.Tick(v, .01f);
+            Assert.IsNull(voice.Current);
+            Assert.IsTrue(v.drag.Begin(1));
+            v.drag.Carry();
+            voice.Tick(v, .01f);
+            Assert.AreEqual("narrator_tutorial_move", voice.Current?.Id);
+        }
+
         [Test]
         public void NoSwapOfferForAUsedUpOrMissingLead()
         {
