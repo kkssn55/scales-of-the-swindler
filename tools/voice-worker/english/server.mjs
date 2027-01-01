@@ -46,9 +46,12 @@ async function keyFor(origin,revision,line) {
 }
 
 // Cache API entries live in the serving Cloudflare location. No user headers or
-// origin response headers are stored. Cache I/O must not delay a playable clip.
-async function cached(cache,key) {
-  if (!cache) return null;
+// origin response headers are stored. A definite miss returns immediately.
+// Reserve the normal 800 ms synthesis budget before granting extra time to a
+// cold lookup or a WAV known to have been stored successfully.
+async function cached(cache,key,remainingMs,lookupLimit) {
+  if (!cache || remainingMs<=0) return null;
+  const limit=Math.max(200,Math.min(lookupLimit,remainingMs-800));
   let timer;
   try {
     return await Promise.race([
@@ -57,19 +60,19 @@ async function cached(cache,key) {
         if (response?.status!==200 || response.headers.get('Content-Type')!=='audio/wav') return null;
         return parseWav(await readLimited(response))?.wav ?? null;
       })(),
-      new Promise(resolve=>{timer=setTimeout(()=>resolve(null),75);}),
+      new Promise(resolve=>{timer=setTimeout(()=>resolve(null),Math.min(limit,remainingMs));}),
     ]);
   } catch { return null; }
   finally { clearTimeout(timer); }
 }
 
-function save(cache,key,wav,ctx) {
+function save(cache,key,wav,ctx,written) {
   if (!cache || !ctx?.waitUntil) return;
   try {
     const entry=new Response(wav.slice(),{headers:{
       'Content-Type':'audio/wav','Cache-Control':'public, max-age='+ttl,
     }});
-    ctx.waitUntil(cache.put(key,entry).catch(()=>{}));
+    ctx.waitUntil(cache.put(key,entry).then(written).catch(()=>{}));
   } catch { /* The caller already has a valid clip. */ }
 }
 
@@ -77,8 +80,13 @@ function save(cache,key,wav,ctx) {
 // request streams, user text or secrets between Worker invocations. The game
 // Worker's ledger, not this local burst guard, enforces its global budget.
 export function createVoiceHandler({transport=fetch,clock=Date.now,timeoutMs=2300,cache}={}) {
-  const starts=[], active=new Set();
-  let revision;
+  const starts=[], active=new Set(), storedUntil=new Map();
+  function remember(digest) {
+    storedUntil.delete(digest);
+    if (storedUntil.size>=32) storedUntil.delete(storedUntil.keys().next().value);
+    storedUntil.set(digest,clock()+ttl*1000);
+  }
+  let revision,firstLookup=true;
   return async function handle(request,env,ctx) {
     const headers=new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'});
     function json(status,payload={error:errors[status]}) {
@@ -116,18 +124,33 @@ export function createVoiceHandler({transport=fetch,clock=Date.now,timeoutMs=230
       if (request.method!=='POST') { headers.set('Allow','POST');return json(405); }
       if (!jsonType.test(h.get('Content-Type')||'') || h.has('Content-Encoding')) return json(415);
       if (h.has('X-RS-Language') && h.get('X-RS-Language')!=='en') return json(400);
+      // Internal game binding only. Plain POST /tts keeps its local timeout.
+      // A supplied time can shorten that window but can never extend it.
+      const expires=h.get('X-RS-Deadline-Ms');
+      if (expires!==null && !/^[1-9]\d{12}$/.test(expires)) return json(400);
+      const deadline=Math.min(clock()+timeoutMs,expires===null ? Infinity : Number(expires));
+      const expired=()=>clock()>=deadline || request.signal?.aborted;
       const line=await read(request);
       if (typeof line==='number') return json(line);
       // A disabled secret must also disable cache hits. Only the Worker binding is authoritative.
       if (!configured(env)) return json(503);
-      const deadline=clock()+timeoutMs;
+      if (expired()) return json(504);
       revision ??= await voiceRevision();
       if (h.has('X-RS-Revision') && h.get('X-RS-Revision')!==revision) return json(403);
       const key=await keyFor(url.origin,revision,line);
       const store=cache===undefined ? globalThis.caches?.default : cache;
-      const hit=await cached(store,key);
-      if (clock()>=deadline) return json(504);
-      if (hit) return audio(hit,'hit');
+      // An isolate restart loses only this timing hint. Every response still
+      // requires the current binding and a fresh lookup plus WAV validation.
+      const digest=key.url.slice(-64);
+      const recent=storedUntil.get(digest)>clock();
+      const lookupLimit=recent ? 1000 : firstLookup ? 500 : 200;
+      firstLookup=false;
+      const hit=await cached(store,key,deadline-clock(),lookupLimit);
+      if (expired()) return json(504);
+      if (hit) {
+        remember(digest);
+        return audio(hit,'hit');
+      }
       const now=clock();
       while (starts.length && starts[0]<=now-60000) starts.shift();
       if (active.has(key.url) || active.size>=2 || starts.length>=12) return json(429);
@@ -138,12 +161,12 @@ export function createVoiceHandler({transport=fetch,clock=Date.now,timeoutMs=230
           if (!success) return json(429);
         }
         const left=deadline-clock();
-        if (left<=0) return json(504);
+        if (left<=0 || request.signal?.aborted) return json(504);
         starts.push(clock());
         const result=await synthesize(env,line,transport,left);
         if (result.status!==200) return json(result.status);
-        if (clock()>=deadline) return json(504);
-        save(store,key,result.wav,ctx);
+        if (expired()) return json(504);
+        save(store,key,result.wav,ctx,()=>remember(digest));
         return audio(result.wav,'miss');
       } finally { active.delete(key.url); }
     } catch { return json(503); }

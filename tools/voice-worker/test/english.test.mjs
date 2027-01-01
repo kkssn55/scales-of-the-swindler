@@ -155,11 +155,15 @@ test('pin public revision to Unity, check max prompt bytes and English-only depl
 });
 test('private service forwards only the approved line and actor, even when the caller sends custom headers',async t=>{
   let seen=0;
+  const before=Date.now();
   const f=session(t,{CARTESIA_API_KEY:undefined,CARTESIA_TTS:{async fetch(url,init) {
     assert.equal(url,'https://riggedscale-english.internal/tts');
     assert.equal(init.method,'POST');
     assert.equal(init.redirect,'manual');
-    assert.deepEqual(init.headers,{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en'});
+    const {'X-RS-Deadline-Ms':deadline,...headers}=init.headers;
+    assert.deepEqual(headers,{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en'});
+    assert.match(deadline,/^\d{13}$/);
+    assert.ok(Number(deadline)>before && Number(deadline)<=Date.now()+2100);
     assert.deepEqual(JSON.parse(init.body),{boss:'lender',text:en});
     seen++;
     const clip=wave();
@@ -168,7 +172,8 @@ test('private service forwards only the approved line and actor, even when the c
     return clip;
   }}});
   const r=await turn(f);
-  const clip=await sound(f,r.headers.get('x-rs-cue'),'lender',en,wave,{'X-Private':'not forwarded'});
+  const clip=await sound(f,r.headers.get('x-rs-cue'),'lender',en,wave,
+    {'X-Private':'not forwarded','X-RS-Deadline-Ms':'9999999999999'});
   assert.equal(clip.status,200);
   assert.equal(clip.headers.get('x-rs-cache'),'hit');
   assert.equal(seen,1);

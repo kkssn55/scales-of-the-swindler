@@ -226,11 +226,13 @@ test('no duplicate synthesis, no cross-request stream sharing, and a bounded per
 });
 
 test('the deadline covers the response body, even if a stream never closes',async t=>{
+  // Give the hanging transport the full 40 ms timer even on a busy test runner.
+  // Lookup and rate-limit time are covered separately with an advancing clock.
   let signal;
   const {post}=await open(t,async(_,init)=>{
     signal=init.signal;
     return wav(new ReadableStream({start(c){c.enqueue(demo());}}));
-  },{timeoutMs:40});
+  },{timeoutMs:40,clock:()=>0,cache:null});
   assert.equal((await post()).status,504);assert.ok(signal.aborted);
 });
 
@@ -259,6 +261,147 @@ test('cache holds only WAV and hashes. Clearing the Secret disables both old and
   assert.equal((await post()).status,503);
   assert.equal((await post({...line,text:'One more.'})).status,503);
   assert.equal(calls,1);
+});
+
+test('a valid 130 ms edge hit does not spend a second synthesis after an idle period',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const entered=Promise.withResolvers();
+  const cache={match(){
+    entered.resolve();
+    return new Promise(resolve=>setTimeout(()=>resolve(wav()),130));
+  }};
+  let calls=0;
+  const {post}=open(t,async()=>{calls++;return wav()},{cache});
+  const result=post();
+  await entered.promise;
+  t.mock.timers.tick(100);
+  await new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(30);
+  const res=await result;
+  assert.equal(calls,0);
+  assert.equal(res.status,200);
+  assert.equal(res.headers.get('x-rs-cache'),'hit');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()),demo());
+});
+
+test('a new isolate can recover an existing edge entry without extending unrelated lookups',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let calls=0,entered;
+  const cache={match(){
+    entered.resolve();
+    return new Promise(resolve=>setTimeout(()=>resolve(wav()),340));
+  }};
+  const {post}=open(t,async()=>{calls++;return wav()},{cache,clock:()=>Date.UTC(2027,0,1)});
+  async function request(value){
+    entered=Promise.withResolvers();
+    const result=post(value);
+    await entered.promise;
+    t.mock.timers.tick(250);
+    await new Promise(resolve=>setImmediate(resolve));
+    t.mock.timers.tick(90);
+    return (await result).headers.get('x-rs-cache');
+  }
+  assert.equal(await request(line),'hit');
+  assert.equal(calls,0);
+  assert.equal(await request({...line,text:'What is under there?'}),'miss');
+  assert.equal(calls,1);
+});
+
+test('after 15 minutes a stored WAV that takes 680 ms to read still avoids another provider call',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const entered=Promise.withResolvers();
+  let now=Date.UTC(2027,0,1),calls=0,delay=false;
+  const store=simulatedCache(()=>now);
+  const {post}=open(t,async()=>{calls++;return wav()},{clock:()=>now,cache:{
+    put:store.put,
+    match(key){
+      if (!delay) return store.match(key);
+      entered.resolve();
+      return new Promise(resolve=>setTimeout(()=>resolve(store.match(key)),680));
+    },
+  }});
+  assert.equal((await post()).headers.get('x-rs-cache'),'miss');
+  now+=910000;
+  delay=true;
+  const result=post();
+  await entered.promise;
+  t.mock.timers.tick(300);
+  await new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(380);
+  const res=await result;
+  assert.equal(calls,1);
+  assert.equal(res.headers.get('x-rs-cache'),'hit');
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()),demo());
+});
+
+test('a slow cache gets extra time only for recent successful writes, within the ledger budget',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let now=Date.UTC(2027,0,1),calls=0,blocked,fail=false;
+  const cache={
+    match(){ if (blocked) {blocked.resolve();return new Promise(()=>{});} },
+    async put(){if (fail) throw Error('no storage');},
+  };
+  const {post}=open(t,async()=>{calls++;return wav()},{cache,clock:()=>now});
+  const a={...line,text:'The scales are yours.'}, b={...line,text:'One more deal.'};
+  for(let i=0;i<33;i++){
+    now+=60001;
+    await post({...line,text:'Count the gold '+(i+1)+'.'});
+  }
+  fail=true;await post(a);fail=false;
+  assert.equal(calls,34);
+  async function check(value,budget,wait){
+    const before=calls;
+    blocked=Promise.withResolvers();
+    const request=post(value,{'X-RS-Deadline-Ms':String(now+budget)});
+    await blocked.promise;
+    t.mock.timers.tick(wait-1);
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(calls,before);
+    t.mock.timers.tick(1);
+    assert.equal((await request).status,200);
+    assert.equal(calls,before+1);
+  }
+  await check(b,2300,200); // unknown
+  await check(a,2300,200); // failed write
+  await check({...line,text:'Count the gold 1.'},2300,200); // oldest of 33
+  await check(b,2300,1000);
+  await check(b,1100,300); // still reserve 800 ms to synthesize
+  now+=86400001;
+  await check(b,2300,200); // expired
+});
+
+test('a private ticket cannot outlive its deadline during lookup, rate check or synthesis',async t=>{
+  const start=Date.UTC(2027,0,1), header='X-RS-Deadline-Ms';
+  let now=start,calls=0,reads=0;
+  const {env,post}=open(t,async()=>{calls++;now+=50;return wav()},{
+    clock:()=>now,cache:{match(){reads++;now+=50;return null;}},
+  });
+  env.TTS_LIMIT={limit(){now+=50;return {success:true};}};
+  const issue=expiry=>post(line,{[header]:String(expiry)});
+  for(const malformed of ['-1','1e15','soon',start+','+start])
+    assert.equal((await issue(malformed)).status,400);
+  assert.equal((await issue(start)).status,504);
+  assert.equal(reads,0);
+  for(const budget of [50,100,150]){
+    now=start;
+    assert.equal((await issue(start+budget)).status,504);
+    assert.equal(calls,budget===150?1:0);
+  }
+  assert.equal((await issue(now+151)).status,200);
+  assert.equal(calls,2);
+});
+
+test('a disconnected caller or a later header cannot extend the local synthesis budget',async t=>{
+  const abort=new AbortController();
+  let now=Date.UTC(2027,0,1),calls=0;
+  const {post,send,env}=open(t,async()=>{calls++;return wav()},{clock:()=>now,timeoutMs:100});
+  env.TTS_LIMIT={limit(){now+=101;return {success:true};}};
+  assert.equal((await post(line,{'X-RS-Deadline-Ms':String(now+90000)})).status,504);
+  env.TTS_LIMIT={limit(){abort.abort();return {success:true};}};
+  const res=await send('/tts',{method:'POST',headers:{'Content-Type':'application/json'},
+    signal:abort.signal,body:JSON.stringify(line)});
+  assert.equal(res.status,504);
+  assert.equal(calls,0);
 });
 
 test('invalid cache, unsupported Cache API, delayed lookup and failed write never suppress healthy synthesis',async t=>{

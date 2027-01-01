@@ -254,14 +254,19 @@ const limitStatus = response => [400, 404, 409, 429].includes(response.status) ?
 
 // A service binding keeps the proxy private. Never forward the player's headers,
 // claim, ticket or subtitle. A failed binding must not trigger another paid call.
-async function boundClip(binding,line,revision,timeoutMs,meta) {
+async function boundClip(binding,line,revision,ticketDeadline,meta) {
+  const now=Date.now(), deadline=Math.min(ticketDeadline,now+2100);
+  const timeoutMs=deadline-now;
   if (timeoutMs<=0) return {status:504};
   const controller=new AbortController();
   let timer;
   async function send() {
     const reply=await binding.fetch('https://riggedscale-english.internal/tts',{
       method:'POST',redirect:'manual',signal:controller.signal,
-      headers:{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en'},
+      // The ledger owns this clock. The caller cannot renew a nearly expired
+      // ticket while the voice service is waiting on its cache or limiter.
+      headers:{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en',
+        'X-RS-Deadline-Ms':String(deadline)},
       body:JSON.stringify(line),
     });
     if (meta) meta.status=reply.status;
@@ -292,8 +297,8 @@ async function englishClip(env, ctx, headers, error, review, cue, revision, line
     const gate = await authorize(env,{op:'charge',characters:echo.text.length});
     if (gate!==204) return error(gate);
     // Use the server's approved values, even though the body was checked above.
-    const approved={boss:line.actor,text:line.speech}, timeout=Math.min(2100,line.deadline-Date.now());
-    clip = await boundClip(env.CARTESIA_TTS,approved,revision,timeout,review?.meta);
+    const approved={boss:line.actor,text:line.speech};
+    clip = await boundClip(env.CARTESIA_TTS,approved,revision,line.deadline,review?.meta);
     hit = clip.edgeHit === true;
     if (clip.status!==200 || !playable(clip)) {
       review?.failure('synthesis');
