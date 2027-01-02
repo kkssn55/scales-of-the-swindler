@@ -216,7 +216,10 @@ namespace RiggedScale.Core
             if (change) bought=!bought;
             int stated=bars+(slot==1 && !change ? 1 : 0);
             string from=bought ? (tier==0 ? "매입한" : "사들인") : (tier==0 ? "상속받은" : "물려받은");
-            string goods=from+" 금괴 "+stated+"개.";
+            // Before loading the pan a player can give the origin alone. Do not
+            // silently promise zero bars and punish them for placing the first one.
+            // A last plea always includes a count, even on an empty pan.
+            string goods=!Asking && stated==0 ? from+" 금이오." : from+" 금괴 "+stated+"개.";
             var tags=run.layout.TagsOnScale();
             if (slot==2) return goods+((tags&ItemTag.Conceal)!=0 ? " 천은 먼지 막이요." :
                 (tags&ItemTag.Living)!=0 ? " 소리는 밖에서 났소." : " 보증서도 있소.");

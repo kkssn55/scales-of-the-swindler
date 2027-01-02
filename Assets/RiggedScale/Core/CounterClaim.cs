@@ -93,6 +93,7 @@ namespace RiggedScale.Core
 
         static readonly string[] Particles =
             { "이","가","와","과","의","을","를","은","는","에","엔","도","만","로","로는","로도",
+              "으로","으로는","으로도",
               "부터","까지","까지도","라도","라면","라서","라고","입니다","요","부터는","부터라도","에서","하고","이요" };
 
         static bool Tail(string s,int j,bool korean)

@@ -37,6 +37,74 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(90,t.Now);
         }
 
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        [TestCase(4)]
+        public void EachBossHasOnePersuasiveLineAfterLosingTheChat(int act)
+        {
+            foreach (int risk in new[]{30,60,90})
+            {
+                var r=Start();
+                r.DebugSetSuspicion(risk);
+                r.DebugJumpToAct(act);
+                var t=r.Table;
+                t.EnableTyping(true);
+                r.Tick(2.1f);
+                int ticket=t.Send(10);
+                Assert.Greater(ticket,0);
+                Assert.True(t.TimedOut(12.5));
+                Assert.AreEqual(risk>=60 ? 2 : 3,t.OptionCount);
+                int best=-1;
+                for (int i=0;i<t.OptionCount;i++)
+                {
+                    var score=t.Check(i);
+                    if (!(t.Asking ? score.LastChance : score.Persuaded)) continue;
+                    Assert.AreEqual(-1,best,"Two options make the same argument.");
+                    Assert.AreEqual(-20,score.Weakness,t.Sentence(i));
+                    best=i;
+                }
+                Assert.GreaterOrEqual(best,0,r.boss.id+" at "+risk);
+                int expected=risk==90 ? 50 : risk+t.Check(best).Delta;
+                Assert.True(t.Say(best));
+                Assert.AreEqual(expected,t.Now);
+                Assert.AreEqual(risk==90 ? 0 : 1,t.Left);
+            }
+        }
+
+        [Test]
+        public void AClaimBeforeLoadingThePanDoesNotPromiseZeroBars()
+        {
+            var r=Start();
+            r.Tick(2.1f);
+            Assert.True(r.RemoveFromPan(1));
+            Assert.True(r.RemoveFromPan(2));
+            var t=r.Table;
+            Assert.Zero(t.Shown);
+            Assert.True(t.Abandon(t.Send(1)));
+            StringAssert.DoesNotContain("0개",t.Sentence(0));
+            Assert.True(t.Check(0).Persuaded);
+            Assert.True(t.Say(0));
+            Assert.AreEqual(-1,t.StatedBars);
+            Assert.Zero(t.Claim.Goods);
+            int before=t.Now;
+            Assert.True(r.TryPlace(1,2,0,false,1,out _));
+            Assert.AreEqual(1,t.Shown);
+            Assert.Zero(t.Claim.Goods);
+            Assert.AreEqual(before,t.Now);
+        }
+
+        [TestCase("헌금으로 내죠.",true)]
+        [TestCase("헌금으로는 부족한가요?",true)]
+        [TestCase("헌금으로도 충분합니다.",true)]
+        [TestCase("기부헌금으로 내죠.",false)]
+        [TestCase("헌금으로봇",false)]
+        public void AParticleMayEndTheWeaknessButMustNotMatchInsideAWord(string line,bool expected)
+        {
+            Assert.AreEqual(expected,CounterClaim.Observe(Stage2Content.ZealotId,line).Hit);
+        }
+
         [TestCase("timeout")]
         [TestCase("error")]
         [TestCase("malformed")]
