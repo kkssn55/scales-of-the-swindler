@@ -22,6 +22,9 @@ namespace RiggedScale.Core
         static Ink Signal(InspectionStamp s) => s == InspectionStamp.Pass ? Green :
             s == InspectionStamp.Watch ? Warn : Red;
 
+        public static string PausedClock(RunController run) =>
+            "멈춤   "+F2((run.CountdownSteps-run.StepIndex)*ScaleGeometry.Dt)+"초 남음";
+
         // Keep the goal and the two unsmoothed prices in place, including
         // during the timer, the instant of release and the result.
         void OpenCounter(CounterTable t)
@@ -58,7 +61,7 @@ namespace RiggedScale.Core
             if (t.Asking || t.Resuming)
             {
                 if (rc.State==DealState.Countdown)
-                    Chip("멈춤   "+F2((rc.CountdownSteps-rc.StepIndex)*ScaleGeometry.Dt)+"초 남음",x,149f,22f,Ice);
+                    Chip(PausedClock(rc),x,149f,22f,Ice);
                 if (t.Resuming) Reprieve(t);
                 else PickWords(t);
                 return;
@@ -130,7 +133,8 @@ namespace RiggedScale.Core
             Paper(Edge,y,w-Edge*2f,187f,Green);
             SlipText("“이번 한 번만 믿지.”    의심 90 → 50",left,y+39f,right-left-12,32f,Green);
             SlipText(t.Plea.Evidence,left,y+86f,right-left-12,24f,Ivory);
-            string info=t.Noise.Escaped ? "빈 추만 남았다. 소음은 멎었다." :
+            string info=t.EscapedGrams>0 ? "계속하면 접시에서 "+t.EscapedGrams+"g이 빠진다." :
+                t.Noise.Escaped ? "빈 추만 남았다. 소음은 멎었다." :
                 t.Noise.Active ? "소음 "+t.Noise.Level+" / 100    ·    계속하면 다시 오른다." : "거래는 멈춘 자리에서 계속된다.";
             SlipText(info+"    최후의 변명 0/1",left,y+137f,right-left-12,21f,Ice);
             Button(right,y+37f,266,112,"계속하기",Look.Gold,HudAct.ResumeDeal,key:"Enter",size:29f);
@@ -162,7 +166,9 @@ namespace RiggedScale.Core
             float space = right-left-12f;
             string title = active ? t.Card.Name + " 추   +0.60kg    ·    소음 60, 85에 의심 +" +
                 t.Card.Loud + "씩    ·    100에 탈출" : "추 바꾸기   +0.60kg    ·    한 장만 사용    ·    종을 친 뒤에도 가능";
-            if (t.Noise.Escaped) title=t.Noise.Voice.Name+" 탈출   ·   빈 추 +0.60kg   ·   소음 끝";
+            if (t.Noise.Escaped)
+                title=t.Noise.Voice.Name+" 탈출"+(t.EscapedGrams>0 ? "   ·   접시 -"+t.EscapedGrams+"g" : "")+
+                    (active ? "   ·   빈 추 +0.60kg" : "")+"   ·   소음 끝";
             SlipText(title,left+3f,y+26f,space-226f,22f,GoldTop);
             SlipText("금괴 " + rc.VisibleBars + " / " + rc.Round.requiredBars + "    배치 의심 +" + t.StockCost,
                 right-14f,y+26f,221f,18f,Muted,HudAlign.Right);

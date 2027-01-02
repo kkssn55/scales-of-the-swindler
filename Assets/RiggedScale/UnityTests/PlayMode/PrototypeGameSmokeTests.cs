@@ -147,6 +147,73 @@ namespace RiggedScale.Tests
             yield return null;
         }
 
+        [UnityTest] public IEnumerator LastWordTimeoutAndNextOffer() => LastWord(true);
+        [UnityTest] public IEnumerator LastWordDisconnectAndNextOffer() => LastWord(false);
+
+        IEnumerator LastWord(bool physx)
+        {
+            var game = FindOrCreate();
+            game.IgnoreFocus = true;
+            game.HoldTime = true;
+            yield return null;
+            game.PlayerTable = true;
+            game.UsePhysX = physx;
+            game.NewRun();
+            var r = game.Run;
+            var t = r.Table;
+            var inherited = new ClaimFacts(true,Provenance.Inherited,2);
+            t.EnableTyping(true);
+            r.Tick(2.1f);
+            Assert.True(t.Answer(t.Send(1),inherited,1.2));
+            Assert.True(t.Play(Animal.Frog));
+            Assert.True(r.RingBell(out _));
+            r.Tick(1.1f);
+            for (int i=0;i<250 && !t.Held;i++) r.Tick(.01f);
+            Assert.True(t.Asking && t.Noise.Escaped);
+            Assert.AreEqual(179,r.StepIndex);
+            int gold = t.Value, request = t.Send(2);
+            float angle = r.CurrentThetaDeg;
+            Assert.Greater(request,0);
+            r.Tick(5);
+            Assert.True(physx ? t.TimedOut(4.5) : t.Abandon(request));
+            yield return null;
+            Assert.False(t.Answer(request,inherited,4.6));
+            Assert.AreEqual(2,t.OptionCount);
+            Assert.AreEqual(1,t.Left);
+            Assert.AreEqual(90,t.Now);
+            Assert.AreEqual(100,t.Noise.Level);
+            Assert.AreEqual(gold,t.Value);
+            Assert.AreEqual(angle,r.CurrentThetaDeg);
+            Assert.AreEqual(179,r.StepIndex);
+            Assert.True(t.Say(0));
+            r.Tick(1.4f);
+            yield return null;
+            Assert.True(t.Resuming);
+            Assert.AreEqual(179,r.StepIndex);
+            Assert.AreEqual(gold,t.Value);
+            Assert.AreEqual(0,t.EscapedGrams,"The brass weight stays on the hook.");
+            Assert.AreEqual(50,t.Now);
+            Assert.Zero(t.Left);
+            Assert.True(t.ContinueDeal());
+            for (int i=0;i<70;i++) r.Tick(.01f);
+            Assert.AreEqual(249,r.StepIndex);
+            Assert.True(t.Stop());
+            Assert.AreEqual(DealOutcome.Success,r.Result.outcome);
+            Assert.True(r.ConfirmResult());
+            Assert.True(r.TryPickLoot(0,out _));
+            for (int i=0;i<3;i++) Assert.True(r.TryBuy(PrototypeContent.FakeGold,out _));
+            Assert.True(r.NextDeal());
+            t.EnableTyping(true);
+            r.Tick(2.1f);
+            int next = t.Send(9);
+            Assert.Greater(next,request);
+            Assert.False(t.Answer(request,inherited,9.1));
+            Assert.True(t.Answer(next,new ClaimFacts(true,Provenance.Inherited,-1),9.2));
+            Assert.AreEqual(25,t.Now);
+            Assert.Zero(t.Left);
+            yield return null;
+        }
+
         IEnumerator PlayR1(bool physx)
         {
             PrototypeGame game = FindOrCreate();

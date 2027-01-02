@@ -32,7 +32,7 @@ namespace RiggedScale.Core
                     pitch = 4f*life*beat;
                     y = .012f * Math.Max(0,-beat) * life;
                 }
-                else if (species==Animal.Rat)
+                else if (species==Animal.Rat || species==Animal.Other)
                 {
                     yaw = 9f-13f*life;
                     pitch = -6f + life*beat*9f;
@@ -59,6 +59,7 @@ namespace RiggedScale.Core
                         pitch=31f*V3.Sin(8f*leap);
                         yaw=31f*V3.Step(0,.1f,t);
                         break;
+                    case Animal.Other:
                     case Animal.Rat:
                         // 가죽 바닥에 착지, 좌측 가장자리로 질주.
                         float run=Math.Max(t-.19f,0);

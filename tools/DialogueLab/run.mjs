@@ -100,7 +100,33 @@ async function campaign(mode,style,index){
   } finally {worker.close();}
 }
 
+// One isolated ledger per scripted scene. The provider only supplies the
+// three observations. The game parses the exact body returned by the Worker.
+async function counterTurns() {
+  write('inspections');
+  for (let act=0;act<5;act++) for (let sample=0;sample<8;sample++) {
+    const row=await next();
+    assert.ok(row.startsWith('INSPECT '));
+    const raw=row.slice(8);
+    const input=JSON.parse(raw);
+    assert.equal(input.deal,act*4+1);
+    assert.equal(input.phase,sample>=4?'last':'offer');
+    const worker=offline({BOSS_TALK_ENABLED:'1',BOSS_TALK_BUILDS:'test-ko',
+      BOSS_ENGLISH_ONLY:'1',BOSS_MODEL:'gemini-3.1-flash-lite'});
+    try {
+      const observation={weakness:sample!==1&&sample!==5,origin:sample===3?'conflict':'inherited',
+        bars:input.bars+(sample===2?1:0)};
+      const source=sample===6 ? ()=>new Response(null,{status:503}) : observation;
+      const result=await worker.send(raw,source,{'X-RS-Language':'en','X-RS-Run':'b'.repeat(32)},'/v1/boss/claim');
+      assert.equal(result.status,sample===6?502:200,[act,sample].join('/'));
+      write(sample===6?'UNAVAILABLE':await result.text());
+    } finally { worker.close(); }
+  }
+  assert.equal(await next(),'INSPECTIONS OK');
+}
+
 try {
+  await counterTurns();
   for (let i=first;i<first+count;i++) for (const style of ['ordinary','careful','pocket']) {
     let baseline;
     for (const mode of ['silent','decline','oath','deny','bluff']) {

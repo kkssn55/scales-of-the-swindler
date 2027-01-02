@@ -67,7 +67,7 @@ namespace RiggedScale
         void SyncAnimal(bool judge, float dt)
         {
             var t=rc.Table;
-            if (t==null || t.Card.Kind==Animal.None || view.atDoor || rc.State==DealState.Placement && (view.editOffer || view.panZoom)
+            if (t==null || view.atDoor || rc.State==DealState.Placement && (view.editOffer || view.panZoom)
                 || !(judge || rc.State==DealState.Placement || rc.State==DealState.Countdown))
             {
                 HideAnimal();
@@ -85,6 +85,12 @@ namespace RiggedScale
                 escapeAge=escapeAge<0 ? 0 : escapeAge+fx;
             }
             var kind=t.Card.Kind;
+            if (kind==Animal.None)
+            {
+                // Loose stock animates with the same clock, without a tray.
+                if (tray!=null && tray.gameObject.activeSelf) tray.gameObject.SetActive(false);
+                return;
+            }
             var body=LoadAnimal(kind);
             // The mounting stays on the pan. Only the animal shifts inside the case.
             tray.localPosition=new Vector3(ScaleGeometry.PanCenterX,-ScaleGeometry.PanDrop+.028f,-.168f);

@@ -25,6 +25,7 @@ namespace RiggedScale.DialogueLab
             string request;
             while ((request = Console.ReadLine()) != null)
             {
+                if (request=="inspections") { CounterTurns(); continue; }
                 var a=request.Split(' ');
                 Require(a.Length==3 && (a[1]=="ordinary" || a[1]=="careful" || a[1]=="pocket")
                     && (a[0]=="silent" || a[0]=="decline" || a[0]=="oath" || a[0]=="bluff" || a[0]=="deny"),
@@ -33,6 +34,56 @@ namespace RiggedScale.DialogueLab
                 Require(index>=0 && index<10000,"Invalid seed index");
                 Play(a[0],a[1],Survey.Seed(index));
             }
+        }
+
+        // Exercise the actual C# request and response grammar against the in-memory
+        // Worker. This matrix selects scenes only. It is not a campaign or win-rate sample.
+        static void CounterTurns()
+        {
+            for (int act=0; act<5; act++)
+            for (int sample=0; sample<8; sample++)
+            {
+                bool last=sample>=4;
+                var rules=PrototypeContent.Rules().Quicken();
+                rules.openInspection=true;
+                var rc=new RunController(Stage2Items.All(),Stage2Content.Campaign(),rules,71,null);
+                rc.StartRun();
+                rc.DebugSetSuspicion(last ? 90 : 30);
+                rc.DebugJumpToAct(act);
+                var t=rc.Table;
+                t.EnableTyping(true);
+                rc.Tick(2.1f);
+                Require(t.Asking==last && t.Typed,"wrong inspection scene");
+                bool hit=sample!=1 && sample!=5;
+                int bars=t.Shown+(sample==2 ? 1 : 0);
+                string line="상속받은 금괴 "+bars+"개. "+(sample==3 ? "사들인 " : "")+
+                    (hit ? CounterClaim.Word(rc.boss.id)+" 얘길 하죠." : "보증합니다.");
+                string body=CounterWire.Body(rc,line);
+                int gold=t.Value, risk=t.Now, ticket=t.Send(1);
+                Require(body!=null && ticket>0,"could not submit");
+                Console.WriteLine("INSPECT "+body);
+                string response=Read();
+                if (sample==6)
+                {
+                    Require(response=="UNAVAILABLE" && t.Abandon(ticket),"missing rejection");
+                }
+                else
+                {
+                    Require(CounterWire.Read(rc,response,out var facts,out var reply),"malformed worker reply");
+                    Require(!string.IsNullOrEmpty(reply.Spoken) && facts.Count==bars && facts.Hit==hit,
+                        "missing English answer or observations");
+                    Require(t.Answer(ticket,facts,sample==7 ? 3.5 : 1.1)==(sample!=7),"wrong deadline");
+                }
+                if (sample>=6)
+                {
+                    Require(t.OptionCount==2 && t.Left==1 && t.Now==risk && t.Value==gold,"failed handoff");
+                    Require(t.Say(t.Check(0).LastChance ? 0 : 1) && t.Resuming && t.Now==50,"no rescue");
+                }
+                else if (last)
+                    Require(t.Left==0 && (hit ? t.Resuming && t.Now==50 : t.Rejected),"wrong last word");
+                else Require(t.Claim.Persuaded==(sample==0),"wrong offer");
+            }
+            Console.WriteLine("INSPECTIONS OK");
         }
 
         static void Play(string mode,string style,uint seed)

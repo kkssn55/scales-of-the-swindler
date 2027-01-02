@@ -1124,60 +1124,59 @@ namespace RiggedScale.Core
             // An open ledger already fixed the exact amount on the stop frame.
             if (Table == null)
             {
-            if (r.knocked && r.bellRung) added += KnockAddNow;
-            if (r.countdownRan) added += RaidPenalty;
-            if (r.exposedCount > 0)
-            {
-                // 광신도는 노출된 생물을 더 무겁게 본다
-                // 밀수품은 개당 +40. 광신도는 노출된 생물도 더 무겁게 본다
-                int living = boss.exposedLivingAdd > 0 ? model.CountExposedLiving(ClothStripped) : 0;
-                added += (r.exposedCount - living - r.exposedContraband) * boss.exposedAddPerItem
-                    + living * boss.exposedLivingAdd + r.exposedContraband * boss.exposedContrabandAdd;
-            }
-            switch (r.outcome)
-            {
-                case DealOutcome.Forfeit: added += boss.forfeitAdd; break;
-                case DealOutcome.Collapse: added += FailAddNow(true); break;
-                case DealOutcome.Voided:
-                    // Direct discovery has already charged the inspection and
-                    // every exposed prop. Do not add the generic failure again.
-                    if (Guard != Parry.Beaten || r.exposedCount == 0 || r.contrabandVoid) added += FailAddNow(false);
-                    break;
-                case DealOutcome.BarShortage:
-                case DealOutcome.Unlevel: added += FailAddNow(false); break;
-            }
-            if (RepeatedTags(r.tags) != ItemTag.None)
-            {
-                r.lv1 = true;
-                added += RepeatAddNow(boss);
-            }
+                if (r.knocked && r.bellRung) added += KnockAddNow;
+                if (r.countdownRan) added += RaidPenalty;
+                if (r.exposedCount > 0)
+                {
+                    // 밀수품은 개당 +40. 광신도는 노출된 생물도 더 무겁게 본다
+                    int living = boss.exposedLivingAdd > 0 ? model.CountExposedLiving(ClothStripped) : 0;
+                    added += (r.exposedCount - living - r.exposedContraband) * boss.exposedAddPerItem
+                        + living * boss.exposedLivingAdd + r.exposedContraband * boss.exposedContrabandAdd;
+                }
+                switch (r.outcome)
+                {
+                    case DealOutcome.Forfeit: added += boss.forfeitAdd; break;
+                    case DealOutcome.Collapse: added += FailAddNow(true); break;
+                    case DealOutcome.Voided:
+                        // Direct discovery has already charged the inspection and
+                        // every exposed prop. Do not add the generic failure again.
+                        if (Guard != Parry.Beaten || r.exposedCount == 0 || r.contrabandVoid) added += FailAddNow(false);
+                        break;
+                    case DealOutcome.BarShortage:
+                    case DealOutcome.Unlevel: added += FailAddNow(false); break;
+                }
+                if (RepeatedTags(r.tags) != ItemTag.None)
+                {
+                    r.lv1 = true;
+                    added += RepeatAddNow(boss);
+                }
 
-            // 4-1. 보스 고유 의심 조건 (2단계 명세 2.1)
-            if (r.countdownRan)
-            {
-                if (boss.livingMoveAdd > 0)
+                // 4-1. 보스 고유 의심 조건 (2단계 명세 2.1)
+                if (r.countdownRan)
                 {
-                    r.livingMoves = model.LivingMovesHeard;
-                    added += r.livingMoves * boss.livingMoveAdd;
+                    if (boss.livingMoveAdd > 0)
+                    {
+                        r.livingMoves = model.LivingMovesHeard;
+                        added += r.livingMoves * boss.livingMoveAdd;
+                    }
+                    if (Mods.probeMassKg > 0f && r.stepsRun > Mods.probeFromStep)
+                    {
+                        r.probeDetected = ProbeDetections(r.stepsRun);
+                        added += r.probeDetected * boss.counter.probeDetectAdd;
+                    }
+                    if (boss.swingAdd > 0 && r.maxAbsDeg > boss.swingLimitDeg)
+                    {
+                        r.swung = true;
+                        added += boss.swingAdd;
+                    }
                 }
-                if (Mods.probeMassKg > 0f && r.stepsRun > Mods.probeFromStep)
+                if (r.thrown) added += ThrowSuspicionAdd;              // 도굴꾼: 투척 1회에 +10, 맹인 감정사는 +20
+                if (PendingRewindAdd > 0)
                 {
-                    r.probeDetected = ProbeDetections(r.stepsRun);
-                    added += r.probeDetected * boss.counter.probeDetectAdd;
+                    r.rewindPenalty = true;
+                    added += PendingRewindAdd;
                 }
-                if (boss.swingAdd > 0 && r.maxAbsDeg > boss.swingLimitDeg)
-                {
-                    r.swung = true;
-                    added += boss.swingAdd;
-                }
-            }
-            if (r.thrown) added += ThrowSuspicionAdd;              // 도굴꾼: 투척 1회에 +10, 맹인 감정사는 +20
-            if (PendingRewindAdd > 0)
-            {
-                r.rewindPenalty = true;
-                added += PendingRewindAdd;
-            }
-            added = Terms.SuspicionAdded(added, boss.suspicionMulPercent, r.tags);
+                added = Terms.SuspicionAdded(added, boss.suspicionMulPercent, r.tags);
             }
 
             // 5. 보스 기억: 액트 누적 3회가 된 태그는 다음 거래부터 카운터, 봉인 또는 검사 강화
@@ -1223,17 +1222,17 @@ namespace RiggedScale.Core
                 Suspicion = r.suspicionAfter;
             else
             {
-            // 6. 의심 100% 검사. 지급은 유지한다.
-            r.suspicionAdded = added;
-            // 방화범: 3초를 끝까지 진행했으면 의심을 0으로 되돌린 뒤 이번 거래의 증가분만 더한다
-            if (r.burned && r.stepsRun >= CountdownSteps)
-            {
-                r.suspicionReset = true;
-                Suspicion = 0;
-            }
-            Suspicion = Math.Min(100, Suspicion + added);
-            r.suspicionAfter = Suspicion;
-            r.busted = Suspicion >= 100;
+                // 6. 의심 100% 검사. 지급은 유지한다.
+                r.suspicionAdded = added;
+                // 방화범: 3초를 끝까지 진행했으면 의심을 0으로 되돌린 뒤 이번 거래의 증가분만 더한다
+                if (r.burned && r.stepsRun >= CountdownSteps)
+                {
+                    r.suspicionReset = true;
+                    Suspicion = 0;
+                }
+                Suspicion = Math.Min(100, Suspicion + added);
+                r.suspicionAfter = Suspicion;
+                r.busted = Suspicion >= 100;
             }
             r.committed = true;
             trail[DealNumber - 1] = r.outcome;
@@ -1245,7 +1244,9 @@ namespace RiggedScale.Core
             ResetJobPlan();         // 직군의 예약은 거래와 함께 끝난다
             ApplyJobPlan();
             RecomputePreview();
-            Emit("거래 " + DealNumber + " 커밋: " + r.outcome + ", 지급 " + r.payoutG + "G, 의심 +" + added + " → " + Suspicion + "%");
+            Emit("거래 " + DealNumber + " 커밋: " + r.outcome + ", 지급 " + r.payoutG + "G, 의심 " +
+                (Table == null ? "+" + added : ClaimScore.Signed(r.suspicionAdded)) + " → " +
+                Suspicion + (Table == null ? "%" : "/" + Table.Line));
         }
 
         /// <summary>

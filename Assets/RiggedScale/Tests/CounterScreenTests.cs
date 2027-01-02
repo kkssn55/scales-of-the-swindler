@@ -17,6 +17,127 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
+        [TestCase(PrototypeContent.Rat,200,600)]
+        [TestCase(Stage2Items.Toad,162,700)]
+        public void ATimeoutNeverRemovesLooseStockBeforeThePlayerResumes(string id,int step,int grams)
+        {
+            var rules=PrototypeContent.Rules().Quicken();
+            rules.openInspection=true;
+            rules.startItemIds=new[]{PrototypeContent.FakeGold,PrototypeContent.FakeGold,
+                PrototypeContent.Lead,PrototypeContent.Lead,id,id};
+            var r=new RunController(Stage2Items.All(),Stage2Content.Campaign(),rules,20261220u,null)
+                { DuelsEnabled=true };
+            r.StartRun();
+            var t=r.Table;
+            t.EnableTyping(true);
+            r.Tick(2.1f);
+            Assert.True(r.TryPlace(r.bag.items[4].uid,1,1,false,1,out _));
+            Assert.True(r.TryPlace(r.bag.items[5].uid,1,0,false,1,out _));
+            Assert.True(t.Answer(t.Send(0),new ClaimFacts(true,Provenance.Inherited,2),.2));
+            Assert.True(r.RingBell(out _));
+            r.Tick(1.1f);
+            for(int i=0;i<300 && t.Running && !t.Held;i++)
+            {
+                if (r.CanDistract) r.TryDistract();
+                r.Tick(.01f);
+            }
+            Assert.True(t.Asking && t.Noise.Escaped);
+            Assert.AreEqual(step,r.StepIndex);
+            Assert.AreEqual(Animal.None,t.Card.Kind);
+            Assert.AreEqual(grams,t.EscapedGrams);
+            int amount=t.Value;
+            float angle=r.CurrentThetaDeg;
+            var model=r.CountdownModel;
+            int[] points=Enumerable.Range(0,model.PointCount).Where(i=>!model.IsBossPoint(i) &&
+                (model.UidOf(i)==r.bag.items[4].uid || model.UidOf(i)==r.bag.items[5].uid)).ToArray();
+            Assert.AreEqual(2,points.Length);
+            int ticket=t.Send(3);
+            r.Tick(5);
+            Assert.True(t.TimedOut(5.5));
+            Assert.False(t.Answer(ticket,new ClaimFacts(true,Provenance.Inherited,2),5.6));
+            Assert.AreEqual(90,t.Now);
+            Assert.AreEqual(1,t.Left);
+            Assert.AreEqual(2,t.OptionCount);
+            Assert.True(t.Say(Enumerable.Range(0,2).Single(i=>t.Check(i).LastChance)));
+            Assert.AreEqual(50,t.Now);
+            r.Tick(4);
+            Assert.AreEqual(amount,t.Value);
+            Assert.AreEqual(step,r.StepIndex);
+            Assert.AreEqual(angle,r.CurrentThetaDeg);
+            var v=new HudView {rc=r,meta=new MetaProgress(),drag=new DragSession(r),w=1440,h=810,clock=2f,landed=1f};
+            var hud=new Hud();
+            void CheckHeader()
+            {
+                hud.Build(v,.04f);
+                var lines=hud.g.draws.Where(d=>d.kind==HudKind.Text).Select(d=>d.text);
+                Assert.True(lines.Any(x=>x.Contains(grams+"g")));
+                Assert.False(lines.Any(x=>x.Contains("빈 추")));
+            }
+            CheckHeader();
+            foreach (int p in points)
+            {
+                model.GetFrame(p,out var before);
+                Assert.AreEqual(grams/2000f,before.mass,.001f);
+            }
+            Assert.True(t.ContinueDeal());
+            Assert.False(t.Play(Animal.Frog));
+            r.Tick(.01f);
+            Assert.AreEqual(step+1,r.StepIndex);
+            CheckHeader();
+            foreach (int p in points)
+            {
+                model.GetFrame(p,out var after);
+                Assert.Zero(after.mass);
+                Assert.AreNotEqual(0,after.flags & ItemFrame.Hidden);
+                Assert.AreEqual(grams/2000f,r.recorder.FrameAt(step-1,p).mass,.001f);
+                Assert.Zero(r.recorder.FrameAt(step,p).mass);
+            }
+        }
+
+        [TestCase(1280,720)]
+        [TestCase(896,414)]
+        [TestCase(390,844)]
+        public void BothFallbackPanelsKeepTheirChoicesAndNumbersInReach(int width,int height)
+        {
+            var r=Prepare();
+            var t=r.Table;
+            var hud=new Hud();
+            float scale=HudLayout.Scale(width,height);
+            var v=new HudView {rc=r,meta=new MetaProgress(),drag=new DragSession(r),
+                w=width/scale,h=height/scale,clock=2f,touch=width<900,landed=1f};
+            void SelectFirst(int count)
+            {
+                hud.Build(v,.04f);
+                var issues=HudLint.Check(hud.g,v.w,v.h).ToList();
+                Assert.IsEmpty(issues,string.Join("\n",issues));
+                var hits=hud.g.hits.Where(h=>h.on && h.act==HudAct.Testimony).ToList();
+                Assert.AreEqual(count,hits.Count);
+                Assert.False(hud.g.hits.Any(h=>h.on && h.act==HudAct.WriteStory));
+                foreach (var hit in hits)
+                    Assert.True(hud.g.At(hit.x+hit.w*.5f,hit.y+hit.h*.5f).Same(hit));
+                string[] text=hud.g.draws.Where(d=>d.kind==HudKind.Text).Select(d=>d.text).ToArray();
+                Assert.True(text.Any(s=>s.Contains("이번 거래는 선택지로")));
+                CollectionAssert.Contains(text,Hud.Money(t.Value));
+                CollectionAssert.Contains(text,t.Now+" / 90");
+                if (t.Asking) CollectionAssert.Contains(text,"멈춤   1.21초 남음");
+                Assert.True(HudCommands.Run(v,hits.Single(h=>h.a==0)));
+            }
+            t.EnableTyping(true);
+            r.Tick(2.1f);
+            Assert.True(t.Abandon(t.Send(1)));
+            SelectFirst(3);
+            Assert.AreEqual(5,t.Now);
+            Assert.True(t.Play(Animal.Frog));
+            Assert.True(r.RingBell(out _));
+            r.Tick(1.1f);
+            for (int i=0;i<200 && !t.Held;i++) r.Tick(.01f);
+            Assert.True(t.Asking);
+            SelectFirst(2);
+            Assert.AreEqual(50,t.Now);
+            Assert.AreEqual(179,r.StepIndex);
+            Assert.Zero(t.Left);
+        }
+
         [TestCase(1180,900)]
         [TestCase(1280,720)]
         [TestCase(896,414)]

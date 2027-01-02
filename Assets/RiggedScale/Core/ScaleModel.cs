@@ -181,8 +181,17 @@ namespace RiggedScale.Core
             hookStart = at;
         }
         internal void CloseLid(int at) { lidStep = at; }
-        // The brass ballast remains. No moving force from a passenger that left.
-        internal void EmptyCase(int at) { emptyStep = at; }
+        // One escape empties the pan and the case. Keep the brass ballast,
+        // but don't remove a loose animal until the first *resumed* solver step.
+        // Inspecting the current frame or waiting for a reply changes no mass.
+        internal int EmptyCase(int at)
+        {
+            emptyStep = at;
+            float loose = 0f;
+            for (int p = 0; p < count; p++)
+                if (living[p] && !core[p]) loose += curMass[p];
+            return (int)Math.Round(loose * 1000f);
+        }
 
         // The case swings on its own hook. Both solvers, including a repair
         // replay after a non-finite sample, see the same timeline.
@@ -762,6 +771,11 @@ namespace RiggedScale.Core
             // 1. 무게와 위치
             for (int p = 0; p < count; p++)
             {
+                if (step >= emptyStep && living[p] && !core[p])
+                {
+                    curMass[p] = meltLost[p] = 0f;
+                    continue;
+                }
                 curMass[p] = MassOf(p, t, out meltLost[p]);
                 curX[p] = core[p] ? curX[owner[p]] : XOf(p, t);
             }
@@ -777,6 +791,7 @@ namespace RiggedScale.Core
             // 3. 합
             for (int p = 0; p < count; p++)
             {
+                if (step >= emptyStep && living[p] && !core[p]) continue;
                 float m = curMass[p], x = curX[p];
                 sx += m * x;
                 sy += m * y[p];
@@ -876,6 +891,7 @@ namespace RiggedScale.Core
             {
                 byte kind = move[p];
                 if (kind == MoveNone || frozen[p]) continue;
+                if (living[p] && !core[p] && t >= emptyStep * ScaleGeometry.Dt - Eps) continue;
                 if (kind == MoveWalk || kind == MoveBounce)
                 {
                     if (interval[p] <= 0f) continue;

@@ -37,7 +37,7 @@ namespace RiggedScale.Core
         public bool Running => run.State == DealState.Countdown && run.Phase == CountdownPhase.Running && !Final;
         public int StopFrom => run.CountdownSteps / 2;
         public bool CanStop => Running && !Held && run.StepIndex >= StopFrom && run.StepIndex > CardStep;
-        public bool CanPlay => Choice >= 0 && !Held && !Final && Card.Kind == Animal.None &&
+        public bool CanPlay => Choice >= 0 && !Held && !Final && !Noise.Escaped && Card.Kind == Animal.None &&
             (run.State == DealState.Placement || Running ||
              run.State == DealState.Countdown && run.Phase == CountdownPhase.Inspection);
         public int Goal => run.PromisedGold;
@@ -47,6 +47,7 @@ namespace RiggedScale.Core
         public int GuardCost => run.Guard == Parry.Beaten ? HandCost : 0;
         public int StockCost => Final ? resultStock : StockPrice();
         public int EscapeCost { get; private set; }
+        public int EscapedGrams { get; private set; }
         public int Now => Final ? resultSuspicion : Project(Claim);
         public InspectionStamp Stamp => Rate(Now, Line);
         public bool ForSale(Animal species) => species >= Animal.Frog && species <= Animal.Bird &&
@@ -79,7 +80,7 @@ namespace RiggedScale.Core
             ResetStatement();
             escapeCharged = false;
             Choice = -1;
-            StatedBars = Bars = EscapeCost = Stopped = fixedStock = 0;
+            StatedBars = Bars = EscapeCost = EscapedGrams = Stopped = fixedStock = 0;
             CardStep = -1;
             Card = default;
             Claim = default;

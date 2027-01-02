@@ -345,8 +345,8 @@ namespace RiggedScale
                 collapseSpawned = false;
             }
 
-            SyncItems(countdown, judge);
             SyncAnimal(judge, dt);
+            SyncItems(countdown, judge);
             if (collapsing && !collapseSpawned) SpawnCollapse();
             SyncTakenBars();
             DropDeadViews();
@@ -527,12 +527,22 @@ namespace RiggedScale
                     continue;
                 }
 
+                var leaving = escapeAge >= 0f && recorded ? Trick.Species(def) : Animal.None;
+                AnimalPose flight = default;
+                if (leaving != Animal.None)
+                {
+                    flight = new AnimalPose(leaving, rc.Table.Noise, rc.StepIndex, stageClock, escapeAge, this.view.reduceMotion);
+                    if (!flight.Visible) { view.SetActive(false); continue; }
+                }
                 ItemFrame frame = default(ItemFrame);
                 float massRatio = 1f;
                 int point = recorded ? PointOf(p.uid) : -1;
                 if (point >= 0)
                 {
-                    frame = rc.recorder.FrameAt(step, point);
+                    // Start at the last position the player saw. Physics can
+                    // resume while this mesh is still clearing the table.
+                    int sample = leaving == Animal.None ? step : Mathf.Clamp(rc.Table.PleaAt - 1, 0, step);
+                    frame = rc.recorder.FrameAt(sample, point);
                     if ((frame.flags & ItemFrame.Hidden) != 0) { view.SetActive(false); continue; }
                     float whole = rc.recorder.FrameAt(0, point).mass;
                     if (whole > 0f) massRatio = frame.mass / whole;
@@ -558,6 +568,12 @@ namespace RiggedScale
                 t.localScale = new Vector3(size.x * mood.scale.x, high_ * cover, size.z * mood.scale.z);
                 t.localPosition = new Vector3(pos.x, pos.y + lift - (def.IsCover ? 0f : (size.y - high_) * 0.5f), pos.z);
                 t.localRotation = Quaternion.Euler(0f, yaw + StagePose.FacingDeg(def, p.walkDir), 0f);
+                if (leaving != Animal.None)
+                {
+                    t.localPosition += V(flight.Foot);
+                    t.localScale = Vector3.Scale(t.localScale, new Vector3(1,flight.Height,1));
+                    t.localRotation *= Quaternion.Euler(flight.Pitch,flight.Yaw,flight.Roll);
+                }
 
                 Color color = new Color(mood.color.x, mood.color.y, mood.color.z);
                 // 내구도 1 경고: 외곽선이 2 Hz로 붉게 뛴다. 외곽선 셰이더를 못 쓰는 환경이면 전처럼 소품 색 전체를 물들인다

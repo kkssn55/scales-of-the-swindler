@@ -7,7 +7,7 @@ namespace RiggedScale.Core
     public sealed partial class CounterTable
     {
         public const int ReliefTo = 50;
-        public const double ReplySeconds = 2.50;
+        public const double ReplySeconds = Reaction.Deadline;
 
         public bool Spent { get; internal set; }
         public bool Asking { get; private set; }
@@ -159,7 +159,7 @@ namespace RiggedScale.Core
             if (Noise.Escaped && !escapeCharged)
             {
                 escapeCharged=true;
-                if (Card.Kind!=Animal.None) run.CountdownModel.EmptyCase(run.StepIndex);
+                EscapedGrams=run.CountdownModel.EmptyCase(run.StepIndex);
                 EscapeCost=Math.Max(0,Line-Raw(Claim));
             }
             if (Now<Line) return false;
@@ -177,7 +177,8 @@ namespace RiggedScale.Core
                 if (Asking)
                 {
                     if (Noise.Escaped) return Noise.Voice.Kind==Animal.Frog ? "방금 튀어나간 게 뭐지?" :
-                        Noise.Voice.Kind==Animal.Rat ? "쥐까지 달아 팔 셈이었나?" : "저 날개는 뭐지?";
+                        Noise.Voice.Kind==Animal.Rat ? "쥐까지 달아 팔 셈이었나?" :
+                        Noise.Voice.Kind==Animal.Bird ? "저 날개는 뭐지?" : "접시에서 뭐가 기어 나왔지?";
                     if (Claim.Story>0) return "아까는 다른 말을 했잖아.";
                     if (Claim.Goods>0) return "눈앞의 금도 못 세나?";
                     return "마지막으로 묻지. 믿을 구석이 있나?";
@@ -231,7 +232,8 @@ namespace RiggedScale.Core
             }
             if (Asking && Noise.Escaped && run.ActIndex==0)
                 end=Noise.Voice.Kind==Animal.Frog ? " 개구린 덤. 이자는 따로." :
-                    Noise.Voice.Kind==Animal.Rat ? " 이자에 쥐약 값도 얹죠." : " 깃털 빼고 이자 쳐요.";
+                    Noise.Voice.Kind==Animal.Rat ? " 이자에 쥐약 값도 얹죠." :
+                    Noise.Voice.Kind==Animal.Bird ? " 깃털 빼고 이자 쳐요." : " 빠진 만큼 이자로 내죠.";
             return goods+end;
         }
     }

@@ -69,6 +69,12 @@ namespace RiggedScale
         {
             if (!logBoss || storyOwner==null) return;
             var t=storyOwner;
+            if (storyTicket>0 && (change=="choices" || change=="answer"))
+            {
+                int elapsed=(int)Math.Max(0,(VoiceNow-talkStart)*1000);
+                Debug.Log("CLAIM-TIME|"+Time.frameCount+"|"+rc.DealNumber+"|"+(storyLast?"last":"offer")+
+                    "|"+change+"|ms="+elapsed);
+            }
             Debug.Log("CLAIM|"+Time.frameCount+"|"+rc.DealNumber+"|"+(storyLast?"last":"offer")+"|"+change+
                 "|step="+rc.StepIndex+"|gold="+t.Value+"|risk="+t.Now+"|noise="+t.Noise.Level+"|left="+t.Left);
         }
@@ -151,7 +157,7 @@ namespace RiggedScale
                 }
                 // Let a fleeing animal clear the rim before cutting to the boss.
                 // The counter itself is already stopped at the exact crossing tick.
-                if (t==null || !t.Typed || !t.Asking || t.Noise.Escaped && t.Card.Kind!=Animal.None && escapeAge<.5f)
+                if (t==null || !t.Typed || !t.Asking || t.Noise.Escaped && escapeAge<.5f)
                     return false;
                 BeginStory();
                 return storyOpen;
