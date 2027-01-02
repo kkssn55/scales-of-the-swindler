@@ -181,7 +181,7 @@ namespace RiggedScale
             if (!look.Supported)
             {
                 // 느와르 셰이더를 못 쓰는 장치: 기본 재질과 스포트라이트 하나로 그린다
-                Light key = Lamp("Key Light", new Vec3f(0f, 1.2f, -0.4f), 4f, new Color(1f, 0.93f, 0.8f));
+                Light key = fallbackKey = Lamp("Key Light", new Vec3f(0f, 1.2f, -0.4f), 4f, WarmKey);
                 key.type = LightType.Spot;
                 key.transform.LookAt(new Vector3(0f, -0.2f, 0f));
                 key.spotAngle = 80f;
@@ -407,8 +407,14 @@ namespace RiggedScale
             float fov = HudLayout.FovDeg(Screen.width, Screen.height);
             cam.fieldOfView = close > 0f ? Mathf.Lerp(fov, CameraPlan.EditFov(Screen.width, Screen.height), close) : fov;
 #if RIGGEDSCALE_COMON
-            if (talk.Visible) FrameTalk();
+            if (talk.Visible)
+            {
+                FrameTalk();
+                KickLens(pressure.ImpactAge, .31f);
+                return;
+            }
 #endif
+            cam.fieldOfView = pressure.Fov(cam.fieldOfView, FacingDealer, view.reduceMotion);
         }
 
         void AimCamera(CameraPose pose, Vector3 offset, float rollDeg)

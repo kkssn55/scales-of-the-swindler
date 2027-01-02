@@ -79,6 +79,7 @@ namespace RiggedScale
         {
             if (rc == null || painter == null) return;
             Event e = Event.current;
+            if (exposing) { ExposeGui(e); return; }
 #if RIGGEDSCALE_COMON
             if (HandleTalkGui(e)) return;
 #endif
@@ -290,7 +291,7 @@ namespace RiggedScale
             }
             if (view.atDoor)
             {
-                if (key == KeyCode.Space || key == KeyCode.Return || key == KeyCode.KeypadEnter) Defer(EnterCounter);
+                if (key == KeyCode.Space || key == KeyCode.Return || key == KeyCode.KeypadEnter) Defer(EnterDeal);
                 else if (key == KeyCode.M) Defer(() => SetSound(SoundVolume, !SoundMuted));
                 return;
             }
@@ -377,7 +378,7 @@ namespace RiggedScale
             }
             switch (hit.act)
             {
-                case HudAct.Enter: EnterCounter(); break;
+                case HudAct.Enter: EnterDeal(); break;
                 case HudAct.Rush:
                     if (demo || rc.acts.Length != 5 || (!view.atDoor && (rc.Rush == null || !rc.Rush.Cleared))) break;
                     if (view.atDoor) EnterCounter();

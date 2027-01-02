@@ -13,6 +13,9 @@ namespace RiggedScale
     public sealed partial class CaptureDirector
     {
         public static readonly bool Film = Requested && Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-film") >= 0;
+        // Only the requested, save-free opening take. Regular shot lists and duel reels keep their timing.
+        internal static readonly bool ExposeFilm = Film && Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-expose") >= 0 &&
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-duel") < 0 && Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-bosses") < 0;
         public const float FilmStep = 1f / OpeningFilm.Fps;
         static int filmFrame;
         static StreamWriter sheet;
@@ -71,19 +74,40 @@ namespace RiggedScale
             // effect through the ordinary pending input queue next frame.
             var film = new OpeningFilm();
             Func<HudAct, int, int, bool> tap = game.FilmTap;
-            Mark("cover");
+            Mark(ExposeFilm ? "expose" : "cover");
+            // The optional contest reel starts at the click. Keep sound cues on the recorded clock.
+            const int coverFrames = 54; // OpeningFilm stage 0, at 24 fps.
+            int edit = ExposeFilm ? coverFrames : 0;
+            if (ExposeFilm)
+            {
+                if (!film.Advance(edit, rc, tap))
+                {
+                    sheet.Dispose();
+                    sheet = null;
+                    Destroy(pixels);
+                    Fail("첫 거래를 열 수 없습니다.");
+                    yield break;
+                }
+                yield return null; // Drain the click before saving frame zero.
+            }
+            bool opening = ExposeFilm;
             while (filmFrame < OpeningFilm.MaxFrames)
             {
                 yield return next;
+                if (opening && !game.InExpose)
+                {
+                    opening = false;
+                    Mark("counter\t" + rc.State + "\t" + rc.layout.placed.Count + "\t" + rc.bag.cashG);
+                }
                 if (game.HudMissingGlyphs > 0) { Fail("자막 글자가 없습니다."); yield break; }
                 SaveFrame(pixels, bounds);
                 filmFrame++;
-                if (film.Advance(filmFrame, rc, tap))
+                if (film.Advance(filmFrame + edit, rc, tap))
                 {
                     Mark(film.Stage + "\t" + rc.State + "\t" + rc.layout.placed.Count + "\t" + rc.bag.cashG);
                     game.FilmPointer(film.Stage == 18);
                 }
-                else if (film.Age(filmFrame) == 6) game.FilmPointer(true);
+                else if (film.Age(filmFrame + edit) == 6) game.FilmPointer(true);
                 if (film.Error != null || film.Complete)
                 {
                     if (film.Complete) Mark("complete");

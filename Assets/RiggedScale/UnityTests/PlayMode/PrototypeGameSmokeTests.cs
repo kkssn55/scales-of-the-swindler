@@ -122,13 +122,14 @@ namespace RiggedScale.Tests
             if (rc.HasRaid) Assert.IsTrue(rc.TryDistract());
             yield return WaitFor(() => rc.State == DealState.CollapseJudge, 30f, "판정");
             yield return null;
+            // 붕괴 연출: 천과 납 두 개가 파편으로 떨어지고, 보스가 가져갈 금괴 두 개는 남는다
+            Assert.AreEqual(3, game.Debris.ActiveCount + game.Debris.RecycledCount - recycledBefore, "성사 때 떨어지는 파편 수");
+            yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "커밋");
+            // A reversible ruling can still be withdrawn. The judge speaks only on commit.
             Assert.IsNotNull(game.CurrentLine, "판정 자막 누락");
             Assert.AreEqual("judge", game.CurrentLine.Category);
             Assert.AreEqual("lender", game.CurrentLine.Speaker);
             Assert.That(game.VoiceMix, Is.InRange(0f, 1f));
-            // 붕괴 연출: 천과 납 두 개가 파편으로 떨어지고, 보스가 가져갈 금괴 두 개는 남는다
-            Assert.AreEqual(3, game.Debris.ActiveCount + game.Debris.RecycledCount - recycledBefore, "성사 때 떨어지는 파편 수");
-            yield return WaitFor(() => rc.Result != null && rc.Result.committed, 30f, "커밋");
 
             DealResult r = rc.Result;
             Debug.Log("[PlayMode] R1 " + (physx ? "PhysX" : "해석 적분기") + ": " + r.outcome + ", 도장 구간 "
