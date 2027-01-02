@@ -22,6 +22,15 @@ namespace RiggedScale
 #endif
         }
 
+        void ObservePress(string phase, HudAct action)
+        {
+            if (!observe || rc?.Table == null || rc.State != DealState.Countdown || rc.Table.Held) return;
+            if (action != HudAct.Protect && action != HudAct.StopScale &&
+                action != HudAct.TrickCard && action != HudAct.Distract) return;
+            Debug.Log("RS-PRESS|" + Time.frameCount + "|" + phase + "|" + action +
+                "|" + rc.StepIndex + "|" + rc.Table.Value + "|" + rc.Table.Now);
+        }
+
         void ObservePaint()
         {
             if (!observe || Time.realtimeSinceStartup < reportAt) return;

@@ -32,7 +32,8 @@ namespace RiggedScale.Core
         public int OptionCount => HasQuestion && !Typed ? (Asking || Hot ? 2 : 3) : 0;
         public event Action CheckpointChanged;
 
-        int pending, serial, relief;
+        int pending, serial;
+        int claimRelief, cardRelief, checkRelief;
         double until;
         bool connected;
         ClaimFacts told;
@@ -43,7 +44,8 @@ namespace RiggedScale.Core
             Asking=Resuming=Rejected=false;
             Plea=default;
             told=default;
-            AtLine=PleaAt=relief=0;
+            AtLine=PleaAt=0;
+            claimRelief=cardRelief=checkRelief=0;
         }
 
         // The host supplies availability only at a deal boundary. A failed request
@@ -115,7 +117,10 @@ namespace RiggedScale.Core
                 {
                     // A single inspection can overshoot 90. Do not charge the
                     // overshoot again when play resumes at exactly 50.
-                    relief=Raw(Claim)-ReliefTo;
+                    int relief=AtLine-ReliefTo;
+                    if (bell) checkRelief=relief;
+                    else if (Checkup.Active) cardRelief=relief;
+                    else claimRelief=relief;
                     if (Plea.Origin!=Provenance.Unknown) pledged=Plea.Origin;
                     Resuming=true;
                 }

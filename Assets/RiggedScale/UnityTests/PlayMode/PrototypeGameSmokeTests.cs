@@ -201,6 +201,61 @@ namespace RiggedScale.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator AnUnprotectedTrickChargesTheDisplayedAmountAfterPersuasionHitsZero()
+        {
+            var game=FindOrCreate();
+            game.IgnoreFocus=true;
+            game.HoldTime=true;
+            yield return null;
+            yield return null;
+            game.PlayerTable=true;
+            game.UsePhysX=true;
+            for (int i=1;i<=Trick.Count;i++)
+            {
+                var kind=(TrickKind)i;
+                game.NewRun();
+                var r=game.Run;
+                r.DebugSetSuspicion(10);
+                r.DebugJumpToAct(0);
+                var t=r.Table;
+                t.EnableTyping(false);
+                r.Tick(2.1f);
+                Assert.True(t.Say(0));
+                Assert.Zero(t.Now);
+                int cost=t.Price(kind);
+                Assert.True(t.Play(kind));
+                Assert.AreEqual(cost,t.Now,kind.ToString());
+                Assert.True(r.RingBell(out var reason),reason);
+                r.Tick(1.1f);
+                Assert.True(r.TryDistract());
+                for (int j=0;j<90;j++) r.Tick(.01f);
+                yield return null;
+                Assert.True(t.Checkup.Warning,kind.ToString());
+                Assert.Zero(t.Checkup.Strikes);
+                int grams=t.WeightG;
+                for (int j=0;j<120 && !t.Held && t.Checkup.Strikes==0;j++) r.Tick(.01f);
+                yield return null;
+                Assert.False(Child(game,"stop "+kind).gameObject.activeInHierarchy);
+                if (kind==TrickKind.Ice)
+                {
+                    Assert.Less(t.WeightG,grams);
+                    Assert.Zero(t.Checkup.Strikes);
+                }
+                else
+                {
+                    Assert.AreEqual(1,t.Checkup.Strikes,kind.ToString());
+                    if (kind==TrickKind.Cloth) Assert.AreEqual(grams-40,t.WeightG);
+                    else Assert.True(Child(game,"test "+kind).gameObject.activeInHierarchy,kind.ToString());
+                    if (kind==TrickKind.Magnet) Assert.AreEqual(560,t.PullG);
+                }
+                Assert.AreEqual(kind==TrickKind.Gem ? 90 : cost+t.Card.Penalty,t.Now,kind.ToString());
+                Assert.AreEqual(kind==TrickKind.Gem,t.Asking);
+                Debug.Log("[Inspection QA] "+kind+" step="+r.StepIndex+" cost="+cost+
+                    " hit="+t.Checkup.Added+" risk="+t.Now+" mass="+t.WeightG+" pull="+t.PullG);
+            }
+        }
+
         [UnityTest] public IEnumerator LastWordTimeoutAndNextOffer() => LastWord(true);
         [UnityTest] public IEnumerator LastWordDisconnectAndNextOffer() => LastWord(false);
 

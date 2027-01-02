@@ -133,10 +133,27 @@ namespace RiggedScale.Core
             return run.Terms.SuspicionAdded(raw, run.boss.suspicionMulPercent, run.layout.TagsOnScale());
         }
 
-        int Raw(ClaimScore score) =>
-            Opening + score.Delta + StockCost + CardCost + GuardCost + Checkup.Added - relief;
+        // Persuasion may erase the risk already on the table. It cannot
+        // leave a negative balance to spend on a swap, a missed hand or a tell.
+        static int AfterClaim(int before, ClaimScore score) => Math.Max(0,before+score.Delta);
+        public int ClaimChange(ClaimScore score)
+        {
+            int before=Opening+StockCost;
+            return AfterClaim(before,score)-before;
+        }
+
+        int Raw(ClaimScore score,int card)
+        {
+            int risk=AfterClaim(Opening+StockCost,score);
+            // If the pan is rearranged after a successful plea, floor the
+            // revised amount at the same point, before any later charges.
+            risk=Math.Max(0,risk-claimRelief);
+            risk=Math.Max(0,risk+card-cardRelief);
+            return risk+GuardCost+Checkup.Added-checkRelief;
+        }
+        int Raw(ClaimScore score) => Raw(score,CardCost);
         public int Project(ClaimScore score) => Clamp(Raw(score));
-        public int WithCard(TrickKind kind) => Clamp(Raw(Claim) - CardCost + Price(kind));
+        public int WithCard(TrickKind kind) => Clamp(Raw(Claim,Price(kind)));
 
         public bool Play(TrickKind kind)
         {

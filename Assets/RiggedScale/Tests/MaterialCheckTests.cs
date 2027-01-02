@@ -37,6 +37,118 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(step,r.StepIndex);
         }
 
+        // Play and reload a real R2. R1 leaves 10 risk, the matching story
+        // is worth -30, and three shells and two ingots leave a 600g gap.
+        static RunController LowRiskSecondDeal(bool typing)
+        {
+            var r=Start(TrickKind.Ice);
+            To(r,90);
+            Assert.True(r.Table.Protect());
+            To(r,170);
+            Assert.True(r.Table.Stop());
+            Assert.True(r.ConfirmResult());
+            Assert.True(r.TryPickLoot(0,out _));
+            for (int i=0;i<3;i++) Assert.True(r.TryBuy(PrototypeContent.FakeGold,out _));
+            for (int i=r.bag.items.Count(p=>p.data.id==PrototypeContent.Lead);i<2;i++)
+                Assert.True(r.TryBuy(PrototypeContent.Lead,out _));
+            Assert.True(r.NextDeal());
+            r=RunController.ResumeDeal(r.SaveDeal(),r.catalog,r.acts,r.rules,null,1,false);
+            Assert.NotNull(r);
+            r.DuelsEnabled=true;
+            r.Table.EnableTyping(typing);
+            r.Tick(2.1f);
+            int col=0;
+            foreach (var item in r.bag.items.Where(p=>p.data.id==PrototypeContent.FakeGold).Take(3))
+                Assert.True(r.TryPlace(item.uid,col++,0,false,1,out _));
+            col=0;
+            foreach (var item in r.bag.items.Where(p=>p.data.id==PrototypeContent.Lead).Take(2))
+            {
+                Assert.True(r.TryPlace(item.uid,col,2,false,1,out _));
+                col+=2;
+            }
+            var t=r.Table;
+            Assert.AreEqual(10,t.Opening);
+            Assert.AreEqual(3,t.Shown);
+            if (typing) Assert.True(t.Answer(t.Send(0),new ClaimFacts(true,Provenance.Inherited,3),.5));
+            else Assert.True(t.Say(Enumerable.Range(0,t.OptionCount).OrderBy(i=>t.Check(i).Delta).First()));
+            Assert.AreEqual(-30,t.Claim.Delta);
+            Assert.Zero(t.Now);
+            return r;
+        }
+
+        [Test]
+        public void ZeroFloorIsPrintedOnTheSlipAndTheReceiptKeepsTheFullCost()
+        {
+            var r=LowRiskSecondDeal(false);
+            var t=r.Table;
+            var hud=new Hud();
+            var v=new HudView { rc=r,w=1280,h=720,meta=new MetaProgress(),drag=new DragSession(r),landed=1f };
+            bool Printed(string text) => hud.g.draws.Any(d=>d.text!=null && d.text.Contains(text));
+            hud.Build(v,.05f);
+            Assert.True(Printed("설득 10→0"));
+            Assert.AreEqual(-10,t.ClaimChange(t.Claim));
+            Assert.True(t.Play(TrickKind.Lead));
+            Assert.True(r.RingBell(out _));
+            r.Tick(1.1f);
+            Assert.True(r.TryDistract());
+            To(r,170);
+            Assert.True(t.Stop());
+            Assert.AreEqual(35,t.Now);
+            r.Tick(2f);
+            hud.Build(v,.05f);
+            Assert.True(Printed("말 -10"));
+            Assert.True(Printed("납심 +10"));
+            Assert.True(Printed("둔탁한 울림 +25"));
+            Assert.False(Printed("설득 -30"));
+        }
+
+        [TestCase(TrickKind.Ice,5,5)]
+        [TestCase(TrickKind.Gem,15,90)]
+        [TestCase(TrickKind.Lead,10,35)]
+        [TestCase(TrickKind.Hollow,12,47)]
+        [TestCase(TrickKind.Magnet,10,40)]
+        [TestCase(TrickKind.Cloth,5,15)]
+        public void PersuasionCannotPrepayAHiddenDiscountOnTheNextInspection(TrickKind kind,int cost,int after)
+        {
+            var r=LowRiskSecondDeal(false);
+            var t=r.Table;
+            Assert.AreEqual(cost,t.WithCard(kind));
+            Assert.True(t.Play(kind));
+            Assert.AreEqual(cost,t.Now);
+            Assert.True(r.RingBell(out _));
+            r.Tick(1.1f);
+            Assert.True(r.TryDistract());
+            for (int i=0;i<190 && t.Running && !t.Held && t.Checkup.Strikes==0;i++) r.Tick(.01f);
+            Assert.AreEqual(after-cost,t.Checkup.Added);
+            Assert.AreEqual(after,t.Now);
+            Assert.AreEqual(kind==TrickKind.Gem,t.Asking);
+            if (t.Asking)
+            {
+                Assert.AreEqual(141,r.StepIndex);
+                Assert.True(t.Say(Enumerable.Range(0,t.OptionCount).First(i=>t.Check(i).LastChance)));
+                Assert.AreEqual(50,t.Now);
+                Assert.Zero(t.Left);
+            }
+        }
+
+        [Test]
+        public void AGoodTypedStoryCannotHideAnAirBubbleFromTheLens()
+        {
+            var r=LowRiskSecondDeal(true);
+            var t=r.Table;
+            Assert.True(t.Play(TrickKind.Gem));
+            Assert.True(r.RingBell(out _));
+            r.Tick(1.1f);
+            Assert.True(r.TryDistract());
+            To(r,141);
+            Assert.True(t.Asking);
+            Assert.AreEqual(90,t.Now);
+            Assert.True(t.Abandon(t.Send(2)));
+            Assert.True(t.Say(Enumerable.Range(0,t.OptionCount).First(i=>!t.Check(i).LastChance)));
+            Assert.AreEqual(DealOutcome.Voided,r.Result.outcome);
+            Assert.Zero(r.Result.payoutG);
+        }
+
         [TestCase(TrickKind.Ice,690,0,30,5)]
         [TestCase(TrickKind.Gem,600,0,75,15)]
         [TestCase(TrickKind.Lead,600,0,40,10)]
@@ -131,6 +243,40 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(90,missed.Table.Now);
             Assert.False(missed.Table.Stop());
             Assert.False(missed.Table.Protect());
+        }
+
+        [TestCase(TrickKind.Gem)]
+        [TestCase(TrickKind.Lead)]
+        [TestCase(TrickKind.Magnet)]
+        [TestCase(TrickKind.Cloth)]
+        public void APressOnTheLastVisibleWarningPrecedesTheNextPhysicsSample(TrickKind kind)
+        {
+            var r=Start(kind);
+            var t=r.Table;
+            To(r,t.Card.TestAt);
+            var v=new HudView { rc=r, w=1280, h=720, meta=new MetaProgress(), drag=new DragSession(r) };
+            var hud=new Hud();
+            void Press(HudAct act)
+            {
+                hud.Build(v,.05f);
+                var button=hud.g.hits.Single(x=>x.on && x.act==act);
+                Assert.True(button.press,act.ToString());
+                Assert.True(HudCommands.Run(v,button));
+            }
+            int price=t.Now;
+            Press(HudAct.Protect);
+            Assert.AreEqual(t.Card.TestAt,t.Checkup.Plan.ProtectedAt);
+            r.Tick(.05f);
+            Assert.Zero(t.Checkup.Strikes);
+            Assert.AreEqual(price,t.Now);
+            To(r,299);
+            int quote=t.Value;
+            Press(HudAct.StopScale);
+            r.Tick(.05f);
+            Assert.AreEqual(299,t.Stopped);
+            Assert.AreEqual(StopReason.Player,t.Reason);
+            Assert.AreEqual(quote,t.Value);
+            Assert.AreEqual(quote>t.Goal ? quote : 0,r.Result.payoutG);
         }
 
         [Test]

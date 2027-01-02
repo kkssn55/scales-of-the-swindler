@@ -251,7 +251,11 @@ namespace RiggedScale
                 volumeW = hit.w;
                 SetVolumeAt(at.x / hudScale);
             }
-            else if (hit.press) Defer(() => Act(hit));
+            else if (hit.press)
+            {
+                ObservePress("down", hit.act);
+                Defer(() => Act(hit));
+            }
         }
 
         void PointerUp(Vector2 at)
@@ -412,6 +416,7 @@ namespace RiggedScale
 #endif
             if ((hit.act == HudAct.Sleight || hit.act == HudAct.Distract) && (replaying || pause.IsPaused)) return;
             if (rc.InFall && !pause.IsPaused && hit.act != HudAct.SkipFall && hit.act != HudAct.Pause) return;
+            ObservePress("apply", hit.act);
             int choice = rc.Table?.Choice ?? -1;
             TrickKind card = rc.Table?.Card.Kind ?? TrickKind.None;
             bool defended = rc.Table?.Checkup.Protected ?? false;

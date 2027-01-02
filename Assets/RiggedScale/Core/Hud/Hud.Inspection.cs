@@ -122,7 +122,7 @@ namespace RiggedScale.Core
             for (int i=0;i<count;i++)
             {
                 var score=t.Check(i);
-                string note=plea ? score.Evidence : "의심 "+ClaimScore.Signed(score.Delta)+"    "+score.Breakdown;
+                string note=plea ? score.Evidence : "의심 "+ClaimAmount(t,score)+"    "+score.Breakdown;
                 Button(left+i*(bw+12f),y+89f,bw,81f,t.Sentence(i),Look.Plain,HudAct.Testimony,
                     a:i,key:(i+1).ToString(),size:24f,detail:note,detailColor:score.Persuaded ? Green : Warn);
             }
@@ -140,13 +140,23 @@ namespace RiggedScale.Core
             Button(right,y+37f,266,112,"계속하기",Look.Gold,HudAct.ResumeDeal,key:"Enter",size:29f);
         }
 
+        static string ClaimAmount(CounterTable t,ClaimScore claim)
+        {
+            int change=t.ClaimChange(claim);
+            if (change==claim.Delta) return ClaimScore.Signed(change);
+            return change==0 ? "0 유지" : (-change)+"→0";
+        }
+
+        static string ClaimReply(CounterTable t) => t.Claim.Persuaded
+            ? "설득 "+ClaimAmount(t,t.Claim) : t.Claim.Answer;
+
         void AnswerSlip(CounterTable t)
         {
             var c = t.Claim;
             float x = Edge, y = 140f, pw = 351f;
             Ink color = !c.Spoken ? Muted : c.Persuaded ? Green : Red;
             Paper(x,y,pw,108f,color.Fade(.78f));
-            SlipText(c.Answer,x+14f,y+23f,148f,24f,color);
+            SlipText(ClaimReply(t),x+14f,y+23f,148f,24f,color);
             string key = !c.Spoken ? "" : c.Hit ? CounterClaim.Word(rc.boss.id) + " 적중" : "약점 빗나감";
             SlipText(key,x+pw-14f,y+23f,148f,19f,Ice,HudAlign.Right);
             SlipText(c.Breakdown,x+14f,y+55f,pw-28f,19f,Ivory);
@@ -383,14 +393,15 @@ namespace RiggedScale.Core
                 "초    ·    저울 " + Money(t.Value) + amount + "목표 " + Money(t.Goal) +
                 "    ·    의심 " + t.Now + (caught ? (t.Now == t.Line ? " = " : " > ") : " < ") + "검사선 " + t.Line;
             SlipText(reason,x,y+32f,wide,29f,col);
-            string sum = "시작 "+t.Opening+"   ·   말 "+ClaimScore.Signed(t.Claim.Delta);
-            if (t.Card.Kind != TrickKind.None) sum+="   ·   "+t.Card.Name+" +"+t.CardCost;
+            string sum = "시작 "+t.Opening;
             if (t.StockCost>0) sum+="   ·   배치 +"+t.StockCost;
+            sum+="   ·   말 "+ClaimScore.Signed(t.ClaimChange(t.Claim));
+            if (t.Card.Kind != TrickKind.None) sum+="   ·   "+t.Card.Name+" +"+t.CardCost;
             if (t.GuardCost>0) sum+="   ·   검사 +"+t.GuardCost;
             if (t.Checkup.Strikes>0) sum+="   ·   "+EvidenceText(t);
             if (t.Plea.LastChance) sum+="   ·   변명 90 → 50";
             SlipText(sum,x,y+74f,wide,22f,Ivory);
-            string proof=t.AnsweredHere ? "최후의 변명    "+t.Plea.Evidence : t.Claim.Answer+"    "+t.Claim.Breakdown;
+            string proof=t.AnsweredHere ? "최후의 변명    "+t.Plea.Evidence : ClaimReply(t)+"    "+t.Claim.Breakdown;
             if (!t.AnsweredHere && t.Card.Kind!=TrickKind.None)
                 proof+="    ·    "+(t.CardStep<0 ? "종 치기 전 투입" : F2(t.CardStep*ScaleGeometry.Dt)+"초에 투입");
             if (t.Checkup.Protected) proof+="   ·   "+F2(t.Checkup.Plan.ProtectedAt*ScaleGeometry.Dt)+"초 "+t.Card.Action+

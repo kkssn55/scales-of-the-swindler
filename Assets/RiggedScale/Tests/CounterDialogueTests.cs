@@ -74,6 +74,39 @@ namespace RiggedScale.Core.Tests
             }
         }
 
+        [TestCase(80, true, 85)]
+        [TestCase(70, false, 75)]
+        public void ReprieveCancelsOnlyCostsAlreadyOnTheLedger(int opening,bool beforeCard,int expected)
+        {
+            var r=Start();
+            r.DebugSetSuspicion(opening);
+            r.DebugJumpToAct(0);
+            var t=r.Table;
+            t.EnableTyping(true);
+            r.Tick(2.1f);
+            Assert.True(t.Answer(t.Send(1),new ClaimFacts(false,Provenance.Inherited,2),1.1));
+            Assert.AreEqual(15,t.Claim.Delta);
+            Assert.AreEqual(beforeCard,t.Asking);
+            if (!beforeCard) Assert.True(t.Play(TrickKind.Lead));
+            Assert.True(t.Asking);
+            Assert.AreEqual(95,t.AtLine);
+            Assert.True(t.Answer(t.Send(2),Honest,2.1));
+            Assert.AreEqual(50,t.Now);
+            Assert.True(t.ContinueDeal());
+            if (beforeCard)
+            {
+                Assert.AreEqual(60,t.WithCard(TrickKind.Lead));
+                Assert.True(t.Play(TrickKind.Lead));
+            }
+            Assert.True(r.RingBell(out _));
+            r.Tick(1.1f);
+            Assert.True(r.TryDistract());
+            for (int i=0;i<121;i++) r.Tick(.01f);
+            Assert.AreEqual(25,t.Checkup.Added);
+            Assert.AreEqual(expected,t.Now);
+            Assert.AreEqual(0,t.Left);
+        }
+
         [Test]
         public void AClaimBeforeLoadingThePanDoesNotPromiseZeroBars()
         {
