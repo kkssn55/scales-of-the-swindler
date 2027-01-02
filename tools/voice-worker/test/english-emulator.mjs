@@ -16,7 +16,7 @@ const headers={...defaultHeaders,'X-RS-Build':build,'X-RS-Language':'en','X-RS-R
 const line_en="Bold move. I'll raise the stakes.";
 const ruling={...response('raise_stake',1,'배짱이 좋군. 판돈을 올리지.'),line_en};
 const claim='밀서를 바다에서 지키고 싶었어.';
-const first={...response('none',0,'수작은 그만. 이번엔 넘어가지.'),line_en:"No more tricks. I'll let this pass."};
+const first={...response('none',0,'수작은 그만. 이번엔 넘어가지.'),emotion:'suspicious',line_en:"No more tricks. I'll let this pass."};
 const wav=Buffer.concat([Buffer.from('52494646e45d000057415645666d74201000000001000100c05d000080bb00000200100064617461c05d0000','hex'),Buffer.alloc(24000,5)]);
 let act=0, models=0, clips=0, expectedTranscript=line_en;
 const canary=randomBytes(24).toString('hex');
@@ -53,7 +53,10 @@ const voice={
     assert.ok(req.headers.get('Authorization')==='Bearer '+canary);
     assert.equal(req.url,'https://api.cartesia.ai/tts/bytes');
     assert.equal(req.headers.get('Cartesia-Version'),'2026-08-14');
+    assert.equal(req.headers.get('X-RS-Emotion'),null);
     assert.deepEqual(body,{model_id:'sonic-3.6',language:'en',transcript:expectedTranscript,voice:{id:voices[speakers[act-1]]},
+      generation_config:expectedTranscript===first.line_en ? {emotion:'mysterious',speed:0.78} :
+        {emotion:'angry',speed:0.90,volume:1.15},
       output_format:{container:'wav',encoding:'pcm_s16le',sample_rate:24000}});
     clips++;
     return new LocalResponse(wav,{headers:{'Content-Type':'audio/wav'}});

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {once} from 'node:events';
 import {createServer} from 'node:http';
-import {randomBytes} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import worker,{createVoiceHandler} from './server.mjs';
@@ -31,7 +31,7 @@ function simulatedCache(now) {
   return {
     entries,
     async put(request,response){
-      assert.ok(/^https:\/\/voice\.invalid\/\.rs-private\/en-v1\/[a-f0-9]{64}$/.test(request.url));
+      assert.ok(/^https:\/\/(?:voice\.invalid|riggedscale-english\.internal)\/\.rs-private\/en-v2\/[a-f0-9]{64}$/.test(request.url));
       assert.equal(request.method,'GET');
       const [,seconds]=response.headers.get('cache-control').match(/^public, max-age=(\d+)$/);
       entries.set(request.url,{until:now()+Number(seconds)*1000,bytes:await response.arrayBuffer()});
@@ -58,6 +58,43 @@ function open(t,transport,opts={}) {
   }
   return {post,send,env,cache};
 }
+
+test('only internal ledger moods can direct a take. Edge hits keep the original mood',async t=>{
+  const target='https://riggedscale-english.internal/tts';
+  const base={'X-RS-Revision':proof,'X-RS-Language':'en','X-RS-Deadline-Ms':String(Date.now()+60000)};
+  const directed={...base,'X-RS-Emotion':'suspicious'};
+  const sent=[];
+  const {post,cache}=open(t,async (url,init)=>{
+    sent.push(JSON.parse(init.body).generation_config);
+    return wav();
+  });
+  assert.equal((await post(line,directed)).status,403);
+  assert.equal((await post(line,directed,'/tts')).status,403);
+  for(const emotion of ['anxious','','__proto__','constructor','angry','suspicious, calm']){
+    assert.equal((await post(line,{...base,'X-RS-Emotion':emotion},target)).status,400);
+  }
+  assert.equal((await post({...line,emotion:'calm'},directed,target)).status,400);
+  assert.equal((await post(line,{...directed,Origin:new URL(target).origin},target)).status,403);
+  assert.equal(sent.length,0);
+  const hash=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
+  const parts=[proof,line.boss,line.text];
+  const prefix=new URL(target).origin+'/.rs-private/';
+  cache.entries.set(prefix+'en-v1/'+hash(parts),{until:Date.now()+60000,bytes:demo()});
+  for(const mood of ['suspicious','calm','pleased','threatening','furious','mocking']){
+    const headers={...base,'X-RS-Emotion':mood};
+    for(const status of ['miss','hit']){
+      const clip=await post(line,headers,target);
+      assert.equal(clip.status,200);
+      assert.equal(clip.headers.get('X-RS-Emotion'),mood);
+      assert.equal(clip.headers.get('X-RS-Cache'),status);
+    }
+    assert.ok(cache.entries.has(prefix+'en-v2/'+hash([...parts,mood])));
+  }
+  assert.equal(sent.length,6);
+  assert.equal((await post(line,base,target)).headers.get('X-RS-Cache'),'miss');
+  assert.equal(sent.length,7);
+  assert.equal(sent.at(-1),undefined);
+});
 
 test('Worker POST boss + text reaches precisely the five pinned Sonic 3.6 voices, in English',async t=>{
   let count=0;
@@ -244,7 +281,7 @@ test('Unity config emits only public metadata without a server secret',()=>{
 
 test('module entry is safe without a secret and rejects all public routes except documented paths',async()=>{
   assert.equal((await worker.fetch(new Request(host+'/healthz'),{},{})).status,503);
-  for(const path of ['/','/raw','/v1/voice','/voice','/tts/','/tts?unused=1','/.rs-private/en-v1/xyz'])
+  for(const path of ['/','/raw','/v1/voice','/voice','/tts/','/tts?unused=1','/.rs-private/en-v1/xyz','/.rs-private/en-v2/xyz'])
     assert.equal((await worker.fetch(new Request(host+path),{},{})).status,404);
   assert.equal((await worker.fetch(new Request('http://voice.invalid/tts'),{},{})).status,404);
 });

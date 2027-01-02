@@ -79,6 +79,22 @@ python3 -I -B check_connection.py wrangler.toml english/wrangler.toml ../../Asse
 | 503 | Secret 누락 또는 서비스 설정 오류 |
 | 504 | 응답 지연. 음성 Worker는 최대 2.3초, 담판 경로는 남은 시간을 반영해 더 일찍 취소 |
 
+### 담판에서 정한 말투
+
+Unity는 `boss`와 `text`만 보낸다. 게임 Worker가 일회용 티켓에서 읽은 감정만 `CARTESIA_TTS` 서비스 바인딩의 `X-RS-Emotion` 헤더로 전달한다. 비공개 음성 Worker가 다음 표로 Sonic 3.6의 `generation_config`를 만든다. 볼륨이 비어 있으면 필드를 보내지 않는다.
+
+| 티켓 감정 | emotion | speed | volume |
+|---|---|---:|---:|
+| suspicious | mysterious | 0.78 | |
+| calm, pleased | mysterious | 0.82 | |
+| threatening, furious | angry | 0.90 | 1.15 |
+| mocking | sarcastic | 0.85 | |
+
+- `anxious`는 현재 장부에서 발행하지 않는다. 감정 헤더가 없는 기존 단독 요청에는 연기 지시를 추가하지 않는다.
+- KV는 `boss-wave-en-v2`, Cache API는 `/.rs-private/en-v2/`를 쓴다. 두 캐시 모두 배역 버전·보스·영문·원래 티켓 감정을 구분한다. 같은 프리셋을 쓰는 두 감정도 별도 저장한다. 연기 지시가 바뀌면 두 캐시의 버전을 함께 올린다.
+- **먼저 `riggedscale-english`, 다음에 `riggedscale-voice`를 배포한다.** 게임 Worker가 요청한 감정과 음성 Worker가 응답한 내부 헤더가 다르면 WAV를 버리고 기존 판정과 자막을 유지한다. Unity 배역 버전과 시크릿은 그대로 쓴다.
+- `POST /tts`를 직접 호출하는 것만으로는 담판의 말투를 검증할 수 없다. 게임에서 담판을 시작해 응답의 감정을 확인하고 같은 티켓으로 영어 WAV를 한 번 받는다. 기존의 4초 재생 한도와 담판 시작 후 2.5초 제한도 확인한다.
+
 ## 3. 첫 클릭과 음성 검수
 
 지정한 다섯 배역의 [영어 녹음 124개 제작 및 설치](../../../Voice/COMON-English.md)를 지원한다. 첫 대사와 나머지 대사를 함께 받을 때는 `pack-boss.mjs`를 쓴다. 심사용 검사 `RIGGEDSCALE_VOICE_REQUIRED=1`에서는 첫 대사가 비어 있거나 유효한 발음 신호가 없으면 빌드를 중단한다. 단독 설치 방법은 아래와 같다.
@@ -113,7 +129,7 @@ npm run test:voice --prefix tools/voice-worker
 npm run test:idle --prefix tools/voice-worker
 ```
 
-- 성공한 WAV만 캐시한다. 게임 Worker의 KV 보관 기간은 30일이다. 음성 Worker는 배역·모델·대사 등의 해시로 위치별 Cache API에 최대 24시간 저장한다. 캐시는 조기 삭제될 수 있다. `X-RS-Cache`가 `hit` 또는 `miss`로 표시된다. 대시보드 미리보기에서는 실제 캐시 동작을 확인할 수 없다.
+- 성공한 WAV만 캐시한다. 게임 Worker의 KV 보관 기간은 30일이다. 음성 Worker는 배역 버전·보스·영문·티켓 감정의 해시로 위치별 Cache API에 최대 24시간 저장한다. 캐시는 조기 삭제될 수 있다. `X-RS-Cache`가 `hit` 또는 `miss`로 표시된다. 대시보드 미리보기에서는 실제 캐시 동작을 확인할 수 없다.
 - 게임 Worker는 담판 시작 후 2.5초와 내부 호출 시작 후 2.1초 중 먼저 도달하는 만료 시각을 계산한다. 비공개 서비스 바인딩의 `X-RS-Deadline-Ms`는 이 시각을 유닉스 밀리초로 전달한다. 플레이어가 보낸 헤더는 사용하지 않는다. Cartesia에도 이 헤더를 전송하지 않는다. 기존 `POST /tts` 형식과 직접 호출의 2.3초 상한은 유지된다.
 - 음성 Worker는 캐시 조회가 끝나는 즉시 처리한다. 조회 대기는 기본 200ms까지다. 같은 실행 인스턴스에서 WAV 저장이나 읽기에 성공한 최근 32건은 해시와 만료 시각만 기억한다. 합성에 800ms를 남길 수 있을 때만 첫 조회는 최대 500ms, 최근 성공한 대사는 최대 1초까지 기다린다. 다시 시작하면 이 기록은 사라지며 매번 캐시에서 WAV를 읽고 검증한다.
 - 만료되었거나 연결 종료가 감지된 요청은 합성을 새로 시작하지 않는다. 이미 시작한 호출은 제공자 측에서 사용량을 차감할 수 있다. 300ms 적중과 800ms 미적중은 실제 심사 기기에서 확인할 목표다.

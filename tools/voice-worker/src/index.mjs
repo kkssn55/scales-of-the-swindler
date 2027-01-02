@@ -1,11 +1,11 @@
-import { speakers, tags, readState, decision } from './boss-schema.mjs';
+import { speakers, tags, emotions, readState, decision } from './boss-schema.mjs';
 import { prompt, bossModel } from './boss-model.mjs';
 import { readTalk, talkPrompt, talkDecision } from './boss-talk.mjs';
 import { pledgeOf } from './boss-pledge.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
 import { reviewFor } from './review.mjs';
-import { bodyLimit, configured, model, parseWav, readLimited, readVoice, voiceRevision } from './english-voice.mjs';
+import { bindingUrl, bodyLimit, configured, model, parseWav, readLimited, readVoice, voiceRevision } from './english-voice.mjs';
 export { VoiceLimit } from './budget.mjs';
 
 const encoder = new TextEncoder();
@@ -254,23 +254,26 @@ const limitStatus = response => [400, 404, 409, 429].includes(response.status) ?
 
 // A service binding keeps the proxy private. Never forward the player's headers,
 // claim, ticket or subtitle. A failed binding must not trigger another paid call.
-async function boundClip(binding,line,revision,ticketDeadline,meta) {
+async function boundClip(binding,line,emotion,revision,ticketDeadline,meta) {
   const now=Date.now(), deadline=Math.min(ticketDeadline,now+2100);
   const timeoutMs=deadline-now;
   if (timeoutMs<=0) return {status:504};
   const controller=new AbortController();
   let timer;
   async function send() {
-    const reply=await binding.fetch('https://riggedscale-english.internal/tts',{
+    const reply=await binding.fetch(bindingUrl,{
       method:'POST',redirect:'manual',signal:controller.signal,
       // The ledger owns this clock. The caller cannot renew a nearly expired
       // ticket while the voice service is waiting on its cache or limiter.
       headers:{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en',
-        'X-RS-Deadline-Ms':String(deadline)},
+        'X-RS-Deadline-Ms':String(deadline),'X-RS-Emotion':emotion},
       body:JSON.stringify(line),
     });
     if (meta) meta.status=reply.status;
     if (reply.status!==200) return {status:[429,503,504].includes(reply.status)?reply.status:502};
+    // During a rolling deploy an old TTS Worker can return an undirected
+    // WAV. Never label it with the new mood or persist it under a v2 key.
+    if (reply.headers.get('X-RS-Emotion')!==emotion) return {status:502};
     const source=reply.headers.get('X-RS-Cache');
     if (reply.headers.get('Content-Type')!=='audio/wav' ||
         reply.headers.get('X-RS-Revision')!==revision || !['hit','miss'].includes(source)) return {status:502};
@@ -286,8 +289,9 @@ async function boundClip(binding,line,revision,ticketDeadline,meta) {
 }
 
 async function englishClip(env, ctx, headers, error, review, cue, revision, line, echo) {
-  if (line.revision !== revision || line.actor !== echo.boss || line.speech !== echo.text) return error(403);
-  const key = await sha('boss-wave-en-v1\n' + JSON.stringify([revision,echo.boss,echo.text]));
+  if (line.revision !== revision || line.actor !== echo.boss || line.speech !== echo.text ||
+      !emotions.includes(line.emotion)) return error(403);
+  const key = await sha('boss-wave-en-v2\n' + JSON.stringify([revision,line.actor,line.speech,line.emotion]));
   const saved = await env.VOICE_KV.get(key,'arrayBuffer');
   let clip = saved && parseWav(new Uint8Array(saved));
   const playable = v => !!v && v.pcm.byteLength<=192000 && pcm(v.pcm);
@@ -298,7 +302,7 @@ async function englishClip(env, ctx, headers, error, review, cue, revision, line
     if (gate!==204) return error(gate);
     // Use the server's approved values, even though the body was checked above.
     const approved={boss:line.actor,text:line.speech};
-    clip = await boundClip(env.CARTESIA_TTS,approved,revision,line.deadline,review?.meta);
+    clip = await boundClip(env.CARTESIA_TTS,approved,line.emotion,revision,line.deadline,review?.meta);
     hit = clip.edgeHit === true;
     if (clip.status!==200 || !playable(clip)) {
       review?.failure('synthesis');
@@ -328,6 +332,7 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     if (!canVoice(env,english) || !/^[a-f0-9]{32}$/.test(cue || '')) return error(400);
     let echo, profile;
     if (english) {
+      if (request.headers.has('X-RS-Emotion')) return error(400);
       if (revision!==await voiceRevision()) return error(403);
       try {
         const bytes=await bounded(request,bodyLimit);

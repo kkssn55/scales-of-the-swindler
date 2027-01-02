@@ -1,6 +1,6 @@
 // Private module Worker. Use a service binding from the game Worker.
 // No Node runtime, startup I/O, credentials in the request, or public proxy routes.
-import {bodyLimit, configured, parseWav, readLimited, readVoice, synthesize, voiceRevision}
+import {bindingUrl, bodyLimit, configured, directions, parseWav, readLimited, readVoice, synthesize, voiceRevision}
   from '../src/english-voice.mjs';
 
 const jsonType = /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/i;
@@ -38,11 +38,11 @@ async function read(request) {
 }
 
 async function keyFor(origin,revision,line) {
-  // One cache namespace per profile, speaker and exact text. Never put speech in URLs.
-  const id=JSON.stringify([revision,line.boss,line.text]);
+  // Keep the original ledger enum even for moods that share a preset.
+  const id=JSON.stringify([revision,line.boss,line.text,line.emotion]);
   const hash=await crypto.subtle.digest('SHA-256',encoder.encode(id));
   const name=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
-  return new Request(origin+'/.rs-private/en-v1/'+name);
+  return new Request(origin+'/.rs-private/en-v2/'+name);
 }
 
 // Cache API entries live in the serving Cloudflare location. No user headers or
@@ -89,6 +89,7 @@ export function createVoiceHandler({transport=fetch,clock=Date.now,timeoutMs=230
   let revision,firstLookup=true;
   return async function handle(request,env,ctx) {
     const headers=new Headers({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',Vary:'Origin'});
+    const emotion=request.headers.get('X-RS-Emotion');
     function json(status,payload={error:errors[status]}) {
       headers.set('Content-Type','application/json; charset=utf-8');
       if (status===429) headers.set('Retry-After','1');
@@ -98,6 +99,7 @@ export function createVoiceHandler({transport=fetch,clock=Date.now,timeoutMs=230
       headers.set('Content-Type','audio/wav');
       headers.set('X-RS-Cache',source);
       headers.set('X-RS-Revision',revision);
+      if (emotion!==null) headers.set('X-RS-Emotion',emotion);
       return new Response(wav,{status:200,headers});
     }
     try {
@@ -128,6 +130,13 @@ export function createVoiceHandler({transport=fetch,clock=Date.now,timeoutMs=230
       // A supplied time can shorten that window but can never extend it.
       const expires=h.get('X-RS-Deadline-Ms');
       if (expires!==null && !/^[1-9]\d{12}$/.test(expires)) return json(400);
+      // There are no public routes. Only the private /tts binding sets this
+      // header. A standalone two-field POST stays in its own undirected bucket.
+      if (emotion!==null) {
+        if (url.href!==bindingUrl || origin!==null || expires===null ||
+            h.get('X-RS-Language')!=='en' || !h.has('X-RS-Revision')) return json(403);
+        if (!Object.hasOwn(directions,emotion)) return json(400);
+      }
       const deadline=Math.min(clock()+timeoutMs,expires===null ? Infinity : Number(expires));
       const expired=()=>clock()>=deadline || request.signal?.aborted;
       const line=await read(request);
@@ -137,6 +146,7 @@ export function createVoiceHandler({transport=fetch,clock=Date.now,timeoutMs=230
       if (expired()) return json(504);
       revision ??= await voiceRevision();
       if (h.has('X-RS-Revision') && h.get('X-RS-Revision')!==revision) return json(403);
+      line.emotion=emotion;
       const key=await keyFor(url.origin,revision,line);
       const store=cache===undefined ? globalThis.caches?.default : cache;
       // An isolate restart loses only this timing hint. Every response still

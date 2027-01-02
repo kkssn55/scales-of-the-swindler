@@ -10,6 +10,20 @@ export const voices = Object.freeze({
   devil: '5ee9feff-1265-424a-9d7f-8e4d431a12c7',
 });
 const output = Object.freeze({container:'wav', encoding:'pcm_s16le', sample_rate:24000});
+// The cast revision is pinned by Unity. Delivery is a server-side choice,
+// partitioned by the original ledger emotion in both v2 audio caches.
+export const bindingUrl = 'https://riggedscale-english.internal/tts';
+const measured = Object.freeze({emotion:'mysterious', speed:0.82});
+const angry = Object.freeze({emotion:'angry', speed:0.90, volume:1.15});
+export const directions = Object.freeze({
+  suspicious: Object.freeze({emotion:'mysterious', speed:0.78}),
+  calm: measured,
+  pleased: measured,
+  threatening: angry,
+  furious: angry,
+  mocking: Object.freeze({emotion:'sarcastic', speed:0.85}),
+});
+
 const endpoint = 'https://api.cartesia.ai/tts/bytes';
 export const bodyLimit = 1024;
 export const wavLimit = 20 * 48000 + 4096;
@@ -112,6 +126,8 @@ export async function synthesize(env, line, transport = fetch, timeoutMs = 2300,
   if (!configured(env)) return {status:503};
   if (!line || typeof line.boss !== 'string' || !Object.hasOwn(voices,line.boss) ||
       !englishText(line.text)) return {status:400};
+  if (line.emotion != null && (typeof line.emotion !== 'string' || !Object.hasOwn(directions,line.emotion)))
+    return {status:400};
   if (timeoutMs <= 0) return {status:504};
   const controller = new AbortController();
   let timer;
@@ -123,7 +139,8 @@ export async function synthesize(env, line, transport = fetch, timeoutMs = 2300,
         Authorization:'Bearer ' + env.CARTESIA_API_KEY,
       },
       body:JSON.stringify({model_id:model, transcript:line.text, language:'en',
-        voice:{id:voices[line.boss]}, output_format:output}),
+        voice:{id:voices[line.boss]}, output_format:output,
+        generation_config:line.emotion == null ? undefined : directions[line.emotion]}),
     });
     if (meta) meta.status = reply.status;
     if (reply.status !== 200) return {status:reply.status === 429 ? 429 : 502};

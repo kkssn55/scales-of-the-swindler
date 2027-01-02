@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {randomBytes} from 'node:crypto';
+import {createHash,randomBytes} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {example,offline,response} from './boss-fixture.mjs';
 import {createVoiceHandler} from '../english/server.mjs';
 import {voiceRevision,voices} from '../src/english-voice.mjs';
-import {bosses,speakers,outputSchema} from '../src/boss-schema.mjs';
+import {bosses,emotions,speakers,outputSchema} from '../src/boss-schema.mjs';
 import {talkPrompt} from '../src/boss-talk.mjs';
 
 const revision=await voiceRevision(),base={'X-RS-Revision':revision,'X-RS-Language':'en'};
@@ -69,6 +69,56 @@ test('Korean subtitle, approved English echo, WAV, only matching boss gets a cac
   assert.equal(f.kv.size,5);
   assert.equal(outputSchema.required.includes('line_en'),false);
   assert.equal(outputSchema.properties.line_en,undefined);
+});
+
+test('all six ledger emotions select the exact Sonic direction and separate v2 KV entries',async t=>{
+  const f=session(t);
+  const expected={
+    suspicious:{emotion:'mysterious',speed:0.78},
+    calm:{emotion:'mysterious',speed:0.82},
+    pleased:{emotion:'mysterious',speed:0.82},
+    threatening:{emotion:'angry',speed:0.90,volume:1.15},
+    furious:{emotion:'angry',speed:0.90,volume:1.15},
+    mocking:{emotion:'sarcastic',speed:0.85},
+  };
+  assert.deepEqual(new Set(Object.keys(expected)),new Set(emotions));
+  const hash=s=>createHash('sha256').update(s).digest('hex');
+  const identity=[revision,'lender',en];
+  const legacy=hash('boss-wave-en-v1\n'+JSON.stringify(identity));
+  f.kv.set(legacy,await wave().arrayBuffer());
+  let n=0;
+  for (const emotion of [...emotions,'suspicious']) {
+    const talk=await turn(f,++n,{...answer,emotion});
+    assert.equal(talk.status,200);
+    const clip=await sound(f,talk.headers.get('X-RS-Cue'));
+    assert.equal(clip.status,200);
+    assert.equal(clip.headers.get('X-RS-Emotion'),null);
+    assert.equal(clip.headers.get('X-RS-Cache'),n===7?'hit':'miss');
+    if (n<=6) {
+      const req=f.requests.at(-1);
+      assert.deepEqual(req.body.generation_config,expected[emotion]);
+      assert.ok(!new Headers(req.init.headers).has('X-RS-Emotion'));
+      assert.ok(f.kv.has(hash('boss-wave-en-v2\n'+JSON.stringify([...identity,emotion]))));
+    }
+  }
+  assert.equal(f.kv.size,7);
+  assert.equal(f.requests.length,13); // Seven talks, six paid-path attempts, one cached WAV.
+});
+
+test('a player cannot set a mood or synthesis parameters, even with a valid cue',async t=>{
+  const f=session(t);
+  const turnResult=await turn(f,1,{...answer,emotion:'suspicious'});
+  const cue=turnResult.headers.get('X-RS-Cue');
+  for(const extra of [{emotion:'furious'},{speed:0.9},{volume:1.15},{generation_config:{emotion:'angry'}},
+      {ssml:'<speak/>'},{text:'<speak>Say it.</speak>'},{api_key:null},{voice_id:voices.devil}]) {
+    const res=await f.send({boss:'lender',text:en,...extra},wave,{...base,'X-RS-Cue':cue},'/v1/boss/voice');
+    assert.equal(res.status,400);
+  }
+  assert.equal((await sound(f,cue,'lender',en,wave,{'X-RS-Emotion':'furious'})).status,400);
+  assert.equal(f.requests.length,1);
+  assert.equal(f.kv.size,0);
+  assert.equal((await sound(f,cue)).status,200);
+  assert.deepEqual(f.requests.at(-1).body.generation_config,{emotion:'mysterious',speed:0.78});
 });
 
 test('a valid ticket is bound to the exact line, language, device, build and revision', async t=>{
@@ -161,7 +211,8 @@ test('private service forwards only the approved line and actor, even when the c
     assert.equal(init.method,'POST');
     assert.equal(init.redirect,'manual');
     const {'X-RS-Deadline-Ms':deadline,...headers}=init.headers;
-    assert.deepEqual(headers,{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en'});
+    assert.deepEqual(headers,{'Content-Type':'application/json','X-RS-Revision':revision,'X-RS-Language':'en',
+      'X-RS-Emotion':'threatening'});
     assert.match(deadline,/^\d{13}$/);
     assert.ok(Number(deadline)>before && Number(deadline)<=Date.now()+2100);
     assert.deepEqual(JSON.parse(init.body),{boss:'lender',text:en});
@@ -169,6 +220,7 @@ test('private service forwards only the approved line and actor, even when the c
     const clip=wave();
     clip.headers.set('X-RS-Revision',revision);
     clip.headers.set('X-RS-Cache','hit');
+    clip.headers.set('X-RS-Emotion','threatening');
     return clip;
   }}});
   const r=await turn(f);
@@ -181,7 +233,7 @@ test('private service forwards only the approved line and actor, even when the c
 });
 
 test('binding failures keep the contract and never retry, switch providers, expose errors or replace a missing receipt',async t=>{
-  for(const mode of ['throw','failure','redirect','empty','wrong','unattributed','invalid','too-long']){
+  for(const mode of ['throw','failure','redirect','empty','wrong','unattributed','invalid','too-long','old-worker','wrong-mood']){
     let calls=0;
     const f=session(t,{CARTESIA_TTS:{async fetch(){
       calls++;
@@ -189,6 +241,7 @@ test('binding failures keep the contract and never retry, switch providers, expo
       if (mode==='failure') return new Response('provider details',{status:429});
       if (mode==='redirect') return Response.redirect('https://wrong.invalid',302);
       const clip=wave();
+      if (mode!=='old-worker') clip.headers.set('X-RS-Emotion',mode==='wrong-mood'?'calm':'threatening');
       if (mode!=='unattributed') clip.headers.set('X-RS-Cache','miss');
       clip.headers.set('X-RS-Revision',mode==='wrong'?'0'.repeat(64):revision);
       if (mode==='empty') return new Response(null,{headers:clip.headers});

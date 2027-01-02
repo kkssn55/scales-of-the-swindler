@@ -7,6 +7,9 @@ import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import assert from 'node:assert/strict';
+import {voiceRevision} from '../src/english-voice.mjs';
+
+const revision=await voiceRevision();
 
 const args=process.argv.slice(2);
 const idle=args.includes('--idle-15m');
@@ -27,6 +30,7 @@ const options={host:'127.0.0.1',port:0,cf:false,liveReload:false,cachePersist:ca
     assert.ok(req.headers.get('Authorization')==='Bearer '+token);
     assert.equal(req.url,'https://api.cartesia.ai/tts/bytes');
     const data=await req.json();
+    assert.deepEqual(data.generation_config,{emotion:'mysterious',speed:0.78});
     assert.equal(data.language,'en');
     assert.equal(data.model_id,'sonic-3.6');
     assert.equal(data.voice.id,'b24f41fd-00a3-4cd8-992a-a0c9f13f3ef1');
@@ -39,10 +43,13 @@ let worker;
 async function request(name,status,text='Every coin counts.') {
   const before=performance.now();
   const res=await worker.dispatchFetch('https://riggedscale-english.internal/tts',{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boss:'lender',text}),
+    method:'POST',headers:{'Content-Type':'application/json','X-RS-Revision':revision,
+      'X-RS-Language':'en','X-RS-Emotion':'suspicious','X-RS-Deadline-Ms':String(Date.now()+2100)},
+    body:JSON.stringify({boss:'lender',text}),
   });
   const body=Buffer.from(await res.arrayBuffer());
   assert.equal(res.status,200);
+  assert.equal(res.headers.get('X-RS-Emotion'),'suspicious');
   assert.equal(res.headers.get('X-RS-Cache'),status);
   assert.deepEqual(body,clip);
   console.log(name,status,(performance.now()-before).toFixed(1),'ms locally with a simulated provider');
