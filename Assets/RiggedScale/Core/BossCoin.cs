@@ -21,7 +21,7 @@ namespace RiggedScale.Core
             new BossCoin(PrototypeContent.MoneylenderId, "고리대금업자", "복리의 고리", 73,
                 "내 이자가 어디 갔지?", "납을 천으로 가린 뒤 손이 닿기 전에 시선을 돌려라."),
             new BossCoin(Stage2Content.AppraiserId, "맹인 감정사", "은빛 소리굽쇠", 68,
-                "동전 소리가 하나 더 났는데.", "눈으로 보지 않아 금빛 칸이 넓다. 생물이 움직이면 소리로 들킨다."),
+                "동전 소리가 하나 더 났는데.", "눈으로 보지 않아 금빛 칸이 넓다. 위조품은 두드려 알아낸다."),
             new BossCoin(Stage2Content.CaptainId, "밀수선장", "가라앉은 닻", 79,
                 "파도에 쓸려 갔나?", "두 번째 기회가 가장 늦다. 배가 흔들릴 때 저울을 6° 안에 붙들어라."),
             new BossCoin(Stage2Content.ZealotId, "광신도", "꺼진 불꽃", 70,

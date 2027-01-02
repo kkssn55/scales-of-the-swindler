@@ -8,7 +8,7 @@ namespace RiggedScale
     public sealed class ItemDataSO : ScriptableObject
     {
         [Header("식별")]
-        public string id;                          // fake_gold, ice, magnet, rat, lead, cloth
+        public string id;                          // fake_gold, ice, magnet, coin_roll, lead, cloth
         public string displayName;
         public Sprite bagIcon;
         public GameObject panPrefab;
@@ -19,7 +19,7 @@ namespace RiggedScale
         public bool allowLayer2;                       // 금괴만 true
         public bool supportsLayer2;                    // 위에 금괴를 받칠 수 있는가. 금괴만 true
         public bool countsAsBar;                       // 요구 수량에 포함
-        public bool exposedIfUncovered;                // 납, 얼음, 자석, 쥐 true
+        public bool exposedIfUncovered;                // 납, 얼음, 자석, 위조품 true
         public Vector2Int coverSize;                   // 천 (2,2), 나머지 (0,0)
 
         [Header("무게")]
@@ -43,14 +43,11 @@ namespace RiggedScale
         public float extraForceN;                      // 자석 3.9
         public float forceGainPerDeg = -1f / 30f;      // F = F0 × (1 + gain × θ°)
         public Vector2 forceGainClamp = new Vector2(0.5f, 1.5f);
-        public float walkIntervalSec;                  // 쥐 1.0
-        public float walkLerpSec = 0.25f;
 
         [Header("폭주 (내구도 1)")]
         public bool hasRampage;
         public AnimationCurve rampageMassMultiplier;   // 얼음: (0, 1) → (2, 0)
         [Range(0f, 1f)] public float rampageFlipChance;    // 자석 0.3
-        public float rampageWalkIntervalSec;           // 쥐 0.5
 
         [Header("합성")]
         public bool isShell;                           // 금괴 틀
@@ -87,8 +84,6 @@ namespace RiggedScale
         public float rampageRevealSec;
         public float rampageChance;
         public int rampageTraceAdd;
-        public float jumpAtSec;
-        public int jumpCells;
         public int cashValueG;                     // 압축 금괴: 현금으로 풀 때의 값
         public bool noWear;                        // 닳지 않는다
 
@@ -109,11 +104,10 @@ namespace RiggedScale
                 massMultiplier = Sample(massMultiplier, 1f),
                 extraForceN = extraForceN, forceGainPerDeg = forceGainPerDeg,
                 forceGainMin = forceGainClamp.x, forceGainMax = forceGainClamp.y,
-                walkIntervalSec = walkIntervalSec, walkLerpSec = walkLerpSec,
                 hasRampage = hasRampage,
                 rampageMassMultiplier = rampageMassMultiplier != null && rampageMassMultiplier.length > 0
                     ? Sample(rampageMassMultiplier, 1f) : null,
-                rampageFlipChance = rampageFlipChance, rampageWalkIntervalSec = rampageWalkIntervalSec,
+                rampageFlipChance = rampageFlipChance,
                 isShell = isShell, canBeCore = canBeCore,
                 kind = kind, contraband = contraband, firstAct = firstAct, sold = sold, placeable = placeable,
                 barCount = barCount, coreSlots = coreSlots, tall = tall, canHollow = canHollow, absorbable = absorbable,
@@ -121,7 +115,7 @@ namespace RiggedScale
                 timerDefault = timerDefault, timer2Default = timer2Default, timerMin = timerMin, timerMax = timerMax, rampageTimerShift = rampageTimerShift,
                 impulseNms = impulseNms, acidRatePerSec = acidRatePerSec, acidAuraRatePerSec = acidAuraRatePerSec, rampageForceN = rampageForceN, absorbFactor = absorbFactor,
                 rampageAbsorbFactor = rampageAbsorbFactor, smokeRadius = smokeRadius, rampageRevealSec = rampageRevealSec, rampageChance = rampageChance, rampageTraceAdd = rampageTraceAdd,
-                jumpAtSec = jumpAtSec, jumpCells = jumpCells, cashValueG = cashValueG, noWear = noWear
+                cashValueG = cashValueG, noWear = noWear
             };
         }
 
@@ -141,10 +135,9 @@ namespace RiggedScale
             massMultiplier = ToAnimationCurve(d.massMultiplier);
             extraForceN = d.extraForceN; forceGainPerDeg = d.forceGainPerDeg;
             forceGainClamp = new Vector2(d.forceGainMin, d.forceGainMax);
-            walkIntervalSec = d.walkIntervalSec; walkLerpSec = d.walkLerpSec;
             hasRampage = d.hasRampage;
             rampageMassMultiplier = d.rampageMassMultiplier != null ? ToAnimationCurve(d.rampageMassMultiplier) : new AnimationCurve();
-            rampageFlipChance = d.rampageFlipChance; rampageWalkIntervalSec = d.rampageWalkIntervalSec;
+            rampageFlipChance = d.rampageFlipChance;
             isShell = d.isShell; canBeCore = d.canBeCore;
             kind = d.kind; contraband = d.contraband; firstAct = d.firstAct; sold = d.sold; placeable = d.placeable;
             barCount = d.barCount; coreSlots = d.coreSlots; tall = d.tall; canHollow = d.canHollow; absorbable = d.absorbable;
@@ -152,7 +145,7 @@ namespace RiggedScale
             timerDefault = d.timerDefault; timer2Default = d.timer2Default; timerMin = d.timerMin; timerMax = d.timerMax; rampageTimerShift = d.rampageTimerShift;
             impulseNms = d.impulseNms; acidRatePerSec = d.acidRatePerSec; acidAuraRatePerSec = d.acidAuraRatePerSec; rampageForceN = d.rampageForceN; absorbFactor = d.absorbFactor;
             rampageAbsorbFactor = d.rampageAbsorbFactor; smokeRadius = d.smokeRadius; rampageRevealSec = d.rampageRevealSec; rampageChance = d.rampageChance; rampageTraceAdd = d.rampageTraceAdd;
-            jumpAtSec = d.jumpAtSec; jumpCells = d.jumpCells; cashValueG = d.cashValueG; noWear = d.noWear;
+            cashValueG = d.cashValueG; noWear = d.noWear;
         }
 
         // AnimationCurve를 0.05초 간격으로 표본화해 구간 선형 곡선으로 바꾼다

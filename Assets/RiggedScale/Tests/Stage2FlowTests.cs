@@ -6,7 +6,7 @@ namespace RiggedScale.Core.Tests
     /// <summary>액트 이어 가기, 정산, 보스별 의심 규칙, Lv.2 카운터 (2단계 명세 2.1~2.4).</summary>
     public class Stage2FlowTests
     {
-        const string FakeGold = S2.FakeGold, Ice = S2.Ice, Magnet = S2.Magnet, Rat = S2.Rat, Lead = S2.Lead, Cloth = S2.Cloth;
+        const string FakeGold = S2.FakeGold, Ice = S2.Ice, Magnet = S2.Magnet, CoinRoll = S2.CoinRoll, Lead = S2.Lead, Cloth = S2.Cloth;
 
         // ───────────── 액트와 정산 ─────────────
 
@@ -298,45 +298,44 @@ namespace RiggedScale.Core.Tests
             return null;
         }
 
-        /// <summary>납 심 금괴 3개(C열 세로, A·B 가로 2층)와 C3의 쥐. 토크 1.008 → 0.990 → 0.972 kg·m.</summary>
-        static void PlaceBarsAndRat(RunController rc)
+        /// <summary>납 심 금괴 3개와 C3의 도금 동전. 토크 1.008 kg·m.</summary>
+        static void PlaceBarsAndRoll(RunController rc)
         {
             S2.Place(rc, S2.GiveBar(rc, Lead), "C1");
             S2.Place(rc, S2.GiveBar(rc, Lead), "A1", rotated: true);
             S2.Place(rc, S2.GiveBar(rc, Lead), "A2", rotated: true);
-            S2.Place(rc, S2.Give(rc, Rat), "C3", dir: -1);          // 1초에 B3, 2초에 A3으로
+            S2.Place(rc, S2.Give(rc, CoinRoll), "C3");
         }
 
-        static void MatchWeightsToRatLayout(BossDef boss)
+        static void MatchWeightsToRollLayout(BossDef boss)
         {
-            // 2 kg과 0.1 kg을 B열, 1 kg을 C열: 0.990 kg·m
-            boss.rounds[0].weights = new[] { new BossWeight(2f, 1, 1), new BossWeight(0.1f, 1, 0), new BossWeight(1f, 2, 1) };
+            // 2.16 kg을 B열, 1 kg을 C열: 1.008 kg·m
+            boss.rounds[0].weights = new[] { new BossWeight(2f, 1, 1), new BossWeight(0.16f, 1, 0), new BossWeight(1f, 2, 1) };
         }
 
         [Test]
-        public void Appraiser_CannotSeeExposedItems_ButHearsLivingMoves()
+        public void Appraiser_CannotSeeExposedItems_ButHearsATapOutsideTheTramWindow()
         {
-            // 전차가 2.0초에 오면 쥐의 2초 이동은 소리에 묻히고 1초 이동만 들린다
-            RunController rc = AppraiserWithTram(2.0f, false, MatchWeightsToRatLayout);
+            // 전차가 1.2초의 타격을 덮는다.
+            RunController rc = AppraiserWithTram(1.0f, false, MatchWeightsToRollLayout);
             S2.ToPlacement(rc);
-            PlaceBarsAndRat(rc);
+            PlaceBarsAndRoll(rc);
             DealResult r = S2.RingAndResolve(rc);
             Assert.AreEqual(300, r.stepsRun);
-            Assert.AreEqual(2, rc.CountdownModel.LivingMoves);
-            Assert.AreEqual(0, r.exposedCount, "천 없는 쥐도 노출이 아니다: 노출 판정이 없다");
-            Assert.AreEqual(1, r.livingMoves, "전차가 지나가는 동안의 이동은 못 듣는다");
+            Assert.Zero(r.exposedCount, "감정사는 각인을 볼 수 없다");
+            Assert.Zero(r.forgeryTaps);
             Assert.AreNotEqual(DealOutcome.Collapse, r.outcome);
             int fail = r.outcome == DealOutcome.Success ? 0 : 24;
-            Assert.AreEqual(fail + 5, r.suspicionAdded, "들린 이동 1번에 +5");
+            Assert.AreEqual(fail,r.suspicionAdded);
 
-            // 전차가 없다면 두 번 다 들린다
-            rc = AppraiserWithTram(0f, false, boss => { MatchWeightsToRatLayout(boss); boss.env = EnvKind.None; });
+            // 전차가 없다면 위조품 한 개를 두드리는 소리가 들린다.
+            rc = AppraiserWithTram(0f, false, boss => { MatchWeightsToRollLayout(boss); boss.env = EnvKind.None; });
             S2.ToPlacement(rc);
-            PlaceBarsAndRat(rc);
+            PlaceBarsAndRoll(rc);
             r = S2.RingAndResolve(rc);
-            Assert.AreEqual(2, r.livingMoves);
+            Assert.AreEqual(1,r.forgeryTaps);
             Assert.AreEqual(DealOutcome.Success, r.outcome, "도장 구간 " + r.windowMinDeg + " ~ " + r.windowMaxDeg);
-            Assert.AreEqual(10, r.suspicionAdded);
+            Assert.AreEqual(5,r.suspicionAdded);
         }
 
         [Test]
@@ -481,17 +480,17 @@ namespace RiggedScale.Core.Tests
         // ───────────── 광신도 ─────────────
 
         [Test]
-        public void Zealot_ExposedLivingCostsForty_OthersTwenty()
+        public void Zealot_ExposedForgeryCostsForty_OthersTwenty()
         {
             RunController rc = S2.Solo(Stage2Content.Zealot());
             S2.ToPlacement(rc);
             S2.PlaceEmptyBars(rc);                                  // C1, B1, A1, C1(2층)
             S2.Place(rc, S2.Give(rc, Lead), "A3");
-            S2.Place(rc, S2.Give(rc, Rat), "C3", dir: 1);           // 바깥쪽이 막혀 제자리. 천이 없어 처음부터 노출
+            S2.Place(rc, S2.Give(rc, CoinRoll), "C3");               // 천이 없어 처음부터 노출
             DealResult r = S2.RingAndResolve(rc);
             Assert.AreNotEqual(DealOutcome.Success, r.outcome);
             Assert.AreEqual(2, r.exposedCount);
-            Assert.AreEqual(24 + 20 + 40, r.suspicionAdded, "실패 24 + 납 노출 20 + 생물 노출 40");
+            Assert.AreEqual(24 + 20 + 40, r.suspicionAdded, "실패 24 + 납 노출 20 + 위조품 노출 40");
         }
 
         [Test]

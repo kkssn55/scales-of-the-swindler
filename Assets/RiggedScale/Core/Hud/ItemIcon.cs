@@ -69,7 +69,7 @@ namespace RiggedScale.Core
                 case ItemModels.CompressedGold: return At(-32f, 36f);
                 case ItemModels.Cash: return At(8f, 28f);
                 case PrototypeContent.Magnet: return At(-22f, 30f);
-                case PrototypeContent.Rat: return At(-32f, 36f);
+                case PrototypeContent.CoinRoll: return At(-32f, 36f);
                 case PrototypeContent.Lead: return At(12f, 42f);
                 case PrototypeContent.Cloth: return At(24f, 50f, 0.90f);
                 case Stage2Items.Rug: return At(38f, 54f, 0.85f);
@@ -80,10 +80,10 @@ namespace RiggedScale.Core
                     hot.heat = V3.Of(0.045f, 0.007f, 0.001f);        // ItemMood이 달군 쇠에 더하는 빛
                     return hot;
                 case Stage2Items.Gunpowder: return At(-34f, 32f);
-                case Stage2Items.Crab: return At(4f, 48f);
-                case Stage2Items.Snail: return At(-24f, 30f);
-                case Stage2Items.Toad: return At(24f, 34f);
-                case Stage2Items.Snake: return At(-13f, 42f);
+                case Stage2Items.TinPlate: return At(4f, 48f);
+                case Stage2Items.GiltLeaf: return At(-24f, 30f);
+                case Stage2Items.StampDie: return At(24f, 34f);
+                case Stage2Items.FalseBase: return At(-13f, 42f);
                 case Stage2Items.Drill: return At(4f, 48f);
                 case Stage2Items.Acid: return At(-30f, 28f);
                 case Stage2Items.Polish: return At(14f, 40f);

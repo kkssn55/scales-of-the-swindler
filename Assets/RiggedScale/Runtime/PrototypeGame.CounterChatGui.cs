@@ -115,7 +115,7 @@ namespace RiggedScale
                 PrintTalk(Slip(24,228,486,49),stamp+"    의심 "+storyRisk+" → "+t.Now,29,accent);
                 PrintTalk(Slip(24,282,486,39),storyScore.Evidence,20,PaperInk);
                 PrintTalk(Slip(24,324,486,35),storyLast ? (!accepted ? "변명이 들켰다. 거래는 끝이다." :
-                    t.EscapedGrams>0 ? "계속하면 접시에서 "+t.EscapedGrams+"g이 빠진다." : "한 번뿐인 변명을 썼다.") :
+                    t.Checkup.Active ? t.Card.Name+"  "+t.WeightG+"g   ·   그 자리에서 계속." : "한 번뿐인 변명을 썼다.") :
                     storyScore.Breakdown,20,accent);
                 string state=talkAudio ? "영어 음성 준비 중" : playedTalk && Speaking ? "영어 음성 재생 중" :
                     playedTalk ? "영어 음성 재생 끝" : "한국어 자막";
@@ -136,7 +136,7 @@ namespace RiggedScale
             if (t.Sending)
             {
                 PrintTalk(Slip(24,264,486,90),talkQuote,21,PaperInk,TextAnchor.MiddleLeft,false,true);
-                string waiting = t.Running && t.Noise.Active ? "소음 "+t.Noise.Level+" / 100   ·   답을 기다리는 중" :
+                string waiting = t.Running && t.Checkup.Active ? t.Card.Name+"  "+t.WeightG+"g   ·   답을 기다리는 중" :
                     "확인 중. 저울은 멈춰 있습니다.";
                 PrintTalk(Slip(24,380,486,43),waiting,18,QuietInk);
                 if (TalkButton(54,Slip(24,439,486,52),"선택지로 계속하기")) Defer(StoryLocal);

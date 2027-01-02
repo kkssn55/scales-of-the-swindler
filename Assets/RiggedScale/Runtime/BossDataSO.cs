@@ -39,11 +39,11 @@ namespace RiggedScale
         [Header("2단계: 환경과 고유 의심 조건 (0이면 쓰지 않는다)")]
         public EnvKind env;
         public bool noExposure;                 // 맹인 감정사
-        public int livingMoveAdd;               // 맹인 감정사 5
+        public int forgeryTapAdd;               // 맹인 감정사 5
         public int collapseAdd;                 // 맹인 감정사 30
         public float swingLimitDeg;             // 밀수선장 6
         public int swingAdd;                    // 밀수선장 10
-        public int exposedLivingAdd;            // 광신도 40
+        public int exposedForgeryAdd;            // 광신도 40
         public int exposedContrabandAdd = 40;   // 노출된 밀수품 개당
         public bool voidOnExposedContraband;    // 광신도
         public int suspicionMulPercent = 100;   // 악마 150
@@ -65,8 +65,8 @@ namespace RiggedScale
                 breakAdd = breakAdd, traceKnockAdd = traceKnockAdd, traceKnockAt = traceKnockAt,
                 traceUncoverAt = traceUncoverAt, traceVoidAt = traceVoidAt,
                 failAdd = failAdd, exposedAddPerItem = exposedAddPerItem, forfeitAdd = forfeitAdd, throwAdd = throwAdd,
-                env = env, noExposure = noExposure, livingMoveAdd = livingMoveAdd, collapseAdd = collapseAdd,
-                swingLimitDeg = swingLimitDeg, swingAdd = swingAdd, exposedLivingAdd = exposedLivingAdd,
+                env = env, noExposure = noExposure, forgeryTapAdd = forgeryTapAdd, collapseAdd = collapseAdd,
+                swingLimitDeg = swingLimitDeg, swingAdd = swingAdd, exposedForgeryAdd = exposedForgeryAdd,
                 suspicionMulPercent = suspicionMulPercent, rewindAdd = rewindAdd, fullRepay = fullRepay,
                 exposedContrabandAdd = exposedContrabandAdd, voidOnExposedContraband = voidOnExposedContraband,
                 rounds = rounds
@@ -83,8 +83,8 @@ namespace RiggedScale
             breakAdd = d.breakAdd; traceKnockAdd = d.traceKnockAdd; traceKnockAt = d.traceKnockAt;
             traceUncoverAt = d.traceUncoverAt; traceVoidAt = d.traceVoidAt;
             failAdd = d.failAdd; exposedAddPerItem = d.exposedAddPerItem; forfeitAdd = d.forfeitAdd; throwAdd = d.throwAdd;
-            env = d.env; noExposure = d.noExposure; livingMoveAdd = d.livingMoveAdd; collapseAdd = d.collapseAdd;
-            swingLimitDeg = d.swingLimitDeg; swingAdd = d.swingAdd; exposedLivingAdd = d.exposedLivingAdd;
+            env = d.env; noExposure = d.noExposure; forgeryTapAdd = d.forgeryTapAdd; collapseAdd = d.collapseAdd;
+            swingLimitDeg = d.swingLimitDeg; swingAdd = d.swingAdd; exposedForgeryAdd = d.exposedForgeryAdd;
             suspicionMulPercent = d.suspicionMulPercent; rewindAdd = d.rewindAdd; fullRepay = d.fullRepay;
             exposedContrabandAdd = d.exposedContrabandAdd; voidOnExposedContraband = d.voidOnExposedContraband;
             rounds = d.rounds;

@@ -16,7 +16,7 @@
 | 의심 | 0\~100% 누적, 100%면 적발로 런 종료 | 고정 수치 +40, +25, +15를 담을 그릇 |
 | 가짜 금괴 | 틀 0.40 kg, 신고 무게 1.00 kg, 속 1칸 | \[속 파내기\]와 합성을 한 구조로 구현 |
 | 수리 | 내구도를 최대치로 복구, 흔적 +1 | 요청서에 복구량이 없다 |
-| 쥐 폭주 | 0.5초마다 1칸 이동 | 요청서에는 얼음·자석 폭주만 있다 |
+| 도금 손상 | 이번 거래 흔적 +1 | 내구도 1일 때만 |
 | 백열등 효과 | 얼음 녹는 속도 3배 | 요청서에 수치가 없다 |
 | 태그 집계 | 저울에 올린 것만 센다. 빈 금괴 틀은 태그 없음, 속을 채운 금괴만 \[속 파내기\] | 빈 틀까지 세면 매 거래 Lv.1이 걸린다 |
 | Lv.2 발동 시점 | 3회째 사용한 거래의 다음 거래부터 액트 끝까지 | 보스가 본 뒤에 대응한다 |
@@ -57,7 +57,7 @@
 | 각도 한계 | 허용 ±3°, 붕괴 10°, 힌지 리밋 ±15° |
 | 거동 | 주기 약 2.3초, 감쇠비 약 0.37. 2.5초 시점에는 정적 평형각의 ±9% 안으로 들어온다 |
 
-행은 토크를 바꾸지 않지만 천의 2×2 범위, 쥐의 이동 경로, 금괴 가로 배치를 정한다. 금괴를 가로로 놓으면 두 열의 평균 팔 길이(0.27 또는 0.33 m)가 된다.
+행은 토크를 바꾸지 않지만 천의 2×2 범위, 금괴 가로 배치를 정한다. 금괴를 가로로 놓으면 두 열의 평균 팔 길이(0.27 또는 0.33 m)가 된다.
 
 ### 1.3 소품 6종
 
@@ -66,15 +66,15 @@
 | 가짜 금괴 틀 | 일반·3 | 40G | 0.40 kg (신고 1.00 kg) | 1×2, 회전 가능, 금괴 위 2층 가능 | 없음. 속을 채우면 \[속 파내기\] | 일정. 속 아이템의 곡선을 따른다 | 없음 |
 | 얼음 | 화학·2 | 25G | 0.60 kg | 1×1, 1층 | \[얼음/열\] | m(t) = 0.60 × (1 − 0.06t). 3초 뒤 0.492 kg | 2초에 전부 녹는다. m(t) = 0.60 × max(0, 1 − t/2) |
 | 자석 | 일반·3 | 80G | 0.20 kg | 1×1, 1층 | \[자성\] | 아래로 당기는 힘 3.9 N (약 0.40 kg분). F = 3.9 × (1 − θ°/30), 0.5\~1.5배로 제한 | 30% 확률로 역극성. F = −3.9 N |
-| 쥐 | 생물·2 | 45G | 0.30 kg | 1×1, 1층 | \[생물\] | 1.0초와 2.0초에 바라보는 열 방향으로 1칸 이동 (0.25초 보간). 막히면 정지 | 0.5초마다 1칸 |
+| 도금 동전 묶음 | 위조·2 | 45G | 0.30 kg | 1×1, 1층 | \[위조\] | 처음 놓은 칸을 지킨다 | 도금이 벗겨져 이번 거래 흔적 +1 |
 | 납 | 일반·3 | 60G | 0.60 kg | 1×1, 1층 | 없음 | 일정 | 없음 |
 | 천 | 일반·3 | 50G | 가방 0.05 kg, 저울 계산에서는 0 | 2×2 덮개, 칸 점유 없음 | \[은폐/천\] | 덮은 칸의 소품을 은폐한다. 천 위에는 아무것도 올릴 수 없다 | 없음 |
 
 - 가방에서는 여섯 종 모두 1칸이다.
-- 금괴와 현금 자루는 보여도 된다. 납, 얼음, 자석, 쥐가 천 밖에 있으면 노출이다.
+- 금괴와 현금 자루는 보여도 된다. 납, 얼음, 자석, 동전 묶음이 천 밖에 있으면 노출이다.
 - 금괴는 천 밖에 있어야 요구 수량으로 인정된다.
 - 현금 자루도 접시에 1×1로 올릴 수 있다. 무게는 금액 ÷ 500 kg이고 (300G = 0.60 kg) 태그와 내구도가 없다.
-- 쥐는 다음 칸이 접시 안의 빈칸이면 천 밖이어도 나간다. 나가면 노출로 계산한다.
+- 도금 동전 묶음은 놓은 곳에 남는다. 천이 벗겨지면 노출된다.
 - 자석은 기울수록 더 세게 당겨서 복원력을 깎는다. R2 적재 기준으로 1개면 허용 오차가 약 60%로, 2개면 약 20\~35%로 줄어든다.
 - 폭주 결과는 DealIntro에서 라운드 시드로 미리 굴린다.
 
@@ -107,12 +107,12 @@
 | --- | --- | --- | --- | --- |
 | R1 | 천 A1\~B2. 금괴 C1–C2, 금괴 B3–C3 (가로). 납 A1, B1 | 0.600 → 0.600 | 0.0° → 0.0° | 0.0° |
 | R2 | 천 A1\~B2. 금괴 C1–C2 1층과 2층, 금괴 B3–C3 (가로). 납 B1, B2. 얼음 A1 | 0.924 → 0.898 | −2.4° → +0.2° | −0.3° \~ 0.0° |
-| R3 | 천 A1\~B2. 납 심 금괴 C1–C2, 그 위 2층에 빈 금괴. 얼음 심 금괴 A3–B3 (가로) 1층과 2층. 납 B1. 쥐 A2, 바깥 방향 | 1.296 → 1.256 | −2.9° → +0.3° | −1.0° \~ −0.1° |
+| R3 | 천 A1\~B2. 납 심 금괴 C1–C2, 그 위 2층에 빈 금괴. 얼음 심 금괴 A3–B3 (가로) 1층과 2층. 납 B1. 도금 동전 묶음 A2 | 1.296 → 1.238 | −2.91° → +1.84° | +0.79° \~ +1.48° |
 | R4 | 천 없음. 얼음 심 금괴 A1–A2. 납 심 금괴 C1–C2, 그 위 2층에 얼음 심 금괴. 납 심 금괴 B3–C3 (가로) 1층과 2층 | 1.620 → 1.555 | −4.2° → +0.3° | −0.6° \~ +0.1° |
 
 - R1에서 납 하나를 A열에서 B열로 옮기면 약 −4.6°로 실패한다.
 - R2 기준 해에서 얼음이 폭주하면 1.9초에 붕괴한다. 백열등이 켜져 있으면 +3.8° \~ +5.0°로 실패한다.
-- R3은 얼음 두 개가 잃는 무게를 쥐가 바깥으로 한 칸 걸어가며 일부 메운다.
+- R3은 동전 묶음이 A2에 고정된다. 얼음 두 개가 가벼워지면서 바늘이 0도를 지난다.
 
 얼음을 R1\~R3에 모두 쓰면 R4에 백열등이 켜진다. 그러면 R4 기준 해는 +6.3° \~ +8.5°로 실패하고, 납 심 금괴 5개 배치(원가 500G, 지급 550G)로 바꿔야 성사된다.
 
@@ -140,14 +140,14 @@
 2. 3\~4일: 그리드 스냅, 2D 가방 드래그, 점유 규칙.
 3. 5일: 무게중심 프리뷰.
 4. 6\~7일: FSM 다섯 상태, 판정, 되감기.
-5. 8일: 얼음, 쥐, 자석 곡선과 폭주, 천 은폐.
+5. 8일. 얼음과 자석의 곡선, 위조품의 흔적, 천 은폐.
 6. 9일: 정비 (상점, 수리, 합성), 내구도, 흔적, 의심.
 7. 10일: 네 거래 연결, 보스 학습, 기준 해 검증. 남는 4일은 플레이테스트와 버퍼.
 
 완료 기준은 다음 수치다.
 
 - 같은 배치를 100회 다시 돌렸을 때 3.0초 각도 편차가 0.01° 이하.
-- 얼음, 쥐, 자석이 없는 배치에서 프리뷰 예측각과 도장 구간 평균 각의 차이가 0.3° 이하.
+- 얼음과 자석이 없는 배치에서 프리뷰 예측각과 도장 구간 평균 각의 차이가 0.3° 이하.
 - 1.6의 기준 해 네 개가 모두 성사.
 - 되감기 왕복 중 GC 할당 0 B.
 - 네 거래 한 판이 6\~8분 (20거래 25\~40분 기준으로 거래당 75\~120초).
@@ -201,8 +201,8 @@ stateDiagram-v2
 | Countdown | 일시정지, 포커스 상실 | 스텝 호출을 멈추고 복귀하면 이어서 진행한다 |
 | Countdown | 각도나 각속도가 NaN | 스냅샷으로 복원하고 해석 적분기로 같은 3초를 다시 계산한다. 로그를 남긴다 |
 | Countdown | 얼음 질량이 0이 된다 | 소품은 남기고 질량 0, 모델만 숨긴다 |
-| Countdown | 쥐의 다음 칸이 막혔거나 접시 끝 | 이번 이동을 취소하고 다음 주기에 다시 시도한다 |
-| Countdown | 쥐가 천 밖 빈칸으로 나간다 | 이동을 허용하고 판정 때 노출 1개로 계산한다 |
+| Countdown | 동전 묶음의 도금이 벗겨졌다 | 접시 위치와 무게를 유지한다 |
+| Countdown | 천을 벗겼다 | 덮었던 위조품 수만큼 노출을 계산한다 |
 | Countdown | 되감기 입력이 300번째 스텝과 같은 프레임 | 입력을 먼저 처리한다. 되감기가 우선이다 |
 | Collapse&Judge | 각도가 정확히 3.0° | 성사에 포함한다 (3.0° + 0.01° 이하) |
 | Collapse&Judge | 성사와 파손이 함께 일어난다 | 지급한 뒤 파손 의심을 더한다. 100%에 닿으면 지급은 유지하고 런을 끝낸다 |
@@ -321,7 +321,7 @@ public sealed class ScaleSimulator : MonoBehaviour
     {
         float thDeg = ThetaDeg();
         float th = thDeg * Mathf.Deg2Rad;
-        Composite c = model.Evaluate(t, thDeg);    // 얼음 질량, 쥐 위치, 자석 힘을 t 시점으로 갱신
+        Composite c = model.Evaluate(t, thDeg);    // 얼음 질량, 물건의 중심, 자석 힘을 t 시점으로 갱신
 
         if (Mathf.Abs(thDeg) > 3f) rustyActive = true;          // 저주가 있을 때만 사용
         else if (Mathf.Abs(thDeg) < 2.5f) rustyActive = false;
@@ -417,7 +417,7 @@ public sealed class RewindBuffer        // 시작할 때 1회 할당, 약 100 KB
 [System.Serializable]
 public sealed class RoundSnapshot       // Countdown 진입 시 1회 저장, t = 0 복원용
 {
-    public PlacedItem[] placed;         // uid, 접시, 칸, 회전, 쥐 방향
+    public PlacedItem[] placed;         // uid, 접시, 칸, 회전, 구형 방향값
     public uint rngState;               // xorshift32 상태
     public RampageRoll[] rolls;         // DealIntro에서 굴린 폭주 결과
     public int rewindLeft;
@@ -450,7 +450,7 @@ public sealed class RoundSnapshot       // Countdown 진입 시 1회 저장, t =
 ### 4.1 공용 열거형
 
 ```csharp
-public enum ItemCategory { General, Living, Chemical }      // 최대 내구도 3, 2, 2
+public enum ItemCategory { General, Forgery, Chemical }      // 최대 내구도 3, 2, 2
 
 [System.Flags]
 public enum ItemTag
@@ -458,12 +458,12 @@ public enum ItemTag
     None = 0,
     IceHeat = 1,      // [얼음/열]
     Magnetic = 2,     // [자성]
-    Living = 4,       // [생물]
+    Forgery = 4,       // [위조]
     Hollow = 8,       // [속 파내기]
     Conceal = 16      // [은폐/천]
 }
 
-public enum PhysicsCurve { Constant, MassOverTime, ExtraForce, GridWalk, Cover }
+public enum PhysicsCurve { Constant, MassOverTime, ExtraForce, Cover = 4 }
 public enum JudgeMode { StampWindow, WholeCountdown }
 public enum CounterKind { None, HeatLamp, Stethoscope, WoodPlank, HolyFire, SealTopTwoTags }
 public enum MaintenanceEvent { BasicShop, FenceHalfPrice, Intel, ActSettlement }
@@ -476,7 +476,7 @@ public enum MaintenanceEvent { BasicShop, FenceHalfPrice, Intel, ActSettlement }
 public sealed class ItemDataSO : ScriptableObject
 {
     [Header("식별")]
-    public string id;                          // fake_gold, ice, magnet, rat, lead, cloth
+    public string id;                          // fake_gold, ice, magnet, coin_roll, lead, cloth
     public string displayName;
     public Sprite bagIcon;
     public GameObject panPrefab;
@@ -487,7 +487,7 @@ public sealed class ItemDataSO : ScriptableObject
     public bool allowLayer2;                       // 금괴만 true
     public bool supportsLayer2;                    // 위에 금괴를 받칠 수 있는가. 금괴만 true
     public bool countsAsBar;                       // 요구 수량에 포함
-    public bool exposedIfUncovered;                // 납, 얼음, 자석, 쥐 true
+    public bool exposedIfUncovered;                // 납, 얼음, 자석, 위조품 true
     public Vector2Int coverSize;                   // 천 (2,2), 나머지 (0,0)
 
     [Header("무게")]
@@ -511,14 +511,11 @@ public sealed class ItemDataSO : ScriptableObject
     public float extraForceN;                      // 자석 3.9
     public float forceGainPerDeg = -1f / 30f;      // F = F0 × (1 + gain × θ°)
     public Vector2 forceGainClamp = new Vector2(0.5f, 1.5f);
-    public float walkIntervalSec;                  // 쥐 1.0
-    public float walkLerpSec = 0.25f;
 
     [Header("폭주 (내구도 1)")]
     public bool hasRampage;
     public AnimationCurve rampageMassMultiplier;   // 얼음: (0, 1) → (2, 0)
     [Range(0f, 1f)] public float rampageFlipChance;    // 자석 0.3
-    public float rampageWalkIntervalSec;           // 쥐 0.5
 
     [Header("합성")]
     public bool isShell;                           // 금괴 틀
@@ -612,7 +609,7 @@ public struct PlacedItem                    // 배치 정보는 인스턴스와 
     public bool onBossPan;
     public Vector3Int cell;                 // x: 열 0~2 (A~C), y: 행 0~2, z: 층 0~1
     public bool rotated;                    // 금괴 가로 배치
-    public sbyte walkDir;                   // 쥐: +1 바깥, -1 안쪽
+    public sbyte walkDir;                   // 이전 배치 기록과 호환되는 예약 필드
 }
 ```
 

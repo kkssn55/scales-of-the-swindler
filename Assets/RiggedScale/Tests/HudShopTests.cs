@@ -429,7 +429,7 @@ namespace RiggedScale.Tests
             RunController rc = At(1, 1);
             rc.bag.items.Clear();
             rc.bag.cashG = 1900;
-            ItemInstance worn = rc.bag.Add(rc.FindDef(PrototypeContent.Rat));
+            ItemInstance worn = rc.bag.Add(rc.FindDef(PrototypeContent.CoinRoll));
             worn.durability = 1;
             Assert.IsTrue(rc.CompressOffered);
             Clean(rc);

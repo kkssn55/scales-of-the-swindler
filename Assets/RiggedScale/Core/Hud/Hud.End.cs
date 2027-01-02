@@ -198,10 +198,10 @@ namespace RiggedScale.Core
             if (b.env == EnvKind.Basement) to.Add("지하실이다. 전차가 지나가면 저울이 떨린다");
             if (b.env == EnvKind.Ship) to.Add("밀수선이다. 파도에 바닥이 기운다");
             if (b.noExposure) to.Add("앞을 못 본다. 노출은 안 따진다");
-            if (b.livingMoveAdd > 0) to.Add("생물이 한 칸 움직일 때마다 의심 +" + Raised(b.livingMoveAdd, percent));
+            if (b.forgeryTapAdd > 0) to.Add("1.2초에 두드린 위조품마다 의심 +" + Raised(b.forgeryTapAdd, percent));
             if (b.collapseAdd > 0) to.Add("저울이 무너지면 의심 +" + Raised(rc != null ? rc.FailAddNow(b, true) : b.collapseAdd, percent));
             if (b.swingAdd > 0) to.Add((int)b.swingLimitDeg + "° 넘게 흔들리면 성사해도 의심 +" + Raised(b.swingAdd, percent));
-            if (b.exposedLivingAdd > 0) to.Add("노출된 생물은 하나에 의심 +" + Raised(b.exposedLivingAdd, percent));
+            if (b.exposedForgeryAdd > 0) to.Add("노출된 위조품은 하나에 의심 +" + Raised(b.exposedForgeryAdd, percent));
             if (b.voidOnExposedContraband) to.Add("밀수품이 보이면 바로 파기한다");
             if (percent != 100) to.Add("의심이 " + F1(percent / 100f) + "배로 오른다");
             if (b.rewindAdd > 0) to.Add("되감기를 쓰면 의심 +" + Raised(b.rewindAdd, percent));

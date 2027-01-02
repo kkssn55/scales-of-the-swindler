@@ -134,7 +134,7 @@ namespace RiggedScale
                 case Stage2Items.Electromagnet:
                 case Stage2Items.RepelMagnet:
                 case Stage2Items.MilitaryMagnet: return "magnet_click";
-                case PrototypeContent.Rat: return "mouse_squeak";
+                case PrototypeContent.CoinRoll: return "coin_drop";
                 default: return null;
             }
         }

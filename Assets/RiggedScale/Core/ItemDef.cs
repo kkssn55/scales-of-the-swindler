@@ -10,7 +10,7 @@ namespace RiggedScale.Core
     public sealed class ItemDef
     {
         // 식별
-        public string id;                          // fake_gold, ice, magnet, rat, lead, cloth
+        public string id;                          // fake_gold, ice, magnet, coin_roll, lead, cloth
         public string displayName;
 
         // 부피
@@ -19,7 +19,7 @@ namespace RiggedScale.Core
         public bool allowLayer2;                   // 금괴만 true
         public bool supportsLayer2;                // 위에 금괴를 받칠 수 있는가. 금괴만 true
         public bool countsAsBar;                   // 요구 수량에 포함
-        public bool exposedIfUncovered;            // 납, 얼음, 자석, 쥐 true
+        public bool exposedIfUncovered;            // 납, 얼음, 자석, 위조품 true
         public Cell2 coverSize;                    // 천 (2,2), 나머지 (0,0)
 
         // 무게
@@ -44,14 +44,11 @@ namespace RiggedScale.Core
         public float forceGainPerDeg = -1f / 30f;  // F = F0 × (1 + gain × θ°)
         public float forceGainMin = 0.5f;
         public float forceGainMax = 1.5f;
-        public float walkIntervalSec;              // 쥐 1.0
-        public float walkLerpSec = 0.25f;
 
         // 폭주 (내구도 1)
         public bool hasRampage;
         public Curve rampageMassMultiplier;        // 얼음: (0, 1) → (2, 0)
         public float rampageFlipChance;            // 자석 0.3
-        public float rampageWalkIntervalSec;       // 쥐 0.5
 
         // 합성
         public bool isShell;                       // 금괴 틀
@@ -83,7 +80,7 @@ namespace RiggedScale.Core
         public float timerMax = 2.5f;
         public float rampageTimerShift;            // 화약 ±0.5 (반반), 전자석 +0.5
 
-        public float impulseNms;                   // 화약 0.25 (팔 길이 0.30 기준), 두꺼비 착지 0.05
+        public float impulseNms;                   // 화약 0.25 (팔 길이 0.30 기준)
         public float acidRatePerSec;               // 염산: 틀 속 0.15, 폭주는 2배
         public float acidAuraRatePerSec;           // 염산: 틀 밖에서 인접 소품 0.05
         public float rampageForceN;                // 쇠 받침 폭주 1.9
@@ -92,25 +89,14 @@ namespace RiggedScale.Core
         public int smokeRadius;                    // 연막 향 1: 자신과 주변 8칸
         public float rampageRevealSec;             // 유령 추, 연막 향 폭주: 1.5초에 드러난다
         public float rampageChance;                // 유령 추 0.3
-        public int rampageTraceAdd;                // 달팽이, 초중량 납탄: 이 거래의 흔적 합 +1
-        public float jumpAtSec;                    // 두꺼비 1.5
-        public int jumpCells;                      // 두꺼비 2
+        public int rampageTraceAdd;                // 위조품, 냉각제, 초중량 납탄: 이 거래의 흔적 합 +1
 
         public bool IsCover { get { return coverSize.x > 0 && coverSize.y > 0; } }
         public int Bars { get { return barCount > 0 ? barCount : (countsAsBar ? 1 : 0); } }
         public int CoreSlots { get { return coreSlots > 0 ? coreSlots : (isShell ? 1 : 0); } }
         public bool IsMagnet { get { return curve == PhysicsCurve.ExtraForce; } }
 
-        /// <summary>가로·세로로 돌려 놓을 수 있는가 (금괴, 대형 틀, 뱀).</summary>
+        /// <summary>가로·세로로 돌려 놓을 수 있는가 (금괴, 대형 틀, 이중 바닥판).</summary>
         public bool CanRotate { get { return !IsCover && panSize.x != panSize.y; } }
-
-        /// <summary>놓을 때 방향을 고르는 생물인가 (쥐, 게, 달팽이, 두꺼비, 뱀).</summary>
-        public bool HasDirection
-        {
-            get
-            {
-                return curve == PhysicsCurve.GridWalk || kind == ItemKind.Snail || kind == ItemKind.Toad || kind == ItemKind.Snake;
-            }
-        }
     }
 }

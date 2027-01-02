@@ -96,7 +96,7 @@ namespace RiggedScale.Core.Tests
             string reason;
             foreach (string id in new[] { S2.Lead, Stage2Items.LeadShot, Stage2Items.HotIron, Stage2Items.IronPlate })
                 Assert.IsTrue(rc.TryHollow(S2.Give(rc, id).uid, out reason), id + ": " + reason);
-            foreach (string id in new[] { S2.Ice, S2.Magnet, S2.Rat, S2.FakeGold, Stage2Items.Sponge, Stage2Items.Ghost })
+            foreach (string id in new[] { S2.Ice, S2.Magnet, S2.CoinRoll, S2.FakeGold, Stage2Items.Sponge, Stage2Items.Ghost })
                 Assert.IsFalse(rc.CanHollow(S2.Give(rc, id).uid, out reason), id);
         }
 
@@ -379,18 +379,18 @@ namespace RiggedScale.Core.Tests
         // ───── 폭주 ─────
 
         [Test]
-        public void WornSnail_PushesTheTraceSumOverTheKnockLine()
+        public void WornGiltLeaf_PushesTheTraceSumOverTheKnockLine()
         {
             RunController rc = S2.Full(S2.FewBars(PrototypeContent.Moneylender(), 1));
             S2.ToPlacement(rc);
             ItemInstance lead = S2.Give(rc, S2.Lead);
             lead.trace = 1;
-            ItemInstance snail = S2.Give(rc, Stage2Items.Snail);
-            snail.durability = 1;
+            ItemInstance leaf = S2.Give(rc, Stage2Items.GiltLeaf);
+            leaf.durability = 1;
             S2.Place(rc, S2.GiveBar(rc), "C1");
             S2.Place(rc, lead, "A1");
             Assert.AreEqual(1, rc.TraceSumNow);
-            S2.Place(rc, snail, "A2");
+            S2.Place(rc, leaf, "A2");
             Assert.AreEqual(2, rc.TraceSumNow, "점액이 흔적 +1");
         }
 

@@ -569,11 +569,11 @@ namespace RiggedScale.Core.Tests
             RunController rc = ToTidy(out line);
             rc.bag.items.Clear();
             rc.bag.cashG = 0;
-            ItemInstance snake = S2.Give(rc, Stage2Items.Snake);        // 칸 0과 1
-            snake.trace = 1;
+            ItemInstance basePlate = S2.Give(rc, Stage2Items.FalseBase);        // 칸 0과 1
+            basePlate.trace = 1;
             for (int i = 0; i < 7; i++) S2.Give(rc, S2.Lead);
             bool touches = RunController.SlotInLine(line, 0) || RunController.SlotInLine(line, 1);
-            Assert.AreEqual(touches, rc.ItemInLine(snake.uid, line));
+            Assert.AreEqual(touches, rc.ItemInLine(basePlate.uid, line));
             Assert.AreEqual(touches ? 1 : 0, rc.SearchScoreOfLine(line));
         }
 

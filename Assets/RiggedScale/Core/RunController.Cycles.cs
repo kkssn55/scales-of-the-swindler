@@ -357,9 +357,9 @@ namespace RiggedScale.Core
     {
         public static readonly string[] ItemIds =
         {
-            PrototypeContent.FakeGold, PrototypeContent.Ice, PrototypeContent.Magnet, PrototypeContent.Rat,
+            PrototypeContent.FakeGold, PrototypeContent.Ice, PrototypeContent.Magnet, PrototypeContent.CoinRoll,
             PrototypeContent.Lead, PrototypeContent.Cloth,
-            Stage2Items.DryIce, Stage2Items.RepelMagnet, Stage2Items.Crab, Stage2Items.BigGold, Stage2Items.Rug, Stage2Items.Sponge
+            Stage2Items.DryIce, Stage2Items.RepelMagnet, Stage2Items.TinPlate, Stage2Items.BigGold, Stage2Items.Rug, Stage2Items.Sponge
         };
 
         public static ItemDef[] Items()

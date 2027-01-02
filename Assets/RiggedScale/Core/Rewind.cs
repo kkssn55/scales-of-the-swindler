@@ -61,7 +61,7 @@ namespace RiggedScale.Core
     [Serializable]
     public sealed class RoundSnapshot
     {
-        public PlacedItem[] placed;         // uid, 접시, 칸, 회전, 쥐 방향
+        public PlacedItem[] placed;         // uid, 접시, 칸, 회전, 구형 호환 방향값
         public uint rngState;               // xorshift32 상태
         public RampageRoll[] rolls;         // DealIntro에서 굴린 폭주 결과
         public int rewindLeft;

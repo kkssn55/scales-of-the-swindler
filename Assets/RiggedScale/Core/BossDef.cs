@@ -107,11 +107,11 @@ namespace RiggedScale.Core
         // 2단계: 환경과 보스 고유 의심 조건 (명세 2.1). 0이나 false면 쓰지 않는다
         public EnvKind env;
         public bool noExposure;                 // 맹인 감정사: 노출 판정이 없다
-        public int livingMoveAdd;               // 맹인 감정사: 생물이 이동할 때마다 +5
+        public int forgeryTapAdd;               // 맹인 감정사: 1.2초에 두드린 위조품마다 +5
         public int collapseAdd;                 // 맹인 감정사: 붕괴는 실패의 의심(failAdd) 대신 +30
         public float swingLimitDeg;             // 밀수선장: 3초 중 한 번이라도 6°를 넘으면
         public int swingAdd;                    // 성사여도 +10
-        public int exposedLivingAdd;            // 광신도: 노출된 생물은 개당 +40
+        public int exposedForgeryAdd;            // 광신도: 노출된 위조품은 개당 +40
         public int exposedContrabandAdd = 40;   // 노출된 밀수품은 개당 +40 (2단계 명세 1.2)
         public bool voidOnExposedContraband;    // 광신도: 밀수품이 노출되면 그 자리에서 파기
         public int suspicionMulPercent = 100;   // 악마: 모든 의심 증가량 1.5배 (올림)

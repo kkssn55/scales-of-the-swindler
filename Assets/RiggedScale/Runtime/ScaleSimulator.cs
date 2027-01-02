@@ -128,7 +128,7 @@ namespace RiggedScale
             float t = step * ScaleGeometry.Dt;
             float thDeg = ThetaDeg;
             float th = thDeg * Mathf.Deg2Rad;
-            Composite c = model.Evaluate(t, thDeg);            // 얼음 질량, 쥐 위치, 자석 힘을 t 시점으로 갱신
+            Composite c = model.Evaluate(t, thDeg);            // 얼음 질량, 무게중심, 자석 힘을 t 시점으로 갱신
 
             // [녹슨 축]: 저주가 있을 때만 관성이 1.5배가 된다
             if (Mathf.Abs(thDeg) > 3f) rustyActive = true;
@@ -140,7 +140,7 @@ namespace RiggedScale
             tau += model.EnvTorque(t, c, th);                   // 2단계: 전차, 파도
             if (manualDamping) tau -= ScaleGeometry.AngularDamping * iz * beam.angularVelocity.z;
             beam.AddTorque(pivot.forward * tau, ForceMode.Force);
-            if (c.Impulse != 0f) beam.AddTorque(pivot.forward * c.Impulse, ForceMode.Impulse);     // 2단계: 화약, 두꺼비 착지
+            if (c.Impulse != 0f) beam.AddTorque(pivot.forward * c.Impulse, ForceMode.Impulse);     // 2단계: 화약, 납심 타격
             Physics.Simulate(ScaleGeometry.Dt);
 
             float result = ThetaDeg;

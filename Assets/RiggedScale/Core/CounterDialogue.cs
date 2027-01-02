@@ -32,7 +32,8 @@ namespace RiggedScale.Core
         public int OptionCount => HasQuestion && !Typed ? (Asking || Hot ? 2 : 3) : 0;
         public event Action CheckpointChanged;
 
-        int pending, serial, relief;
+        int pending, serial;
+        int claimRelief, cardRelief, checkRelief;
         double until;
         bool connected;
         ClaimFacts told;
@@ -43,7 +44,8 @@ namespace RiggedScale.Core
             Asking=Resuming=Rejected=false;
             Plea=default;
             told=default;
-            AtLine=PleaAt=relief=0;
+            AtLine=PleaAt=0;
+            claimRelief=cardRelief=checkRelief=0;
         }
 
         // The host supplies availability only at a deal boundary. A failed request
@@ -113,9 +115,12 @@ namespace RiggedScale.Core
                 CheckpointChanged?.Invoke();
                 if (Plea.LastChance)
                 {
-                    // A single loud action can overshoot 90. Do not charge the
+                    // A single inspection can overshoot 90. Do not charge the
                     // overshoot again when play resumes at exactly 50.
-                    relief=Raw(Claim)-ReliefTo;
+                    int relief=AtLine-ReliefTo;
+                    if (bell) checkRelief=relief;
+                    else if (Checkup.Active) cardRelief=relief;
+                    else claimRelief=relief;
                     if (Plea.Origin!=Provenance.Unknown) pledged=Plea.Origin;
                     Resuming=true;
                 }
@@ -150,18 +155,12 @@ namespace RiggedScale.Core
         }
 
         // Called between fixed steps, never from a draw function. During this
-        // interrupt no time, pan, noise, offer, random stream or input is advanced.
+        // interrupt no time, pan, check, offer, random stream or input is advanced.
         internal bool CheckLine()
         {
             if (Held) return true;
             if (Final || run.State!=DealState.Placement && run.State!=DealState.Countdown ||
                 run.State==DealState.Countdown && run.Phase==CountdownPhase.RewindPlayback) return false;
-            if (Noise.Escaped && !escapeCharged)
-            {
-                escapeCharged=true;
-                EscapedGrams=run.CountdownModel.EmptyCase(run.StepIndex);
-                EscapeCost=Math.Max(0,Line-Raw(Claim));
-            }
             if (Now<Line) return false;
             PleaAt=run.StepIndex;
             AtLine=Raw(Claim);
@@ -176,9 +175,14 @@ namespace RiggedScale.Core
             {
                 if (Asking)
                 {
-                    if (Noise.Escaped) return Noise.Voice.Kind==Animal.Frog ? "방금 튀어나간 게 뭐지?" :
-                        Noise.Voice.Kind==Animal.Rat ? "쥐까지 달아 팔 셈이었나?" :
-                        Noise.Voice.Kind==Animal.Bird ? "저 날개는 뭐지?" : "접시에서 뭐가 기어 나왔지?";
+                    if (Checkup.Strikes>0) switch (Card.Kind)
+                    {
+                        case TrickKind.Gem: return "보석 안에 웬 기포지?";
+                        case TrickKind.Lead: return "금이 저런 소리를 내나?";
+                        case TrickKind.Hollow: return "옆구리가 왜 벌어지지?";
+                        case TrickKind.Magnet: return "쇠핀이 왜 거기로 붙지?";
+                        case TrickKind.Cloth: return "천에서 물이 뚝뚝 떨어지잖아.";
+                    }
                     if (Claim.Story>0) return "아까는 다른 말을 했잖아.";
                     if (Claim.Goods>0) return "눈앞의 금도 못 세나?";
                     return "마지막으로 묻지. 믿을 구석이 있나?";
@@ -222,7 +226,7 @@ namespace RiggedScale.Core
             string goods=!Asking && stated==0 ? from+" 금이오." : from+" 금괴 "+stated+"개.";
             var tags=run.layout.TagsOnScale();
             if (slot==2) return goods+((tags&ItemTag.Conceal)!=0 ? " 천은 먼지 막이요." :
-                (tags&ItemTag.Living)!=0 ? " 소리는 밖에서 났소." : " 보증서도 있소.");
+                (tags&ItemTag.Forgery)!=0 ? " 각인도 있소." : " 보증서도 있소.");
             string end;
             bool urgent=Asking || Hot;
             switch (run.boss.id)
@@ -233,10 +237,15 @@ namespace RiggedScale.Core
                 case Stage2Content.DevilId: end=urgent ? " 영혼도 드리죠." : " 영혼까지 걸죠."; break;
                 default: end=urgent ? " 이자 두 배로 갚죠." : slot==1 ? " 이자 얘긴 나중에." : " 이자부터 갚죠."; break;
             }
-            if (Asking && Noise.Escaped && run.ActIndex==0)
-                end=Noise.Voice.Kind==Animal.Frog ? " 개구린 덤. 이자는 따로." :
-                    Noise.Voice.Kind==Animal.Rat ? " 이자에 쥐약 값도 얹죠." :
-                    Noise.Voice.Kind==Animal.Bird ? " 깃털 빼고 이자 쳐요." : " 빠진 만큼 이자로 내죠.";
+            if (Asking && Checkup.Strikes>0 && run.ActIndex==0)
+                switch(Card.Kind)
+                {
+                    case TrickKind.Gem: end=" 흠값은 이자로 메우죠."; break;
+                    case TrickKind.Lead: end=" 받침 소리요. 이자도 얹죠."; break;
+                    case TrickKind.Hollow: end=" 거푸집 자국이오. 이자는 따로."; break;
+                    case TrickKind.Magnet: end=" 핀은 빼고 이자부터 내죠."; break;
+                    case TrickKind.Cloth: end=" 비에 젖었소. 이자는 받으시오."; break;
+                }
             return goods+end;
         }
     }

@@ -28,7 +28,7 @@ namespace RiggedScale.Core
                 id = AppraiserId, displayName = "맹인 감정사",
                 env = EnvKind.Basement,
                 counter = CounterDef.Stethoscope(),
-                noExposure = true, livingMoveAdd = 5, collapseAdd = 30, throwAdd = 20,
+                noExposure = true, forgeryTapAdd = 5, collapseAdd = 30, throwAdd = 20,
                 rounds = new[]
                 {
                     // R5: 3.15 kg, 0.951 kg·m
@@ -74,14 +74,14 @@ namespace RiggedScale.Core
             };
         }
 
-        /// <summary>액트 4. 금괴당 1.15 kg, 143G. 성화, 노출된 생물은 개당 +40.</summary>
+        /// <summary>액트 4. 금괴당 1.15 kg, 143G. 성화, 노출된 위조품은 개당 +40.</summary>
         public static BossDef Zealot()
         {
             return new BossDef
             {
                 id = ZealotId, displayName = "광신도",
                 counter = CounterDef.HolyFire(),
-                exposedLivingAdd = 40,
+                exposedForgeryAdd = 40,
                 voidOnExposedContraband = true,
                 rounds = new[]
                 {

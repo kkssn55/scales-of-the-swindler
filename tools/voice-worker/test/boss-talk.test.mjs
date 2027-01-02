@@ -207,7 +207,25 @@ test('an item is not a category; no conditional, question or reported denial is 
   assert.equal(pledgeOf(state,'다음엔 자성을 안 쓸게.'),'magnet');
   for (const claim of ['다음엔 자성을 안 쓸게?', '다음엔 자성을 안 쓸게라고 했지.',
       '처음 보는 자성이야.', '다음엔 자석을 안 쓸게.', '다음엔 자성을 안 쓰겠다면?',
-      '다음엔 생물을 안 쓸게.']) assert.equal(pledgeOf(state,claim),null);
+      '다음엔 위조품을 안 쓸게.']) assert.equal(pledgeOf(state,claim),null);
+});
+
+test('a forged stone counts as one forgery for questions, denials and the next promise',async t=>{
+  const s={...state,tag_uses_act:{forgery:2,ice:1},dominant_tag:'forgery'};
+  const f=run(t);
+  assert.equal(deniedTag(s,'위조품은 한 번도 안 썼어.'),'forgery');
+  assert.equal(deniedTag(s,'가짜 보석은 한 번도 안 썼어.'),null);
+  const first=await send(f,{state:s,claim:'다음엔 위조품은 안 올릴게.'},response('none',0,'다음에도 내 앞에서 그럴 수 있을까?'));
+  assert.equal(first.status,200);
+  const body=f.requests[0].body;
+  assert.ok(body.systemInstruction.parts[0].text.includes(questionFor(s)));
+  assert.equal(JSON.parse(body.contents[0].parts[0].text).offered_pledge,'forgery');
+  const next={...s,deal_index:4,deals_left_act:0,tag_uses_act:{forgery:3,ice:1}};
+  const second=await send(f,{state:next,claim:'각인은 그대로야.'},response('none',0,'내 앞에서 약속을 깼군.'));
+  assert.equal(second.status,200);
+  const turn=JSON.parse(f.requests[1].body.contents[0].parts[0].text);
+  assert.deepEqual(turn.previous_pledge,{tag:'forgery',status:'broken'});
+  assert.equal(readTalk(JSON.stringify({state:{...s,tag_uses_act:{trinket:2}},claim})),null);
 });
 
 test('a promised change is verified exactly once with same-act tag counts and no stored prose',async t=>{

@@ -216,7 +216,13 @@ namespace RiggedScale.Core
                 g.Straight();
                 g.Alpha(was);
             }
-            if (t > rc.rules.dealIntroSkipAfterSec) Button(w - Edge - 150f, h - 54f, 150f, 38f, "건너뛰기", Look.Quiet, HudAct.Skip, key: "Space", size: 16f);
+            if (t > rc.rules.dealIntroSkipAfterSec)
+            {
+                // A tap on the last intro frame can arrive after the offer opens.
+                // Leave this spot clear of the answer row and the placement controls.
+                float skipY = rc.Table != null ? 210f : h - 54f;
+                Button(w - Edge - 150f, skipY, 150f, 38f, "건너뛰기", Look.Quiet, HudAct.Skip, key: "Space", size: 16f);
+            }
         }
 
         // ───── 배치 ─────
@@ -533,7 +539,7 @@ namespace RiggedScale.Core
             bool bad = !string.IsNullOrEmpty(v.dragNote);
             string name = bad ? v.dragNote : def.displayName;
             float cw = HudFonts.Width(HudFont.Sans, name, 17f) + 24f;
-            string turn = def.CanRotate ? "돌리기" : (def.HasDirection ? (v.drag.WalkDir > 0 ? "바깥으로" : "안쪽으로") : null);
+            string turn = def.CanRotate ? "돌리기" : null;
             float extra = v.touch || turn == null || bad ? 0f : HudFonts.Width(HudFont.Sans, turn, 14f) + 42f;
             x = Math.Min(x, w - cw - extra - 12f);
             y = Math.Min(y, h - 30f);

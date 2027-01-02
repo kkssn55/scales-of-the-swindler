@@ -3,7 +3,7 @@ using System;
 namespace RiggedScale.Core
 {
     // 명세 4.1 공용 열거형
-    public enum ItemCategory { General, Living, Chemical }      // 최대 내구도 3, 2, 2
+    public enum ItemCategory { General, Forgery, Chemical }      // 최대 내구도 3, 2, 2
 
     [Flags]
     public enum ItemTag
@@ -11,30 +11,30 @@ namespace RiggedScale.Core
         None = 0,
         IceHeat = 1,      // [얼음/열]
         Magnetic = 2,     // [자성]
-        Living = 4,       // [생물]
+        Forgery = 4,       // [위조]
         Hollow = 8,       // [속 파내기]
         Conceal = 16      // [은폐/천]
     }
 
-    public enum PhysicsCurve { Constant, MassOverTime, ExtraForce, GridWalk, Cover }
+    public enum PhysicsCurve { Constant, MassOverTime, ExtraForce, Cover = 4 }
 
     /// <summary>
-    /// 2단계 소품의 특수 동작 (2단계 명세 1.1). 무게 곡선, 자석 힘, 쥐식 이동처럼 1단계 곡선으로 되는 것은 None이다.
+    /// 2단계 소품의 특수 동작 (2단계 명세 1.1). 무게 곡선, 자석 힘처럼 1단계 곡선으로 되는 것은 None이다.
     /// 수치는 ItemDef의 필드에 있고, 여기에는 저울 모델이 갈라서 처리할 종류만 적는다.
     /// </summary>
     public enum ItemKind
     {
         None,
         HotIron,        // 달군 쇳덩이: 인접 얼음류 손실 2배. 폭주면 인접 덮개가 1.5초에 탄다
-        Coolant,        // 냉각 스프레이: 인접 얼음류 손실 0 (카운터가 켜져 있으면 1배까지만). 폭주면 인접 생물이 언다
+        Coolant,        // 냉각 스프레이: 인접 얼음류 손실 0 (카운터가 켜져 있으면 1배까지만). 폭주하면 서리 자국
         Gunpowder,      // 화약: 설정 시각에 폭발. 각충격, 자기 무게 0, 인접 얼음 0
         IronPlate,      // 쇠 받침: 인접 자석류의 각도 이득 0. 폭주면 스스로 당긴다
         Electromagnet,  // 전자석: 설정 구간에만 당긴다
         MilitaryMagnet, // 군용 자석: 폭주로 뒤집히면 인접 자석류도 뒤집힌다
-        Crab,           // 게: 막히면 방향을 바꿔 왕복한다
-        Snail,          // 달팽이: 3초에 걸쳐 1칸
-        Toad,           // 두꺼비: 1.5초에 2칸 점프, 착지 각충격
-        Snake,          // 뱀: 인접 칸에 들어온 생물을 멈춘다
+        TinPlate,       // 주석판
+        GiltLeaf,       // 금박 뭉치
+        StampDie,       // 가짜 각인틀
+        FalseBase,      // 이중 바닥판
         Drill,          // 수동 드릴: 정비에서 속을 판다
         Acid,           // 염산: 틀 속에서는 틀째로, 밖에서는 인접 소품을 녹인다
         Smoke,          // 연막 향: 자신과 주변 8칸을 가린다
@@ -60,7 +60,7 @@ namespace RiggedScale.Core
     {
         public float meltRateMul;           // 기본 1, 백열등 3, 성화 1.5
         public float magnetForceMul;        // 기본 1, 나무판 0.4
-        internal Animal hook;              // Additional weight below the pan in the contest campaign.
+        internal TrickPlan hook;              // The selected swap on the pan (both editions).
         public float boardMassKg;           // 나무판: 양쪽 접시에 0.40 kg씩. 없으면 0
         public int coverBurnStep;           // 성화 150, 없으면 -1
         public bool smokeDisabled;          // 성화

@@ -285,7 +285,7 @@ namespace RiggedScale
                 if (item.thrown) show = ReplayCut.Thrown(c, item, t, out pos, out turn);
                 if (show && step >= 0)
                 {
-                    // 3초 구간: 기록된 프레임으로 위치와 숨김을 덮어쓴다 (얼음, 쥐). 벗겨졌거나 탄 덮개는 보이지 않는다
+                    // 3초 구간: 기록된 프레임으로 위치와 숨김을 덮어쓴다 (얼음, 덮개). 벗겨졌거나 탄 덮개는 보이지 않는다
                     if (step * ScaleGeometry.Dt >= item.goneAtSec - 1e-4f) show = false;
                     for (int p = 0; show && p < c.pointCount; p++)
                     {

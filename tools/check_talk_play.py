@@ -7,7 +7,7 @@ from pathlib import Path
 
 ENGLISH_REVISION = 'c4239eb2502dc1a1b622782d8ca1fc7a53cdf5878701e351ac4b7313251609fc'
 BOSSES = ('loan_shark', 'blind_appraiser', 'smuggler_captain', 'cultist', 'demon')
-TAG = r'(?:none|ice|magnet|living|hollow|conceal)'
+TAG = r'(?:none|ice|magnet|forgery|hollow|conceal)'
 MOOD = r'(?:calm|mocking|threatening|furious|pleased|suspicious|capped)'
 ACTION = r'(?:none|raise_stake|lower_stake|shorten_countdown|extend_countdown|suspicion_pressure|watch_tag|mercy)'
 OPEN = re.compile(r'open\|(' + '|'.join(BOSSES) + r')\|(contest|practice)\|(' + TAG +

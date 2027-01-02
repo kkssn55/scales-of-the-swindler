@@ -13,7 +13,7 @@ namespace RiggedScale.Core
         public float ForceMoment;   // Σ x·F (N·m), cosθ를 곱하기 전
         public float MassTotal;     // 보스 추 + 소품 (kg)
         public float KMag;          // 자석의 음의 강성 (N·m/rad)
-        public float Impulse;       // 이 스텝에 한 번 들어가는 각충격 (N·m·s): 화약, 두꺼비 착지
+        public float Impulse;       // 이 스텝에 한 번 들어가는 각충격 (N·m·s): 화약, 납심 타격
     }
 
     /// <summary>
@@ -36,9 +36,9 @@ namespace RiggedScale.Core
 
     /// <summary>
     /// 배치된 소품을 빔에 실린 질량 분포로 계산한다 (명세 3.1). 소품은 강체가 아니다.
-    /// 얼음 질량, 생물 위치, 자석 힘, 폭발을 t 시점으로 갱신해 Sx, Sy, Iz, 추가 토크, 각충격을 돌려준다.
+    /// 얼음 질량, 자석 힘, 폭발을 t 시점으로 갱신해 Sx, Sy, Iz, 추가 토크, 각충격을 돌려준다.
     /// 겉 소품과 속 아이템은 같은 자리의 점 여러 개로 푼다: 속 아이템마다 자기 곡선과 폭주를 따로 가진다.
-    /// 인접 효과(달군 쇳덩이, 냉각 스프레이, 쇠 받침, 염산, 스펀지, 뱀)는 겉 소품끼리만 주고받는다 (2단계 명세 1.3).
+    /// 인접 효과(달군 쇳덩이, 냉각 스프레이, 쇠 받침, 염산, 스펀지)는 겉 소품끼리만 주고받는다 (2단계 명세 1.3).
     /// </summary>
     public sealed class ScaleModel
     {
@@ -51,15 +51,10 @@ namespace RiggedScale.Core
         const float Rad2Deg = (float)(180.0 / Math.PI);
         const int Cells = ScaleGeometry.Columns * ScaleGeometry.Rows;
 
-        // 이동 방식
-        const byte MoveNone = 0, MoveWalk = 1, MoveBounce = 2, MoveSlide = 3, MoveJump = 4, MoveShift = 5;
-
         int count;
         float meltRateMul = 1f;
         RoundMods mods = RoundMods.None;
         float lastT;
-        int moves;                  // 생물이 칸을 옮긴 횟수
-        int movesHeard;             // 그중 전차가 지나가지 않을 때의 횟수 (맹인 감정사)
 
         // ───── 점 ─────
         readonly ItemInstance[] inst = new ItemInstance[MaxPoints];     // 이 점의 부품 (겉 또는 속). 보스 추, 판, 현금은 null
@@ -97,37 +92,17 @@ namespace RiggedScale.Core
         readonly bool[] uncertain = new bool[MaxPoints];                // 폭주로 극성이 뒤집힐 수 있는 자석
 
         // 각충격
-        readonly int[] impStep0 = new int[MaxPoints];                   // 화약: 처음부터 정해진 스텝
-        readonly int[] impStep = new int[MaxPoints];                    // 두꺼비: 점프한 스텝
+        readonly int[] impStep = new int[MaxPoints];                   // 화약: 처음부터 정해진 스텝
         readonly float[] impJ = new float[MaxPoints];
-
-        // 이동
-        readonly byte[] move = new byte[MaxPoints];
-        readonly int[] col0 = new int[MaxPoints];
-        readonly int[] col = new int[MaxPoints];
-        readonly int[] fromCol = new int[MaxPoints];
-        readonly int[] row = new int[MaxPoints];
-        readonly int[] span = new int[MaxPoints];                       // 열 방향 점유 칸 수
-        readonly int[] dir0 = new int[MaxPoints];
-        readonly int[] dir = new int[MaxPoints];
-        readonly int[] nextEvent = new int[MaxPoints];
-        readonly float[] interval = new float[MaxPoints];
-        readonly float[] lerpSec = new float[MaxPoints];
-        readonly float[] moveStart = new float[MaxPoints];
-        readonly float[] moveAt = new float[MaxPoints];                 // 점프, 전진 시각
-        readonly bool[] frozen = new bool[MaxPoints];                   // 폭주한 냉각 스프레이 옆의 생물
-        readonly bool[] held0 = new bool[MaxPoints];
-        readonly bool[] held = new bool[MaxPoints];                     // 뱀 옆 칸에 들어가 멈춘 생물
-        readonly bool[] moved = new bool[MaxPoints];                    // 한 번만 움직이는 것 (점프, 전진, 달팽이)
 
         // 노출과 수량
         readonly bool[] exposable = new bool[MaxPoints];
         readonly bool[] exposed = new bool[MaxPoints];
-        readonly bool[] living = new bool[MaxPoints];
+        readonly bool[] forgery = new bool[MaxPoints];
         readonly bool[] contraband = new bool[MaxPoints];
         readonly float[] revealAt = new float[MaxPoints];               // 유령 추: 드러나는 시각
         readonly int[] bars = new int[MaxPoints];
-        readonly int[] cellMask0 = new int[MaxPoints];                  // 차지한 칸 (1층 기준 9비트)
+
         readonly int[] cellMask = new int[MaxPoints];
         readonly int[] layer = new int[MaxPoints];
 
@@ -147,14 +122,10 @@ namespace RiggedScale.Core
         readonly int[] smokeUid = new int[MaxCovers];
         int coveredBits;            // 지금 덮개가 가린 칸
         int smokedBits;             // 지금 연막이 가린 칸
-        int snakeHoldBits;          // 뱀 옆 칸
         bool anyBurned;
 
-        readonly int[] occ0 = new int[Cells];
-        readonly int[] occ = new int[Cells];
-        // 직군: 도굴꾼이 던진 소품은 보스 접시의 격자에서 움직인다
+        // 던진 물건은 보스의 추와 같은 칸에 놓지 않는다.
         readonly int[] occB0 = new int[Cells];
-        readonly int[] occB = new int[Cells];
         readonly bool[] thrown = new bool[MaxPoints];
         readonly float[] appearAt = new float[MaxPoints];       // 이 시각 전에는 저울에 없다 (던진 소품)
         readonly bool[] burning = new bool[MaxPoints];          // 방화범이 태우는 소품과 그 속
@@ -167,35 +138,13 @@ namespace RiggedScale.Core
         /// <summary>성화나 폭주한 달군 쇳덩이에 덮개가 탔는가 (마지막 Evaluate 시점).</summary>
         public bool CoverBurned { get { return anyBurned; } }
 
-        /// <summary>생물이 칸을 옮긴 횟수 (마지막 Evaluate 시점까지).</summary>
-        public int LivingMoves { get { return moves; } }
+        TrickPlan hook;
+        internal bool RestOnStop { get; set; }
+        public bool OnStop(int step) => RestOnStop && step<CounterTable.SupportSteps &&
+            (hook.Card.Kind==TrickKind.None || step<hook.Start);
+        internal void Hook(TrickPlan plan) { hook = plan; }
 
-        /// <summary>전차 소리에 묻히지 않은 이동 횟수. 지하실이 아니면 LivingMoves와 같다.</summary>
-        public int LivingMovesHeard { get { return movesHeard; } }
-
-        Animal hook;
-        int hookStart, lidStep, emptyStep;
-        internal void Hook(Animal kind, int at)
-        {
-            hook = kind;
-            hookStart = at;
-        }
-        internal void CloseLid(int at) { lidStep = at; }
-        // One escape empties the pan and the case. Keep the brass ballast,
-        // but don't remove a loose animal until the first *resumed* solver step.
-        // Inspecting the current frame or waiting for a reply changes no mass.
-        internal int EmptyCase(int at)
-        {
-            emptyStep = at;
-            float loose = 0f;
-            for (int p = 0; p < count; p++)
-                if (living[p] && !core[p]) loose += curMass[p];
-            return (int)Math.Round(loose * 1000f);
-        }
-
-        // The case swings on its own hook. Both solvers, including a repair
-        // replay after a non-finite sample, see the same timeline.
-        /// <summary>1단계 호출부: 손실 속도 배율만 준다.</summary>
+        /// <summary>배치 미리보기와 실제 계산 모두 같은 물건 곡선을 쓴다.</summary>
         public void Build(RoundDef round, IList<PlacedItem> placed, Bag bag, RunRules rules,
             RampageRoll[] rolls, float meltRateMul)
         {
@@ -207,18 +156,17 @@ namespace RiggedScale.Core
         public void Build(RoundDef round, IList<PlacedItem> placed, Bag bag, RunRules rules,
             RampageRoll[] rolls, RoundMods mods)
         {
-            Hook(mods.hook, 0);
-            lidStep = emptyStep = int.MaxValue;
+            hook = mods.hook;
+            RestOnStop = false;
             TouchPan = false;
             StrikeStep = -1;
             StrikeSpeed = 0;
             count = 0;
             coverCount = 0;
             smokeCount = 0;
-            snakeHoldBits = 0;
             this.mods = mods;
             meltRateMul = mods.meltRateMul > 0f ? mods.meltRateMul : 1f;
-            for (int i = 0; i < Cells; i++) { occ0[i] = -1; occB0[i] = -1; }
+            for (int i = 0; i < Cells; i++) occB0[i] = -1;
             landStep = -1;
 
             // 나무판: 양쪽 접시 면에 같은 판을 깐다. 무게는 상쇄되고 무게중심만 내려간다
@@ -279,12 +227,8 @@ namespace RiggedScale.Core
                 uid[p] = pl.uid;
                 x0[p] = hang ? ScaleGeometry.ArmOfColumn(pl.cell.x) : ScaleGeometry.ArmOf(pl.cell.x, cols);
                 zRow[p] = (pl.cell.y - 1 + (rows - 1) * 0.5f) * ScaleGeometry.CellSize;
-                col0[p] = pl.cell.x;
-                row[p] = pl.cell.y;
-                span[p] = cols;
                 layer[p] = pl.cell.z;
-                dir0[p] = pl.walkDir < 0 ? -1 : 1;
-                cellMask0[p] = hang ? 0 : RectMask(pl.cell.x, pl.cell.y, cols, rows);
+                cellMask[p] = hang ? 0 : RectMask(pl.cell.x, pl.cell.y, cols, rows);
                 if (hang) y[p] = d.hangY;
                 else if (d.tall) y[p] = (ScaleGeometry.ComHeight(0) + ScaleGeometry.ComHeight(1)) * 0.5f;
                 else y[p] = ScaleGeometry.ComHeight(pl.cell.z);
@@ -313,11 +257,6 @@ namespace RiggedScale.Core
                         SetupPart(q, c, k + 1, k == 0, pl, rolls);
                     }
                 }
-
-                if (pl.cell.z == 0)
-                    for (int c = pl.cell.x; c < pl.cell.x + cols; c++)
-                        for (int r = pl.cell.y; r < pl.cell.y + rows; r++)
-                            occ0[Idx(c, r)] = p;
             }
 
             if (mods.burnUid != 0)
@@ -333,7 +272,6 @@ namespace RiggedScale.Core
 
         /// <summary>
         /// 도굴꾼 (2단계 명세 3.2): 던진 소품은 T에 보스 접시의 그 칸에 생긴다. 그 전에는 무게가 없다.
-        /// 생물은 보스 접시의 격자에서 자기 곡선대로 움직이고, 화약과 두꺼비의 각충격은 보스 쪽을 누른다.
         /// 은폐, 노출, 인접 효과는 보스 접시에서 따지지 않는다.
         /// </summary>
         void AddThrown(Bag bag, RampageRoll[] rolls)
@@ -362,8 +300,6 @@ namespace RiggedScale.Core
             {
                 exposable[q] = false;
                 sponge[q] = false;
-                if (inst[q].data.kind == ItemKind.Toad) impJ[q] = -impJ[q];    // 착지가 제 접시(보스 쪽)를 누른다. 화약은 x0의 부호로 이미 맞다
-                if (move[q] != MoveNone && q != p) move[q] = MoveNone;
             }
             occB0[Idx(c, r)] = p;
             landStep = (int)Math.Round(mods.throwT / ScaleGeometry.Dt);
@@ -378,12 +314,8 @@ namespace RiggedScale.Core
             x0[p] = -ScaleGeometry.ArmOfColumn(c);
             y[p] = ScaleGeometry.ComHeight(0);
             zRow[p] = (r - 1) * ScaleGeometry.CellSize;
-            col0[p] = c;
-            row[p] = r;
-            span[p] = 1;
             layer[p] = 0;
-            dir0[p] = 1;
-            cellMask0[p] = 0;
+            cellMask[p] = 0;
         }
 
         /// <summary>
@@ -398,7 +330,7 @@ namespace RiggedScale.Core
             for (int k = 0; k < coverCount; k++)
                 if (coverUid[k] == mods.burnUid) { own = coverMask[k]; isCover = true; }
             for (int p = 0; p < count; p++)
-                if (burning[p] && !core[p]) { own = cellMask0[p]; ownLayer = layer[p]; }
+                if (burning[p] && !core[p]) { own = cellMask[p]; ownLayer = layer[p]; }
             if (own == 0) return;                       // 접시 밑 고리의 추: 옆이 없다
             int around = Dilate(own) | own;
             for (int k = 0; k < coverCount; k++)
@@ -407,13 +339,13 @@ namespace RiggedScale.Core
             for (int b = 0; b < count; b++)
             {
                 ItemInstance ib = inst[b];
-                if (ib == null || core[b] || burning[b] || boss[b] || (cellMask0[b] & around) == 0) continue;
+                if (ib == null || core[b] || burning[b] || boss[b] || (cellMask[b] & around) == 0) continue;
                 if (!isCover && layer[b] != ownLayer && !ib.data.tall) continue;
                 if (ib.data.meltsFromHeat) lossMul[b] *= 2f;
                 if (ib.data.kind == ItemKind.Gunpowder)
                 {
                     blastAt[b] = 0f;
-                    impStep0[b] = 0;
+                    impStep[b] = 0;
                 }
             }
         }
@@ -439,19 +371,12 @@ namespace RiggedScale.Core
             tOn[p] = 0f;
             tOff[p] = Never;
             flipped[p] = uncertain[p] = false;
-            impStep0[p] = -1;
+            impStep[p] = -1;
             impJ[p] = 0f;
-            move[p] = MoveNone;
-            col0[p] = row[p] = 0;
-            span[p] = 1;
-            dir0[p] = 1;
-            interval[p] = lerpSec[p] = 0f;
-            moveAt[p] = Never;
-            frozen[p] = held0[p] = false;
-            exposable[p] = living[p] = contraband[p] = false;
+            exposable[p] = forgery[p] = contraband[p] = false;
             revealAt[p] = 0f;
             bars[p] = 0;
-            cellMask0[p] = 0;
+            cellMask[p] = 0;
             layer[p] = 0;
             sponge[p] = false;
             spongeFactor[p] = 0f;
@@ -461,7 +386,7 @@ namespace RiggedScale.Core
             return p;
         }
 
-        /// <summary>부품 하나(겉 또는 속)의 곡선, 힘, 이동, 폭주를 점에 적는다.</summary>
+        /// <summary>부품 하나(겉 또는 속)의 곡선, 힘, 폭주를 점에 적는다.</summary>
         void SetupPart(int p, ItemInstance part, int partIndex, bool activePart, PlacedItem pl, RampageRoll[] rolls)
         {
             ItemDef d = part.data;
@@ -509,7 +434,7 @@ namespace RiggedScale.Core
                 if (t < 0f) t = 0f;
                 // 화약 자신의 무게는 터진 뒤에도 접시에 남는 것으로 계산한다 (README '2단계에서 정한 것' 참고)
                 blastAt[p] = t;
-                impStep0[p] = (int)Math.Round(t / ScaleGeometry.Dt);
+                impStep[p] = (int)Math.Round(t / ScaleGeometry.Dt);
                 // 자기 접시를 누르는 방향: 플레이어 쪽은 θ가 줄어드는 쪽
                 impJ[p] = -d.impulseNms * (x0[p] / ScaleGeometry.PanCenterX);
             }
@@ -518,7 +443,7 @@ namespace RiggedScale.Core
 
             if (core[p]) return;        // 아래는 겉 소품만: 이동, 노출, 수량, 인접 효과의 준비
 
-            living[p] = d.category == ItemCategory.Living;
+            forgery[p] = d.category == ItemCategory.Forgery;
             bars[p] = d.Bars;
             exposable[p] = d.exposedIfUncovered;
             if (d.kind == ItemKind.Ghost)
@@ -541,34 +466,6 @@ namespace RiggedScale.Core
             {
                 sponge[p] = true;
                 spongeFactor[p] = rampage[p] ? d.rampageAbsorbFactor : d.absorbFactor;
-            }
-
-            // 이동하는 생물
-            if (pl.cell.z != 0) return;
-            if (d.curve == PhysicsCurve.GridWalk)
-            {
-                move[p] = d.kind == ItemKind.Crab ? MoveBounce : MoveWalk;
-                interval[p] = rampage[p] && d.rampageWalkIntervalSec > 0f ? d.rampageWalkIntervalSec : d.walkIntervalSec;
-                lerpSec[p] = d.walkLerpSec;
-            }
-            else if (d.kind == ItemKind.Snail)
-            {
-                move[p] = MoveSlide;
-            }
-            else if (d.kind == ItemKind.Toad)
-            {
-                move[p] = MoveJump;
-                lerpSec[p] = d.walkLerpSec;
-                moveAt[p] = d.jumpAtSec;
-                if (rampage[p] && rolled) moveAt[p] = d.jumpAtSec + (u < 0.5f ? -d.rampageTimerShift : d.rampageTimerShift);
-                impJ[p] = -d.impulseNms;
-            }
-            else if (d.kind == ItemKind.Snake && rampage[p] && span[p] > 1)
-            {
-                // 폭주: 1.5초에 머리 방향으로 1칸 전진한다. 가로로 놓았을 때만 팔 길이가 바뀐다
-                move[p] = MoveShift;
-                lerpSec[p] = d.walkLerpSec;
-                moveAt[p] = d.rampageRevealSec;
             }
         }
 
@@ -597,24 +494,23 @@ namespace RiggedScale.Core
             for (int a = 0; a < count; a++)
             {
                 ItemInstance ia = inst[a];
-                if (ia == null || core[a] || cellMask0[a] == 0) continue;
+                if (ia == null || core[a] || cellMask[a] == 0) continue;
                 ItemDef da = ia.data;
                 if (da.kind == ItemKind.None) continue;
-                int around = Dilate(cellMask0[a]) & ~cellMask0[a];
+                int around = Dilate(cellMask[a]) & ~cellMask[a];
 
-                if (da.kind == ItemKind.Snake) snakeHoldBits |= around;
                 if (da.kind == ItemKind.HotIron && rampage[a])
                 {
                     // 인접한 천·융단이 1.5초에 탄다
                     for (int k = 0; k < coverCount; k++)
-                        if ((coverMask[k] & (around | cellMask0[a])) != 0 && coverBurnAt[k] > da.rampageRevealSec)
+                        if ((coverMask[k] & (around | cellMask[a])) != 0 && coverBurnAt[k] > da.rampageRevealSec)
                             coverBurnAt[k] = da.rampageRevealSec;
                 }
 
                 for (int b = 0; b < count; b++)
                 {
                     ItemInstance ib = inst[b];
-                    if (b == a || ib == null || core[b] || (cellMask0[b] & around) == 0 || !SameLayer(a, b)) continue;
+                    if (b == a || ib == null || core[b] || (cellMask[b] & around) == 0 || !SameLayer(a, b)) continue;
                     ItemDef db = ib.data;
                     switch (da.kind)
                     {
@@ -623,7 +519,6 @@ namespace RiggedScale.Core
                             break;
                         case ItemKind.Coolant:
                             if (db.meltsFromHeat) lossMul[b] = -Math.Abs(lossMul[b]);      // 음수로 표시해 두고 마지막에 정리한다
-                            if (rampage[a] && living[b]) frozen[b] = true;
                             break;
                         case ItemKind.IronPlate:
                             if (db.IsMagnet) { gain[b] = 0f; gainMin[b] = 1f; gainMax[b] = 1f; }
@@ -643,9 +538,6 @@ namespace RiggedScale.Core
                     }
                 }
             }
-            // 뱀 옆 칸에서 시작한 생물은 처음부터 멈춰 있다
-            for (int p = 0; p < count; p++)
-                held0[p] = move[p] != MoveNone && inst[p].data.kind != ItemKind.Snake && (cellMask0[p] & snakeHoldBits) != 0;
         }
 
         bool SameLayer(int a, int b)
@@ -707,25 +599,12 @@ namespace RiggedScale.Core
             return m;
         }
 
-        /// <summary>t = 0 상태로 되돌린다. 생물이 제자리로 가고, 탄 천과 걷힌 연막이 돌아온다.</summary>
+        /// <summary>t = 0 상태로 되돌린다. 탄 천과 걷힌 연막이 돌아온다.</summary>
         public void Reset()
         {
             lastT = 0f;
-            moves = 0;
-            movesHeard = 0;
-            Array.Copy(occ0, occ, Cells);
-            Array.Copy(occB0, occB, Cells);
             for (int p = 0; p < count; p++)
             {
-                col[p] = col0[p];
-                fromCol[p] = col0[p];
-                dir[p] = dir0[p];
-                nextEvent[p] = 1;
-                moveStart[p] = -1f;
-                impStep[p] = impStep0[p];
-                held[p] = held0[p];
-                moved[p] = false;
-                cellMask[p] = cellMask0[p];
                 exposed[p] = false;
             }
             UpdateConcealment(0f);
@@ -739,7 +618,6 @@ namespace RiggedScale.Core
         {
             if (t < lastT - 1e-5f) Reset();
             lastT = t;
-            AdvanceMovers(t);
             UpdateConcealment(t);
             int step = (int)Math.Round(t / ScaleGeometry.Dt);
 
@@ -747,18 +625,19 @@ namespace RiggedScale.Core
             float fm = 0f, mt = 0f, kmag = 0f, impulse = 0f;
             float forceMul = mods.magnetForceMul > 0f ? mods.magnetForceMul : 1f;
 
-            // 청진기: 1.0~2.0초 동안 플레이어 접시 B열을 0.10 kg으로 누른다
-            if (hook != Animal.None && step >= hookStart)
+            if (hook.Card.Kind != TrickKind.None && step >= hook.Start)
             {
-                float px = ScaleGeometry.PanCenterX;
-                if (step < emptyStep) px += Trick.Sway(hook, step - hookStart, step >= lidStep);
-                const float kg = Trick.Kilograms;
-                float py = -ScaleGeometry.PanDrop - .044f;
+                float kg = hook.Grams(step, meltRateMul) * .001f;
+                float px = ScaleGeometry.PanCenterX + hook.Offset(step);
+                const float py = -ScaleGeometry.PanDrop + .041f;
                 sx += kg * px;
                 sy += kg * py;
                 iz += kg * (px * px + py * py);
                 mt += kg;
+                fm += px * ScaleGeometry.G * hook.PullGrams(step, forceMul) * .001f;
+                impulse -= hook.Tap(step); // A downward hit on the right (+X) arm.
             }
+            // 청진기: 플레이어 접시의 B열을 누른다.
             if (mods.ProbeActive(step))
             {
                 float pm = mods.probeMassKg, px = ScaleGeometry.PanCenterX, py = ScaleGeometry.ComHeight(0);
@@ -771,13 +650,8 @@ namespace RiggedScale.Core
             // 1. 무게와 위치
             for (int p = 0; p < count; p++)
             {
-                if (step >= emptyStep && living[p] && !core[p])
-                {
-                    curMass[p] = meltLost[p] = 0f;
-                    continue;
-                }
                 curMass[p] = MassOf(p, t, out meltLost[p]);
-                curX[p] = core[p] ? curX[owner[p]] : XOf(p, t);
+                curX[p] = x0[p];
             }
             // 2. 스펀지: 인접한 얼음이 녹아 잃은 무게를 흡수한다. 무게가 스펀지의 열로 옮겨 간다
             for (int p = 0; p < count; p++)
@@ -791,7 +665,6 @@ namespace RiggedScale.Core
             // 3. 합
             for (int p = 0; p < count; p++)
             {
-                if (step >= emptyStep && living[p] && !core[p]) continue;
                 float m = curMass[p], x = curX[p];
                 sx += m * x;
                 sy += m * y[p];
@@ -817,6 +690,9 @@ namespace RiggedScale.Core
             c.Iz = iz;
             c.ForceMoment = fm;
             c.TauExtra = -fm * (float)Math.Cos(thetaDeg * Deg2Rad);
+            // The rest bears the static load only. Finger taps still reach
+            // the beam. Replay uses the actual insertion sample to release it.
+            if (OnStop(step)) c.TauExtra+=ScaleGeometry.G * sx * (float)Math.Cos(thetaDeg * Deg2Rad);
             c.MassTotal = mt;
             c.KMag = kmag;
             if (TouchPan)
@@ -883,130 +759,6 @@ namespace RiggedScale.Core
                 if (c != null && c.data.kind == ItemKind.Acid) rate += c.data.acidRatePerSec * (c.PartRampage ? 2f : 1f);
             }
             return rate;
-        }
-
-        void AdvanceMovers(float t)
-        {
-            for (int p = 0; p < count; p++)
-            {
-                byte kind = move[p];
-                if (kind == MoveNone || frozen[p]) continue;
-                if (living[p] && !core[p] && t >= emptyStep * ScaleGeometry.Dt - Eps) continue;
-                if (kind == MoveWalk || kind == MoveBounce)
-                {
-                    if (interval[p] <= 0f) continue;
-                    while (true)
-                    {
-                        float te = nextEvent[p] * interval[p];
-                        if (te > t + Eps || te >= ScaleGeometry.Steps * ScaleGeometry.Dt - Eps) break;
-                        nextEvent[p]++;
-                        if (held[p] || te < appearAt[p] - Eps) continue;        // 멈춰 있거나, 아직 던지지 않았다
-                        int nc = col[p] + dir[p];
-                        bool blocked = nc < 0 || nc >= ScaleGeometry.Columns || G(p)[Idx(nc, row[p])] >= 0;
-                        if (blocked && kind == MoveBounce)
-                        {
-                            // 게: 막히면 방향을 바꿔 반대쪽으로 간다
-                            dir[p] = -dir[p];
-                            nc = col[p] + dir[p];
-                            blocked = nc < 0 || nc >= ScaleGeometry.Columns || G(p)[Idx(nc, row[p])] >= 0;
-                        }
-                        // 쥐: 막혔거나 접시 끝이면 이번 이동을 취소하고 다음 주기에 다시 시도한다
-                        if (blocked) continue;
-                        MoveTo(p, nc, te);
-                    }
-                }
-                else if (kind == MoveJump)
-                {
-                    if (moved[p] || t < moveAt[p] - Eps) continue;
-                    moved[p] = true;
-                    if (held[p] || moveAt[p] < appearAt[p] - Eps) continue;
-                    // 두꺼비: 가운데 칸의 소품을 넘어 2칸 뛴다. 착지할 칸이 비어 있어야 한다
-                    int nc = col[p] + dir[p] * inst[p].data.jumpCells;
-                    if (nc < 0 || nc >= ScaleGeometry.Columns || G(p)[Idx(nc, row[p])] >= 0) continue;
-                    MoveTo(p, nc, moveAt[p]);
-                    impStep[p] = (int)Math.Round(moveAt[p] / ScaleGeometry.Dt);
-                }
-                else if (kind == MoveShift)
-                {
-                    if (moved[p] || t < moveAt[p] - Eps) continue;
-                    moved[p] = true;
-                    // 뱀: 가로로 두 칸을 차지한 채 머리 방향으로 1칸. 새로 들어갈 칸이 비어 있어야 한다
-                    int nc = col[p] + dir[p];
-                    int entering = dir[p] > 0 ? nc + span[p] - 1 : nc;
-                    if (nc < 0 || nc + span[p] > ScaleGeometry.Columns || G(p)[Idx(entering, row[p])] >= 0) continue;
-                    for (int c = col[p]; c < col[p] + span[p]; c++) G(p)[Idx(c, row[p])] = -1;
-                    for (int c = nc; c < nc + span[p]; c++) G(p)[Idx(c, row[p])] = p;
-                    fromCol[p] = col[p];
-                    col[p] = nc;
-                    moveStart[p] = moveAt[p];
-                    cellMask[p] = RectMask(nc, row[p], span[p], 1);
-                    CountMove(moveAt[p]);
-                }
-                else if (kind == MoveSlide)
-                {
-                    // 달팽이: 3초에 걸쳐 옆 칸으로 간다. 절반(1.5초)을 넘으면 그 칸에 있는 것으로 본다
-                    if (moved[p] || held[p] || t < ScaleGeometry.Steps * ScaleGeometry.Dt * 0.5f - Eps) continue;
-                    moved[p] = true;
-                    int nc = col0[p] + dir[p];
-                    if (!SlideAllowed(p)) continue;
-                    G(p)[Idx(col[p], row[p])] = -1;
-                    G(p)[Idx(nc, row[p])] = p;
-                    col[p] = nc;
-                    cellMask[p] = 1 << Idx(nc, row[p]);
-                    CountMove(ScaleGeometry.Steps * ScaleGeometry.Dt * 0.5f);
-                    if (!thrown[p] && (cellMask[p] & snakeHoldBits) != 0) held[p] = true;
-                }
-            }
-        }
-
-        /// <summary>달팽이가 갈 옆 칸이 접시 안이고 처음부터 비어 있는가.</summary>
-        bool SlideAllowed(int p)
-        {
-            int nc = col0[p] + dir0[p];
-            return !frozen[p] && !held0[p] && nc >= 0 && nc < ScaleGeometry.Columns && (thrown[p] ? occB0 : occ0)[Idx(nc, row[p])] < 0 && appearAt[p] <= Eps;
-        }
-
-        /// <summary>그 점이 움직이는 격자: 던진 소품은 보스 접시, 나머지는 플레이어 접시.</summary>
-        int[] G(int p) { return thrown[p] ? occB : occ; }
-
-        void MoveTo(int p, int nc, float te)
-        {
-            G(p)[Idx(col[p], row[p])] = -1;
-            G(p)[Idx(nc, row[p])] = p;
-            fromCol[p] = col[p];
-            col[p] = nc;
-            moveStart[p] = te;
-            cellMask[p] = 1 << Idx(nc, row[p]);
-            CountMove(te);
-            // 뱀 옆 칸에 들어오면 그 칸에 멈춘다
-            if (!thrown[p] && (cellMask[p] & snakeHoldBits) != 0) held[p] = true;
-        }
-
-        void CountMove(float te)
-        {
-            moves++;
-            if (!InTram(te)) movesHeard++;
-        }
-
-        float XOf(int p, float t)
-        {
-            byte kind = move[p];
-            if (kind == MoveNone) return x0[p];
-            float side = thrown[p] ? -1f : 1f;         // 보스 접시는 x가 음수다
-            if (kind == MoveSlide)
-            {
-                if (!SlideAllowed(p)) return x0[p];
-                float k = t / (ScaleGeometry.Steps * ScaleGeometry.Dt);
-                if (k > 1f) k = 1f;
-                return x0[p] + side * dir0[p] * ScaleGeometry.CellSize * k;
-            }
-            float to = side * ScaleGeometry.ArmOf(col[p], span[p]);
-            if (moveStart[p] < 0f || lerpSec[p] <= 0f) return to;
-            float u = (t - moveStart[p]) / lerpSec[p];
-            if (u >= 1f) return to;
-            if (u < 0f) u = 0f;
-            float from = side * ScaleGeometry.ArmOf(fromCol[p], span[p]);
-            return from + (to - from) * u;
         }
 
         /// <summary>지하실에서 전차가 지나가는 1초 안인가. 그동안 맹인 감정사는 소리를 못 듣는다.</summary>
@@ -1106,11 +858,22 @@ namespace RiggedScale.Core
             return n;
         }
 
-        /// <summary>노출된 소품 중 생물의 수 (광신도는 생물 노출을 더 무겁게 본다).</summary>
-        public int CountExposedLiving(bool clothStripped)
+        // A single test tap reaches the appraiser only if the deal ran that far.
+        public int CountAudibleFakes(int stepsRun)
+        {
+            int tap = Trick.Of(TrickKind.Lead).TestAt;
+            if (stepsRun <= tap || InTram(tap * .01f)) return 0;
+            int n = 0;
+            for (int p = 0; p < count; p++)
+                if (forgery[p] && !boss[p] && MassOf(p,tap*.01f,out _) > Eps) n++;
+            return n;
+        }
+
+        /// <summary>노출된 소품 중 위조품의 수 (광신도는 위조품 노출을 더 무겁게 본다).</summary>
+        public int CountExposedForgery(bool clothStripped)
         {
             int n = 0;
-            for (int p = 0; p < count; p++) if (living[p] && !contraband[p] && SeenNow(p, clothStripped)) n++;
+            for (int p = 0; p < count; p++) if (forgery[p] && !contraband[p] && SeenNow(p, clothStripped)) n++;
             return n;
         }
 
@@ -1192,7 +955,7 @@ namespace RiggedScale.Core
             float kg = 0f;
             for (int i = 0; i < count; ++i)
                 if (!boss[i] && !board[i] && !thrown[i]) kg += curMass[i];
-            return kg + (hook != Animal.None && lastT >= hookStart * ScaleGeometry.Dt ? Trick.Kilograms : 0f);
+            return kg + hook.Grams((int)Math.Round(lastT / ScaleGeometry.Dt),meltRateMul)*.001f;
         }
 
         public bool IsBossPoint(int point) { return boss[point]; }

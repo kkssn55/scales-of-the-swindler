@@ -145,7 +145,7 @@ namespace RiggedScale.Core.Tests
                 if (d.contraband) contraband++;
             }
             Assert.AreEqual(5, none, "무태그");
-            foreach (ItemTag t in new[] { ItemTag.IceHeat, ItemTag.Magnetic, ItemTag.Living, ItemTag.Hollow, ItemTag.Conceal })
+            foreach (ItemTag t in new[] { ItemTag.IceHeat, ItemTag.Magnetic, ItemTag.Forgery, ItemTag.Hollow, ItemTag.Conceal })
                 Assert.AreEqual(5, perTag[t], t.ToString());
             Assert.AreEqual(6, contraband);
         }
@@ -158,10 +158,10 @@ namespace RiggedScale.Core.Tests
         [TestCase(Stage2Items.Electromagnet, 140, 0.35f, 3)]
         [TestCase(Stage2Items.RepelMagnet, 90, 0.20f, 3)]
         [TestCase(Stage2Items.MilitaryMagnet, 260, 0.25f, 3)]
-        [TestCase(Stage2Items.Crab, 60, 0.45f, 2)]
-        [TestCase(Stage2Items.Snail, 30, 0.15f, 2)]
-        [TestCase(Stage2Items.Toad, 75, 0.35f, 2)]
-        [TestCase(Stage2Items.Snake, 85, 0.50f, 2)]
+        [TestCase(Stage2Items.TinPlate, 60, 0.45f, 2)]
+        [TestCase(Stage2Items.GiltLeaf, 30, 0.15f, 2)]
+        [TestCase(Stage2Items.StampDie, 75, 0.35f, 2)]
+        [TestCase(Stage2Items.FalseBase, 85, 0.50f, 2)]
         [TestCase(Stage2Items.BigGold, 95, 0.70f, 3)]
         [TestCase(Stage2Items.HollowWeight, 55, 0.20f, 3)]
         [TestCase(Stage2Items.Drill, 100, 0.40f, 3)]
@@ -180,7 +180,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(price, d.priceG);
             Assert.AreEqual(kg, d.massKg, 1e-4f);
             Assert.AreEqual(durability, d.maxDurability);
-            Assert.AreEqual(d.category == ItemCategory.General ? 3 : 2, d.maxDurability, "일반 3, 생물·화학 2");
+            Assert.AreEqual(d.category == ItemCategory.General ? 3 : 2, d.maxDurability, "일반 3, 위조·화학 2");
         }
 
         [TestCase(Stage2Items.Gunpowder, 2)]
@@ -281,19 +281,16 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Coolant_Rampage_FreezesAdjacentAnimals()
+        public void Coolant_LeavesFrostOnlyWhenWorn()
         {
             var lab = new Lab();
             lab.Place(lab.AddWorn(Stage2Items.Coolant), "A2");
-            lab.Place(lab.Add(S2.Rat), "A1");
-            lab.Run();
-            Assert.AreEqual(0, lab.model.LivingMoves);
-
-            var free = new Lab();
-            free.Place(free.Add(Stage2Items.Coolant), "A2");
-            free.Place(free.Add(S2.Rat), "A1");
-            free.Run();
-            Assert.AreEqual(2, free.model.LivingMoves, "폭주가 아니면 쥐는 1초, 2초에 걷는다");
+            lab.Place(lab.Add(S2.Ice), "A1");
+            Assert.AreEqual(1,lab.layout.TraceSum());
+            Assert.AreEqual(lab.MassAt(0),lab.MassAt(3),.00001f);
+            var fresh = new Lab();
+            fresh.Place(fresh.Add(Stage2Items.Coolant), "A2");
+            Assert.Zero(fresh.layout.TraceSum());
         }
 
         [TestCase(1.5f, false)]
@@ -472,119 +469,56 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(-0.30f * 7.8f - 0.30f * 3.9f + 0.24f * 3.9f, flip.model.Evaluate(0f, 0f).ForceMoment, 1e-3f);
         }
 
-        // ───── [생물] ─────
-
-        [Test]
-        public void Crab_WalksEvery075_AndBouncesBack()
+        // Forged props are inert. Neither time, legacy orientation nor wear
+        // can move one through a cloth edge or add an unannounced impulse.
+        [TestCase(S2.CoinRoll)]
+        [TestCase(Stage2Items.TinPlate)]
+        [TestCase(Stage2Items.GiltLeaf)]
+        [TestCase(Stage2Items.StampDie)]
+        [TestCase(Stage2Items.FalseBase)]
+        public void ForgedStock_StaysOnItsOwnSquare(string id)
         {
             var lab = new Lab();
-            lab.Place(lab.Add(Stage2Items.Crab), "C1", false, 1);   // 바깥으로 가려다 끝이라 돌아선다
-            Assert.AreEqual(0.45f * 0.36f, lab.TorqueAt(0.7f), 1e-4f);
-            Assert.AreEqual(0.45f * 0.30f, lab.TorqueAt(1.2f), 1e-4f, "0.75초에 B열로");
-            Assert.AreEqual(0.45f * 0.24f, lab.TorqueAt(2.0f), 1e-4f, "1.5초에 A열로");
-            Assert.AreEqual(0.45f * 0.30f, lab.TorqueAt(2.9f), 1e-4f, "2.25초에 다시 B열로");
-            Assert.AreEqual(3, lab.model.LivingMoves);
+            lab.Place(lab.Add(S2.Cloth), "A1");
+            lab.Place(lab.Add(id), "B1", false, 1);
+            float torque=lab.TorqueAt(0f);
+            for(int i=0;i<300;i++)
+            {
+                var sample=lab.model.Evaluate(i*.01f,0f);
+                Assert.Zero(sample.Impulse);
+                Assert.Zero(lab.model.CountExposed(false));
+                Assert.AreEqual(1,lab.model.CountExposedForgery(true));
+            }
+            Assert.AreEqual(torque,lab.TorqueAt(3f),1e-6f);
         }
 
-        [Test]
-        public void Crab_Rampage_WalksEvery04()
+        [TestCase(S2.CoinRoll)]
+        [TestCase(Stage2Items.TinPlate)]
+        [TestCase(Stage2Items.GiltLeaf)]
+        [TestCase(Stage2Items.StampDie)]
+        [TestCase(Stage2Items.FalseBase)]
+        public void ForgedStock_WearLeavesATraceWithoutMovingTheCounterweight(string id)
         {
-            var lab = new Lab();
-            lab.Place(lab.AddWorn(Stage2Items.Crab), "A1", false, 1);
-            lab.Run();
-            Assert.AreEqual(7, lab.model.LivingMoves, "0.4초부터 2.8초까지 일곱 번");
+            var lab=new Lab();
+            ItemInstance stock=lab.Place(lab.AddWorn(id),"A1",false,-1);
+            Assert.AreEqual(1,lab.layout.TraceSum());
+            Assert.Zero(stock.trace);
+            float moment=lab.Def(id).massKg*ScaleGeometry.ArmOfColumn(0);
+            Assert.AreEqual(moment,lab.TorqueAt(0),1e-6f);
+            Assert.AreEqual(moment,lab.TorqueAt(3),1e-6f);
+            Assert.Zero(lab.model.CountAudibleFakes(120));
+            Assert.AreEqual(1,lab.model.CountAudibleFakes(121));
         }
-
-        [Test]
-        public void Snail_SlidesOneCellOverThreeSeconds()
+        [TestCase(1.2f,0)]
+        [TestCase(1.21f,1)]
+        public void OnlyMetalStillOnThePanAtTheTapCanRing(float burnTime,int heard)
         {
-            var lab = new Lab();
-            lab.Place(lab.Add(Stage2Items.Snail), "A1", false, 1);
-            Assert.AreEqual(0.15f * 0.24f, lab.TorqueAt(0f), 1e-5f);
-            Assert.AreEqual(0.15f * 0.27f, lab.TorqueAt(1.5f), 1e-5f);
-            Assert.AreEqual(0.15f * 0.30f, lab.TorqueAt(3.0f), 1e-5f);
-            Assert.AreEqual(1, lab.model.LivingMoves, "이동 1회로 센다");
-        }
-
-        [Test]
-        public void Snail_LeavingTheCloth_IsExposedAfterHalfway()
-        {
-            var lab = new Lab();
-            lab.Place(lab.Add(S2.Cloth), "A1");                     // A1~B2
-            lab.Place(lab.Add(Stage2Items.Snail), "B1", false, 1);  // 천 밖 C1로 나간다
-            lab.Build();
-            lab.model.Evaluate(1.4f, 0f);
-            Assert.AreEqual(0, lab.model.CountExposed(false));
-            lab.model.Evaluate(1.6f, 0f);
-            Assert.AreEqual(1, lab.model.CountExposed(false));
-        }
-
-        [Test]
-        public void Snail_Rampage_AddsOneTraceForThisDeal()
-        {
-            var lab = new Lab();
-            ItemInstance snail = lab.Place(lab.AddWorn(Stage2Items.Snail), "A1");
-            Assert.AreEqual(1, lab.layout.TraceSum());
-            Assert.AreEqual(0, snail.trace, "소품에 남는 흔적은 아니다");
-        }
-
-        [Test]
-        public void Toad_JumpsTwoCellsOverTheMiddle_AndLandsWithImpulse()
-        {
-            var lab = new Lab();
-            lab.Place(lab.Add(Stage2Items.Toad), "A1", false, 1);
-            lab.Place(lab.Add(S2.Lead), "B1");                      // 가운데 칸의 소품을 넘는다
-            lab.Build();
-            Assert.AreEqual(0f, lab.model.Evaluate(1.49f, 0f).Impulse, 1e-6f);
-            Assert.AreEqual(-0.05f, lab.model.Evaluate(1.5f, 0f).Impulse, 1e-5f);
-            Assert.AreEqual(0.35f * 0.36f + 0.6f * 0.30f, lab.TorqueAt(2.0f), 1e-4f);
-        }
-
-        [Test]
-        public void Toad_StaysWhenLandingCellIsTaken()
-        {
-            var lab = new Lab();
-            lab.Place(lab.Add(Stage2Items.Toad), "A1", false, 1);
-            lab.Place(lab.Add(S2.Lead), "C1");
-            lab.Build();
-            Assert.AreEqual(0f, lab.model.Evaluate(1.5f, 0f).Impulse, 1e-6f);
-            Assert.AreEqual(0.35f * 0.24f + 0.6f * 0.36f, lab.TorqueAt(2.0f), 1e-4f);
-            Assert.AreEqual(0, lab.model.LivingMoves);
-        }
-
-        [TestCase(0.2f, 1.0f)]
-        [TestCase(0.7f, 2.0f)]
-        public void Toad_Rampage_JumpsAtOneOrTwoSeconds(float u, float at)
-        {
-            var lab = new Lab();
-            ItemInstance toad = lab.Place(lab.AddWorn(Stage2Items.Toad), "A1", false, 1);
-            lab.Roll(toad, u).Build();
-            Assert.AreEqual(-0.05f, lab.model.Evaluate(at, 0f).Impulse, 1e-5f);
-        }
-
-        [Test]
-        public void Snake_HoldsAnimalsThatEnterNextToIt()
-        {
-            var free = new Lab();
-            free.Place(free.Add(Stage2Items.Crab), "A1", false, 1);
-            free.Run();
-            Assert.AreEqual(3, free.model.LivingMoves);
-
-            var lab = new Lab();
-            lab.Place(lab.Add(Stage2Items.Snake), "C2");            // C2~C3. 옆 칸은 C1, B2, B3
-            lab.Place(lab.Add(Stage2Items.Crab), "A1", false, 1);
-            lab.Run();
-            Assert.AreEqual(2, lab.model.LivingMoves, "1.5초에 C1에 들어와서 멈춘다");
-            Assert.AreEqual(0.5f * 0.36f + 0.45f * 0.36f, lab.TorqueAt(2.9f), 1e-4f);
-        }
-
-        [Test]
-        public void Snake_Rampage_AdvancesOneCellWhenLaidAcross()
-        {
-            var lab = new Lab();
-            lab.Place(lab.AddWorn(Stage2Items.Snake), "A1", true, 1);       // A1~B1, 머리는 바깥쪽
-            Assert.AreEqual(0.5f * 0.27f, lab.TorqueAt(1.4f), 1e-4f);
-            Assert.AreEqual(0.5f * 0.33f, lab.TorqueAt(2.0f), 1e-4f, "1.5초에 B1~C1로");
+            var lab=new Lab();
+            var leaf=lab.Place(lab.Add(Stage2Items.GiltLeaf),"B3");
+            lab.mods.burnUid=leaf.uid;
+            lab.mods.burnSec=burnTime;
+            lab.TorqueAt(3);
+            Assert.AreEqual(heard,lab.model.CountAudibleFakes(300));
         }
 
         // ───── [속 파내기] ─────
@@ -714,7 +648,7 @@ namespace RiggedScale.Core.Tests
             var lab = new Lab();
             lab.Place(lab.Add(Stage2Items.Rug), "A1");                  // A1~C2
             lab.Place(lab.Add(S2.Lead), "C2");
-            lab.Place(lab.Add(S2.Rat), "A1", false, 1);
+            lab.Place(lab.Add(S2.CoinRoll), "A1", false, 1);
             lab.Place(lab.Add(S2.Lead), "C3");                          // 융단 밖
             lab.Run();
             Assert.AreEqual(1, lab.model.CountExposed(false));
@@ -876,15 +810,15 @@ namespace RiggedScale.Core.Tests
         }
 
         /// <summary>
-        /// 여러 소품이 한 접시에서 같이 도는 배치: 게, 두꺼비, 염산 심 금괴, 화약.
+        /// 주석판, 각인틀, 염산 심 금괴와 화약이 함께 놓인 배치.
         /// PhysX 테스트도 같은 배치를 돌려 해석 적분기와 비교한다.
         /// </summary>
-        public static Lab Zoo(float secondBossKg = 0.8f)
+        public static Lab Workshop(float secondBossKg = 0.8f)
         {
             var lab = new Lab();
             lab.Boss(1f).Boss(secondBossKg);
-            lab.Place(lab.Add(Stage2Items.Crab), "A1", false, 1);
-            lab.Place(lab.Add(Stage2Items.Toad), "A2", false, 1);
+            lab.Place(lab.Add(Stage2Items.TinPlate), "C1");
+            lab.Place(lab.Add(Stage2Items.StampDie), "A2", false, 1);
             lab.Place(lab.Filled(S2.FakeGold, Stage2Items.Acid), "B2");
             lab.Place(lab.Add(Stage2Items.Gunpowder), "C3");
             return lab;
@@ -893,10 +827,10 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void MixedLayout_RunsThreeSecondsWithoutCollapse()
         {
-            Lab lab = Zoo();
+            Lab lab = Workshop();
             float[] a = lab.Run();
             Assert.Less(S2.Peak(a), 10f);
-            Assert.AreEqual(4, lab.model.LivingMoves, "게 세 번, 두꺼비 한 번");
+            Assert.AreEqual(2,lab.model.CountAudibleFakes(300));
         }
 
         [Test]
@@ -911,16 +845,15 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void RotateAndDirection_Flags()
+        public void Rotation_OnlyChangesMultiCellFootprints()
         {
             var lab = new Lab();
-            foreach (string id in new[] { S2.FakeGold, Stage2Items.BigGold, Stage2Items.Snake })
+            foreach (string id in new[] { S2.FakeGold, Stage2Items.BigGold, Stage2Items.FalseBase })
                 Assert.IsTrue(lab.Def(id).CanRotate, id);
-            foreach (string id in new[] { S2.Lead, S2.Cloth, Stage2Items.Rug, Stage2Items.Crab })
+            foreach (string id in new[] { S2.Lead, S2.Cloth, Stage2Items.Rug, Stage2Items.TinPlate })
                 Assert.IsFalse(lab.Def(id).CanRotate, id);
-            foreach (string id in new[] { S2.Rat, Stage2Items.Crab, Stage2Items.Snail, Stage2Items.Toad, Stage2Items.Snake })
-                Assert.IsTrue(lab.Def(id).HasDirection, id);
-            Assert.IsFalse(lab.Def(S2.Lead).HasDirection);
+            foreach (string id in new[] { S2.CoinRoll, Stage2Items.TinPlate, Stage2Items.GiltLeaf, Stage2Items.StampDie, Stage2Items.FalseBase })
+                Assert.AreEqual(ItemTag.Forgery,lab.Def(id).tags,id);
         }
 
         [Test]
@@ -937,7 +870,7 @@ namespace RiggedScale.Core.Tests
         public void Cores_OnlySolidOneByOneItems()
         {
             var lab = new Lab();
-            string[] no = { S2.Rat, Stage2Items.Crab, Stage2Items.Snail, Stage2Items.Toad, Stage2Items.Snake, S2.Cloth, Stage2Items.Rug,
+            string[] no = { S2.CoinRoll, Stage2Items.TinPlate, Stage2Items.GiltLeaf, Stage2Items.StampDie, Stage2Items.FalseBase, S2.Cloth, Stage2Items.Rug,
                 Stage2Items.Drill, Stage2Items.Polish, Stage2Items.UnderWeight, S2.FakeGold, Stage2Items.BigGold, Stage2Items.HollowWeight };
             foreach (string id in no)
                 Assert.IsFalse(lab.Add(S2.FakeGold).TryInsertCore(lab.Add(id)), id);

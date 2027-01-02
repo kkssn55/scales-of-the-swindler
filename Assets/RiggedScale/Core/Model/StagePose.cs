@@ -86,14 +86,6 @@ namespace RiggedScale.Core
             return top;
         }
 
-        /// <summary>살아 있는 것이 바라보는 쪽 (도). 걸어갈 방향으로 비스듬히 서서 얼굴은 플레이어에게 보인다. 게는 옆으로 걸으니 앞을 본다.</summary>
-        public static float FacingDeg(ItemDef def, int walkDir)
-        {
-            bool walks = def.walkIntervalSec > 0f || def.kind == ItemKind.Toad || def.kind == ItemKind.Snail;
-            if (!walks || def.kind == ItemKind.Crab) return 0f;
-            return walkDir < 0 ? 58f : -58f;
-        }
-
         // ───── 보스 ─────
 
         const float PutAwaySec = 2.05f;         // 되감을 수 있는 2초가 지나면 보스가 몸을 세우고 계약서를 거둔다

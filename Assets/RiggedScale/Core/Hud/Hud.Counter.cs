@@ -195,8 +195,8 @@ namespace RiggedScale.Core
                         g.Box(bx + 28f, by + 79f, cw - 56f, 4f, Gold, 2f);
                 }
             }
-            bool action = item.CanRotate || item.HasDirection;
-            if (action) Button(x + 18f, y + 439f, 172f, 72f, item.CanRotate ? "돌리기" : "방향 바꾸기",
+            bool action = item.CanRotate;
+            if (action) Button(x + 18f, y + 439f, 172f, 72f, "돌리기",
                 rotate ? Look.Gold : Look.Plain, HudAct.TurnItem, size: 23f);
             Button(x + (action ? 198f : 18f), y + 439f, action ? 172f : 352f, 72f,
                 d.FromPan ? "가방으로" : "내려놓기", swapIce != 0 && d.Uid == swapIce ? Look.Gold : Look.Plain, HudAct.ReturnItem, size: 22f);

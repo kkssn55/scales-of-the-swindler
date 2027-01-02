@@ -254,7 +254,17 @@ namespace RiggedScale.Core
         ItemInstance ReadItem(BinaryReader r, HashSet<int> ids, bool core)
         {
             int uid = Read(r, bag.NextUid - 1, 1);
-            var def = FindDef(r.ReadString());
+            // Older ledgers used the same slots for moving weights. Convert only on read.
+            string id = r.ReadString();
+            switch (id)
+            {
+                case "rat": id = PrototypeContent.CoinRoll; break;
+                case "crab": id = Stage2Items.TinPlate; break;
+                case "snail": id = Stage2Items.GiltLeaf; break;
+                case "toad": id = Stage2Items.StampDie; break;
+                case "snake": id = Stage2Items.FalseBase; break;
+            }
+            var def = FindDef(id);
             if (def == null || !ids.Add(uid)) throw new InvalidDataException();
             var item = new ItemInstance(uid, def)
             {

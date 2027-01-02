@@ -3,13 +3,17 @@ using System;
 namespace RiggedScale.Core
 {
     public enum InspectionStamp { Pass, Watch, Expose }
-    public enum StopReason { None, Player, Timeout, Tilt, Escape, Pass, Rejected }
+    public enum StopReason { None, Player, Timeout, Tilt, Found, Pass, Rejected }
 
     /// <summary>One open ledger for the campaign. Action previews, the live
     /// counter and the final receipt all use the same prices and inspection.</summary>
     public sealed partial class CounterTable
     {
         public const int UsualLine = 90, WarnWithin = 30, MissedGuard = 10;
+        // The introductory offer is deliberately short by one swap. The pan
+        // rests on a visible brass stop for at most 0.75 s of the same 3 s.
+        // No extra mass, reward, extra time or input is granted.
+        public const int SupportSteps = 75;
         public const int OpeningSuspicion = 30, HandGold = 10, Repayment = 30;
         readonly RunController run;
         internal CounterTable(RunController owner) { run = owner; }
@@ -21,8 +25,8 @@ namespace RiggedScale.Core
         public int WarningAt => Line - WarnWithin;
         public int HandCost => Tight ? 2 * MissedGuard : MissedGuard;
 
-        public readonly NoiseMeter Noise = new NoiseMeter();
-        public Trick Card { get; private set; }
+        public readonly MaterialCheck Checkup = new MaterialCheck();
+        public Trick Card => Checkup.Card;
         public int CardStep { get; private set; }
         public ClaimScore Claim { get; private set; }
         public int Choice { get; private set; }
@@ -37,26 +41,51 @@ namespace RiggedScale.Core
         public bool Running => run.State == DealState.Countdown && run.Phase == CountdownPhase.Running && !Final;
         public int StopFrom => run.CountdownSteps / 2;
         public bool CanStop => Running && !Held && run.StepIndex >= StopFrom && run.StepIndex > CardStep;
-        public bool CanPlay => Choice >= 0 && !Held && !Final && !Noise.Escaped && Card.Kind == Animal.None &&
-            (run.State == DealState.Placement || Running ||
+        public bool CanPlay => Choice >= 0 && !Held && !Final && Card.Kind == TrickKind.None &&
+            (run.State == DealState.Placement || Running && run.StepIndex < run.CountdownSteps-1 ||
              run.State == DealState.Countdown && run.Phase == CountdownPhase.Inspection);
+        internal bool SupportedAtBell { get; private set; }
+        public bool OpeningSupport
+        {
+            get
+            {
+                if (Checkup.Active || Final) return false;
+                if (bell) return SupportedAtBell && run.StepIndex < SupportSteps;
+                if (run.DealNumber!=1 || run.layout.placed.Count!=3 || run.bag.items.Count<3) return false;
+                int match=0;
+                foreach (var p in run.layout.placed)
+                {
+                    // A rearrangement, a filled shell or any other load uses
+                    // the ordinary unassisted solver from sample zero.
+                    if (p.cell.z!=0 || p.onBossPan) return false;
+                    if (p.uid==run.bag.items[0].uid && p.cell.x==2 && p.cell.y==0 && !p.rotated) match|=1;
+                    if (p.uid==run.bag.items[1].uid && p.cell.x==1 && p.cell.y==2 && p.rotated) match|=2;
+                    if (p.uid==run.bag.items[2].uid && p.cell.x==0 && p.cell.y==0) match|=4;
+                }
+                return match==7 && run.bag.items[0].data.id==PrototypeContent.FakeGold &&
+                    run.bag.items[1].data.id==PrototypeContent.FakeGold && run.bag.items[2].data.id==PrototypeContent.Lead &&
+                    Math.Abs(run.PreviewNow.startKg-1.4f)<.001f;
+            }
+        }
         public int Goal => run.PromisedGold;
-        public int Peak => Goal + HandGold + Card.Gold;
+        public int Peak => Goal + HandGold + Card.Gold - Checkup.Fee;
         public int Value => Final ? resultGold : CurrentValue();
-        public int CardCost => Final ? resultCard : Card.Kind == Animal.None ? 0 : Price(Card.Kind);
+        public int CardCost => Final ? resultCard : Card.Kind == TrickKind.None ? 0 : Price(Card.Kind);
         public int GuardCost => run.Guard == Parry.Beaten ? HandCost : 0;
         public int StockCost => Final ? resultStock : StockPrice();
-        public int EscapeCost { get; private set; }
-        public int EscapedGrams { get; private set; }
         public int Now => Final ? resultSuspicion : Project(Claim);
         public InspectionStamp Stamp => Rate(Now, Line);
-        public bool ForSale(Animal species) => species >= Animal.Frog && species <= Animal.Bird &&
-            (run.Mods.sealedTags & ItemTag.Living) == 0;
+        public bool ForSale(TrickKind kind)
+        {
+            var card = Trick.Of(kind);
+            return card.Kind != TrickKind.None && (run.Mods.sealedTags & card.Tag) == 0;
+        }
+
         public static InspectionStamp Rate(int risk, int line) => risk >= line ? InspectionStamp.Expose :
             risk >= line - WarnWithin ? InspectionStamp.Watch : InspectionStamp.Pass;
         static int Clamp(int risk) => Math.Max(0, Math.Min(UsualLine, risk));
         int resultGold, resultSuspicion, resultStock, resultCard;
-        bool bell, escapeCharged;
+        bool bell;
         int fixedStock;
         Provenance pledged;
 
@@ -78,23 +107,22 @@ namespace RiggedScale.Core
         internal void Attempt()
         {
             ResetStatement();
-            escapeCharged = false;
             Choice = -1;
-            StatedBars = Bars = EscapeCost = EscapedGrams = Stopped = fixedStock = 0;
+            StatedBars = Bars = Stopped = fixedStock = 0;
             CardStep = -1;
-            Card = default;
             Claim = default;
             Reason = StopReason.None;
-            bell = false;
+            SupportedAtBell = bell = false;
             pledged = Earlier;
-            Noise.Reset();
+            Checkup.Begin(TrickKind.None,0);
         }
 
-        public int Price(Animal kind)
+        public int Price(TrickKind kind)
         {
+            var card = Trick.Of(kind);
             var placed = run.layout.TagsOnScale();
-            int baseCost = run.Terms.SuspicionAdded(Trick.Of(kind).Cost, run.boss.suspicionMulPercent, ItemTag.None);
-            return baseCost + (((placed & ItemTag.Living) == 0 && (run.Terms.WatchedTag & ItemTag.Living) != 0)
+            int baseCost = run.Terms.SuspicionAdded(card.Cost, run.boss.suspicionMulPercent, ItemTag.None);
+            return baseCost + (((placed & card.Tag) == 0 && (run.Terms.WatchedTag & card.Tag) != 0)
                 ? BossTerms.WatchCost : 0);
         }
 
@@ -105,21 +133,34 @@ namespace RiggedScale.Core
             return run.Terms.SuspicionAdded(raw, run.boss.suspicionMulPercent, run.layout.TagsOnScale());
         }
 
-        int Raw(ClaimScore score) =>
-            Opening + score.Delta + StockCost + CardCost + GuardCost + Noise.Added + EscapeCost - relief;
-        public int Project(ClaimScore score) => Clamp(Raw(score));
-        public int WithCard(Animal species) => Clamp(Raw(Claim) - CardCost + Price(species));
-
-        public bool Play(Animal species)
+        // Persuasion may erase the risk already on the table. It cannot
+        // leave a negative balance to spend on a swap, a missed hand or a tell.
+        static int AfterClaim(int before, ClaimScore score) => Math.Max(0,before+score.Delta);
+        public int ClaimChange(ClaimScore score)
         {
-            if (!CanPlay || !ForSale(species)) return false;
-            Card = Trick.Of(species);
+            int before=Opening+StockCost;
+            return AfterClaim(before,score)-before;
+        }
+
+        int Raw(ClaimScore score,int card)
+        {
+            int risk=AfterClaim(Opening+StockCost,score);
+            // If the pan is rearranged after a successful plea, floor the
+            // revised amount at the same point, before any later charges.
+            risk=Math.Max(0,risk-claimRelief);
+            risk=Math.Max(0,risk+card-cardRelief);
+            return risk+GuardCost+Checkup.Added-checkRelief;
+        }
+        int Raw(ClaimScore score) => Raw(score,CardCost);
+        public int Project(ClaimScore score) => Clamp(Raw(score));
+        public int WithCard(TrickKind kind) => Clamp(Raw(Claim,Price(kind)));
+
+        public bool Play(TrickKind kind)
+        {
+            if (!CanPlay || !ForSale(kind)) return false;
             CardStep = bell ? run.StepIndex : -1;
-            if (bell)
-            {
-                run.CountdownModel.Hook(species, CardStep);
-                Noise.Add(species);
-            }
+            Checkup.Begin(kind,CardStep);
+            if (bell) run.CountdownModel.Hook(Checkup.Plan);
             else run.RecomputePreview();
             CheckLine();
             return true;
@@ -129,16 +170,23 @@ namespace RiggedScale.Core
         {
             RecheckGoods();
             fixedStock = StockPrice();
+            SupportedAtBell=OpeningSupport;
             bell = true;
-            if (Card.Kind != Animal.None) Noise.Add(Card.Kind);
-            foreach (var p in run.layout.placed) Noise.Add(Trick.Species(run.layout.DefOf(p.uid)));
         }
 
-        public bool Respond(Mask m)
+        internal void SampleCheck(float angle)
         {
-            if (!Running || Held || !Noise.Quiet(m, run.StepIndex)) return false;
-            if (m == Mask.Lid) run.CountdownModel.CloseLid(run.StepIndex);
-            if (m == Mask.Cough || m == Mask.Chime) run.TryDistract();
+            if (Checkup.Active)
+                Checkup.Step(run.StepIndex-1,angle,Now,Line);
+        }
+
+        public int WeightG => Checkup.Plan.Grams(Checkup.Sample,run.Mods.meltRateMul);
+        public int PullG => Checkup.Plan.PullGrams(Checkup.Sample,run.Mods.magnetForceMul);
+        public bool CanProtect => Running && !Held && Checkup.Warning;
+        public bool Protect()
+        {
+            if (!CanProtect || !Checkup.Protect(run.StepIndex)) return false;
+            run.CountdownModel.Hook(Checkup.Plan);
             return true;
         }
 
@@ -153,11 +201,12 @@ namespace RiggedScale.Core
         {
             int shown = Running ? run.CountdownModel.VisibleBarCount(run.ClothStripped) : run.layout.VisibleBarCount(false);
             if (shown < run.Round.requiredBars) return 0;
-            float angle = Running ? run.CurrentThetaDeg : run.PreviewNow.theta30;
+            // Never quote the momentary rest on the stop as a winning price.
+            float angle = Running && !OpeningSupport ? run.CurrentThetaDeg : run.PreviewNow.theta30;
             if (float.IsNaN(angle) || float.IsInfinity(angle)) return 0;
             // Inside tolerance the hand earns up to 10G plus its card. At
             // the edge the quote equals the goal. Equality does not win.
-            int margin = HandGold + Card.Gold;
+            int margin = Peak - Goal;
             int lost = (int)Math.Floor(margin * Math.Abs(angle) / Math.Max(.01f,run.ToleranceDeg));
             return Math.Max(0, Peak - lost);
         }
@@ -170,7 +219,7 @@ namespace RiggedScale.Core
             resultCard = CardCost;
             resultSuspicion = Project(Claim);
             resultGold = CurrentValue();
-            Reason = Noise.Escaped && !Plea.LastChance ? StopReason.Escape :
+            Reason = Checkup.Strikes > 0 && Card.Kind == TrickKind.Gem && !Plea.LastChance ? StopReason.Found :
                 Rejected || Stamp == InspectionStamp.Expose && proposed == DealOutcome.Voided ? StopReason.Rejected :
                 proposed == DealOutcome.Forfeit ? StopReason.Pass :
                 proposed == DealOutcome.Collapse ? StopReason.Tilt :

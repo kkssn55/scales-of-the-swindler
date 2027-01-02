@@ -16,10 +16,10 @@ namespace RiggedScale.Core
         public const string Electromagnet = "electromagnet";
         public const string RepelMagnet = "repel_magnet";
         public const string MilitaryMagnet = "military_magnet";
-        public const string Crab = "crab";
-        public const string Snail = "snail";
-        public const string Toad = "toad";
-        public const string Snake = "snake";
+        public const string TinPlate = "tin_plate";
+        public const string GiltLeaf = "gilt_leaf";
+        public const string StampDie = "stamp_die";
+        public const string FalseBase = "false_base";
         public const string BigGold = "big_gold";
         public const string HollowWeight = "hollow_weight";
         public const string Drill = "drill";
@@ -73,7 +73,7 @@ namespace RiggedScale.Core
                     exposedIfUncovered = true, massKg = 0.15f,
                     category = ItemCategory.Chemical, maxDurability = 2, priceG = 55,
                     tags = ItemTag.IceHeat,
-                    hasRampage = true,                                          // 인접한 생물이 얼어붙는다
+                    hasRampage = true, rampageTraceAdd = 1,                     // 서리 자국
                     canBeCore = true
                 },
                 new ItemDef
@@ -130,42 +130,39 @@ namespace RiggedScale.Core
                     canBeCore = true
                 },
 
-                // ───── [생물] ─────
+                // ───── [위조] ─────
                 new ItemDef
                 {
-                    id = Crab, displayName = "게", kind = ItemKind.Crab,
+                    id = TinPlate, displayName = "주석판", kind = ItemKind.TinPlate,
                     exposedIfUncovered = true, massKg = 0.45f,
-                    category = ItemCategory.Living, maxDurability = 2, priceG = 60,
-                    tags = ItemTag.Living,
-                    curve = PhysicsCurve.GridWalk, walkIntervalSec = 0.75f, walkLerpSec = 0.25f,
-                    hasRampage = true, rampageWalkIntervalSec = 0.4f
+                    category = ItemCategory.Forgery, maxDurability = 2, priceG = 60,
+                    tags = ItemTag.Forgery,
+                    hasRampage = true, rampageTraceAdd = 1
                 },
                 new ItemDef
                 {
-                    id = Snail, displayName = "달팽이", kind = ItemKind.Snail,
+                    id = GiltLeaf, displayName = "금박 뭉치", kind = ItemKind.GiltLeaf,
                     exposedIfUncovered = true, massKg = 0.15f,
-                    category = ItemCategory.Living, maxDurability = 2, priceG = 30,
-                    tags = ItemTag.Living,
-                    hasRampage = true, rampageTraceAdd = 1                      // 점액: 이 거래의 흔적 합 +1
+                    category = ItemCategory.Forgery, maxDurability = 2, priceG = 30,
+                    tags = ItemTag.Forgery,
+                    hasRampage = true, rampageTraceAdd = 1
                 },
                 new ItemDef
                 {
-                    id = Toad, displayName = "두꺼비", kind = ItemKind.Toad,
+                    id = StampDie, displayName = "가짜 각인틀", kind = ItemKind.StampDie,
                     exposedIfUncovered = true, massKg = 0.35f,
-                    category = ItemCategory.Living, maxDurability = 2, priceG = 75,
-                    tags = ItemTag.Living,
-                    jumpAtSec = 1.5f, jumpCells = 2, impulseNms = 0.05f, walkLerpSec = 0.25f,
-                    hasRampage = true, rampageTimerShift = 0.5f                 // 1.0초 또는 2.0초에 뛴다
+                    category = ItemCategory.Forgery, maxDurability = 2, priceG = 75,
+                    tags = ItemTag.Forgery,
+                    hasRampage = true, rampageTraceAdd = 1
                 },
                 new ItemDef
                 {
-                    id = Snake, displayName = "뱀", kind = ItemKind.Snake,
+                    id = FalseBase, displayName = "이중 바닥판", kind = ItemKind.FalseBase,
                     bagSlots = 2, panSize = new Cell2(1, 2),
                     exposedIfUncovered = true, massKg = 0.50f,
-                    category = ItemCategory.Living, maxDurability = 2, priceG = 85,
-                    tags = ItemTag.Living,
-                    walkLerpSec = 0.25f,
-                    hasRampage = true, rampageRevealSec = 1.5f                  // 1.5초에 머리 방향으로 1칸
+                    category = ItemCategory.Forgery, maxDurability = 2, priceG = 85,
+                    tags = ItemTag.Forgery,
+                    hasRampage = true, rampageTraceAdd = 1
                 },
 
                 // ───── [속 파내기] ─────

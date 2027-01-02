@@ -17,8 +17,43 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
-        [TestCase(PrototypeContent.Rat,200,600)]
-        [TestCase(Stage2Items.Toad,162,700)]
+        [TestCase(1024,576)]
+        [TestCase(800,600)]
+        [TestCase(844,390)]
+        [TestCase(390,844)]
+        [TestCase(320,180)]
+        public void LateIntroSkipCannotPickAnAnswerOrOpenChat(int width,int height)
+        {
+            foreach (bool typing in new[]{false,true})
+            {
+                var rc=Prepare();
+                var t=rc.Table;
+                t.EnableTyping(typing);
+                var hud=new Hud();
+                float scale=HudLayout.Scale(width,height);
+                var v=new HudView {rc=rc,meta=new MetaProgress(),drag=new DragSession(rc),
+                    w=width/scale,h=height/scale,clock=2f,touch=width<900,landed=1f};
+                rc.Tick(rc.DealIntroSec-.01f);
+                hud.Build(v,.04f);
+                var skip=hud.g.hits.Single(b=>b.on && b.act==HudAct.Skip);
+                float x=skip.x+skip.w/2, y=skip.y+skip.h/2;
+                Assert.True(hud.g.At(x,y).Same(skip));
+                rc.Tick(.02f); // The intro ends before the tap reaches Unity.
+                Assert.AreEqual(DealState.Placement,rc.State);
+                hud.Build(v,.04f);
+                Assert.True(hud.g.hits.Any(b=>b.on && b.act==(typing ? HudAct.WriteStory : HudAct.Testimony)));
+                foreach (var b in hud.g.hits.Where(b=>b.on && b.act!=HudAct.Block))
+                    Assert.True(b.y+b.h+8f<=skip.y || skip.y+skip.h+8f<=b.y ||
+                        b.x+b.w+8f<=skip.x || skip.x+skip.w+8f<=b.x,"Late skip overlaps "+b.act);
+                hud.Press(x,y);
+                HudCommands.Run(v,hud.Release(x,y));
+                Assert.AreEqual(-1,t.Choice);
+                Assert.AreEqual(30,t.Now);
+            }
+        }
+
+        [TestCase(PrototypeContent.CoinRoll,141,600)]
+        [TestCase(Stage2Items.StampDie,141,700)]
         public void ATimeoutNeverRemovesLooseStockBeforeThePlayerResumes(string id,int step,int grams)
         {
             var rules=PrototypeContent.Rules().Quicken();
@@ -31,9 +66,11 @@ namespace RiggedScale.Core.Tests
             var t=r.Table;
             t.EnableTyping(true);
             r.Tick(2.1f);
-            Assert.True(r.TryPlace(r.bag.items[4].uid,1,1,false,1,out _));
-            Assert.True(r.TryPlace(r.bag.items[5].uid,1,0,false,1,out _));
+            Assert.True(r.RemoveFromPan(r.bag.items[2].uid));
+            Assert.True(r.TryPlace(r.bag.items[4].uid,0,1,false,1,out _));
+            Assert.True(r.TryPlace(r.bag.items[5].uid,0,0,false,1,out _));
             Assert.True(t.Answer(t.Send(0),new ClaimFacts(true,Provenance.Inherited,2),.2));
+            Assert.True(t.Play(TrickKind.Gem));
             Assert.True(r.RingBell(out _));
             r.Tick(1.1f);
             for(int i=0;i<300 && t.Running && !t.Held;i++)
@@ -41,10 +78,10 @@ namespace RiggedScale.Core.Tests
                 if (r.CanDistract) r.TryDistract();
                 r.Tick(.01f);
             }
-            Assert.True(t.Asking && t.Noise.Escaped);
+            Assert.True(t.Asking && t.Checkup.Strikes==1);
             Assert.AreEqual(step,r.StepIndex);
-            Assert.AreEqual(Animal.None,t.Card.Kind);
-            Assert.AreEqual(grams,t.EscapedGrams);
+            Assert.AreEqual(TrickKind.Gem,t.Card.Kind);
+            Assert.AreEqual(600,t.WeightG);
             int amount=t.Value;
             float angle=r.CurrentThetaDeg;
             var model=r.CountdownModel;
@@ -70,8 +107,8 @@ namespace RiggedScale.Core.Tests
             {
                 hud.Build(v,.04f);
                 var lines=hud.g.draws.Where(d=>d.kind==HudKind.Text).Select(d=>d.text);
-                Assert.True(lines.Any(x=>x.Contains(grams+"g")));
-                Assert.False(lines.Any(x=>x.Contains("빈 추")));
+                Assert.True(lines.Any(x=>x.Contains(t.WeightG+"g")));
+                Assert.True(lines.Any(x=>x.Contains("가짜 보석")));
             }
             CheckHeader();
             foreach (int p in points)
@@ -80,17 +117,17 @@ namespace RiggedScale.Core.Tests
                 Assert.AreEqual(grams/2000f,before.mass,.001f);
             }
             Assert.True(t.ContinueDeal());
-            Assert.False(t.Play(Animal.Frog));
+            Assert.False(t.Play(TrickKind.Ice));
             r.Tick(.01f);
             Assert.AreEqual(step+1,r.StepIndex);
             CheckHeader();
             foreach (int p in points)
             {
                 model.GetFrame(p,out var after);
-                Assert.Zero(after.mass);
-                Assert.AreNotEqual(0,after.flags & ItemFrame.Hidden);
+                Assert.AreEqual(grams/2000f,after.mass,.001f);
+                Assert.Zero(after.flags & ItemFrame.Hidden);
                 Assert.AreEqual(grams/2000f,r.recorder.FrameAt(step-1,p).mass,.001f);
-                Assert.Zero(r.recorder.FrameAt(step,p).mass);
+                Assert.AreEqual(grams/2000f,r.recorder.FrameAt(step,p).mass,.001f);
             }
         }
 
@@ -119,22 +156,22 @@ namespace RiggedScale.Core.Tests
                 Assert.True(text.Any(s=>s.Contains("이번 거래는 선택지로")));
                 CollectionAssert.Contains(text,Hud.Money(t.Value));
                 CollectionAssert.Contains(text,t.Now+" / 90");
-                if (t.Asking) CollectionAssert.Contains(text,"멈춤   1.21초 남음");
-                Assert.True(HudCommands.Run(v,hits.Single(h=>h.a==0)));
+                if (t.Asking) CollectionAssert.Contains(text,"멈춤   1.59초 남음");
+                Assert.True(HudCommands.Run(v,hits.Single(h=>h.a==(t.Asking && !t.Check(0).LastChance ? 1 : 0))));
             }
             t.EnableTyping(true);
             r.Tick(2.1f);
             Assert.True(t.Abandon(t.Send(1)));
             SelectFirst(3);
             Assert.AreEqual(5,t.Now);
-            Assert.True(t.Play(Animal.Frog));
+            Assert.True(t.Play(TrickKind.Gem));
             Assert.True(r.RingBell(out _));
             r.Tick(1.1f);
             for (int i=0;i<200 && !t.Held;i++) r.Tick(.01f);
             Assert.True(t.Asking);
             SelectFirst(2);
             Assert.AreEqual(50,t.Now);
-            Assert.AreEqual(179,r.StepIndex);
+            Assert.AreEqual(141,r.StepIndex);
             Assert.Zero(t.Left);
         }
 
@@ -174,8 +211,8 @@ namespace RiggedScale.Core.Tests
             Inspect("선택");
             Tap(HudAct.Testimony);
             Inspect("거짓말");
-            Tap(HudAct.TrickCard,1);
-            Inspect("추");
+            Tap(HudAct.TrickCard,(int)TrickKind.Gem);
+            Inspect("보석");
             Tap(HudAct.EditOffer);
             Inspect("가방");
             Tap(HudAct.EditOffer);
@@ -183,13 +220,15 @@ namespace RiggedScale.Core.Tests
             Tap(HudAct.Bell);
             Inspect("첫 종");
             rc.Tick(1);
-            for(int j=0;j<120;j++) rc.Tick(.01f);
+            for(int j=0;j<80;j++) rc.Tick(.01f);
             Inspect("경고");
-            Tap(HudAct.Muffle,2);
-            for(int j=0;j<60;j++) rc.Tick(.01f);
-            Inspect("기침");
-            Tap(HudAct.Muffle,1);
-            Inspect("덮개");
+            Tap(HudAct.Distract);
+            for(int j=0;j<32;j++) rc.Tick(.01f);
+            Inspect("시선");
+            Tap(HudAct.Protect);
+            Inspect("뒤집기");
+            for (int j=0;j<78;j++) rc.Tick(.01f);
+            Inspect("멈춤");
             int value=rc.Table.Value, risk=rc.Table.Now;
             Tap(HudAct.StopScale);
             rc.Tick(1.5f);
@@ -200,14 +239,19 @@ namespace RiggedScale.Core.Tests
             Assert.IsEmpty(bad,string.Join("\n",bad));
         }
 
-        [TestCase(CounterTake.Guard,InspectionStamp.Pass,25)]
-        [TestCase(CounterTake.Watch,InspectionStamp.Watch,65)]
-        [TestCase(CounterTake.Excuse,InspectionStamp.Pass,50)]
-        [TestCase(CounterTake.Expose,InspectionStamp.Expose,90)]
-        public void EveryRecordingUsesOnlyVisibleHitTargets(CounterTake take,InspectionStamp stamp,int risk)
+        [TestCase(CounterTake.Guard,InspectionStamp.Pass,10,TrickKind.Ice)]
+        [TestCase(CounterTake.Guard,InspectionStamp.Pass,20,TrickKind.Gem)]
+        [TestCase(CounterTake.Guard,InspectionStamp.Pass,15,TrickKind.Lead)]
+        [TestCase(CounterTake.Guard,InspectionStamp.Pass,17,TrickKind.Hollow)]
+        [TestCase(CounterTake.Guard,InspectionStamp.Pass,15,TrickKind.Magnet)]
+        [TestCase(CounterTake.Guard,InspectionStamp.Pass,20,TrickKind.Cloth)]
+        [TestCase(CounterTake.Watch,InspectionStamp.Watch,60,TrickKind.Gem)]
+        [TestCase(CounterTake.Excuse,InspectionStamp.Pass,50,TrickKind.Gem)]
+        [TestCase(CounterTake.Expose,InspectionStamp.Expose,90,TrickKind.Gem)]
+        public void EveryRecordingUsesOnlyVisibleHitTargets(CounterTake take,InspectionStamp stamp,int risk,TrickKind kind)
         {
             var rc=Prepare();
-            var film=new CounterFilm(take);
+            var film=new CounterFilm(take,kind);
             var hud=new Hud();
             var v=new HudView {rc=rc,meta=new MetaProgress(),drag=new DragSession(rc),
                 w=1440,h=810,clock=2f,atDoor=true,landed=1f};

@@ -157,17 +157,17 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Throw_Rat_WalksOnTheBossPan()
+        public void Throw_CoinRoll_StaysWhereItLands()
         {
             Lab lab = Balanced();
-            ItemInstance rat = lab.Add(PrototypeContent.Rat);
-            lab.mods.throwUid = rat.uid;
-            lab.mods.throwCol = 0;                          // 보스 접시 A3에 떨어져 바깥(C열 쪽)으로 걷는다
+            ItemInstance roll = lab.Add(PrototypeContent.CoinRoll);
+            lab.mods.throwUid = roll.uid;
+            lab.mods.throwCol = 0;                          // 보스 접시 A3 착지
             lab.mods.throwRow = 2;
             lab.mods.throwT = 0.5f;
             lab.mods.throwSpeed = 1.5f;
             lab.model.Build(lab.round, lab.layout.placed, lab.bag, lab.rules, null, lab.mods);
-            int p = ThrownPoint(lab.model, rat.uid);
+            int p = ThrownPoint(lab.model, roll.uid);
             ItemFrame f;
             lab.model.Evaluate(0.4f, 0f);
             lab.model.GetFrame(p, out f);
@@ -177,8 +177,8 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(-ScaleGeometry.ArmOfColumn(0), f.localPos.x, 1e-5f, "A열에 떨어졌다");
             lab.model.Evaluate(2.99f, 0f);
             lab.model.GetFrame(p, out f);
-            Assert.Less(f.localPos.x, -ScaleGeometry.ArmOfColumn(0) - 0.01f, "바깥으로 걸어갔다 (x가 더 음수)");
-            Assert.Greater(lab.model.LivingMovesHeard, 0);
+            Assert.AreEqual(-ScaleGeometry.ArmOfColumn(0), f.localPos.x, 1e-5f, "놓인 칸에서 움직이지 않는다");
+            Assert.Zero(lab.model.CountAudibleFakes(300),"보스 접시 위의 물건");
         }
 
         [Test]
@@ -248,18 +248,18 @@ namespace RiggedScale.Core.Tests
             Lab lab = Balanced();
             ItemInstance cloth = lab.Place(lab.Add(PrototypeContent.Cloth), "A1");      // A1~B2
             ItemInstance ice = lab.Place(lab.Add(PrototypeContent.Ice), "A3");
-            ItemInstance snail = lab.Place(lab.Add(Stage2Items.Snail), "B3");           // 얼음 옆, 천의 둘레
+            ItemInstance leaf = lab.Place(lab.Add(Stage2Items.GiltLeaf), "B3");           // 얼음 옆, 천의 둘레
             lab.model.Build(lab.round, lab.layout.placed, lab.bag, lab.rules, null, lab.mods);
             float plain = lab.model.Evaluate(3f, 0f).MassTotal;
             Assert.Greater(lab.model.CoverBurnTimeOf(cloth.uid), 100f, "불이 없으면 천은 타지 않는다");
 
-            lab.mods.burnUid = snail.uid;
+            lab.mods.burnUid = leaf.uid;
             lab.mods.burnSec = 2f;
             lab.mods.burnCoverSec = 1.5f;
             lab.model.Build(lab.round, lab.layout.placed, lab.bag, lab.rules, null, lab.mods);
             float burned = lab.model.Evaluate(3f, 0f).MassTotal;
             float iceLoss = ice.data.massKg * (1f - ice.data.massMultiplier.Evaluate(3f));
-            Assert.AreEqual(plain - snail.data.massKg - iceLoss, burned, 1e-4f, "달팽이가 다 타고, 얼음은 두 배로 녹는다");
+            Assert.AreEqual(plain - leaf.data.massKg - iceLoss, burned, 1e-4f, "금박이 다 타고, 얼음은 두 배로 녹는다");
             Assert.AreEqual(1.5f, lab.model.CoverBurnTimeOf(cloth.uid), 1e-5f);
         }
 
@@ -287,8 +287,8 @@ namespace RiggedScale.Core.Tests
             Lab lab = Balanced();
             ItemInstance powder = lab.Place(lab.Add(Stage2Items.Gunpowder), "A3");
             powder.timer = 2.0f;
-            ItemInstance snail = lab.Place(lab.Add(Stage2Items.Snail), "B3");
-            lab.mods.burnUid = snail.uid;
+            ItemInstance leaf = lab.Place(lab.Add(Stage2Items.GiltLeaf), "B3");
+            lab.mods.burnUid = leaf.uid;
             lab.mods.burnSec = 2f;
             lab.mods.burnCoverSec = 1.5f;
             lab.model.Build(lab.round, lab.layout.placed, lab.bag, lab.rules, null, lab.mods);
@@ -425,7 +425,7 @@ namespace RiggedScale.Core.Tests
             rc.bag.items.Clear();
             // 던지기의 의심만 보려고 다른 증가분을 끈다
             S2.Lenient(rc.acts[act]);
-            rc.acts[act].livingMoveAdd = 0;
+            rc.acts[act].forgeryTapAdd = 0;
             rc.DebugJumpToAct(act);
             S2.ToPlacement(rc);
             S2.PlaceEmptyBars(rc);
@@ -463,16 +463,16 @@ namespace RiggedScale.Core.Tests
             string reason;
             ItemInstance bar = S2.GiveBar(rc);
             S2.Place(rc, bar, "B1");
-            ItemInstance snail = S2.Give(rc, Stage2Items.Snail);
+            ItemInstance leaf = S2.Give(rc, Stage2Items.GiltLeaf);
             ItemInstance c4 = S2.Give(rc, Stage2Items.C4);
             Assert.IsFalse(rc.CanPlanBurn(bar.uid, out reason), "금괴");
-            Assert.IsFalse(rc.CanPlanBurn(snail.uid, out reason), "저울에 올린 것만");
-            S2.Place(rc, snail, "A3");
+            Assert.IsFalse(rc.CanPlanBurn(leaf.uid, out reason), "저울에 올린 것만");
+            S2.Place(rc, leaf, "A3");
             S2.Place(rc, c4, "C3");
             Assert.IsFalse(rc.CanPlanBurn(c4.uid, out reason), "C4");
-            Assert.IsTrue(rc.TryPlanBurn(snail.uid, out reason), reason);
-            Assert.AreEqual(snail.uid, rc.Mods.burnUid);
-            Assert.IsTrue(rc.RemoveFromPan(snail.uid));
+            Assert.IsTrue(rc.TryPlanBurn(leaf.uid, out reason), reason);
+            Assert.AreEqual(leaf.uid, rc.Mods.burnUid);
+            Assert.IsTrue(rc.RemoveFromPan(leaf.uid));
             Assert.IsFalse(rc.BurnPlanned, "내리면 불도 꺼진다");
         }
 
@@ -500,17 +500,17 @@ namespace RiggedScale.Core.Tests
         {
             RunController rc = NewRun(JobKind.Arsonist);
             S2.PlaceEmptyBars(rc);                          // 무게가 모자라 붕괴한다
-            ItemInstance snail = S2.Give(rc, Stage2Items.Snail);
-            S2.Place(rc, snail, "A3");
+            ItemInstance leaf = S2.Give(rc, Stage2Items.GiltLeaf);
+            S2.Place(rc, leaf, "A3");
             string reason;
-            Assert.IsTrue(rc.TryPlanBurn(snail.uid, out reason), reason);
+            Assert.IsTrue(rc.TryPlanBurn(leaf.uid, out reason), reason);
             rc.DebugSetSuspicion(30);
             DealResult r = S2.RingAndResolve(rc);
             Assert.AreEqual(DealOutcome.Collapse, r.outcome);
             Assert.IsTrue(r.burned);
             Assert.IsFalse(r.suspicionReset);
             Assert.GreaterOrEqual(rc.Suspicion, 30);
-            Assert.IsNull(rc.bag.Find(snail.uid));
+            Assert.IsNull(rc.bag.Find(leaf.uid));
         }
     }
 }

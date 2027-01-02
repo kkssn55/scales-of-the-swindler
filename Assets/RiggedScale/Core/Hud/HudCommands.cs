@@ -52,7 +52,6 @@ namespace RiggedScale.Core
                     if (v.drag != null && v.drag.Carried && v.drag.Def != null)
                     {
                         if (v.drag.Def.CanRotate) v.drag.Rotate();
-                        else if (v.drag.Def.HasDirection) v.drag.FlipWalkDir();
                     }
                     return true;
                 case HudAct.ReturnItem: if (v.drag != null) v.drag.DropOnBag(); return true;
@@ -62,14 +61,14 @@ namespace RiggedScale.Core
                     return true;
                 case HudAct.Testimony:
                 case HudAct.TrickCard:
-                case HudAct.Muffle:
+                case HudAct.Protect:
                 case HudAct.StopScale:
                 case HudAct.EditOffer:
                     if (!hit.on || rc.Table == null || v.paused || v.unfocused || v.atDoor || v.voicePanel ||
                         (v.drag != null && v.drag.Active)) return true;
                     if (hit.act == HudAct.Testimony) rc.Table.Say(hit.a);
-                    else if (hit.act == HudAct.TrickCard) rc.Table.Play((Animal)hit.a);
-                    else if (hit.act == HudAct.Muffle) rc.Table.Respond((Mask)hit.a);
+                    else if (hit.act == HudAct.TrickCard) rc.Table.Play((TrickKind)hit.a);
+                    else if (hit.act == HudAct.Protect) rc.Table.Protect();
                     else if (hit.act == HudAct.StopScale) rc.Table.Stop();
                     else if (rc.State == DealState.Placement)
                     {

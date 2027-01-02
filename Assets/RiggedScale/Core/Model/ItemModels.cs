@@ -31,8 +31,8 @@ namespace RiggedScale.Core
             { PrototypeContent.Lead, Lead }, { Stage2Items.LeadShot, LeadShot }, { Stage2Items.HollowWeight, HollowWeight },
             { Stage2Items.Ghost, GhostWeight }, { Stage2Items.UnderWeight, UnderWeight }, { BossWeight, RealWeight },
             { Stage2Items.IronPlate, IronPlate }, { Stage2Items.HotIron, HotIron },
-            // 생물 (ItemModels.Creatures.cs)
-            { PrototypeContent.Rat, Rat }, { Stage2Items.Crab, Crab }, { Stage2Items.Snail, Snail }, { Stage2Items.Toad, Toad }, { Stage2Items.Snake, Snake },
+            // 위조품 (ItemModels.Forgery.cs)
+            { PrototypeContent.CoinRoll, CoinRoll }, { Stage2Items.TinPlate, TinPlate }, { Stage2Items.GiltLeaf, GiltLeaf }, { Stage2Items.StampDie, StampDie }, { Stage2Items.FalseBase, FalseBase },
             // 자석과 장치 (ItemModels.Devices.cs)
             { PrototypeContent.Magnet, Magnet }, { Stage2Items.Electromagnet, Electromagnet }, { Stage2Items.RepelMagnet, RepelMagnet },
             { Stage2Items.MilitaryMagnet, MilitaryMagnet }, { Stage2Items.Drill, Drill }, { Stage2Items.C4, C4 },

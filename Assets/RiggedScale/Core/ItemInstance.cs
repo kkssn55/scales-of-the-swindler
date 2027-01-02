@@ -214,6 +214,6 @@ namespace RiggedScale.Core
         public bool onBossPan;
         public Cell3 cell;                      // x: 열 0~2 (A~C), y: 행 0~2, z: 층 0~1 (밑걸이 추는 -1). 천은 2×2의 왼쪽 아래 칸
         public bool rotated;                    // 금괴 가로 배치
-        public sbyte walkDir;                   // 쥐: +1 바깥, -1 안쪽
+        public sbyte walkDir;                   // 구형 장부 호환용
     }
 }

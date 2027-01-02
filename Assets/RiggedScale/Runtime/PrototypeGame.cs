@@ -436,7 +436,7 @@ namespace RiggedScale
                 view.editOffer=false;
                 view.ResetPanView();
             }
-            SyncAnimalSound();
+            SyncMaterialSound();
             FramePressure(dt);
             RecordRunIfOver();
             if (fresh && !demo && !view.routeSeen && !rc.InFall && rc.FinalFate != Fate.None && !view.mouseDown)

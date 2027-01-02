@@ -2,7 +2,7 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import * as pledge from './src/boss-pledge.mjs';
 import {questions,retorts} from './src/boss-questions.mjs';
 const output = new URL('../../Assets/RiggedScale/Core/BossAI/BossQuestions.cs', import.meta.url);
-const tags=['ice','magnet','living','hollow','conceal','collapse','rewind','none'];
+const tags=['ice','magnet','forgery','hollow','conceal','collapse','rewind','none'];
 const lines = questions.map(row=>'            new[] {\n' +
   tags.map(tag=>'                '+JSON.stringify(row[tag])+',').join('\n')+'\n            },').join('\n');
 const words = ['particles','promiseStarts','promiseEnds','denialStarts','denialWords','denialEnds','everDenials'];
