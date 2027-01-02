@@ -87,6 +87,66 @@ namespace RiggedScale.Tests
             }
         }
 
+        [UnityTest] public IEnumerator CounterFallbackAndManualStop() => PlayerDeal(false);
+        [UnityTest] public IEnumerator CounterFallbackAndManualStopPhysX() => PlayerDeal(true);
+
+        // Exercise the full campaign in addition to the legacy fixtures below.
+        // Only the transport clock is simulated. Both solvers run the real deal.
+        IEnumerator PlayerDeal(bool physx)
+        {
+            var game = FindOrCreate();
+            game.IgnoreFocus = true;
+            game.HoldTime = true;
+            yield return null;
+            yield return null;
+            game.PlayerTable = true;
+            game.UsePhysX = physx;
+            game.NewRun();
+            var r = game.Run;
+            var t = r.Table;
+            Assert.NotNull(t);
+            t.EnableTyping(true);
+            r.Tick(2.1f);
+            int ticket = t.Send(12), gold = t.Value;
+            Assert.Greater(ticket,0);
+            r.Tick(4);
+            Assert.True(t.TimedOut(14.5));
+            Assert.False(t.Answer(ticket,new ClaimFacts(true,Provenance.Inherited,2),14.6));
+            Assert.AreEqual(3,t.OptionCount);
+            Assert.AreEqual(30,t.Now);
+            Assert.AreEqual(gold,t.Value);
+            Assert.True(t.Say(0));
+            Assert.AreEqual(5,t.Now);
+            Assert.True(t.Play(Animal.Frog));
+            yield return null;
+            yield return null;
+            Assert.IsTrue(Child(game,"pond frog").gameObject.activeInHierarchy);
+            Assert.True(r.RingBell(out var reason),reason);
+            r.Tick(1.1f);
+            for (int i=0;i<117;i++) r.Tick(.01f);
+            Assert.True(t.Noise.Warned);
+            Assert.Greater(t.Noise.Added,0);
+            Assert.True(t.Respond(Mask.Cough));
+            for (int i=0;i<51;i++) r.Tick(.01f);
+            Assert.True(t.Respond(Mask.Lid));
+            for (int i=0;i<26;i++) r.Tick(.01f);
+            yield return null;
+            Assert.IsTrue(Child(game,"smuggler lid").gameObject.activeInHierarchy);
+            Assert.True(t.CanStop);
+            int value=t.Value;
+            Assert.Greater(value,t.Goal);
+            Assert.True(t.Stop());
+            yield return null;
+            Assert.AreEqual(DealOutcome.Success,r.Result.outcome);
+            Assert.AreEqual(value,r.Result.payoutG);
+            Assert.AreEqual(970,r.DebtG);
+            Assert.AreEqual(1,t.Left);
+            Assert.False(r.Result.busted);
+            Assert.True(r.ConfirmResult());
+            Assert.AreEqual(DealState.Maintenance,r.State);
+            yield return null;
+        }
+
         IEnumerator PlayR1(bool physx)
         {
             PrototypeGame game = FindOrCreate();

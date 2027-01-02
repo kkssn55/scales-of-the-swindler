@@ -211,6 +211,53 @@ namespace RiggedScale.Core.Tests
             Assert.False(again.Table.Switched);
         }
 
+        [Test]
+        public void DisconnectWhileReadingKeepsTheInputSurfaceAndCannotDoubleSpend()
+        {
+            var r=Start();
+            r.Tick(2);
+            var t=r.Table;
+            int id=t.Send(0), changes=0;
+            t.CheckpointChanged+=()=>changes++;
+            t.SwitchToChoices();
+            t.SwitchToChoices();
+            Assert.AreEqual(1,changes);
+            Assert.AreEqual(3,t.OptionCount);
+            Assert.False(t.Sending || t.Held);
+            Assert.False(t.Answer(id,Honest,.5));
+            Assert.AreEqual(1,t.Left);
+        }
+
+#if RIGGEDSCALE_COMON
+        [TestCase(1,0)]
+        [TestCase(1,1)]
+        [TestCase(3,2)]
+        public void AnUnavailableOptionalBargainNeverReopensThePaidVerdict(int deal,int choice)
+        {
+            var r=Start();
+            for (int n=1;n<deal;n++) { S2.ForfeitDeal(r); BossAIStateTests.Next(r); }
+            S2.ToPlacement(r);
+            Assert.True(r.Forfeit());
+            int risk=r.Table.Now,gold=r.Table.Value,cash=r.bag.cashG;
+            var t=new BossTalk();
+            Assert.True(t.Begin(r));
+            Assert.AreEqual(0,t.LocalCount(r));
+            Assert.True(t.Send(r,0,"다음 거래는 얼마요?",out _));
+            t.Fail();
+            Assert.AreEqual(deal<=2 ? 2 : 3,t.LocalCount(r));
+            Assert.False(t.ChooseLocal(r,3));
+            Assert.True(t.ChooseLocal(r,choice));
+            Assert.False(t.ChooseLocal(r,0));
+            Assert.AreEqual(choice,t.LocalChoice);
+            Assert.AreEqual(risk,r.Table.Now);
+            Assert.AreEqual(gold,r.Table.Value);
+            Assert.AreEqual(cash,r.bag.cashG);
+            Assert.AreEqual(choice==2?BossActionKind.ExtendCountdown:BossActionKind.None,r.NextTerms.Action.Kind);
+            t.Close();
+            Assert.AreEqual(0,t.LocalCount(r));
+        }
+#endif
+
 #if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
         [Test]
         public void ContestWireAcceptsSentencesButNeverExecutableActionsContactsOrForgedReceipts()

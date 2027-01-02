@@ -305,6 +305,11 @@ namespace RiggedScale
         {
 #if !RIGGEDSCALE_COMON_REHEARSAL
             if (storyOpen) { StoryModal(e); return; }
+            if (rc.Table != null && talk.Phase == TalkPhase.Unavailable)
+            {
+                LocalTalkModal(e);
+                return;
+            }
 #endif
             TalkModal(e);
         }

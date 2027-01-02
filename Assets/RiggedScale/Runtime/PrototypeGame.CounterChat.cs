@@ -144,6 +144,11 @@ namespace RiggedScale
             var t=rc.Table;
             if (!storyOpen)
             {
+                if (t?.Typed==true && (!view.bossAvailable || !talkUndecided && !view.voice.Online))
+                {
+                    t.SwitchToChoices();
+                    return false;
+                }
                 // Let a fleeing animal clear the rim before cutting to the boss.
                 // The counter itself is already stopped at the exact crossing tick.
                 if (t==null || !t.Typed || !t.Asking || t.Noise.Escaped && t.Card.Kind!=Animal.None && escapeAge<.5f)
@@ -161,6 +166,9 @@ namespace RiggedScale
             {
                 LogStory("audio-playing");
                 notedPlayhead=true;
+#if UNITY_STANDALONE
+                if (!repeatedReply) WriteReview();
+#endif
             }
             if (bossPost==null)
             {
@@ -196,11 +204,15 @@ namespace RiggedScale
                 storyScore=storyLast?t.Plea:t.Claim;
                 talkAnswered=VoiceNow;
                 LogStory("answer");
-                PlayFx(storyScore.Persuaded ? FxSound.Coin : FxSound.Knock);
+                bool believed=storyLast ? storyScore.LastChance : storyScore.Persuaded;
+                PlayFx(believed ? FxSound.Coin : FxSound.Knock);
                 string echo=BossSpeech.Body(rc.ActIndex+1,answer.Spoken);
                 if (echo!=null && ReactionCache.Hex(cue,32) && TalkAudible && Reaction.OnTime(VoiceNow-talkStart))
                 {
                     talkAudio=true;
+#if UNITY_STANDALONE
+                    if (recordReplies) reviewTicket=cue;
+#endif
                     bossPost=BeginBossPost(echo,cue);
                 }
             }

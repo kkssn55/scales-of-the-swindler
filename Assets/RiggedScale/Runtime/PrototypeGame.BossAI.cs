@@ -294,6 +294,13 @@ namespace RiggedScale
                 // Reuse the judgement we already authored. A recording that the
                 // player heard before the modal must not play twice. If only TTS
                 // failed, the validated new caption and its contract stay intact.
+                if (rc.Table != null)
+                {
+                    // No repeated judgement, no automatic change to the price.
+                    talkQuote = null;
+                    BossLog("contract-choices");
+                    return;
+                }
                 fallbackJudge = director.VerdictFor(rc);
                 if (fallbackJudge != null)
                 {

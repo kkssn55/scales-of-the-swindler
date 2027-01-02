@@ -7,6 +7,56 @@ namespace RiggedScale
 {
     public sealed partial class PrototypeGame
     {
+        // The optional post-verdict bargain uses the same local escape hatch.
+        // Asking to see either receipt never modifies a completed transaction.
+        void LocalTalkModal(Event e)
+        {
+            var t=rc.Table;
+            int count=talk.LocalCount(rc), pick=-1;
+            if (e.type==EventType.KeyDown)
+            {
+                if (e.keyCode==KeyCode.Escape || (count==0 && (e.keyCode==KeyCode.Return || e.keyCode==KeyCode.KeypadEnter)))
+                {
+                    FinishTalk();
+                    e.Use();
+                    return;
+                }
+                if (e.keyCode>=KeyCode.Alpha1 && e.keyCode<=KeyCode.Alpha3)
+                {
+                    pick=(int)e.keyCode-(int)KeyCode.Alpha1;
+                    e.Use();
+                }
+            }
+            Flood(Slip(6,7,SlipW,SlipH),new Color(0,0,0,.42f));
+            Inset(Slip(0,0,SlipW,SlipH),BrassInk,NightInk);
+            PrintTalk(Slip(24,15,486,38),rc.boss.displayName+"    /    담판",21,BrassInk);
+            Flood(Slip(24,64,486,54),DeskInk);
+            PrintTalk(Slip(36,68,462,46),"목표 "+Hud.Money(t.Goal)+"     저울 "+Hud.Money(t.Value)+"     의심 "+t.Now+" / "+t.Line,19,PaperInk);
+            if (count>0)
+            {
+                PrintTalk(Slip(24,126,486,48),"이번 거래는 선택지로. 판정은 그대로다.",20,BrassInk);
+                PrintTalk(Slip(24,170,486,42),"의심 +0    ·    끝난 거래에 값을 더 매기진 않지.",17,QuietInk);
+                if (TalkButton(61,Slip(24,228,486,65),"1    방금 그 값, 어떻게 나온 겁니까?",false,18)) pick=0;
+                if (TalkButton(62,Slip(24,309,486,65),"2    다음엔 금괴 몇 개를 가져오면 되죠?",false,18)) pick=1;
+                if (count==3 && TalkButton(63,Slip(24,390,486,65),"3    다음 저울 0.3초 더    ·    보상 5% 삭감",false,18)) pick=2;
+                if (pick>=0 && pick<count)
+                {
+                    int saved=pick;
+                    Defer(()=>talk.ChooseLocal(rc,saved));
+                }
+                return;
+            }
+            bool past=talk.LocalChoice==0;
+            string title=past ? "방금 찍힌 도장이다." :
+                talk.LocalChoice==2 ? "좋다. 다음엔 3.3초. 값은 5% 뺀다." : "장부에 적힌 대로 가져와.";
+            string main=past ? "지급 "+Hud.Money(rc.Result.payoutG)+"    ·    남은 빚 "+Hud.Money(rc.DebtG) :
+                "금괴 "+rc.NextRound.requiredBars+"개    ·    다음 판돈 "+Hud.Money(rc.NextPromisedGold);
+            PrintTalk(Slip(24,136,486,62),title,24,PaperInk,TextAnchor.MiddleLeft,true,true);
+            PrintTalk(Slip(24,220,486,51),main,21,BrassInk);
+            PrintTalk(Slip(24,280,486,48),past ? t.Claim.Breakdown : "의심 +0    ·    이번 도장은 그대로다.",18,QuietInk);
+            if (TalkButton(64,Slip(24,439,486,52),"거래대로 돌아가기",true)) FinishTalk();
+        }
+
         void StoryModal(Event e)
         {
             var t=storyOwner;

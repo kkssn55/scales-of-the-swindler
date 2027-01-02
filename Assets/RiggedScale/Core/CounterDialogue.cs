@@ -63,10 +63,18 @@ namespace RiggedScale.Core
         public bool Abandon(int ticket)
         {
             if (!Typed || !HasQuestion || ticket!=pending) return false;
+            SwitchToChoices();
+            return true;
+        }
+
+        // A player may disable online play from the pause menu after the deal
+        // has started. Never leave a typed-only action with no input surface.
+        public void SwitchToChoices()
+        {
+            if (!Typed || Final) return;
             pending=0;
             Switched=true;
             CheckpointChanged?.Invoke();
-            return true;
         }
 
         public bool TimedOut(double now) => Sending && (now>=until || double.IsNaN(now)) && Abandon(pending);

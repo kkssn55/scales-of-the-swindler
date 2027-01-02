@@ -198,7 +198,11 @@ namespace RiggedScale
                     if (view.bossAvailable)
                     {
                         talkUndecided = false;
-                        if (!view.voice.Online) StopBoss();
+                        if (!view.voice.Online)
+                        {
+                            StopBoss();
+                            rc?.Table?.SwitchToChoices();
+                        }
                     }
 #endif
                     break;
