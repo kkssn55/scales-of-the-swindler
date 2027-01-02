@@ -216,7 +216,13 @@ namespace RiggedScale.Core
                 g.Straight();
                 g.Alpha(was);
             }
-            if (t > rc.rules.dealIntroSkipAfterSec) Button(w - Edge - 150f, h - 54f, 150f, 38f, "건너뛰기", Look.Quiet, HudAct.Skip, key: "Space", size: 16f);
+            if (t > rc.rules.dealIntroSkipAfterSec)
+            {
+                // A tap on the last intro frame can arrive after the offer opens.
+                // Leave this spot clear of the answer row and the placement controls.
+                float skipY = rc.Table != null ? 210f : h - 54f;
+                Button(w - Edge - 150f, skipY, 150f, 38f, "건너뛰기", Look.Quiet, HudAct.Skip, key: "Space", size: 16f);
+            }
         }
 
         // ───── 배치 ─────

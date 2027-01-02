@@ -17,6 +17,41 @@ namespace RiggedScale.Core.Tests
             return rc;
         }
 
+        [TestCase(1024,576)]
+        [TestCase(800,600)]
+        [TestCase(844,390)]
+        [TestCase(390,844)]
+        [TestCase(320,180)]
+        public void LateIntroSkipCannotPickAnAnswerOrOpenChat(int width,int height)
+        {
+            foreach (bool typing in new[]{false,true})
+            {
+                var rc=Prepare();
+                var t=rc.Table;
+                t.EnableTyping(typing);
+                var hud=new Hud();
+                float scale=HudLayout.Scale(width,height);
+                var v=new HudView {rc=rc,meta=new MetaProgress(),drag=new DragSession(rc),
+                    w=width/scale,h=height/scale,clock=2f,touch=width<900,landed=1f};
+                rc.Tick(rc.DealIntroSec-.01f);
+                hud.Build(v,.04f);
+                var skip=hud.g.hits.Single(b=>b.on && b.act==HudAct.Skip);
+                float x=skip.x+skip.w/2, y=skip.y+skip.h/2;
+                Assert.True(hud.g.At(x,y).Same(skip));
+                rc.Tick(.02f); // The intro ends before the tap reaches Unity.
+                Assert.AreEqual(DealState.Placement,rc.State);
+                hud.Build(v,.04f);
+                Assert.True(hud.g.hits.Any(b=>b.on && b.act==(typing ? HudAct.WriteStory : HudAct.Testimony)));
+                foreach (var b in hud.g.hits.Where(b=>b.on && b.act!=HudAct.Block))
+                    Assert.True(b.y+b.h+8f<=skip.y || skip.y+skip.h+8f<=b.y ||
+                        b.x+b.w+8f<=skip.x || skip.x+skip.w+8f<=b.x,"Late skip overlaps "+b.act);
+                hud.Press(x,y);
+                HudCommands.Run(v,hud.Release(x,y));
+                Assert.AreEqual(-1,t.Choice);
+                Assert.AreEqual(30,t.Now);
+            }
+        }
+
         [TestCase(PrototypeContent.CoinRoll,141,600)]
         [TestCase(Stage2Items.StampDie,141,700)]
         public void ATimeoutNeverRemovesLooseStockBeforeThePlayerResumes(string id,int step,int grams)
