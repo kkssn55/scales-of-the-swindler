@@ -71,7 +71,7 @@ namespace RiggedScale.Core
                 this = default;
                 Trace = trace;
                 var boss = run.boss;
-                Voids = trace >= boss.traceVoidAt;
+                Voids = run.Table == null && trace >= boss.traceVoidAt;
                 if (Voids) return;
 
                 var layout = run.layout;
@@ -125,7 +125,7 @@ namespace RiggedScale.Core
             if (!plan.Cloth && plan.Depth > 0) haste += 6;
             // A repeat customer remembers both covered goods and conspicuous stacks.
             uint tell = unchecked((runSeed ^ (uint)DealNumber * 0x9E3779B9u) * 2654435761u);
-            int reach = (DealNumber == 1 ? 153 : 128 - ActIndex * 5 + (int)((tell >> 16) % 25)) - haste;
+            int reach = (DealNumber == 1 ? 153 : 128 - ActIndex * 5 + (Table == null ? (int)((tell >> 16) % 25) : 12)) - haste;
             // A sightless inspector listens in the gap before the tram, or
             // waits for its tail. The captain hits with the strongest tilt.
             if (Threat == Raid.Listen && Mods.env == EnvKind.Basement)

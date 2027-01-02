@@ -260,7 +260,7 @@ namespace RiggedScale
         {
             if (dialogueSource == null) return;
 #if RIGGEDSCALE_COMON
-            if (talk.Visible) { MixDialogue(); return; }
+            if (AtBoss) { MixDialogue(); return; }
 #endif
             if (pause.IsPaused)
             {

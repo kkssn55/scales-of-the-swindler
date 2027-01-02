@@ -495,9 +495,12 @@ namespace RiggedScale.Core
                 }
                 rep.suspicionChange = Math.Min(rules.searchFailAdd, 100 - Suspicion);
             }
+            // Bag inspection can still confiscate goods. A random search
+            // never convicts a player or secretly adds to the next bill.
+            if (Table != null && rep.suspicionChange > 0) rep.suspicionChange = 0;
             Suspicion += rep.suspicionChange;
             rep.suspicionAfter = Suspicion;
-            rep.busted = Suspicion >= 100;
+            rep.busted = Table == null && Suspicion >= 100;
             LastSearch = rep;
             tidyLine = NoLine;
             tidyKnown = false;

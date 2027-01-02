@@ -42,7 +42,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add, adm
   if (!digest(data.device)) return reject(400);
   const sql = storage.sql;
   return storage.transactionSync(() => {
-    if (data.op === 'boss-reserve' || data.op === 'boss-audio') {
+    if (data.op === 'boss-reserve' || data.op === 'boss-audio' || data.op === 'boss-claim-reserve') {
       const status = admit();
       if (status !== 204) return reject(status);
     }
@@ -65,6 +65,48 @@ export function bossOperation(storage, env, data, now, day, month, get, add, adm
       return json(clip);
     }
 
+    const reserve = () => {
+      const reserveMicroUsd = reservation(env.BOSS_MODEL);
+      if (get('bd' + day) >= caps.daily || get('bm' + month) >= caps.monthly ||
+          get('cost' + month) + reserveMicroUsd > caps.budget) return false;
+      add('bd' + day, 1, day);
+      add('bm' + month, 1, month);
+      add('cost' + month, reserveMicroUsd, month);
+      return true;
+    };
+    const issue = (reply,deadline) => {
+      if (!reply.line_ko || !token(data.cue)) return;
+      write('clip:' + data.device + ':' + data.cue,
+        {actor:data.actor, text:reply.line_ko, emotion:reply.emotion, revision:data.revision, deadline,
+         ...(reply.line_en ? {speech:reply.line_en, scope:data.scope} : {})}, now + 3000);
+    };
+    // One offer per deal, one emergency plea across the whole run. Keep this
+    // apart from end-of-deal negotiations so neither can reset the other.
+    if (data.op === 'boss-claim-reserve' || data.op === 'boss-claim-answer') {
+      const {campaign,deal,phase,id}=data;
+      if (!digest(campaign) || !token(id) || !Number.isInteger(deal) || deal<1 || deal>20 ||
+          !['offer','last'].includes(phase)) return reject(400);
+      const record='run:claim:'+campaign;
+      const c=read(record) || {last:0,offer:0,spent:false};
+      if (data.op === 'boss-claim-reserve') {
+        if (deal<c.last || (phase==='last' ? c.spent : deal<=c.offer)) return reject(409);
+        if (!reserve()) return reject(429);
+        c.last=deal;
+        if (phase==='last') c.spent=true;
+        else c.offer=deal;
+        c.pending=id;
+        c.phase=phase;
+        c.until=Math.min(now,data.started ?? now)+2500;
+        write(record,c,now+86400000);
+        return json({});
+      }
+      if (c.pending!==id || c.last!==deal || c.phase!==phase || now>=c.until || !data.reply) return reject(409);
+      issue(data.reply,c.until);
+      delete c.pending; delete c.phase; delete c.until;
+      write(record,c,now+86400000);
+      return json({});
+    }
+
     const state = data.state;
     if (!token(data.id) || !state || !Number.isInteger(state.run_seed_bucket)) return reject(400);
     // A 0..63 seed bucket is a gameplay hint, not a campaign identity. Keep the
@@ -84,12 +126,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add, adm
       const pledge = data.talk && data.receipt !== 'none' ? checkPledge(h, state) : null;
       if (data.talk && data.receipt != null && data.receipt !== 'none' &&
           (!pledge || data.receipt !== pledge.tag + '-' + pledge.status)) return reject(409);
-      const reserveMicroUsd = reservation(env.BOSS_MODEL);
-      if (get('bd' + day) >= caps.daily || get('bm' + month) >= caps.monthly ||
-          get('cost' + month) + reserveMicroUsd > caps.budget) return reject(429);
-      add('bd' + day, 1, day);
-      add('bm' + month, 1, month);
-      add('cost' + month, reserveMicroUsd, month);
+      if (!reserve()) return reject(429);
       const receiving = state.act + (state.deals_left_act === 0 ? 1 : 0);
       if (receiving !== h.act) { h.act = receiving; h.raises = 0; h.watch = false; }
       delete h.pledge;
@@ -129,11 +166,7 @@ export function bossOperation(storage, env, data, now, day, month, get, add, adm
       h.pledge = {act:state.act, tag:data.pledge, count:state.tag_uses_act[data.pledge]};
     }
     write(key, h, now + 86400000);
-    if (reply.line_ko && token(data.cue)) {
-      write('clip:' + data.device + ':' + data.cue,
-        {actor:data.actor, text:reply.line_ko, emotion:reply.emotion, revision:data.revision, deadline,
-          ...(reply.line_en ? {speech:reply.line_en, scope:data.scope} : {})}, now + 3000);
-    }
+    issue(reply,deadline);
     return json(reply);
   });
 }

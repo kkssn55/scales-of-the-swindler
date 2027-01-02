@@ -51,7 +51,7 @@ namespace RiggedScale
 
         void SyncPreviewBeam()
         {
-            bool show = PreviewBeam.Visible(rc.State);
+            bool show = PreviewBeam.Visible(rc.State) && (rc.Table == null || view.editOffer || view.panZoom || drag.Active);
             if (previewBeam.gameObject.activeSelf != show) previewBeam.gameObject.SetActive(show);
             if (!show) return;
             PreviewResult p = rc.PreviewNow;

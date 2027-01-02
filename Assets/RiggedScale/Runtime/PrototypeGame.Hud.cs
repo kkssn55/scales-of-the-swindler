@@ -146,7 +146,8 @@ namespace RiggedScale
             hudScale = HudLayout.Scale(Screen.width, Screen.height);
             view.rc = rc;
 #if RIGGEDSCALE_COMON
-            view.canTalk = TalkAllowed && rc.ShopOpen && talk.Eligible(rc);
+            view.canTalk = TalkAllowed && rc.Table?.Switched!=true && (rc.ShopOpen || (rc.Table != null && rc.State == DealState.CollapseJudge)) &&
+                talk.Eligible(rc);
             view.promisedTag = TalkAllowed ? talk.Reminder(rc) : ItemTag.None;
 #endif
             view.meta = meta;
@@ -196,6 +197,7 @@ namespace RiggedScale
             }
             if (button == 1)
             {
+                if (rc.Table?.Held==true) return;
                 // 들고 있으면 취소하고, 접시 위 소품이면 가방으로 돌려보낸다
                 if (drag.Active) Defer(CancelDrag);
                 else if (rc.State == DealState.Placement && !pause.IsPaused) Defer(() => TakeBack(at));
@@ -318,6 +320,7 @@ namespace RiggedScale
             if (key == KeyCode.Escape || key == KeyCode.P) { Defer(TogglePause); return; }
             if (key == KeyCode.F1 && (Application.isEditor || Debug.isDebugBuild)) { view.debug = !view.debug; view.debugText = DebugText(); return; }
             if (pause.IsPaused) return;
+            if (rc.Table != null && !drag.Active && CounterKey(key)) return;
             switch (key)
             {
                 case KeyCode.R:
@@ -349,6 +352,45 @@ namespace RiggedScale
             }
         }
 
+        bool CounterKey(KeyCode key)
+        {
+            var table = rc.Table;
+            if (table.Held || table.HasQuestion && !view.editOffer && !view.panZoom)
+            {
+                if (key>=KeyCode.Alpha1 && key<=KeyCode.Alpha3)
+                {
+                    int choice=(int)(key-KeyCode.Alpha1);
+                    bool plea=table.Asking;
+                    if (choice<table.OptionCount) Defer(() => {
+                        if (rc.Table==table && table.Asking==plea)
+                            Act(new HudHit {act=HudAct.Testimony,a=choice,on=true});
+                    });
+                    return true;
+                }
+                if (table.Held) return key!=KeyCode.Return && key!=KeyCode.KeypadEnter && key!=KeyCode.Space;
+            }
+            bool placing = rc.State == DealState.Placement;
+            if (!placing && rc.State != DealState.Countdown) return false;
+            if (placing && (view.editOffer || view.panZoom)) return false;
+            HudAct act;
+            int arg;
+            if (key >= KeyCode.Alpha1 && key <= KeyCode.Alpha3)
+            {
+                bool say = placing && rc.Table.Choice == -1;
+                act = say ? HudAct.Testimony : HudAct.TrickCard;
+                arg = (int)(key - KeyCode.Alpha1) + (say ? 0 : 1);
+            }
+            else if (!placing && (key == KeyCode.C || key == KeyCode.F || key == KeyCode.B))
+            {
+                act = HudAct.Muffle;
+                arg = key == KeyCode.C ? (int)Mask.Lid : key == KeyCode.F ? (int)Mask.Cough : (int)Mask.Chime;
+                if (!rc.Table.Noise.Active && key == KeyCode.F) return false;
+            }
+            else return false;
+            Defer(() => Act(new HudHit { act = act, on = true, a = arg }));
+            return true;
+        }
+
         void Primary(bool enter)
         {
             HudAct act = HudCommands.Primary(view, enter);
@@ -362,16 +404,23 @@ namespace RiggedScale
         {
             if (VoiceControl(hit) || view.voicePanel) return;
 #if RIGGEDSCALE_COMON
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (hit.act == HudAct.WriteStory) { if (hit.on) BeginStory(); return; }
+#endif
             if (hit.act == HudAct.Parley)
             {
-                if (hit.on && rc.ShopOpen) BeginTalk();
+                if (hit.on && (rc.ShopOpen || (rc.Table != null && rc.State == DealState.CollapseJudge))) BeginTalk();
                 return;
             }
 #endif
             if ((hit.act == HudAct.Sleight || hit.act == HudAct.Distract) && (replaying || pause.IsPaused)) return;
             if (rc.InFall && !pause.IsPaused && hit.act != HudAct.SkipFall && hit.act != HudAct.Pause) return;
+            int choice = rc.Table?.Choice ?? -1;
+            Animal card = rc.Table?.Card.Kind ?? Animal.None;
+            Mask mask = rc.Table?.Noise.Response ?? Mask.None;
             if (HudCommands.Run(view, hit))
             {
+                CounterInputFx(hit.act, choice, card, mask);
                 director.Action(hit.act);
                 if (Clicks(hit.act)) PlayFx(FxSound.Remove);
                 return;

@@ -233,7 +233,7 @@ namespace RiggedScale.Core
                 if (phase == CountdownPhase.Inspection)
                 {
                     ResetInspection();
-                    string cue = run.ReadTrick ? "repeat" : run.Suspicion >= 60 ? "wary"
+                    string cue = run.ReadTrick ? "repeat" : (run.Table?.Now ?? run.Suspicion) >= 60 ? "wary"
                         : run.Threat == Raid.Lift ? "cloth" : "plain";
                     Say(who + "_inspect_" + cue);
                     return;

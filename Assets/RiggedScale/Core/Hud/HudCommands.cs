@@ -17,6 +17,8 @@ namespace RiggedScale.Core
         {
             RunController rc = v.rc;
             string why = null;
+            if (rc?.Table?.Held==true && !v.paused && hit.act!=HudAct.Pause && hit.act!=HudAct.Resume &&
+                hit.act!=HudAct.Testimony && hit.act!=HudAct.WriteStory && hit.act!=HudAct.ResumeDeal) return true;
             if (v.coinBook && hit.act != HudAct.CloseCoins && hit.act != HudAct.PickCoin) return true;
             switch (hit.act)
             {
@@ -55,6 +57,26 @@ namespace RiggedScale.Core
                     return true;
                 case HudAct.ReturnItem: if (v.drag != null) v.drag.DropOnBag(); return true;
                 case HudAct.PutBack: if (v.drag != null) v.drag.Cancel(); return true;
+                case HudAct.ResumeDeal:
+                    if (hit.on && !v.paused && !v.unfocused && !v.atDoor && !v.voicePanel) rc.Table?.ContinueDeal();
+                    return true;
+                case HudAct.Testimony:
+                case HudAct.TrickCard:
+                case HudAct.Muffle:
+                case HudAct.StopScale:
+                case HudAct.EditOffer:
+                    if (!hit.on || rc.Table == null || v.paused || v.unfocused || v.atDoor || v.voicePanel ||
+                        (v.drag != null && v.drag.Active)) return true;
+                    if (hit.act == HudAct.Testimony) rc.Table.Say(hit.a);
+                    else if (hit.act == HudAct.TrickCard) rc.Table.Play((Animal)hit.a);
+                    else if (hit.act == HudAct.Muffle) rc.Table.Respond((Mask)hit.a);
+                    else if (hit.act == HudAct.StopScale) rc.Table.Stop();
+                    else if (rc.State == DealState.Placement)
+                    {
+                        v.editOffer = !(v.editOffer || v.panZoom);
+                        v.ResetPanView();
+                    }
+                    return true;
                 case HudAct.Skip: rc.SkipIntro(); return true;
                 case HudAct.Bell: v.Refused(rc.RingBell(out why), why); return true;
                 case HudAct.Forfeit: rc.Forfeit(); return true;
@@ -139,6 +161,14 @@ namespace RiggedScale.Core
         {
             RunController rc = v.rc;
             if (v.atDoor) return HudAct.Enter;
+            var t=rc.Table;
+            if (t!=null)
+            {
+                if (t.Resuming) return enter ? HudAct.ResumeDeal : HudAct.None;
+                if (t.HasQuestion && !t.Sending && (t.Asking || !v.editOffer && !v.panZoom))
+                    return t.Typed ? HudAct.WriteStory : HudAct.None;
+                if (t.Held) return HudAct.None;
+            }
             if (rc.InFall) return HudAct.SkipFall;
             if (rc.Rush != null && rc.Rush.Settled)
                 return rc.StateTime < .5f ? HudAct.None : rc.Rush.Lost ? HudAct.Again : rc.Rush.Cleared ? HudAct.Door : HudAct.Bank;
@@ -147,8 +177,11 @@ namespace RiggedScale.Core
             switch (rc.State)
             {
                 case DealState.DealIntro: return HudAct.Skip;
-                case DealState.Placement: return HudAct.Bell;
+                case DealState.Placement:
+                    return rc.Table != null && (v.editOffer || v.panZoom) ? HudAct.EditOffer : HudAct.Bell;
+                case DealState.Countdown: return rc.Table != null && rc.Table.CanStop ? HudAct.StopScale : HudAct.None;
                 case DealState.CollapseJudge:
+                    if (rc.Table != null && rc.StateTime < VerdictGuardSec) return HudAct.None;
                     if (enter) return HudAct.Confirm;
                     if (rc.StateTime < VerdictGuardSec) return HudAct.None;
                     if (!rc.CanRewind) return HudAct.Confirm;

@@ -173,6 +173,19 @@ namespace RiggedScale.Core
         /// <summary>전차 소리에 묻히지 않은 이동 횟수. 지하실이 아니면 LivingMoves와 같다.</summary>
         public int LivingMovesHeard { get { return movesHeard; } }
 
+        Animal hook;
+        int hookStart, lidStep, emptyStep;
+        internal void Hook(Animal kind, int at)
+        {
+            hook = kind;
+            hookStart = at;
+        }
+        internal void CloseLid(int at) { lidStep = at; }
+        // The brass ballast remains. No moving force from a passenger that left.
+        internal void EmptyCase(int at) { emptyStep = at; }
+
+        // The case swings on its own hook. Both solvers, including a repair
+        // replay after a non-finite sample, see the same timeline.
         /// <summary>1단계 호출부: 손실 속도 배율만 준다.</summary>
         public void Build(RoundDef round, IList<PlacedItem> placed, Bag bag, RunRules rules,
             RampageRoll[] rolls, float meltRateMul)
@@ -185,6 +198,8 @@ namespace RiggedScale.Core
         public void Build(RoundDef round, IList<PlacedItem> placed, Bag bag, RunRules rules,
             RampageRoll[] rolls, RoundMods mods)
         {
+            Hook(mods.hook, 0);
+            lidStep = emptyStep = int.MaxValue;
             TouchPan = false;
             StrikeStep = -1;
             StrikeSpeed = 0;
@@ -724,6 +739,17 @@ namespace RiggedScale.Core
             float forceMul = mods.magnetForceMul > 0f ? mods.magnetForceMul : 1f;
 
             // 청진기: 1.0~2.0초 동안 플레이어 접시 B열을 0.10 kg으로 누른다
+            if (hook != Animal.None && step >= hookStart)
+            {
+                float px = ScaleGeometry.PanCenterX;
+                if (step < emptyStep) px += Trick.Sway(hook, step - hookStart, step >= lidStep);
+                const float kg = Trick.Kilograms;
+                float py = -ScaleGeometry.PanDrop - .044f;
+                sx += kg * px;
+                sy += kg * py;
+                iz += kg * (px * px + py * py);
+                mt += kg;
+            }
             if (mods.ProbeActive(step))
             {
                 float pm = mods.probeMassKg, px = ScaleGeometry.PanCenterX, py = ScaleGeometry.ComHeight(0);
@@ -1150,7 +1176,7 @@ namespace RiggedScale.Core
             float kg = 0f;
             for (int i = 0; i < count; ++i)
                 if (!boss[i] && !board[i] && !thrown[i]) kg += curMass[i];
-            return kg;
+            return kg + (hook != Animal.None && lastT >= hookStart * ScaleGeometry.Dt ? Trick.Kilograms : 0f);
         }
 
         public bool IsBossPoint(int point) { return boss[point]; }

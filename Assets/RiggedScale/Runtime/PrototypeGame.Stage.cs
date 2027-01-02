@@ -77,6 +77,9 @@ namespace RiggedScale
             MeshBank.Bake("weight", WeightMesh);
             MeshBank.Bake("coin", TreasureParts.Coin);
             MeshBank.Bake("gem", GemMesh);
+#if RIGGEDSCALE_COMON
+            BakeAnimals();
+#endif
             foreach (int kind in FirstPuffs) MeshBank.Bake(Puffs.Of((PuffKind)kind).mesh, Puffs.Of((PuffKind)kind).build);
             foreach (ItemDef def in catalog) MeshBank.BakeItem(def);
             foreach (string id in new[] { PropModels.SealMark, PropModels.HeatLamp, PropModels.Stethoscope, PropModels.BasementBulb, PropModels.Board, PropModels.CabinLamp, PropModels.HolyFire })
@@ -290,6 +293,7 @@ namespace RiggedScale
             panKickAt = -10f;
             restDeg = 0f;
             HideGold();
+            HideAnimal();
             ShowScale(true);
         }
 
@@ -342,6 +346,7 @@ namespace RiggedScale
             }
 
             SyncItems(countdown, judge);
+            SyncAnimal(judge, dt);
             if (collapsing && !collapseSpawned) SpawnCollapse();
             SyncTakenBars();
             DropDeadViews();
@@ -407,7 +412,7 @@ namespace RiggedScale
             float fov = HudLayout.FovDeg(Screen.width, Screen.height);
             cam.fieldOfView = close > 0f ? Mathf.Lerp(fov, CameraPlan.EditFov(Screen.width, Screen.height), close) : fov;
 #if RIGGEDSCALE_COMON
-            if (talk.Visible)
+            if (AtBoss)
             {
                 FrameTalk();
                 KickLens(pressure.ImpactAge, .31f);
@@ -862,8 +867,8 @@ namespace RiggedScale
                 body.t.y += 0.104f * (view.atDoor ? 1f : V3.Step(0f, .42f, deskEntrance));
             Pose(bossBody.transform, body);
 #if RIGGEDSCALE_COMON
-            if (talk.Visible)
-                Pose(bossHead.transform, DealerGaze.Parley(rc.boss.id, talk.Mood, (float)(VoiceNow - talkOpened),
+            if (AtBoss)
+                Pose(bossHead.transform, DealerGaze.Parley(rc.boss.id, ActiveMood, (float)(VoiceNow - talkOpened),
                     talkAnswered == 0 ? -1f : (float)(VoiceNow - talkAnswered), view.reduceMotion || look.CachesStills, TalkLevel));
             else
 #endif

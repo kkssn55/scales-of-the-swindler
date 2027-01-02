@@ -14,7 +14,7 @@ namespace RiggedScale.Core
         public float w = 1600f, h = 900f;               // 화면의 크기 (화면 단위)
         public float mouseX = -1f, mouseY = -1f;
         public bool mouseDown, touch;
-        public bool panZoom;
+        public bool panZoom, editOffer;
         bool preferWide;
 
         public void ResetPanView() { panZoom = preferWide = false; }
@@ -160,7 +160,10 @@ namespace RiggedScale.Core
                 TouchEcho();
                 return;
             }
-            switch (rc.State)
+            if (rc.Table != null && (rc.State == DealState.DealIntro || rc.State == DealState.Placement ||
+                rc.State == DealState.Countdown || rc.State == DealState.CollapseJudge))
+                OpenCounter(rc.Table);
+            else switch (rc.State)
             {
                 case DealState.DealIntro:
                 case DealState.Placement:
@@ -340,9 +343,9 @@ namespace RiggedScale.Core
 
         /// <summary>단추 하나. 켜져 있고 마우스가 위에 있으면 밝아지고, 누르고 있으면 내려앉는다.</summary>
         bool Button(float x, float y, float bw, float bh, string label, Look look, HudAct act, bool on = true, string why = "", int a = 0, int b = 0, string id = null, string key = null, float size = 0f,
-            string detail = null, Ink? detailColor = null)
+            string detail = null, Ink? detailColor = null, bool press = false)
         {
-            var hit = new HudHit { x = x, y = y, w = bw, h = bh, act = act, a = a, b = b, id = id, on = on, why = why };
+            var hit = new HudHit { x = x, y = y, w = bw, h = bh, act = act, a = a, b = b, id = id, on = on, why = why, press = press };
             bool over = hot.Same(hit) && on, down = held.Same(hit) && on;
             g.Hit(hit);
             float r = Math.Min(10f, bh * 0.28f), lift = down ? 1.5f : (over ? -1.5f : 0f);

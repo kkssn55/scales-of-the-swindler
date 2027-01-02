@@ -49,6 +49,9 @@ namespace RiggedScale
         /// <summary>켜면 시간이 멈춘다. 일시정지 메뉴는 뜨지 않는다. 스크린샷 모드와 테스트가 연출의 한순간을 붙잡으려고 쓴다.</summary>
         public bool HoldTime { get; set; }
 
+        /// <summary>Full player campaign. Scripted legacy reels and embedded simulations opt in separately.</summary>
+        public bool PlayerTable { get; set; }
+
         /// <summary>켜면 창 포커스를 잃어도 멈추지 않는다 (자동 테스트용).</summary>
         public bool IgnoreFocus { get; set; }
 
@@ -82,6 +85,7 @@ namespace RiggedScale
             if (FindFirstObjectByType<PrototypeGame>() != null) return;
             var game = new GameObject("RiggedScale Prototype").AddComponent<PrototypeGame>();
             game.fresh = !Application.isBatchMode && !CaptureDirector.Requested;
+            game.PlayerTable = game.fresh || CaptureDirector.InspectionFilm;
         }
 
         void Start()
@@ -173,6 +177,17 @@ namespace RiggedScale
         {
             if (resolvingDeal || rc.Rush != null) return;
             dealStart = rc.SaveDeal();
+            if (rc.Table == null || rc.DealNumber > 1) StoreEntry();
+        }
+
+        void RememberCounter()
+        {
+            dealStart = rc.RememberCounter(dealStart);
+            StoreEntry();
+        }
+
+        void StoreEntry()
+        {
             if (!fresh || unlockAllCycles || dealStart.Length == 0) return;
             string data = dealStart;
 #if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
@@ -259,6 +274,7 @@ namespace RiggedScale
                 rules = DemoContent.Rules().Quicken();
             }
 
+            rules.openInspection = PlayerTable && !demo && rush == null;
             string data = rush != null ? "" : retry ? dealStart : boot && fresh && !unlockAllCycles ? PlayerPrefs.GetString(Profile(DealKey), "") : "";
 #if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
             string savedCampaign = null;
@@ -267,7 +283,7 @@ namespace RiggedScale
             var loaded = RunController.ResumeDeal(data, catalog, acts, rules, usePhysX ? sim : null,
                 unlockAllCycles ? 3 : meta.HighestCycle, unlockAllCycles || meta.JobsUnlocked);
             // 첫 거래는 같은 시드로 재현한다. 그 뒤에는 이 거래의 기록을 읽을 수 있을 때만 교체한다.
-            if (retry && rc.DealNumber > 1 && (loaded == null || loaded.DealNumber != rc.DealNumber))
+            if (retry && (rc.DealNumber > 1 || rc.Table != null) && (loaded == null || loaded.DealNumber != rc.DealNumber))
             {
                 view.Say("거래 기록을 읽을 수 없어 정비를 유지합니다", true);
                 return;
@@ -305,7 +321,7 @@ namespace RiggedScale
             ResetFxSounds();
             view.atDoor = boot && (fresh || CaptureDirector.Film) && !unlockAllCycles;
             exposeNext = view.atDoor && !returning && !demo && loaded == null && rc.Rush == null &&
-                (CaptureDirector.ExposeFilm || (fresh && ContestPresentation));
+                CaptureDirector.ExposeFilm;
             if (view.atDoor && look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(2);
             view.route = view.routeSeen = view.coinBook = false;
             view.focusFate = Fate.None;
@@ -356,7 +372,19 @@ namespace RiggedScale
             // 판정용 물리가 도는 구간은 Countdown뿐이다. 판정 화면에서는 마지막 각도로 멈추고,
             // 그 밖에서는 빔을 0° 키네마틱으로 둔다.
             view.ResetPanView();
-            if (state == DealState.DealIntro) Checkpoint();
+            view.editOffer = rc.Table != null && state == DealState.Placement && rc.DealNumber > 1;
+            if (state == DealState.DealIntro)
+            {
+                if (rc.Table != null)
+                {
+                    rc.Table.CheckpointChanged -= RememberCounter;
+                    rc.Table.CheckpointChanged += RememberCounter;
+                }
+                Checkpoint();
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+                ConfigureStory();
+#endif
+            }
             if (state == DealState.CollapseJudge) sim.Hold();
             else if (state != DealState.Countdown) sim.Park();
             if (state != DealState.Maintenance) ClearSelection();
@@ -387,7 +415,7 @@ namespace RiggedScale
             }
             float dt = pause.IsPaused || HoldTime || view.atDoor ? 0f : FrameSec();
 #if RIGGEDSCALE_COMON
-            if (talk.Visible)
+            if (AtBoss)
             {
                 dt = 0f;
                 look.PortraitStill = true;
@@ -400,7 +428,15 @@ namespace RiggedScale
 #endif
             }
 #endif
+            if (rc.Table?.Held==true) dt=0f;
             if (dt > 0f) rc.Tick(dt);
+            if (rc.Table?.Asking==true)
+            {
+                if (drag.Active) CancelDrag();
+                view.editOffer=false;
+                view.ResetPanView();
+            }
+            SyncAnimalSound();
             FramePressure(dt);
             RecordRunIfOver();
             if (fresh && !demo && !view.routeSeen && !rc.InFall && rc.FinalFate != Fate.None && !view.mouseDown)
@@ -413,7 +449,7 @@ namespace RiggedScale
             SyncView(dt);
             RedKey(pressure.ImpactAge);
 #if RIGGEDSCALE_COMON
-            if (talk.Visible)
+            if (AtBoss)
             {
                 SyncVoices(0f);
                 return;

@@ -44,6 +44,7 @@ namespace RiggedScale.Core
 #if RIGGEDSCALE_COMON
             if (v.bossAvailable) hook = "손으로 저울을, 말로 보스를 속여라.";
 #endif
+            if (rc.Table != null) hook = "3초. 속여 올린 값을 직접 멈춰라.";
             g.Text(resume ? "거래 " + rc.DealNumber + "  ·  남은 빚 " + Money(rc.DebtG) : hook,
                 x, y + 92f, 29f, Ivory, HudAlign.Left, HudFont.Serif);
             float bw = Math.Min(width - 38f, 426f);
@@ -63,9 +64,17 @@ namespace RiggedScale.Core
             else
 #endif
             {
+                if (rush && rc.Table != null)
+                {
+                    Button(x, y + 131f, bw, 82f, resume ? "거래 이어하기" : "빚 갚기   ·   20거래", Look.Gold, HudAct.Enter, size: 31f);
+                    Button(x, y + 225f, bw, 70f, "한탕 승부   ·   별도 규칙", Look.Plain, HudAct.Rush, size: 26f);
+                }
+                else
+                {
                 if (rush) Button(x, y + 131f, bw, 82f, "한탕 승부   ·   5명", Look.Gold, HudAct.Rush, size: 32f);
                 Button(x, y + 225f, bw, 70f, resume ? "거래 이어하기" : rush ? "빚 갚기   ·   20거래" : "첫 거래 시작",
                     rush ? Look.Plain : Look.Gold, HudAct.Enter, size: 28f);
+                }
             }
             Button(x, y + 307f, 180f, 60f, v.muted ? "소리 켜기" : "소리 끄기", Look.Plain, HudAct.Mute, size: 23f);
             Button(x + 192f, y + 307f, bw - 192f, 60f, v.PictureLabel, Look.Plain, HudAct.Picture, size: 23f);
