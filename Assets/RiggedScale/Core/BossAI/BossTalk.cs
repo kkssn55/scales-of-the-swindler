@@ -1,8 +1,14 @@
-#if RIGGEDSCALE_COMON || UNITY_EDITOR
 using System;
 
 namespace RiggedScale.Core
 {
+    // Both local English takes and spoken contest replies use this cast.
+    public static class BossVoiceCast
+    {
+        public const string EnglishRevision = "c4239eb2502dc1a1b622782d8ca1fc7a53cdf5878701e351ac4b7313251609fc";
+    }
+
+#if RIGGEDSCALE_COMON || UNITY_EDITOR
     // Only a public deployment URL, build identifier and SHA-256 voice profile revision.
     // Missing config always means no network. Legacy AI or numeric opt-ins never enable this.
     [Serializable]
@@ -11,7 +17,7 @@ namespace RiggedScale.Core
         public string endpoint = "", build = "", revision = "";
 
         // Pinned to the Worker's public English profile, never to a provider credential.
-        public const string EnglishRevision = "c4239eb2502dc1a1b622782d8ca1fc7a53cdf5878701e351ac4b7313251609fc";
+        public const string EnglishRevision = BossVoiceCast.EnglishRevision;
         public bool English => revision == EnglishRevision;
 
         // Match the exact public digest produced by voice_reactions.py and the
@@ -140,7 +146,7 @@ namespace RiggedScale.Core
                 Difference != 0 ? "기본 보상  " + (Difference > 0 ? "+" : "") + Gold(Difference) :
                 "기본 보상  " + Gold(reward);
             Detail = watch ? Family(terms.WatchedTag) + " 사용 시 의심 +" + BossTerms.WatchCost + "%p" :
-                promise != ItemTag.None ? "다음 판정 때 장부와 대조합니다." : "";
+                promise != ItemTag.None ? "다음 판정 때 확인" : "";
             switch (terms.Action.Kind)
             {
                 case BossActionKind.LowerStake:
@@ -157,7 +163,7 @@ namespace RiggedScale.Core
                     Main = watch ? (terms.Action.Kind == BossActionKind.WatchTag ? "이번 막이 끝날 때까지 감시" : "기존 감시 유지") :
                         promise != ItemTag.None ? Family(promise) + " 없이 거래" :
                         turn.Phase == TalkPhase.Answered && turn.Snapshot.DealIndex <= 2 ?
-                            "첫 두 번은 조건 고정   ·   거래 3부터 협상" : "기존 계약 유지";
+                            "세 번째 판정 뒤에 판돈 협상" : "기존 계약 유지";
                     break;
             }
         }
@@ -281,29 +287,29 @@ namespace RiggedScale.Core
                     warning = true;
                     string record = BossPledge.Name(denied) + " " + s.Uses(denied) + "회 기록";
                     return record + (Outlook.Raises > 0 ? "   ·   전부 부인하면 판돈 인상 불가" :
-                        "   ·   쓴 이유까지는 장부에 안 남아.");
+                        "   ·   어디에 썼는지는 안 적혔다.");
                 }
                 if (BossPledge.From(s,draft).Tag != ItemTag.None)
-                    return "서약   ·   다음 판정 때 확인합니다. 어기면 판돈을 못 올립니다.";
+                    return "서약   ·   다음 판정 때 검사. 어기면 판돈 인상 불가";
             }
             if (Proof == PledgeProof.Broken)
             {
                 warning = true;
-                return "약속을 어긴 이유를 대 봐. 이번엔 판돈을 못 올려.";
+                return "약속을 어겼다. 이번엔 판돈을 더 못 건다.";
             }
-            if (early && Proof == PledgeProof.Kept) return "약속은 지켰다. 세 번째 거래 뒤부터 판돈 협상 가능.";
+            if (early && Proof == PledgeProof.Kept) return "약속을 지켰다. 판돈 협상은 세 번째 거래가 끝난 뒤.";
             if (early && BossPledge.Offerable(s))
-                return "핑계를 대거나 약속해 봐.  “" + BossPledge.Example(s) + "”";
-            if (early) return "첫 두 번은 조건이 고정돼. 빚을 갚을 핑계를 대 봐.";
-            if (Outlook.Mercy) return "연속 붕괴   ·   이번엔 보스에게 한 번만 더 기회를 청해 봐.";
+                return "쓴 이유를 대거나 약속을 건다.  “" + BossPledge.Example(s) + "”";
+            if (early) return "세 번째 판정까지는 정가다. 뭘 팔아 갚을까?";
+            if (Outlook.Mercy) return "연속 붕괴   ·   한 번만 눈감아 달라고 해 볼까?";
             if (Outlook.Raises == 0)
-                return Outlook.Extend ? "판돈은 이미 한도야. 대신 시간을 더 달라고 해 봐." :
-                    "판돈은 이미 한도야. 그럴듯한 핑계로 의심을 피해 봐.";
+                return Outlook.Extend ? "판돈은 한도까지 찼다. 시간을 더 달라면?" :
+                    "판돈은 한도까지 찼다. 뭐라고 둘러댈까?";
             string stake = "판돈 최대 +" + Outlook.ExtraGold + "G";
-            if (Proof == PledgeProof.Kept) return stake + "   ·   약속을 지켰으니 더 걸어 볼까?";
-            if (s.DominantTag != ItemTag.None) return stake + "   ·   왜 썼는지 둘러대고 더 걸어 봐.";
-            return stake + (Outlook.Extend ? "   ·   더 걸거나 시간을 더 달라고 해 봐." :
-                "   ·   뭘 믿고 돈을 더 걸지 설득해 봐.");
+            if (Proof == PledgeProof.Kept) return stake + "   ·   약속은 지켰다. 판돈을 올릴까?";
+            if (s.DominantTag != ItemTag.None) return stake + "   ·   어디에 썼다고 해야 더 걸까?";
+            return stake + (Outlook.Extend ? "   ·   판돈을 올릴까, 시간을 더 달라고 할까?" :
+                "   ·   뭘 걸면 판돈을 올려 줄까?");
         }
 
         public bool Send(RunController rc, double now, string claim, out string body)
@@ -378,5 +384,5 @@ namespace RiggedScale.Core
         }
     }
 #endif
-}
 #endif
+}

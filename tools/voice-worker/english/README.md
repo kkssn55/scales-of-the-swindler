@@ -1,6 +1,6 @@
 # 사기꾼의 저울 · Cloudflare Workers 영어 음성
 
-공모전판에서 Unity가 기존 담판 Worker에 한국어로 대꾸를 보낸다. 담판 Worker가 한국어 자막과 조건을 먼저 돌려주고, 일회용 음성 요청을 검증한 뒤 비공개 서비스 바인딩 `CARTESIA_TTS`로 영어 한 줄만 전달한다. 음성 Worker는 Cartesia Sonic 3.6의 결과를 WAV로 반환한다. 플레이어가 입력한 문장, 한국어 자막, 기기 식별자, Gemini 인증 정보는 음성 Worker에 전달하지 않는다.
+컴온판에서 대꾸를 보내면 담판 Worker가 한국어 자막과 계약 조건을 먼저 돌려준다. 일회용 음성 요청을 검사한 뒤 `CARTESIA_TTS` 비공개 연결로 배역과 보스의 영어 대사 한 줄을 보낸다. 음성 Worker는 Cartesia Sonic 3.6에서 WAV를 받아 돌려준다. 플레이어의 입력, 한국어 자막, 기기 식별자와 Gemini 인증 정보는 음성 Worker로 보내지 않는다.
 
 `server.mjs`의 진입점은 `export default { async fetch(request, env, ctx) }`다. 서버를 상시 실행하거나 주기적으로 호출할 필요가 없다. Node.js는 개발용 검사, 설정 생성, 배포 도구에만 사용한다.
 

@@ -104,7 +104,7 @@ export default {
       "template_id": "boss1_judge_success_amount",
       "speaker": "lender",
       "event": "success",
-      "text": "거래값 {amount}골드. 빚은 아직 {debt}골드야.",
+      "text": "여기 {amount}골드. 장부엔 아직 {debt}골드일세.",
       "params": [
         "amount",
         "debt"
@@ -114,7 +114,7 @@ export default {
       "template_id": "boss2_judge_success_amount",
       "speaker": "appraiser",
       "event": "success",
-      "text": "금 {bars}덩이에 {amount}골드. 소리로 세어 보게.",
+      "text": "금괴 {bars}개에 {amount}골드. 동전 소릴 들어 보게.",
       "params": [
         "bars",
         "amount"
@@ -124,7 +124,7 @@ export default {
       "template_id": "boss3_judge_success_amount",
       "speaker": "captain",
       "event": "success",
-      "text": "{deal}번째 거래다. {amount}골드, 받아.",
+      "text": "{deal}번째 짐이야. {amount}골드 받아.",
       "params": [
         "deal",
         "amount"
@@ -134,7 +134,7 @@ export default {
       "template_id": "boss4_judge_success_amount",
       "speaker": "zealot",
       "event": "success",
-      "text": "불꽃이 {amount}골드를 허락했다!",
+      "text": "제물 값이다. {amount}골드를 받아라.",
       "params": [
         "amount"
       ]
@@ -143,7 +143,7 @@ export default {
       "template_id": "boss5_judge_success_amount",
       "speaker": "devil",
       "event": "success",
-      "text": "{amount}골드를 주마. 빚은 {debt}골드 남았단다.",
+      "text": "네 몫은 {amount}골드. 갚을 돈은 {debt}골드야.",
       "params": [
         "amount",
         "debt"
@@ -162,7 +162,7 @@ export default {
       "template_id": "boss2_judge_suspicion",
       "speaker": "appraiser",
       "event": "watch",
-      "text": "{suspicion}퍼센트라. 의심도 소리가 나는군.",
+      "text": "의심이 {suspicion}퍼센트군. 소매를 걷어 보게.",
       "params": [
         "suspicion"
       ]
@@ -180,7 +180,7 @@ export default {
       "template_id": "boss4_judge_suspicion",
       "speaker": "zealot",
       "event": "watch",
-      "text": "의심이 {suspicion}퍼센트까지 타올랐다!",
+      "text": "의심이 {suspicion}퍼센트다. 제물을 다시 보겠다.",
       "params": [
         "suspicion"
       ]
@@ -189,7 +189,7 @@ export default {
       "template_id": "boss5_judge_suspicion",
       "speaker": "devil",
       "event": "watch",
-      "text": "의심이 {suspicion}퍼센트. 문이 좁아지지 않니?",
+      "text": "의심 {suspicion}퍼센트. 문 쪽은 왜 봐?",
       "params": [
         "suspicion"
       ]
@@ -225,7 +225,7 @@ export default {
       "template_id": "boss4_judge_rewind",
       "speaker": "zealot",
       "event": "rewound",
-      "text": "{rewinds}번의 되감기! 불씨까지 되살렸구나.",
+      "text": "{rewinds}번이나 되돌렸구나. 뭘 감추느냐?",
       "params": [
         "rewinds"
       ]
@@ -243,7 +243,7 @@ export default {
       "template_id": "boss5_judge_tricks",
       "speaker": "devil",
       "event": "tricks",
-      "text": "수법이 {tricks}가지나 섞였어. 내 눈도 즐겁구나.",
+      "text": "수법이 {tricks}가지네. 어느 것부터 지워 줄까?",
       "params": [
         "tricks"
       ]
@@ -252,14 +252,14 @@ export default {
       "template_id": "ledger_paid_balance",
       "speaker": "narrator",
       "event": "settled",
-      "text": "{deal}번째 거래가 끝났습니다. 남은 빚은 {debt}골드입니다.",
+      "text": "{deal}번째 거래 끝. 남은 빚은 {debt}골드.",
       "params": [
         "deal",
         "debt"
       ]
     }
   ],
-  "revision": "776fda92db06be8ec1e2005b10df70b4925d19dbada663296f5bb24764b64646",
+  "revision": "a8d8cd531945119f4aa365473cfd04f176dfb6bb95f01512d54b76fd5404bfd0",
   "actors": [
     "lender",
     "appraiser",

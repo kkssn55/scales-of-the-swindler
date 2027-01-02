@@ -170,7 +170,7 @@ test('exact payload, model, server credentials and speaker. KV hit never charges
   const sent = JSON.parse(init.body);
   assert.deepEqual(sent.voice, { id: config.speakers.lender.voice_id });
   assert.deepEqual(sent.generation_config, { speed: .93, emotion: 'calm' });
-  assert.equal(sent.transcript, '거래값 330골드. 빚은 아직 412골드야.');
+  assert.equal(sent.transcript, '여기 330골드. 장부엔 아직 412골드일세.');
   assert.equal(sent.language, 'ko');
   assert.deepEqual(sent.output_format, {container:'raw', encoding:'pcm_s16le', sample_rate:24000});
   assert.equal(rows().find((r) => r.k.startsWith('m')).n, Array.from(sent.transcript).length);

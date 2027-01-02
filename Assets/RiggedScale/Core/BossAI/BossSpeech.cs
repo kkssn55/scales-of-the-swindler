@@ -1,4 +1,3 @@
-#if RIGGEDSCALE_COMON || UNITY_EDITOR
 using System;
 
 namespace RiggedScale.Core
@@ -14,6 +13,7 @@ namespace RiggedScale.Core
 
         public static bool CastMember(string speaker) => Array.IndexOf(Cast, speaker) >= 0;
 
+#if RIGGEDSCALE_COMON || UNITY_EDITOR
         // Echo only the approved, short spoken reply. Never send a player claim or
         // a Korean subtitle for synthesis. The server checks both fields against the cue.
         public static string Body(int act, string line)
@@ -36,6 +36,7 @@ namespace RiggedScale.Core
         // so a WAV header, compressed bytes or a different sample rate can never play.
         public static byte[] Pcm(byte[] wav) => ReadWave(wav, MaxPcmBytes);
 
+#endif
         // The pre-recorded introduction precedes the deal. Its longer limit must
         // never affect the four-second ceiling for live decisions.
         public const string OpeningId = "lender_intro_first";
@@ -55,6 +56,7 @@ namespace RiggedScale.Core
             return Reaction.ValidPcm(pcm) ? pcm : null;
         }
 
+#if RIGGEDSCALE_COMON || UNITY_EDITOR
         public static float[] Measure(float[] samples)
         {
             if (samples == null || samples.Length == 0) return null;
@@ -79,6 +81,6 @@ namespace RiggedScale.Core
             if (levels == null || sample < 0 || sample / Window >= levels.Length) return 0;
             return levels[sample / Window];
         }
+#endif
     }
 }
-#endif

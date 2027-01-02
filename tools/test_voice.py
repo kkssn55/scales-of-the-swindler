@@ -43,7 +43,7 @@ class Recordings(unittest.TestCase):
 
     def test_catalog(self):
         voice.generate(self.rows, self.cast, False)
-        self.assertEqual((212, 7252, 9), (len(self.rows), sum(len(r['text']) for r in self.rows), len(self.cast)))
+        self.assertEqual((212, 4536, 9), (len(self.rows), sum(len(r['text']) for r in self.rows), len(self.cast)))
         self.assertTrue(all(x['voice_id'] is None for x in self.cast.values()))
 
     def test_approved_cast_stays_private(self):

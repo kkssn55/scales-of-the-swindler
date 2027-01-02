@@ -236,10 +236,10 @@ namespace RiggedScale
             string claim = draft.Trim(' ');
             switch (BossTalk.Check(claim))
             {
-                case TalkInput.Short: talkError = "두 글자 이상 써 주세요."; return;
-                case TalkInput.Long: talkError = "한마디는 64자까지 쓸 수 있습니다."; return;
-                case TalkInput.Contact: talkError = "연락처나 주소, 긴 숫자는 지워 주세요."; return;
-                case TalkInput.Characters: talkError = "한글, 영문, 숫자와 기본 문장부호만 쓸 수 있습니다."; return;
+                case TalkInput.Short: talkError = "두 글자부터 보낼 수 있어요."; return;
+                case TalkInput.Long: talkError = "64자 안으로 줄여 주세요."; return;
+                case TalkInput.Contact: talkError = "연락처, 주소, 긴 숫자는 빼 주세요."; return;
+                case TalkInput.Characters: talkError = "한글, 영문, 숫자, 기본 문장부호만 써 주세요."; return;
             }
             double start = VoiceNow;
             if (!talk.Send(rc, start, claim, out var body)) return;

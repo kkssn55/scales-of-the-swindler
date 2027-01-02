@@ -1,4 +1,3 @@
-#if RIGGEDSCALE_COMON || UNITY_EDITOR
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -11,7 +10,7 @@ namespace RiggedScale.Core
     [Serializable]
     public sealed class EnglishBossPack
     {
-        public const string ScriptHash = "ff3cbff52e5537f05c754f1905e42702eb230abe0df926a96e4bcffdff153eed";
+        public const string ScriptHash = "47ada377719bee96197ebef27f6686b1934b1aeaa152f9f30ef72b74bea950a3";
 #if RIGGEDSCALE_VOICE_QA
         public const string Source = "qa-signal";
 #else
@@ -58,7 +57,7 @@ namespace RiggedScale.Core
         {
             approved = null;
             if (schema != 1 || lang != "en" || model != "sonic-3.6" || source != Source ||
-                catalog != Dialogue.CatalogHash || cast != BossTalkConfig.EnglishRevision || script != ScriptHash ||
+                catalog != Dialogue.CatalogHash || cast != BossVoiceCast.EnglishRevision || script != ScriptHash ||
                 entries == null || entries.Length == 0 || entries.Length > Total) return false;
             var index = new Dictionary<string,Take>(StringComparer.Ordinal);
             foreach (var entry in entries)
@@ -90,4 +89,3 @@ namespace RiggedScale.Core
         }
     }
 }
-#endif

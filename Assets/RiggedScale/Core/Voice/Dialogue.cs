@@ -16,13 +16,26 @@ namespace RiggedScale.Core
             Name = name;
             Category = category;
             Text = text;
-            // The recording script spells out the coordinates. On screen use
-            // the same cell labels as the board, even with speech disabled.
-            Caption = category == "tutorial" && speaker == "narrator"
-                ? text.Replace("씨 일", "C1").Replace("비 삼", "B3").Replace("에이 일", "A1").Replace("비 일", "B1")
-                : text;
+            Caption = OnScreen(id, speaker, category, text);
             LimitMs = limit;
             Resource = "Voice/ko/" + speaker + "/" + id;
+        }
+
+        // The recording sheet preserves the reading. The player needs to match
+        // the dial, purse and board at a glance. Restrict substitutions to their cues.
+        static string OnScreen(string id, string speaker, string category, string text)
+        {
+            switch (id)
+            {
+                case "lender_intro_first": return text.Replace("이 킬로", "2kg");
+                case "inspector_search_clear": return text.Replace("의심을 이십", "의심을 20");
+                case "narrator_tutorial_welcome": return text.Replace("팔백 그램", "800g").Replace("이 킬로예요.", "2kg.");
+                case "narrator_tutorial_rear": return text.Replace("삼 번", "3번");
+                case "narrator_tutorial_wait": return text.Replace("삼십 골드예요.", "30G.").Replace("십 골드", "10G");
+            }
+            return category == "tutorial" && speaker == "narrator"
+                ? text.Replace("씨 일", "C1").Replace("비 삼", "B3").Replace("에이 일", "A1").Replace("비 일", "B1")
+                : text;
         }
 
         public bool Fits(int samples, int rate)

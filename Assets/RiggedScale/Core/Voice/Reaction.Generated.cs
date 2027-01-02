@@ -3,30 +3,30 @@ namespace RiggedScale.Core
 {
     public sealed partial class Reaction
     {
-        public const string TemplateHash = "776fda92db06be8ec1e2005b10df70b4925d19dbada663296f5bb24764b64646";
+        public const string TemplateHash = "a8d8cd531945119f4aa365473cfd04f176dfb6bb95f01512d54b76fd5404bfd0";
 #if UNITY_EDITOR || RIGGEDSCALE_COMON
         internal const string VoiceApiVersion = "2026-08-14";
         internal static readonly string[] VoiceModels = { "sonic-3", "sonic-3.5", "sonic-3.6" };
 #endif
         internal static readonly Rule[] Rules =
         {
-            new Rule("boss1_judge_success_amount", "lender", "success", "거래값 {amount}골드. 빚은 아직 {debt}골드야.", "amount", "debt"),
-            new Rule("boss2_judge_success_amount", "appraiser", "success", "금 {bars}덩이에 {amount}골드. 소리로 세어 보게.", "bars", "amount"),
-            new Rule("boss3_judge_success_amount", "captain", "success", "{deal}번째 거래다. {amount}골드, 받아.", "deal", "amount"),
-            new Rule("boss4_judge_success_amount", "zealot", "success", "불꽃이 {amount}골드를 허락했다!", "amount"),
-            new Rule("boss5_judge_success_amount", "devil", "success", "{amount}골드를 주마. 빚은 {debt}골드 남았단다.", "amount", "debt"),
+            new Rule("boss1_judge_success_amount", "lender", "success", "여기 {amount}골드. 장부엔 아직 {debt}골드일세.", "amount", "debt"),
+            new Rule("boss2_judge_success_amount", "appraiser", "success", "금괴 {bars}개에 {amount}골드. 동전 소릴 들어 보게.", "bars", "amount"),
+            new Rule("boss3_judge_success_amount", "captain", "success", "{deal}번째 짐이야. {amount}골드 받아.", "deal", "amount"),
+            new Rule("boss4_judge_success_amount", "zealot", "success", "제물 값이다. {amount}골드를 받아라.", "amount"),
+            new Rule("boss5_judge_success_amount", "devil", "success", "네 몫은 {amount}골드. 갚을 돈은 {debt}골드야.", "amount", "debt"),
             new Rule("boss1_judge_suspicion", "lender", "watch", "의심이 {suspicion}퍼센트야. 자네 손, 이리 줘 봐.", "suspicion"),
-            new Rule("boss2_judge_suspicion", "appraiser", "watch", "{suspicion}퍼센트라. 의심도 소리가 나는군.", "suspicion"),
+            new Rule("boss2_judge_suspicion", "appraiser", "watch", "의심이 {suspicion}퍼센트군. 소매를 걷어 보게.", "suspicion"),
             new Rule("boss3_judge_suspicion", "captain", "watch", "의심 {suspicion}퍼센트. 다음엔 짐도 뒤진다.", "suspicion"),
-            new Rule("boss4_judge_suspicion", "zealot", "watch", "의심이 {suspicion}퍼센트까지 타올랐다!", "suspicion"),
-            new Rule("boss5_judge_suspicion", "devil", "watch", "의심이 {suspicion}퍼센트. 문이 좁아지지 않니?", "suspicion"),
+            new Rule("boss4_judge_suspicion", "zealot", "watch", "의심이 {suspicion}퍼센트다. 제물을 다시 보겠다.", "suspicion"),
+            new Rule("boss5_judge_suspicion", "devil", "watch", "의심 {suspicion}퍼센트. 문 쪽은 왜 봐?", "suspicion"),
             new Rule("boss1_judge_rewind", "lender", "rewound", "시계를 {rewinds}번 돌렸지? 이자는 그대로야.", "rewinds"),
             new Rule("boss2_judge_rewind", "appraiser", "rewound", "초침이 {rewinds}번 거꾸로 갔네. 다 들었지.", "rewinds"),
             new Rule("boss3_judge_rewind", "captain", "rewound", "시간을 {rewinds}번 돌려도 배는 한 번만 떠.", "rewinds"),
-            new Rule("boss4_judge_rewind", "zealot", "rewound", "{rewinds}번의 되감기! 불씨까지 되살렸구나.", "rewinds"),
+            new Rule("boss4_judge_rewind", "zealot", "rewound", "{rewinds}번이나 되돌렸구나. 뭘 감추느냐?", "rewinds"),
             new Rule("boss5_judge_rewind", "devil", "rewound", "시간을 {rewinds}번 돌렸구나. 그 값도 적어 둘게.", "rewinds"),
-            new Rule("boss5_judge_tricks", "devil", "tricks", "수법이 {tricks}가지나 섞였어. 내 눈도 즐겁구나.", "tricks"),
-            new Rule("ledger_paid_balance", "narrator", "settled", "{deal}번째 거래가 끝났습니다. 남은 빚은 {debt}골드입니다.", "deal", "debt"),
+            new Rule("boss5_judge_tricks", "devil", "tricks", "수법이 {tricks}가지네. 어느 것부터 지워 줄까?", "tricks"),
+            new Rule("ledger_paid_balance", "narrator", "settled", "{deal}번째 거래 끝. 남은 빚은 {debt}골드.", "deal", "debt"),
         };
 
         internal static bool InRange(string key, int n)

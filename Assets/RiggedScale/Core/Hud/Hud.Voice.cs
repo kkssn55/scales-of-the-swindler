@@ -14,9 +14,9 @@ namespace RiggedScale.Core
             MenuRule(x, y + 114f, 788f);
             var setting = v.voice;
             g.Text("목소리 크기", x, y + 163f, 28f, Ivory);
-            string source = v.voiceReady ? "파일 음성" : "자막 전용";
-#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+            string source = v.voiceReady ? "녹음 재생" : "자막 전용";
             if (v.englishTakes > 0) source = v.englishTakes == 1 ? "영어 도입부 · 한국어 자막" : "영어 녹음 " + v.englishTakes + "개 · 한국어 자막";
+#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
             if (v.bossAvailable && setting.Online) source = "영어 음성 · 한국어 자막";
 #endif
             g.Text(v.muted || v.volume <= 0f ? "전체 소리 꺼짐" : source,
@@ -33,13 +33,13 @@ namespace RiggedScale.Core
 #endif
             Button(x + 406f, y + 300f, 382f, 83f, feature + (!connected ? "" : setting.Online ? "   켬" : "   끔"),
                 setting.Online && connected ? Look.Gold : Look.Plain, HudAct.VoiceOnline,
-                connected, connected ? "" : "이 빌드는 오프라인으로 동작합니다", size: 28f);
-            g.Text("목소리를 꺼도 대사 자막은 표시됩니다.", cx, y + 425f, 24f, Ivory, HudAlign.Center);
-            string detail = !connected ? "이 빌드는 오프라인으로 동작합니다." :
+                connected, connected ? "" : "오프라인 플레이", size: 28f);
+            g.Text("음성을 꺼도 자막은 남습니다.", cx, y + 425f, 24f, Ivory, HudAlign.Center);
+            string detail = !connected ? "인터넷 없이 플레이할 수 있습니다." :
                 v.bossAvailable ? "입력·거래 기록은 Gemini에, 영어 답은 Cartesia에 보냅니다." :
-                "실시간을 끄면 전송 없이 파일 음성과 자막만 사용합니다.";
+                "실시간을 끄면 외부 전송이 멈춥니다. 녹음과 자막은 남습니다.";
 #if RIGGEDSCALE_COMON_REHEARSAL
-            if (v.bossAvailable) detail = "기기 안에서 담판을 연습합니다. 외부 전송은 없습니다.";
+            if (v.bossAvailable) detail = "이 기기에서만 연습합니다. 입력은 전송하지 않습니다.";
 #endif
             g.Text(detail, cx, y + 463f, 22f, Muted, HudAlign.Center);
             Button(cx - 185f, y + 505f, 370f, 76f, "메뉴로", Look.Gold, HudAct.VoicePanel, key: "Esc", size: 28f);

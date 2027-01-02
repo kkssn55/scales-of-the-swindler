@@ -1,4 +1,3 @@
-#if RIGGEDSCALE_COMON
 using System;
 using System.Linq;
 using System.Security.Cryptography;
@@ -8,6 +7,20 @@ namespace RiggedScale.Core.Tests
 {
     public class EnglishBossPackTests
     {
+        internal static byte[] Wave(int size)
+        {
+            using (var stream = new System.IO.MemoryStream())
+            using (var writer = new System.IO.BinaryWriter(stream))
+            {
+                writer.Write(0x46464952); writer.Write(36+size); writer.Write(0x45564157);
+                writer.Write(0x20746d66); writer.Write(16); writer.Write(0x00010001);
+                writer.Write(24000); writer.Write(48000); writer.Write(0x00100002);
+                writer.Write(0x61746164); writer.Write(size);
+                for (int i=0; i<size; i++) writer.Write((byte)(i%256));
+                return stream.ToArray();
+            }
+        }
+
         static EnglishBossPack.Take Take(string id, byte[] wave)
         {
             using var h = SHA256.Create();
@@ -19,12 +32,29 @@ namespace RiggedScale.Core.Tests
 
         static EnglishBossPack Pack(params EnglishBossPack.Take[] extra)
         {
-            var opening = Take(BossSpeech.OpeningId,BossTalkTests.Wave(38400));
+            var opening = Take(BossSpeech.OpeningId,Wave(38400));
             return new EnglishBossPack {
                 schema=1, lang="en", source=EnglishBossPack.Source, model="sonic-3.6", script=EnglishBossPack.ScriptHash,
-                cast=BossTalkConfig.EnglishRevision, catalog=Dialogue.CatalogHash,
+                cast=BossVoiceCast.EnglishRevision, catalog=Dialogue.CatalogHash,
                 entries=new[]{opening}.Concat(extra).ToArray()
             };
+        }
+
+        [Test]
+        public void RejectKoreanAndScratchRecordingsEvenWithAMatchingCatalog()
+        {
+            var pack = Pack();
+            Assert.True(pack.Validate());
+            pack.lang = "ko";
+            Assert.False(pack.Validate());
+            Assert.IsNull(pack.Find(Dialogue.Find(BossSpeech.OpeningId)));
+            pack.lang = "en";
+            pack.source = "qa";
+            Assert.False(pack.Validate());
+#if !RIGGEDSCALE_VOICE_QA
+            pack.source = "qa-signal";
+            Assert.False(pack.Validate());
+#endif
         }
 
         [TestCase(true, "devil_ending_release", "devil_ending_release")]
@@ -44,7 +74,7 @@ namespace RiggedScale.Core.Tests
             var director = new VoiceDirector();
             if (recording != null)
             {
-                var pack = Pack(Take(recording,BossTalkTests.Wave(24000)));
+                var pack = Pack(Take(recording,Wave(24000)));
                 Assert.True(pack.Validate());
                 director.EnglishRecordings = pack;
             }
@@ -67,7 +97,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(88,all.Length-assigned.Length);
             Assert.AreEqual(20,assigned.Count(l=>l.LimitMs==780));
             Assert.AreEqual(30,assigned.Count(l=>l.LimitMs==1000));
-            var wav = BossTalkTests.Wave(4800);
+            var wav = Wave(4800);
             var pack = Pack(assigned.Where(l=>l.Id!=BossSpeech.OpeningId).Select(l=>Take(l.Id,wav)).ToArray());
             Assert.IsTrue(pack.Validate());
             foreach (var l in all)
@@ -86,13 +116,13 @@ namespace RiggedScale.Core.Tests
         [TestCase("lender_intro_second",10000)]
         public void LocalCueBudgetWinsEvenIfTheManifestClaimsMore(string id,int maxMs)
         {
-            var ok=BossTalkTests.Wave(maxMs*48);
+            var ok=Wave(maxMs*48);
             var t=Take(id,ok);
             Assert.IsTrue(Pack(t).Validate());
             Assert.AreEqual(maxMs*48,t.Read(ok).Length);
             ok[111]^=1;
             Assert.IsNull(t.Read(ok));
-            var longWave=BossTalkTests.Wave(maxMs*48+2);
+            var longWave=Wave(maxMs*48+2);
             var bad=Take(id,longWave);
             Assert.IsFalse(Pack(bad).Validate());
             Assert.IsNull(bad.Read(longWave));
@@ -101,7 +131,7 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void NoStalePartialEntriesSurviveARejectedIndex()
         {
-            var wave=BossTalkTests.Wave(5000);
+            var wave=Wave(5000);
             var take=Take("lender_inspect_plain",wave);
             var pack=Pack(take);
             Assert.IsTrue(pack.Validate());
@@ -127,7 +157,7 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void TheFirstClickCannotHaveAnUnboundedLeadIn()
         {
-            var wav=BossTalkTests.Wave(9600);
+            var wav=Wave(9600);
             Array.Clear(wav,44,4800);
             Assert.NotNull(EnglishBossPack.ApprovedPcm(wav));
             wav[4844]=wav[4845]=0;
@@ -137,4 +167,3 @@ namespace RiggedScale.Core.Tests
         }
     }
 }
-#endif

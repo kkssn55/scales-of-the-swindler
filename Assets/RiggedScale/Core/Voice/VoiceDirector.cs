@@ -11,10 +11,11 @@ namespace RiggedScale.Core
         public float Age { get; private set; }
         public float Remaining { get; private set; }
 
-#if RIGGEDSCALE_COMON
         // A validated, read-only index. A partial recording set must never
         // trigger the other ending or replace a narrator without a take.
         public EnglishBossPack EnglishRecordings { get; set; }
+
+#if RIGGEDSCALE_COMON
         VoiceLine verdict;
         bool verdictStarted, verdictRecalled;
 
@@ -270,7 +271,11 @@ namespace RiggedScale.Core
             switch (r.outcome)
             {
                 case DealOutcome.Success:
-                    cue = run.Guard == Parry.Counter ? "counter" :
+                    // Leave a one-off wager's counter intact. In a four-deal room,
+                    // let the same boss pay up without repeating the same retort every time.
+                    // Active reaction requests still key off Guard, not the spoken line.
+                    cue = run.Guard == Parry.Counter
+                        ? (run.Rush == null && run.DealNumber % 2 == 0 ? "success" : "counter") :
                         r.exposedCount > 0 || r.suspicionAdded > 0 || run.Guard == Parry.Beaten ||
                         run.Suspicion >= 60 ? "suspicion" : "success";
                     break;
@@ -314,7 +319,6 @@ namespace RiggedScale.Core
             }
             else if (s != null && !s.demoEnd)
             {
-#if RIGGEDSCALE_COMON
                 // The first clean repayment and first final default normally
                 // use narration. Let the devil hand over or take the key when
                 // his matching English part is installed. Later cycles keep
@@ -325,7 +329,6 @@ namespace RiggedScale.Core
                         run.FinalFate == Fate.Paid ? "devil_ending_release" : null;
                     if (close != null && EnglishRecordings.Find(Dialogue.Find(close)) != null && Say(close)) return;
                 }
-#endif
                 if (s.runOver)
                     Say(!s.fullRepay ? End + "defaulted" : run.Cycle > 1 ? "devil_ending_collect" : End + "finaldebt");
                 else if (run.FinalFate == Fate.Paid)

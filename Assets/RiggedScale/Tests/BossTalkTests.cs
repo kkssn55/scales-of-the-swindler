@@ -11,9 +11,9 @@ namespace RiggedScale.Core.Tests
         const string Line = "얼음은 운반할 때만 썼어. 판돈을 올려.";
 
         // Cross-language vectors from Python's compact JSON. No account or voice identifiers.
-        [TestCase("cf13e49643c70e24cf4bf6cad931b27301fff8c022337eab26cea4767623857c")]
-        [TestCase("f9b1188f9214238b938a9cbbc2ea1dccf6b006decd357e4b85881af277f98950")]
-        [TestCase("30b555f58fa164e30ad0e64b8835b570ba6390d554f8900d2e3323399cc7752a")]
+        [TestCase("2f6814c4cf4273cdcd042b2abf82914f0f5231ad2fa666d434fe77094317f2f2")]
+        [TestCase("f77693c24a42d56ce7f9d5f36e8fcd5e28db067c662d715d8fab1f80dd5b686b")]
+        [TestCase("16dfe149a5cdd5fa8675828de48c8a1e1b163730b92d42e6edb12f45137d61ab")]
         public void SpokenRepliesMustUseTheInstalledCast(string profile)
         {
             var config = new BossTalkConfig {revision = profile};
@@ -92,19 +92,7 @@ namespace RiggedScale.Core.Tests
             Assert.IsNotNull(BossSpeech.Body(5,"Pay me 20% more, or die!"));
         }
 
-        internal static byte[] Wave(int size)
-        {
-            using (var stream = new System.IO.MemoryStream())
-            using (var writer = new System.IO.BinaryWriter(stream))
-            {
-                writer.Write(0x46464952); writer.Write(36+size); writer.Write(0x45564157);
-                writer.Write(0x20746d66); writer.Write(16); writer.Write(0x00010001);
-                writer.Write(24000); writer.Write(48000); writer.Write(0x00100002);
-                writer.Write(0x61746164); writer.Write(size);
-                for (int i=0; i<size; i++) writer.Write((byte)(i%256));
-                return stream.ToArray();
-            }
-        }
+        internal static byte[] Wave(int size) => EnglishBossPackTests.Wave(size);
 
         [Test]
         public void EnglishOpenerCanBeLongerThanALiveVerdictButCannotBypassAudioChecks()
@@ -746,14 +734,14 @@ namespace RiggedScale.Core.Tests
             var state = Read(rc);
             const string excuse = "유품이라 그랬어. 다음엔 온도 조작 안 할게.";
             Assert.True(BossDecision.TryRead(BossRehearsal.Answer(state,excuse),false,out var opening));
-            Assert.That(opening.Caption,Does.Contain("고인"));
+            Assert.That(opening.Caption,Does.Contain("유품"));
             Assert.AreEqual(BossActionKind.None,opening.Proposal.Kind);
             Next(rc);
             Resolve(rc);
             var kept = BossRehearsal.Answer(Read(rc),"내 손은 약속을 지켜.",PledgeProof.Kept);
             Assert.True(BossDecision.TryRead(kept,false,out var reply));
             Assert.That(reply.Caption,Does.Contain("손"));
-            Assert.That(reply.Caption,Does.Not.Contain("약속은 지켰군"));
+            Assert.That(reply.Caption,Does.Not.Contain("자네 말이 맞았어"));
             Assert.AreEqual(BossActionKind.None,reply.Proposal.Kind);
         }
 

@@ -85,26 +85,30 @@ namespace RiggedScale.EditorTools
                 if (required && !config.HasDeploymentAddress())
                     throw new BuildFailedException("The COM:ON jury build cannot use a local or example address.");
             }
-            if (!contest && (ContainsTakes(Opening) || ContainsTakes(English)))
-                throw new BuildFailedException("Remove private COM:ON recordings before a non-contest build.");
+            bool standard = CaptureBuild.Building == CaptureBuild.Edition.Standard;
+            bool hasEnglish = ContainsTakes(Opening) || ContainsTakes(English);
+            // An existing contest pack cannot spill into a default build by accident.
+            if (!contest && hasEnglish && !(standard && required))
+                throw new BuildFailedException("Remove private recordings or explicitly select a voiced standard build.");
             if (Directory.Exists("Assets/StreamingAssets/EnglishOpening") || Directory.Exists("Assets/StreamingAssets/EnglishBoss") ||
                 Directory.Exists("Assets/StreamingAssets/Voice") || File.Exists("Assets/StreamingAssets/VoiceLive.json") ||
                 File.Exists("Assets/StreamingAssets/BossLive.json") || File.Exists("Assets/StreamingAssets/BossTalk.json"))
-                throw new BuildFailedException("Install desktop sidecars after building. Use Resources/Voice for builds.");
-            if (contest)
+                throw new BuildFailedException("Install desktop sidecars after building. Use the approved English Resources folders for builds.");
+#if RIGGEDSCALE_VOICE_QA
+            if (standard)
             {
-                if (Directory.Exists(Pack) || File.Exists(Profile))
-                    throw new BuildFailedException("Remove the Korean voice pack and VoiceLive.json for the English contest build.");
+                if (Directory.Exists(Pack)) Verify();
+                return;
+            }
+#endif
+            if (ContainsTakes(Pack) || File.Exists(Profile))
+                throw new BuildFailedException("Remove Resources/Voice and VoiceLive.json. Only the private legacy voice test can load them.");
+            if (contest || standard && required)
+            {
+                if (standard && !File.Exists(Content + EnglishBossPack.Index + ".json"))
+                    throw new BuildFailedException("A voiced standard build requires the approved English recording index.");
                 VerifyEnglish(required);
-                Debug.Log("COM:ON uses Korean subtitles and English boss replies only.");
-                return;
             }
-            if (!Directory.Exists(Pack) && !required && !File.Exists(Profile))
-            {
-                Debug.Log("Voice build check: no recordings installed. Korean subtitles remain available.");
-                return;
-            }
-            Verify();
         }
 
         static bool ContainsTakes(string folder)
@@ -145,7 +149,7 @@ namespace RiggedScale.EditorTools
                         throw new BuildFailedException("Missing, mismatched or overlong English recording: " + take.id);
                     allowed.Add(path);
                 }
-                Debug.Log("COM:ON verified English takes: " + pack.entries.Length + "/" + EnglishBossPack.Total);
+                Debug.Log("Verified English takes: " + pack.entries.Length + "/" + EnglishBossPack.Total);
             }
             else if (new FileInfo(first).Length > Reaction.MaxBytes + BossSpeech.HeaderBytes ||
                 EnglishBossPack.ApprovedPcm(File.ReadAllBytes(first)) == null)

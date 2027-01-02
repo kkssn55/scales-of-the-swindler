@@ -1,18 +1,18 @@
 line_id	text
 lender_intro_first	Two bars. Two kilos. Your hand's shaking. Want me to ring the bell for you?
-lender_intro_second	Same seat as before, if you please. I can see both your hands from there.
-lender_intro_third	I'll give you the length of a cigar. Make up your mind before the ash falls.
-lender_intro_last	Last deal. You can walk out with my money, or you can walk out with my boys.
-lender_intro_again	Good to see you. Last time you looked me in the eye. Today you're already eyeing the door.
-lender_intro_retry	Back so soon? Your chair's still warm. Sit.
-lender_judge_success	Good. Count it. If I shorted you, this is your only chance to say so.
-lender_judge_forfeit	Sure, we can forget the deal. You don't expect me to forget the interest, do you?
-lender_judge_voided	Hands off. Gold doesn't smell like that. We're done here.
-lender_judge_collapse	Oh, my shoes. Pick up your things first. We'll settle the bill for the shoes later.
-lender_judge_shortage	Want me to count them out for you? I see fewer bars than I ordered.
-lender_judge_unlevel	Look at that needle. I can't have my money leaning your way too.
-lender_judge_suspicion	Don't let the smile fool you. I have a very good memory for faces.
-lender_judge_counter	You finished while my back was turned. All right. I'll pay for nerve like that.
+lender_intro_second	Same chair. I can see both hands from here.
+lender_intro_third	Make up your mind before that ash drops.
+lender_intro_last	Last deal. You carry the cash out, or my boys carry you.
+lender_intro_again	Last time you looked me in the eye. Now you're eyeing the door.
+lender_intro_retry	Back already? Your seat's still warm.
+lender_judge_success	Count it here. No complaints past that door.
+lender_judge_forfeit	Take your gold. The interest stands.
+lender_judge_voided	Hands off. Since when does gold smell like that?
+lender_judge_collapse	Look at my shoes. You're paying for the polish.
+lender_judge_shortage	Count them out loud. How many are we short?
+lender_judge_unlevel	See where that needle's pointing? There's the door.
+lender_judge_suspicion	Take the money. Next time, roll up those sleeves.
+lender_judge_counter	One look away and you've got my stamp.
 lender_inspect_plain	Hold it.
 lender_inspect_cloth	Cloth?
 lender_inspect_repeat	Again?
@@ -23,22 +23,22 @@ lender_bark_hit	See?
 lender_bark_return	Wait.
 lender_bark_slip	Gotcha.
 lender_bark_danger	Hands!
-appraiser_intro_first	Spare me the greetings. What metals did I just hear knocking together in your pocket?
-appraiser_intro_second	There's a tram going by. When the wheels fall silent, let's hear what the scales have to say.
-appraiser_intro_third	One step back, please. I can't hear the finer sounds over your breathing.
-appraiser_intro_last	I'll use my other ear this time. I mean to put a name to that last piece of yours.
-appraiser_intro_again	How could I forget those footsteps? One heel's worn down a little more.
-appraiser_intro_retry	Set it down again. Let's hear what's changed since last time.
-appraiser_judge_success	A clear note, and it faded right on cue. Now lend an ear to my purse.
-appraiser_judge_forfeit	Silence, all of a sudden. Wise of you. Saved yourself a perfectly needless lie.
-appraiser_judge_voided	One note from the shell, another from the core. I can't pay the price of gold for that.
-appraiser_judge_collapse	The last piece of metal stopped rolling over there. Try looking under the chair.
-appraiser_judge_shortage	A note is missing. Put all the gold you promised on the pan first.
-appraiser_judge_unlevel	Only one chain is taut. Call me when they both sing the same note.
-appraiser_judge_suspicion	A faint tremor, right at the end. Next time, I'll listen for that first.
-appraiser_judge_counter	It was the very beat you chose to speak, wasn't it? Yes, I missed it this time.
+appraiser_intro_first	I heard metal knock against metal in your pocket. What was it?
+appraiser_intro_second	There's the tram. Ring when the wheels go quiet.
+appraiser_intro_third	One step back. All I can hear is you breathing.
+appraiser_intro_last	The last one's for my left ear. It's the better one.
+appraiser_intro_again	Those footsteps again. You really ought to fix that heel.
+appraiser_intro_retry	Set it down again. I remember the first note.
+appraiser_judge_success	Clean as a bell. Now listen to these coins.
+appraiser_judge_forfeit	Go on, pack it up. Spare me the excuse.
+appraiser_judge_voided	One note outside, another inside. Since when does gold ring twice?
+appraiser_judge_collapse	Under the chair. That's where it stopped rolling.
+appraiser_judge_shortage	There's a note missing. Put the rest of the bars up.
+appraiser_judge_unlevel	Only one chain's taut. Give it a pluck.
+appraiser_judge_suspicion	Here's your pay. What was that little click at the end?
+appraiser_judge_counter	That's when you spoke. I missed a beat.
 appraiser_inspect_plain	Shh.
-appraiser_inspect_cloth	Rustle?
+appraiser_inspect_cloth	Cloth.
 appraiser_inspect_repeat	Again.
 appraiser_inspect_wary	Hush.
 appraiser_bark_safe	Who's there?
@@ -47,20 +47,20 @@ appraiser_bark_hit	I hear it.
 appraiser_bark_return	Again.
 appraiser_bark_slip	Click.
 appraiser_bark_danger	Quiet.
-captain_intro_first	Grab a line. First thing you learn on my ship, before the price of gold, is how to ride a wave.
-captain_intro_second	Look to starboard. Once that swell rolls past, the next one's bigger.
-captain_intro_third	You stack the cargo. I'll be watching where you plant your feet when she rolls.
-captain_intro_last	Weigh anchor! We sail as soon as this load's aboard. Anything left goes over the side.
-captain_intro_again	Back on my ship, are you? Got your sea legs yet? The sea hasn't changed.
-captain_intro_retry	Another load? Get those wet gloves off first. I won't catch you twice.
-captain_judge_success	You're clear. If the dockhands ask what we loaded tonight, you've forgotten.
-captain_judge_forfeit	Pulled your cargo, eh? Even if I sail back empty, you owe me the fare. Remember that.
-captain_judge_voided	Get that load off my deck. Customs will smell it before we make port.
-captain_judge_collapse	Cargo loose! Stand clear. Take a lump of iron to the ankle and you're on your own.
-captain_judge_shortage	The manifest says there's more. Am I supposed to swim out and fetch the rest of your gold?
-captain_judge_unlevel	She's listing. Load her like that and we'll take water over the rail on the first wave.
-captain_judge_suspicion	Take the money, but stay close. Something about your cargo smells fishy.
-captain_judge_counter	Right as my foot left the deck. You've spent some time at sea, haven't you?
+captain_intro_first	Grab a rope. The deck's about to kick.
+captain_intro_second	Starboard! There's a bigger swell behind that one.
+captain_intro_third	Stack it yourself. Feet apart when she rolls.
+captain_intro_last	Anchor up! This is the last load. Toss the rest overboard.
+captain_intro_again	You again? Over the rail this time if you're sick.
+captain_intro_retry	Off with those wet gloves. I won't catch you twice.
+captain_judge_success	Load it. If anyone asks at the docks, we sailed empty.
+captain_judge_forfeit	Take it back. You still owe me the fare.
+captain_judge_voided	Get it off my deck. That stink'll wake up customs.
+captain_judge_collapse	Feet clear! That'll take your ankle off.
+captain_judge_shortage	We're short on the manifest. Did the rest go overboard?
+captain_judge_unlevel	With that list we'll take water on the first wave.
+captain_judge_suspicion	Take your pay and stay put. I want another look at that load.
+captain_judge_counter	You did it while my boots were off the deck.
 captain_inspect_plain	Oi!
 captain_inspect_cloth	Lift it.
 captain_inspect_repeat	Again?
@@ -71,44 +71,44 @@ captain_bark_hit	Found it.
 captain_bark_return	Aft!
 captain_bark_slip	That hand!
 captain_bark_danger	Brace!
-zealot_intro_first	Bring it closer to the fire. Pure gold has nothing to hide in this light.
-zealot_intro_second	With every drop of wax, I count one more thing you have concealed.
-zealot_intro_third	That which lives trembles of its own accord. Your gold does not breathe, I trust?
-zealot_intro_last	The final offering. What remains must shine even among the ashes.
-zealot_intro_again	Your shadow reached the door before you did. The flame already knows your name.
-zealot_intro_retry	So you have the courage to face the fire again. This time, show me both hands.
-zealot_judge_success	The flame is still. I accept your gold. Take your share and go.
-zealot_judge_forfeit	You withdraw your offering. How honest the firelight looks upon an empty pan.
-zealot_judge_voided	The sacred flame forbids me to accept this. Take it off the altar at once!
-zealot_judge_collapse	It has fallen! Gather every last scrap from the floor with your own hands.
-zealot_judge_shortage	Your offering falls short. I count only the gold you lay bare in the light.
-zealot_judge_unlevel	One pan still bows its head. I shall accept no offering today.
-zealot_judge_suspicion	You may pass. I shall remember what made the flame dance so.
-zealot_judge_counter	Ah, my eyes followed the flame. You made good use of that fleeting moment.
-zealot_inspect_plain	Behold.
+zealot_intro_first	Closer to the fire. I want to see your hands in the gold.
+zealot_intro_second	Put it all on the pan before the wax sets.
+zealot_intro_third	I saw that bar take a breath.
+zealot_intro_last	Your last offering. Give me every speck of ash.
+zealot_intro_again	I knew that shadow on the door. You've come back.
+zealot_intro_retry	Stand here again. Palms up.
+zealot_judge_success	The flame stands still. Take your share.
+zealot_judge_forfeit	Take it away. How bright an empty pan can be.
+zealot_judge_voided	Off the altar. You've turned the flame black.
+zealot_judge_collapse	On your knees. Pick up every last piece.
+zealot_judge_shortage	You're short. I count only the gold I can see by this light.
+zealot_judge_unlevel	Only the scales have bowed. Take it away.
+zealot_judge_suspicion	Pass. I won't ask what made the flame tremble.
+zealot_judge_counter	I looked at the wick and you were done.
+zealot_inspect_plain	Show me.
 zealot_inspect_cloth	Cloth?
 zealot_inspect_repeat	Again?
 zealot_inspect_wary	Oh?
 zealot_bark_safe	The light!
 zealot_bark_counter	Ah!
-zealot_bark_hit	Come forth!
+zealot_bark_hit	Come out!
 zealot_bark_return	Not yet!
 zealot_bark_slip	Caught!
 zealot_bark_danger	Flame!
-devil_intro_first	I know all your favorite tricks by now. Go on. Fool me with the hand you have left.
-devil_intro_second	Debt is such a clever little thing. It grows all by itself while its owner sleeps.
-devil_intro_third	You watch the scales. I'll keep an eye on the space beside your name.
-devil_intro_last	Listen closely before you ring. When I close the book, I collect every last coin. Even the ones on your tab.
-devil_intro_again	Can you smell something burning? Just like the night we met.
-devil_intro_retry	You want another chance? Of course. The more you beg, the sweeter the contract.
-devil_judge_success	At that weight, I'll gladly buy. Those coins of yours will find their way back to me soon enough.
-devil_judge_forfeit	How easily you clear the pan. Care to try erasing your name from my ledger?
-devil_judge_voided	I saw it all, even what you hid. I think I'll tear up our contract right here.
-devil_judge_collapse	Quite a way down, isn't it? I'm only just beginning to hear the screams.
-devil_judge_shortage	A little short on gold. Shall I write your name in each empty space?
-devil_judge_unlevel	The needle leans to one side. Shall I tilt the floor beneath your feet as well?
-devil_judge_suspicion	Take the coins, dear. Now I know the exact moment your breathing changes.
-devil_judge_counter	Even I blink once in a while. And you caught me at it.
+devil_intro_first	I sealed off your favorite tricks. Show me what's left.
+devil_intro_second	Do you sleep at night? Your interest doesn't.
+devil_intro_third	Watch the needle. I'll just add a line beside your name.
+devil_intro_last	Last bell. I'm collecting the tab tonight, too.
+devil_intro_again	Smell that burning? Just like the night we met.
+devil_intro_retry	One more try? Sign here again.
+devil_judge_success	Here you are. I'll see these coins again soon.
+devil_judge_forfeit	You cleared the pan. Think you can get your name off this page?
+devil_judge_voided	I saw that. Let's tear this page out.
+devil_judge_collapse	Listen. It only just hit the bottom.
+devil_judge_shortage	Short on gold. Shall I fill the blanks with your name?
+devil_judge_unlevel	The needle's leaning. Shall I tilt the floor to match?
+devil_judge_suspicion	Take the money. You always hold your breath right there.
+devil_judge_counter	How did you know when I'd blink?
 devil_inspect_plain	Let's see.
 devil_inspect_cloth	Cloth.
 devil_inspect_repeat	Again?
@@ -119,7 +119,7 @@ devil_bark_hit	I see you.
 devil_bark_return	Turn around.
 devil_bark_slip	Saw that.
 devil_bark_danger	Give it.
-devil_ending_drop	Why did you put that on my scales? Wait. That wasn't in the contract.
-devil_ending_retreat	My ledger... Where's your name gone? Come back. All we need to do is rewrite one little line.
-devil_ending_collect	I've counted every last coin. Now, dear, the key to your shop will cover the rest.
-devil_ending_release	The figures add up. Keep the key. Whoever comes knocking next, you'll have to open the door yourself.
+devil_ending_drop	What did you put on my scales? That's not in the contract.
+devil_ending_retreat	Your name's gone. Wait. Come back. Just one more line.
+devil_ending_collect	I've counted it twice. Your shop key will cover the rest.
+devil_ending_release	We're square. Take your key. You can answer the next knock.

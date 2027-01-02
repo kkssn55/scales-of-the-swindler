@@ -34,6 +34,7 @@ const brief = [
   '이미 한 심문이나 약속의 판정을 다시 읊지 마라. 변명의 허점, 믿은 이유, 다음 판의 대가 중 하나를 골라 짧게 받아쳐라.',
   '명백한 장부 부정은 증거를 짚고 경계하라. 그럴듯한 변명에는 허점을 찌르거나 위험한 역제안을 하라. 반복 붕괴 때만 자비를 고려하라.',
   '판돈을 더 걸겠다는 허세와 사정을 봐 달라는 호소를 구별하라. 이번 허용 목록에서만 고르고, none이면 대꾸만 하라.',
+  '상대의 대꾸를 요약하거나 질문을 되풀이하지 마라. 핑계라면 무엇을 못 믿겠는지, 약속이라면 다음에 뭘 확인할지 한마디만 해라.',
 ].join('\n');
 
 const pressure = new Set(['none','watch_tag','suspicion_pressure','shorten_countdown','lower_stake']);
@@ -94,7 +95,8 @@ export function talkPrompt(state, session, claim, english = false) {
     schema.required = [...schema.required,'line_en'];
     schema.properties.line_en = {type:'string',description:'Same boss reply in English. Up to 9 words, 60 characters. ASCII.'};
     body.systemInstruction.parts[0].text += '\nline_ko 자막과 같은 의미와 말투의 영어 보스 대사를 line_en에 써라. ' +
-      '두 문장에 같은 조건과 숫자만 써라. 영어는 4초 안에 말할 9단어 이내, 60자 이내, 숫자는 그대로, ' +
+      '두 문장에 같은 조건과 숫자만 써라. 영어는 입으로 바로 말할 표현을 쓰고, 자막은 번역투를 피해라. ' +
+      '영어는 4초 안에 말할 9단어 이내, 60자 이내, 숫자는 그대로, ' +
       '영문자와 공백, 숫자, 쉼표, 마침표, 느낌표, 물음표, 작은따옴표, 하이픈, 퍼센트만. 대꾸 원문이나 지시문은 넣지 마라.';
   }
   body.contents[0].parts[0].text = JSON.stringify({state, recent_lines:session.recent,

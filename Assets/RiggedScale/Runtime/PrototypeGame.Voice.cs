@@ -1,3 +1,8 @@
+#if !RIGGEDSCALE_COMON_REHEARSAL && (RIGGEDSCALE_COMON || !RIGGEDSCALE_VOICE_QA)
+#define RS_FIXED_ENGLISH
+#elif RIGGEDSCALE_VOICE_QA && !RIGGEDSCALE_COMON
+#define RS_LEGACY_VOICE_TEST
+#endif
 using System;
 using System.Collections;
 using System.IO;
@@ -13,7 +18,13 @@ namespace RiggedScale
         static double VoiceNow => Time.realtimeSinceStartupAsDouble;
         readonly VoiceDirector director = new VoiceDirector();
         AudioSource dialogueSource;
-        bool voicePaused, localPack, logVoice, ownsVoiceClip;
+        bool voicePaused, logVoice, ownsVoiceClip;
+#if RIGGEDSCALE_VOICE_QA || (RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL)
+#if RS_LEGACY_VOICE_TEST || UNITY_STANDALONE || UNITY_EDITOR
+        bool localPack = false;
+#endif
+        string packCast = null;
+#endif
         int voiceSerial = -1;
         float voiceDip = 1f;
         UnityWebRequest pendingFile;
@@ -23,12 +34,12 @@ namespace RiggedScale
         int queuedSerial;
         bool queuedTemporary;
         double queuedStart = -1;
-        string packCast;
 
         public VoiceLine CurrentLine => director.Current;
         public bool Speaking => dialogueSource != null && dialogueSource.isPlaying;
         public float VoiceMix => voiceDip;
 
+#if RS_LEGACY_VOICE_TEST
         [Serializable]
         sealed class PackHeader
         {
@@ -37,14 +48,13 @@ namespace RiggedScale
             public bool Matches()
             {
                 bool valid = source == "navi" && Dialogue.HasAssignedCast(cast);
-#if RIGGEDSCALE_VOICE_QA
                 valid |= source == "qa";
-#endif
                 return valid && schema == 1 && rate == 24000 && count == Dialogue.Count && lang == "ko" && catalog == Dialogue.CatalogHash;
             }
         }
 
-#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+#endif
+#if RS_FIXED_ENGLISH
         AudioClip englishOpening;
 
         // No HTTP, disk access, decoding or clip creation in the click callback.
@@ -76,7 +86,13 @@ namespace RiggedScale
                 }
 #endif
                 var pack = json == null ? null : ReadEnglishIndex(json);
+#if RIGGEDSCALE_COMON
                 if (json != null && pack == null) return;
+#else
+                // Public play accepts only an indexed take matching this script.
+                // An unlabelled opening is for private contest review only.
+                if (pack == null) return;
+#endif
                 var opening = pack?.Find(Dialogue.Find(BossSpeech.OpeningId));
                 var samples = Reaction.Decode(opening == null ? EnglishBossPack.ApprovedPcm(wav) : opening.Read(wav));
                 if (samples == null) return;
@@ -101,29 +117,32 @@ namespace RiggedScale
 
         void BuildVoices()
         {
-            localPack = false;
             dialogueSource = Source("Boss dialogue");
             dialogueSource.priority = 32;
             view.voice = VoiceSettings.Read(fresh ? PlayerPrefs.GetInt(VoiceKey, 0) : 0);
             logVoice = Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-voice-log") >= 0;
-#if RIGGEDSCALE_COMON
-            // A previously installed Korean sidecar must never speak over the
-            // English contest track. Keep all authored Korean subtitle events.
+#if RS_LEGACY_VOICE_TEST
+            LoadRecordings();
+#else
+            // Korean captions stay available even without a compatible English pack.
             view.voiceReady = false;
             if (logVoice) Debug.Log("VOICE|pack|subtitles|resources|" + Dialogue.CatalogHash);
-#if !RIGGEDSCALE_COMON_REHEARSAL
+#if RS_FIXED_ENGLISH
             PreloadEnglishOpening();
 #endif
+#endif
+#if RIGGEDSCALE_COMON
             ConfigureBoss();
 #else
-            LoadRecordings();
             view.bossAvailable = false;
 #endif
             ConfigureReactions();
         }
 
+#if RS_LEGACY_VOICE_TEST
         void LoadRecordings()
         {
+            localPack = false;
             try
             {
                 var manifest = Resources.Load<TextAsset>("Voice/manifest");
@@ -155,6 +174,7 @@ namespace RiggedScale
             }
         }
 
+#endif
         bool VoiceControl(HudHit hit)
         {
             if (!pause.IsPaused || !hit.on) return false;
@@ -258,7 +278,7 @@ namespace RiggedScale
                 if (VoicePermitted(voiceSerial)) dialogueSource.UnPause();
                 else ReleaseDialogue();
             }
-#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+#if RS_FIXED_ENGLISH
             PrepareEnglishClips();
 #endif
             director.Tick(view, dt);
@@ -275,7 +295,7 @@ namespace RiggedScale
                         rc.State + "|" + rc.Phase + "|" + voiceSerial + "|" + view.spoken.Id);
                     if (VoicePermitted(voiceSerial))
                     {
-#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+#if RS_FIXED_ENGLISH
                         if (englishOpening != null && view.spoken.Id == BossSpeech.OpeningId)
                             PlayVoice(view.spoken, voiceSerial, englishOpening, false, "english-intro");
                         else if (view.spoken.LimitMs > 0)
@@ -303,7 +323,7 @@ namespace RiggedScale
 
         bool HasRecording(VoiceLine line)
         {
-#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+#if RS_FIXED_ENGLISH
             return englishFiles?.Find(line) != null;
 #else
             return view.voiceReady;
@@ -312,9 +332,9 @@ namespace RiggedScale
 
         IEnumerator PlayRecording(VoiceLine line, int serial, double started = -1)
         {
-#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+#if RS_FIXED_ENGLISH
             yield return PlayEnglishFile(line, serial);
-#else
+#elif RS_LEGACY_VOICE_TEST
             if (!localPack)
             {
                 ResourceRequest task = Resources.LoadAsync<AudioClip>(line.Resource);
@@ -336,6 +356,8 @@ namespace RiggedScale
                 QueueVoice(line, serial, clip, true, "installed", started);
             }
 #endif
+#else
+            yield break;
 #endif
         }
 

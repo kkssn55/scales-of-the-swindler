@@ -55,7 +55,7 @@ namespace RiggedScale.Core.Tests
             Assert.False(g.TryClaim(rc, Dialogue.Find("lender_intro_first"), out _));
             Assert.True(g.TryClaim(rc, line, out var r));
             Assert.AreEqual("boss1_judge_success_amount", r.Id);
-            Assert.AreEqual("거래값 " + rc.Result.payoutG + "골드. 빚은 아직 " + rc.DebtG + "골드야.", r.Caption);
+            Assert.AreEqual("여기 " + rc.Result.payoutG + "골드. 장부엔 아직 " + rc.DebtG + "골드일세.", r.Caption);
             Assert.AreEqual("{\"template_id\":\"boss1_judge_success_amount\",\"params\":{\"amount\":" +
                 rc.Result.payoutG + ",\"debt\":" + rc.DebtG + "}}", r.Body);
             Assert.False(g.TryClaim(rc, line, out _));

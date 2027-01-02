@@ -35,7 +35,7 @@ namespace RiggedScale.Core.Tests
             Assert.False(Dialogue.HasAssignedCast(Dialogue.UnassignedCastHash));
             Assert.True(Dialogue.HasAssignedCast(new string('a', 64)));
             Assert.AreEqual(212, keys.Count);
-            Assert.AreEqual(7252, chars);
+            Assert.AreEqual(4536, chars);
             Assert.AreEqual(9, cast.Count);
             Assert.AreEqual(40, barks);
             Assert.AreEqual(20, inspection);
@@ -126,6 +126,33 @@ namespace RiggedScale.Core.Tests
                 rc.Tick(4f);
                 d.Tick(v, .1f);
                 Assert.AreEqual("narrator_ending_rushlose", d.Current.Id);
+            }
+        }
+
+        [Test]
+        public void ConsecutiveCountersChangeTheLendersWordsButRemainCounters()
+        {
+            var run = BossAIStateTests.Fresh(20261220u);
+            run.DuelsEnabled = true;
+            var director = new VoiceDirector();
+            var view = new HudView { rc = run };
+            for (int deal = 1; deal <= 4; deal++)
+            {
+                S2.ToPlacement(run);
+                run.bag.items.Clear();
+                S2.PlaceEmptyBars(run);
+                Assert.True(run.RingBell(out _));
+                S2.TickUntil(run, () => run.CounterNow);
+                Assert.True(run.TryDistract());
+                S2.TickUntil(run, () => run.Result != null && run.Result.committed);
+                director.Tick(view, .01f);
+                Assert.AreEqual(DealOutcome.Success, run.Result.outcome);
+                Assert.AreEqual(Parry.Counter, run.Guard);
+                Assert.AreEqual((deal + 1) * 110, run.Result.payoutG);
+                string id = deal % 2 == 0 ? "lender_judge_success" : "lender_judge_counter";
+                Assert.AreEqual(id, director.Current?.Id);
+                Assert.IsNull(Reaction.Confirmed(run, director.Current));
+                if (deal < 4) BossAIStateTests.Next(run);
             }
         }
 
@@ -347,6 +374,18 @@ namespace RiggedScale.Core.Tests
             }
         }
 
+        [TestCase("lender_intro_first", "금 두 덩이에 이 킬로. 자네 손이 떨리는데, 내가 종을 쳐 줄까?", "금 두 덩이에 2kg. 자네 손이 떨리는데, 내가 종을 쳐 줄까?")]
+        [TestCase("inspector_search_clear", "두 줄 다 깨끗합니다. 의심을 이십 내립니다.", "두 줄 다 깨끗합니다. 의심을 20 내립니다.")]
+        [TestCase("narrator_tutorial_welcome", "금괴 둘에 팔백 그램. 주문은 이 킬로예요. 모자란 만큼 납을 얹어요.", "금괴 둘에 800g. 주문은 2kg. 모자란 만큼 납을 얹어요.")]
+        [TestCase("narrator_tutorial_rear", "가방에서 집으면 접시가 커져요. 맨 뒷줄은 삼 번이에요.", "가방에서 집으면 접시가 커져요. 맨 뒷줄은 3번이에요.")]
+        [TestCase("narrator_tutorial_wait", "한 번 슬쩍하면 십 골드. 두 번이면 합쳐서 삼십 골드예요. 두 번째를 놓치면 둘 다 잃어요.", "한 번 슬쩍하면 10G. 두 번이면 합쳐서 30G. 두 번째를 놓치면 둘 다 잃어요.")]
+        public void NumbersMatchTheDialWithoutChangingTheScript(string id, string script, string caption)
+        {
+            var line = Dialogue.Find(id);
+            Assert.AreEqual(script, line.Text);
+            Assert.AreEqual(caption, line.Caption);
+        }
+
         [TestCase("vertical", "씨 일", "C1")]
         [TestCase("turn", "비 삼", "B3")]
         [TestCase("lead1", "에이 일", "A1")]
@@ -397,7 +436,8 @@ namespace RiggedScale.Core.Tests
                 int speaker = hud.g.draws.FindLastIndex(d => d.kind == HudKind.Text && d.text == line.Name);
                 Assert.GreaterOrEqual(speaker, 0);
                 var rows = hud.g.draws.Skip(speaker + 1).Where(x => x.kind == HudKind.Text).ToArray();
-                if (line.Category != "tutorial") Assert.AreEqual(line.Text, line.Caption, line.Id);
+                if (line.Category != "tutorial" && line.Id != "lender_intro_first" && line.Id != "inspector_search_clear")
+                    Assert.AreEqual(line.Text, line.Caption, line.Id);
                 Assert.AreEqual(line.Caption.Replace(" ", ""), string.Concat(rows.Select(x => x.text)).Replace(" ", ""), line.Id);
                 foreach (var r in rows)
                     Assert.True(r.x >= 0 && r.x + r.w <= view.w && r.y >= r.h * .65f && r.y <= view.h, line.Id);

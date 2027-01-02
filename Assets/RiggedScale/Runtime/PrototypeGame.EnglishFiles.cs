@@ -1,4 +1,4 @@
-#if RIGGEDSCALE_COMON && !RIGGEDSCALE_COMON_REHEARSAL
+#if !RIGGEDSCALE_COMON_REHEARSAL && (RIGGEDSCALE_COMON || !RIGGEDSCALE_VOICE_QA)
 using System;
 using System.Collections;
 using System.Collections.Generic;

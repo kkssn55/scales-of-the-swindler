@@ -186,8 +186,8 @@ namespace RiggedScale
             Flood(Slip(24,326,3,99),accent);
             if (waiting)
             {
-                PrintTalk(Slip(40,332,454,30),"답을 기다리는 중",16,accent);
-                PrintTalk(Slip(40,362,454,57),"답이 늦으면 기존 조건을 유지합니다.",20,PaperInk);
+                PrintTalk(Slip(40,332,454,30),"대답을 기다린다",16,accent);
+                PrintTalk(Slip(40,362,454,57),"답이 없으면 원래 조건으로 거래한다.",20,PaperInk);
                 return;
             }
             Color stamp = talk.Promised != ItemTag.None ? BrassInk :
@@ -295,8 +295,8 @@ namespace RiggedScale
             if (TalkButton(6,Slip(24,256,200,53),view.touch ? action : action + "   Q",false,17))
                 ToggleQuestions();
             PrintTalk(Slip(237,250,273,65), talk.ManualOnly ?
-                "다음엔 직접 ‘담판하기’\n답이 오면 자동 질문 재개" :
-                "응답 없음  ·  기존 조건 유지\n다음 거래 후 다시 시도 가능",16,QuietInk);
+                "다음엔 ‘담판하기’를 누르세요.\n답이 오면 자동 질문이 켜집니다." :
+                "답이 없어 조건을 그대로 둡니다.\n다음 거래 뒤 다시 시도하세요.",16,QuietInk);
         }
 #endif
 
@@ -361,9 +361,9 @@ namespace RiggedScale
             Flood(Slip(0,3,3,19),accent);
             Flood(Slip(SlipW-3,3,3,19),accent);
             Flood(Slip(24,56,486,1),RuleInk);
-            string mode = Rehearsing ? "기기 내 연습  ·  자막" : failed ? "기본 판정 자막" :
-                talkAudio ? "영어 음성 연결 중" :
-                playedTalk && Speaking ? "영어 발화 중" : playedTalk ? "영어 재생 완료" :
+            string mode = Rehearsing ? "담판 연습  ·  자막" : failed ? "기본 판정 자막" :
+                talkAudio ? "영어 음성 준비 중" :
+                playedTalk && Speaking ? "영어 음성 재생 중" : playedTalk ? "영어 음성 재생 끝" :
                 ready ? "한국어 자막" : "컴온  ·  영어 음성";
             PrintTalk(Slip(24,10,274,40),"제" + state.Act + "막    /    거래 " + state.DealIndex + "    /    담판",18,BrassInk);
             PrintTalk(Slip(293,11,217,38),mode,16,QuietInk,TextAnchor.MiddleRight);
@@ -380,9 +380,9 @@ namespace RiggedScale
             PrintTalk(Slip(311,68,199,33),ready ? failed ? "기존 계약" : talk.Capped ? "한도 적용" :
                 Attitude(talk.Mood) : waiting ? "장부 대조 중" : "심문",17,accent,TextAnchor.MiddleRight);
 
-            string question = waiting ? "잠깐. 네 말과 장부를 맞춰 보지." :
-                failed ? fallbackJudge?.Text ?? "답이 오지 않았다. 기존 계약대로 진행한다." :
-                talk.Capped ? "장부에 허용된 범위까지만 계약에 반영했다." :
+            string question = waiting ? "잠깐. 장부 좀 펴고." :
+                failed ? fallbackJudge?.Text ?? "대답이 없다. 처음 정한 대로 간다." :
+                talk.Capped ? "받아들일 수 있는 조건만 장부에 적었다." :
                 writing ? BossQuestions.For(state,talk.Proof) : talk.Caption;
             PrintTalk(Slip(24,102,486,86),question,27,PaperInk,TextAnchor.MiddleLeft,true,true);
             Flood(Slip(24,199,486,42),DeskInk);
@@ -409,13 +409,13 @@ namespace RiggedScale
                         talkFocus = false;
                     }
                     if (draft.Length == 0 && !ime)
-                        PrintTalk(Slip(43,291,434,34),"여기에 내 변명을 입력…",17,QuietInk);
+                        PrintTalk(Slip(43,291,434,34),"뭐라고 둘러댈까?",17,QuietInk);
                 }
-                string disclosure = Rehearsing ? "기기 안에서 정해진 규칙으로만 응수합니다. 전송 없음" :
+                string disclosure = Rehearsing ? "이 기기에서만 연습합니다. 입력은 전송하지 않습니다." :
                     "입력·장부는 Gemini에, 영어 답은 Cartesia에 전송";
                 PrintTalk(Slip(24,374,430,28),disclosure,14,QuietInk);
                 PrintTalk(Slip(454,374,56,28),draft.Length+"/64",14,QuietInk,TextAnchor.MiddleRight);
-                PrintTalk(Slip(24,398,486,27),Rehearsing ? "한 거래에 한 번  ·  말을 고르는 동안 시간은 멈춥니다." :
+                PrintTalk(Slip(24,398,486,27),Rehearsing ? "거래마다 한 번  ·  답을 쓰는 동안 저울은 멈춥니다." :
                     "개인정보 금지  ·  서버에 임의 설치·회차 번호, 빌드, 기기 종류 전송",14,QuietInk);
                 if (TalkButton(1,Slip(24,439,174,52),"침묵하기",false,19)) FinishTalk();
                 if (TalkButton(2,Slip(211,439,299,52),Rehearsing ? "대꾸하기" : "동의하고 보내기",true) && !ime)
