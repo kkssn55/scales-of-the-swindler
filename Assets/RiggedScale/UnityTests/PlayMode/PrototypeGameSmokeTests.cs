@@ -99,7 +99,7 @@ namespace RiggedScale.Tests
 
             // No recordings or sound device are required on CI. Never put voice on the
             // 1 kHz low-pass bus, and keep a real line available for a subtitle-only player.
-            var dialogue = Child(game, "Korean dialogue").GetComponent<AudioSource>();
+            var dialogue = Child(game, "Boss dialogue").GetComponent<AudioSource>();
             Assert.IsNotNull(dialogue);
             Assert.IsFalse(dialogue.playOnAwake);
             Assert.AreEqual(0f, dialogue.spatialBlend);
