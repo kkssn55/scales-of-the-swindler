@@ -5,6 +5,7 @@ namespace RiggedScale.Core
     public sealed partial class Hud
     {
         static readonly Ink LedgerNight = Ink.Hex(0x130d11, .965f);
+        static readonly Ink WatchYellow = Ink.Hex(0xFFDE55);
         const float SlipWidth = 452f, MeterWidth = 407f;
 
         void SlipText(string text, float x, float y, float room, float size, Ink ink, HudAlign align = HudAlign.Left,
@@ -20,7 +21,7 @@ namespace RiggedScale.Core
         }
 
         static Ink Signal(InspectionStamp s) => s == InspectionStamp.Pass ? Green :
-            s == InspectionStamp.Watch ? Warn : Red;
+            s == InspectionStamp.Watch ? WatchYellow : Red;
 
         public static string PausedClock(RunController run) =>
             "멈춤   "+F2((run.CountdownSteps-run.StepIndex)*ScaleGeometry.Dt)+"초 남음";
@@ -52,9 +53,9 @@ namespace RiggedScale.Core
             g.Text("검사선 " + t.Line,x+MeterWidth-16f,y+28f,20f,Red,HudAlign.Right);
             const float bar = MeterWidth-36f;
             Bar(x+18f,y+52f,bar,13f,risk/(float)t.Line,col,col.Light(.62f));
-            g.Box(x+18f+bar*t.WarningAt/t.Line,y+49f,3f,19f,Warn);
+            g.Box(x+18f+bar*t.WarningAt/t.Line,y+49f,3f,19f,WatchYellow);
             g.Box(x+15f+bar,y+48f,4f,21f,Red);
-            g.Text("경고 " + t.WarningAt,x+18f,y+88f,18f,Warn);
+            g.Text("경고 " + t.WarningAt,x+18f,y+88f,18f,WatchYellow);
             SlipText(t.Spent ? "변명 사용 · 0/1" : "최후의 변명 1/1",x+103f,y+88f,145f,19f,t.Spent ? Muted : Ice);
             g.Text("빚  " + Money(rc.DebtG),x+MeterWidth-17f,y+88f,21f,Ivory,HudAlign.Right);
 

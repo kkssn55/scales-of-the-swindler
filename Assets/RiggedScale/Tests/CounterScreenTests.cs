@@ -217,6 +217,21 @@ namespace RiggedScale.Core.Tests
                 {
                     if (!hit.on || hit.act!=action || hit.a!=a) continue;
                     Assert.True(hud.g.At(hit.x+hit.w*.5f,hit.y+hit.h*.5f).Same(hit),action.ToString());
+                    if (action==HudAct.Confirm)
+                    {
+                        Ink TextInk(string text) => hud.g.draws
+                            .Where(d=>d.kind==HudKind.Text && d.text==text)
+                            .OrderByDescending(d=>d.h).First().top;
+                        var warning=TextInk("경고 "+rc.Table.WarningAt);
+                        Assert.True(warning.r>.9f && warning.g>.8f && warning.b<.5f,"Yellow warning marker");
+                        string word=stamp==InspectionStamp.Pass ? "통과" :
+                            stamp==InspectionStamp.Watch ? "의심" : "EXPOSE";
+                        var ink=TextInk(word);
+                        Assert.AreEqual(ink.Rgb,TextInk(risk+" / "+rc.Table.Line).Rgb);
+                        if (stamp==InspectionStamp.Watch) Assert.AreEqual(warning.Rgb,ink.Rgb);
+                        if (stamp==InspectionStamp.Expose) Assert.Greater(ink.r,ink.g);
+                        if (stamp==InspectionStamp.Pass) Assert.Greater(ink.g,ink.r);
+                    }
                     if (action==HudAct.Enter) { v.atDoor=false; return true; }
                     return HudCommands.Run(v,hit);
                 }
