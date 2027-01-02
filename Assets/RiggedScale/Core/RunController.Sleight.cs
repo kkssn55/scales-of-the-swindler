@@ -41,7 +41,7 @@ namespace RiggedScale.Core
         {
             get
             {
-                if (State != DealState.Countdown || Phase != CountdownPhase.Running || rewindRequested) return false;
+                if (Table != null || State != DealState.Countdown || Phase != CountdownPhase.Running || rewindRequested) return false;
                 if (Hand == Sleight.Waiting) return StepIndex < HandEnd(false) + 15;
                 // 한 번 성공하고 바로 겹쳐 온 터치나 키 입력에는 확보한 돈을 잃지 않는다.
                 if (Hand != Sleight.One || StepIndex < HandEnd(false) || StepIndex - HandStep < 16) return false;

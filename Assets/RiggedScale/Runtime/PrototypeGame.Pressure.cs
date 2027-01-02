@@ -16,18 +16,17 @@ namespace RiggedScale
 
         void FramePressure(float dt)
         {
-            if ((!ContestPresentation && !CaptureDirector.ExposeFilm) || demo || view.atDoor || rc.InFall)
+            if ((!ContestPresentation && rc.Table==null && !CaptureDirector.ExposeFilm) || demo || view.atDoor || rc.InFall)
             {
                 pressure.Reset();
                 return;
             }
 #if RIGGEDSCALE_COMON
-            if (talk.Visible)
+            if (AtBoss)
             {
                 // The client only reads a validated mood. Wait for playback or
                 // the final text-only fallback, not the earlier subtitle paint.
-                bool ready = talk.Phase == TalkPhase.Answered && !talkAudio && !talk.Capped;
-                pressure.Reply(ready ? talk.Mood : null, VoiceNow);
+                pressure.Reply(ReadyMood ? ActiveMood : null, VoiceNow);
             }
             else
 #endif
@@ -36,7 +35,7 @@ namespace RiggedScale
                     rc.State == DealState.ActSettlement;
                 bool steady = rc.State == DealState.Placement && (drag.Active || view.panZoom || editBlend > 0f || view.mouseDown);
                 bool frame = !steady && !view.route && !view.coinBook && !DealClock.Rewinding(rc);
-                pressure.Table(rc.Suspicion, dt, frame, verdict ? rc.Result : null, rc.SinceVerdict);
+                pressure.Table(rc.Table?.Now ?? rc.Suspicion, dt, frame, verdict ? rc.Result : null, rc.SinceVerdict);
             }
             // CPU and economy renderers can normally cache a static portrait.
             if (pressure.Moving) look.Still = 0;

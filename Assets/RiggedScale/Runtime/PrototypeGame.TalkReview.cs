@@ -42,7 +42,9 @@ namespace RiggedScale
                 // Only after the ORIGINAL playhead has advanced. Names cannot
                 // be set by the server. Never overwrite another recording.
                 string id = ReviewDigest(Encoding.UTF8.GetBytes("comon-review-v1\n" + reviewTicket)).Substring(0,32);
-                string line = ReviewDigest(Encoding.UTF8.GetBytes("comon-line-v1\n" + reviewTicket + "\n" + talk.Caption));
+                string caption = storyOpen ? storyReply.Caption : talk.Caption;
+                int deal = storyOpen ? rc.DealNumber : talk.Snapshot.DealIndex;
+                string line = ReviewDigest(Encoding.UTF8.GetBytes("comon-line-v1\n" + reviewTicket + "\n" + caption));
                 string audio = ReviewDigest(reviewPcm);
                 string root = Path.Combine(Application.persistentDataPath, "COMON-review");
                 Directory.CreateDirectory(root);
@@ -64,7 +66,7 @@ namespace RiggedScale
                     writer.Write(reviewPcm.Length);
                     writer.Write(reviewPcm);
                 }
-                Debug.Log("TALK-TAKE|1|" + ReviewKind + "|" + talk.Snapshot.DealIndex + "|" + id + "|" +
+                Debug.Log("TALK-TAKE|1|" + ReviewKind + "|" + deal + "|" + id + "|" +
                     bossConfig.revision + "|" + line + "|" + audio);
             }
             catch (Exception) { Debug.LogWarning("COMON reply reference unavailable."); }

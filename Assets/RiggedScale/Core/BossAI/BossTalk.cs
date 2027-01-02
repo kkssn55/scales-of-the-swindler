@@ -267,6 +267,7 @@ namespace RiggedScale.Core
             owner = rc;
             opened = state.DealIndex;
             Snapshot = state;
+            LocalChoice = -1;
             Phase = TalkPhase.Writing;
             return true;
         }
@@ -357,6 +358,30 @@ namespace RiggedScale.Core
             // the follow-up on a promise made in this conversation.
             ManualOnly = false;
             Phase = TalkPhase.Answered;
+            return true;
+        }
+
+        // An optional request after settlement can also fail. The completed
+        // receipt is immutable. Only a deliberate new choice can buy extra time
+        // on the NEXT deal, and only under the existing client-side cap.
+        public int LocalChoice { get; private set; } = -1;
+        public int LocalCount(RunController rc)
+        {
+            if (rc?.Table == null || Phase != TalkPhase.Unavailable || !BelongsTo(rc) || LocalChoice >= 0) return 0;
+            return Outlook.Extend && FitsLedger(BossActionKind.ExtendCountdown) ? 3 : 2;
+        }
+
+        public bool ChooseLocal(RunController rc, int choice)
+        {
+            if (choice < 0 || choice >= LocalCount(rc)) return false;
+            if (choice == 2)
+            {
+                var ask = new BossAction(BossActionKind.ExtendCountdown);
+                if (!rc.TryOfferBossAction(opened, ask, out var terms) ||
+                    terms.Action.Kind != BossActionKind.ExtendCountdown) return false;
+                Granted = terms;
+            }
+            LocalChoice = choice;
             return true;
         }
 

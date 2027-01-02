@@ -198,7 +198,11 @@ namespace RiggedScale
                     if (view.bossAvailable)
                     {
                         talkUndecided = false;
-                        if (!view.voice.Online) StopBoss();
+                        if (!view.voice.Online)
+                        {
+                            StopBoss();
+                            rc?.Table?.SwitchToChoices();
+                        }
                     }
 #endif
                     break;
@@ -260,7 +264,7 @@ namespace RiggedScale
         {
             if (dialogueSource == null) return;
 #if RIGGEDSCALE_COMON
-            if (talk.Visible) { MixDialogue(); return; }
+            if (AtBoss) { MixDialogue(); return; }
 #endif
             if (pause.IsPaused)
             {

@@ -7,6 +7,8 @@ namespace RiggedScale.Core
 
         void Placement(HudView v, bool entered, bool rewind)
         {
+            // The counter is already stocked. The old B1/cloth tutorial contradicts the live offer.
+            if (run.Table != null) { request = null; return; }
             var pan = run.layout.placed;
             int n = pan.Count;
             bool zoom = v.panZoom;

@@ -229,6 +229,9 @@ namespace RiggedScale.Core
         }
 
         /// <summary>지금 액트의 보스.</summary>
+        // This is fixed when a run starts. Prompt text or an HTTP response
+        // cannot install or replace the contest's judgement rules.
+        public CounterTable Table { get; private set; }
         public BossDef boss { get { return acts[ActIndex]; } }
         public RoundDef Round { get { return boss.rounds[RoundIndex]; } }
         public float StateTime { get { return stateTimer; } }
@@ -284,7 +287,8 @@ namespace RiggedScale.Core
             bossHistory = default;
             ResetBossRules();
             Array.Clear(trail, 0, trail.Length);
-            Suspicion = 0;
+            Table = rules.openInspection && !rules.demo && Rush == null ? new CounterTable(this) : null;
+            Suspicion = Table == null ? 0 : CounterTable.OpeningSuspicion;
             DebtG = rules.startDebtG;
             skippedFall = false;
             ActIndex = Rush == null ? 0 : Rush.Stage;
@@ -309,7 +313,9 @@ namespace RiggedScale.Core
 
         void EnterDealIntro()
         {
+            bool restored = restoredBossTerms;
             BeginBossDeal();
+            if (Table != null) Suspicion = Table.NewDeal(Suspicion, restored);
             bossObservation = default;
             ClearRaid();
             ClearHand();
@@ -486,16 +492,32 @@ namespace RiggedScale.Core
             SetState(DealState.Placement);
             ClearRaid();
             if (Rush != null && !Rush.Initialized) ResetRushLayout();
+            if (Table != null && DealNumber == 1 && layout.placed.Count == 0)
+                LayOutOffer();
+            Table?.CheckLine();
+        }
+
+        // A lender hands over the first two empty shells and one lump of
+        // lead. The remaining 600 g, testimony and release are player inputs.
+        void LayOutOffer()
+        {
+            if (Round.requiredBars != 2 || bag.items.Count < 3) return;
+            var a = bag.items[0]; var b = bag.items[1]; var c = bag.items[2];
+            if (a.data.id != PrototypeContent.FakeGold || b.data.id != a.data.id ||
+                c.data.id != PrototypeContent.Lead) return;
+            TryPlace(a.uid, 2, 0, false, 1, out _);
+            TryPlace(b.uid, 1, 2, true, 1, out _);
+            TryPlace(c.uid, 0, 0, false, 1, out _);
         }
 
         public float PlacementLimitSec
         {
-            get { return Rush != null ? 0f : debugShakyHand || CurseShakyHand ? rules.shakyHandLimitSec : Round.placementTimeLimitSec; }
+            get { return Rush != null || Table != null ? 0f : debugShakyHand || CurseShakyHand ? rules.shakyHandLimitSec : Round.placementTimeLimitSec; }
         }
 
         public bool TryPlace(int uid, int col, int row, bool rotated, int walkDir, out string reason)
         {
-            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (State != DealState.Placement || Table?.Held==true) { reason = "배치 단계가 아니다"; return false; }
             if (IsSealed(uid)) { reason = SealedReason; return false; }
             if (!layout.TryPlace(uid, col, row, rotated, walkDir, out reason)) return false;
             NotePlaced(uid);
@@ -506,7 +528,7 @@ namespace RiggedScale.Core
         public bool RemoveFromPan(int uid)
         {
             if (State != DealState.Placement) return false;
-            if (layout.Remove(uid) == 0) return false;
+            if (Table?.Held==true || layout.Remove(uid) == 0) return false;
             ApplyJobPlan();         // 태우기로 한 소품을 내렸으면 불도 꺼진다. 프리뷰도 여기서 다시 계산한다
             return true;
         }
@@ -517,7 +539,7 @@ namespace RiggedScale.Core
         /// </summary>
         public bool TryMove(int uid, int col, int row, bool rotated, int walkDir, out string reason)
         {
-            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (State != DealState.Placement || Table?.Held==true) { reason = "배치 단계가 아니다"; return false; }
             if (!layout.IsPlaced(uid)) return TryPlace(uid, col, row, rotated, walkDir, out reason);
             if (!TryDropOnCopy(uid, col, row, rotated, walkDir, out reason)) return false;
             layout.placed.Clear();
@@ -531,7 +553,7 @@ namespace RiggedScale.Core
         // Reuse the same scratch list across frames. PlacedItem is a value type.
         bool TryDropOnCopy(int uid, int col, int row, bool rotated, int walkDir, out string reason)
         {
-            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (State != DealState.Placement || Table?.Held==true) { reason = "배치 단계가 아니다"; return false; }
             if (IsSealed(uid)) { reason = SealedReason; return false; }
             trialPan.SmokeDisabled = layout.SmokeDisabled;
             trialPan.Clear();
@@ -623,7 +645,12 @@ namespace RiggedScale.Core
         /// <summary>종 클릭 검증: 천 밖에 보이는 금괴 수가 요구 수량 이상이어야 한다.</summary>
         public bool CanRingBell(out string reason)
         {
-            if (State != DealState.Placement) { reason = "배치 단계가 아니다"; return false; }
+            if (State != DealState.Placement || Table?.Held==true) { reason = "배치 단계가 아니다"; return false; }
+            if (Table != null && (Table.Held || Table.Choice < 0 || Table.Now>=Table.Line))
+            {
+                reason = "먼저 보스에게 답하세요.";
+                return false;
+            }
             int visible = layout.VisibleBarCount(false);
             if (visible < Round.requiredBars)
             {
@@ -648,18 +675,22 @@ namespace RiggedScale.Core
 
         public bool Forfeit()
         {
-            if (State != DealState.Placement) return false;
+            if (State != DealState.Placement || Table?.CheckLine()==true) return false;
             EnterJudge(DealOutcome.Forfeit);
             return true;
         }
 
         internal void RecomputePreview()
         {
+            Table?.RecheckGoods();
             PreviewNow = PreviewFor(layout, Mods);
         }
 
-        PreviewResult PreviewFor(PanLayout pan, RoundMods mods) =>
-            Preview.Compute(Round, pan, bag, rules, mods, ToleranceDeg, previewModel, CountdownSteps * ScaleGeometry.Dt);
+        PreviewResult PreviewFor(PanLayout pan, RoundMods mods)
+        {
+            if (Table != null && !Table.Final) mods.hook = Table.Card.Kind;
+            return Preview.Compute(Round, pan, bag, rules, mods, ToleranceDeg, previewModel, CountdownSteps * ScaleGeometry.Dt);
+        }
 
         // ───────────── Countdown ─────────────
 
@@ -681,7 +712,9 @@ namespace RiggedScale.Core
             RoundMods mods = Mods;
             mods.inspectTraceBonus = inspectBonusAtBell;
             Mods = mods;
+            Table?.AtBell();
             model.Build(Round, layout.placed, bag, rules, Rolls, Mods);
+            if (Table != null) model.Hook(Table.Card.Kind, 0);
             recorder.Clear();
             StepIndex = 0;
             accumulator = 0f;
@@ -695,16 +728,16 @@ namespace RiggedScale.Core
         }
 
         /// <summary>되감기 입력. 다음 Tick에서 스텝이나 커밋보다 먼저 처리한다.</summary>
-        public void RequestRewind() { rewindRequested = true; }
+        public void RequestRewind() { if (Table?.Held!=true) rewindRequested = true; }
 
         public bool CanRewind
         {
             get
             {
-                if (RewindLeft <= 0 || !hasSnapshot) return false;
+                if (Table?.Held==true || RewindLeft <= 0 || !hasSnapshot) return false;
                 if (State == DealState.Countdown) return Phase != CountdownPhase.RewindPlayback;
                 if (State == DealState.CollapseJudge)
-                    return Result != null && !Result.committed && rewindWindowOpen && stateTimer <= rules.rewindWindowSec;
+                    return Result != null && !Result.committed && rewindWindowOpen && (Table != null || stateTimer <= rules.rewindWindowSec);
                 return false;
             }
         }
@@ -714,6 +747,7 @@ namespace RiggedScale.Core
 
         public void Tick(float dt)
         {
+            if (Table?.CheckLine()==true) { rewindRequested=false; return; }
             if (dt < 0f) dt = 0f;
             if (State == DealState.CollapseJudge || State == DealState.Maintenance || State == DealState.ActSettlement) SinceVerdict += dt;
             switch (State)
@@ -773,7 +807,7 @@ namespace RiggedScale.Core
                 case CountdownPhase.Inspection:
                     if (stateTimer < rules.inspectionSec) return;
                     // 보스 검사: 저울 위 흔적 합
-                    if (traceSumAtBell >= boss.traceVoidAt)
+                    if (Table == null && traceSumAtBell >= boss.traceVoidAt)
                     {
                         EnterJudge(DealOutcome.Voided);
                         return;
@@ -795,20 +829,26 @@ namespace RiggedScale.Core
                     {
                         accumulator -= ScaleGeometry.Dt;
                         float th = StepOnce();
+                        if (Table != null)
+                        {
+                            Table.Noise.Step(StepIndex);
+                            if (Table.CheckLine()) { accumulator=0; return; }
+                        }
                         if (Math.Abs(th) >= boss.collapseDeg)
                         {
                             EnterJudge(DealOutcome.Collapse);
                             return;
                         }
                         // 광신도: 밀수품이 눈에 띄면 그 자리에서 거래를 파기한다
-                        if (boss.voidOnExposedContraband && model.CountExposedContraband(ClothStripped) > 0)
+                        if (Table == null && boss.voidOnExposedContraband && model.CountExposedContraband(ClothStripped) > 0)
                         {
                             contrabandVoidNow = true;
                             EnterJudge(DealOutcome.Voided);
                             return;
                         }
                     }
-                    if (StepIndex >= CountdownSteps) EnterJudge(JudgeAfterCountdown());
+                    if (StepIndex >= CountdownSteps)
+                        EnterJudge(Table != null ? DealOutcome.Unlevel : JudgeAfterCountdown());
                     break;
 
                 case CountdownPhase.RewindPlayback:
@@ -845,6 +885,17 @@ namespace RiggedScale.Core
 
         public int JudgeStartStep => boss.judgeMode == JudgeMode.StampWindow ? StampStartStep : 0;
         public StampReading CurrentStamp => recorder.ReadStamp(JudgeStartStep, ToleranceDeg);
+
+        internal void ExposeCounter()
+        {
+            if (Table==null || Table.Final || Table.Now<Table.Line || !Table.Spent) return;
+            EnterJudge(DealOutcome.Voided);
+        }
+
+        internal void StopCounter()
+        {
+            if (Table != null && Table.CanStop) EnterJudge(DealOutcome.Success);
+        }
 
         DealOutcome JudgeAfterCountdown()
         {
@@ -893,6 +944,7 @@ namespace RiggedScale.Core
             StepIndex = 0;
             recorder.Clear();
             model.Reset();
+            Table?.Attempt();
             EnterPlacement();
         }
 
@@ -919,13 +971,20 @@ namespace RiggedScale.Core
         {
             DealResult r = resultStore;
             r.Reset();
+            if (Table != null)
+            {
+                outcome = Table.Seal(outcome);
+                r.suspicionAfter = Table.Now;
+                r.suspicionAdded = Table.Now - Suspicion;
+                r.busted = Table.Stamp == InspectionStamp.Expose;
+            }
             r.outcome = outcome;
             r.countdownRan = outcome == DealOutcome.Success || outcome == DealOutcome.Unlevel || outcome == DealOutcome.Collapse
                 || (outcome == DealOutcome.BarShortage && recorder.Count > 0)
                 || (outcome == DealOutcome.Voided && recorder.Count > 0);
             r.contrabandVoid = outcome == DealOutcome.Voided && contrabandVoidNow;
             contrabandVoidNow = false;
-            r.bellRung = r.countdownRan || outcome == DealOutcome.Voided;
+            r.bellRung = r.countdownRan || outcome == DealOutcome.Voided && (Table==null || State==DealState.Countdown);
             r.stepsRun = recorder.Count;
             r.usedFallbackSolver = usedFallback;
             r.knocked = Knocked;
@@ -955,6 +1014,7 @@ namespace RiggedScale.Core
                 if (a > maxAbs) maxAbs = a;
             }
             r.maxAbsDeg = maxAbs;
+            if (Table != null && r.countdownRan) r.windowMinDeg = r.windowMaxDeg = r.finalDeg;
             JudgeRewards(r);
             Result = r;
             SinceVerdict = 0f;
@@ -965,7 +1025,7 @@ namespace RiggedScale.Core
             if (outcome == DealOutcome.Forfeit) commitAt = 0f;
             else commitAt = rewindWindowOpen ? rules.rewindWindowSec : rules.collapseShowSec;
             SetState(DealState.CollapseJudge);
-            if (Rush != null) Commit();
+            if (Rush != null || (Table != null && (!rewindWindowOpen || r.busted))) Commit();
         }
 
         void TickJudge(float dt)
@@ -977,7 +1037,7 @@ namespace RiggedScale.Core
                 return;
             }
             stateTimer += dt;
-            if (Rush != null) return;
+            if (Rush != null || Table != null) return;
             if (!Result.committed && stateTimer >= commitAt) Commit();
             if (Result.committed && ((DuelsEnabled && Result.busted) || stateTimer >= commitAt + rules.resultAutoSec))
                 AdvanceAfterResult();
@@ -1006,6 +1066,12 @@ namespace RiggedScale.Core
                 r.tabPaidG = Math.Min(TabG, r.payoutG);
                 TabG -= r.tabPaidG;
                 bag.cashG += r.payoutG - r.tabPaidG;
+                if (Table != null)
+                {
+                    Table.Repaid = Math.Min(Math.Min(CounterTable.Repayment, DebtG), r.payoutG - r.tabPaidG);
+                    DebtG -= Table.Repaid;
+                    bag.cashG -= Table.Repaid;
+                }
                 for (int i = 0; i < onScale.Length; i++)
                     if (model.IsBarVisible(onScale[i].uid, ClothStripped)) handed.Add(onScale[i].uid);
                 for (int i = 0; i < handed.Count; i++) r.barsTaken += bag.Find(handed[i]).data.Bars;      // 대형 틀은 2개
@@ -1013,6 +1079,7 @@ namespace RiggedScale.Core
 
             // 저울을 본 거래라면 이번 거래의 태그를 기록한다 (빈 금괴 틀은 태그 없음)
             r.tags = r.bellRung ? layout.TagsOnScale() : ItemTag.None;
+            if (r.bellRung && Table != null && Table.Card.Kind != Animal.None) r.tags |= ItemTag.Living;
 
             for (int i = 0; i < handed.Count; i++) bag.Remove(handed[i]);
 
@@ -1053,61 +1120,64 @@ namespace RiggedScale.Core
                 }
             }
 
-            // 4. 나머지 의심
-            if (r.knocked && r.bellRung) added += KnockAddNow;
-            if (r.countdownRan) added += RaidPenalty;
-            if (r.exposedCount > 0)
+            // 4. Standard contracts retain their original item charges.
+            // An open ledger already fixed the exact amount on the stop frame.
+            if (Table == null)
             {
-                // 광신도는 노출된 생물을 더 무겁게 본다
-                // 밀수품은 개당 +40. 광신도는 노출된 생물도 더 무겁게 본다
-                int living = boss.exposedLivingAdd > 0 ? model.CountExposedLiving(ClothStripped) : 0;
-                added += (r.exposedCount - living - r.exposedContraband) * boss.exposedAddPerItem
-                    + living * boss.exposedLivingAdd + r.exposedContraband * boss.exposedContrabandAdd;
-            }
-            switch (r.outcome)
-            {
-                case DealOutcome.Forfeit: added += boss.forfeitAdd; break;
-                case DealOutcome.Collapse: added += FailAddNow(true); break;
-                case DealOutcome.Voided:
-                    // Direct discovery has already charged the inspection and
-                    // every exposed prop. Do not add the generic failure again.
-                    if (Guard != Parry.Beaten || r.exposedCount == 0 || r.contrabandVoid) added += FailAddNow(false);
-                    break;
-                case DealOutcome.BarShortage:
-                case DealOutcome.Unlevel: added += FailAddNow(false); break;
-            }
-            if (RepeatedTags(r.tags) != ItemTag.None)
-            {
-                r.lv1 = true;
-                added += RepeatAddNow(boss);
-            }
+                if (r.knocked && r.bellRung) added += KnockAddNow;
+                if (r.countdownRan) added += RaidPenalty;
+                if (r.exposedCount > 0)
+                {
+                    // 밀수품은 개당 +40. 광신도는 노출된 생물도 더 무겁게 본다
+                    int living = boss.exposedLivingAdd > 0 ? model.CountExposedLiving(ClothStripped) : 0;
+                    added += (r.exposedCount - living - r.exposedContraband) * boss.exposedAddPerItem
+                        + living * boss.exposedLivingAdd + r.exposedContraband * boss.exposedContrabandAdd;
+                }
+                switch (r.outcome)
+                {
+                    case DealOutcome.Forfeit: added += boss.forfeitAdd; break;
+                    case DealOutcome.Collapse: added += FailAddNow(true); break;
+                    case DealOutcome.Voided:
+                        // Direct discovery has already charged the inspection and
+                        // every exposed prop. Do not add the generic failure again.
+                        if (Guard != Parry.Beaten || r.exposedCount == 0 || r.contrabandVoid) added += FailAddNow(false);
+                        break;
+                    case DealOutcome.BarShortage:
+                    case DealOutcome.Unlevel: added += FailAddNow(false); break;
+                }
+                if (RepeatedTags(r.tags) != ItemTag.None)
+                {
+                    r.lv1 = true;
+                    added += RepeatAddNow(boss);
+                }
 
-            // 4-1. 보스 고유 의심 조건 (2단계 명세 2.1)
-            if (r.countdownRan)
-            {
-                if (boss.livingMoveAdd > 0)
+                // 4-1. 보스 고유 의심 조건 (2단계 명세 2.1)
+                if (r.countdownRan)
                 {
-                    r.livingMoves = model.LivingMovesHeard;
-                    added += r.livingMoves * boss.livingMoveAdd;
+                    if (boss.livingMoveAdd > 0)
+                    {
+                        r.livingMoves = model.LivingMovesHeard;
+                        added += r.livingMoves * boss.livingMoveAdd;
+                    }
+                    if (Mods.probeMassKg > 0f && r.stepsRun > Mods.probeFromStep)
+                    {
+                        r.probeDetected = ProbeDetections(r.stepsRun);
+                        added += r.probeDetected * boss.counter.probeDetectAdd;
+                    }
+                    if (boss.swingAdd > 0 && r.maxAbsDeg > boss.swingLimitDeg)
+                    {
+                        r.swung = true;
+                        added += boss.swingAdd;
+                    }
                 }
-                if (Mods.probeMassKg > 0f && r.stepsRun > Mods.probeFromStep)
+                if (r.thrown) added += ThrowSuspicionAdd;              // 도굴꾼: 투척 1회에 +10, 맹인 감정사는 +20
+                if (PendingRewindAdd > 0)
                 {
-                    r.probeDetected = ProbeDetections(r.stepsRun);
-                    added += r.probeDetected * boss.counter.probeDetectAdd;
+                    r.rewindPenalty = true;
+                    added += PendingRewindAdd;
                 }
-                if (boss.swingAdd > 0 && r.maxAbsDeg > boss.swingLimitDeg)
-                {
-                    r.swung = true;
-                    added += boss.swingAdd;
-                }
+                added = Terms.SuspicionAdded(added, boss.suspicionMulPercent, r.tags);
             }
-            if (r.thrown) added += ThrowSuspicionAdd;              // 도굴꾼: 투척 1회에 +10, 맹인 감정사는 +20
-            if (PendingRewindAdd > 0)
-            {
-                r.rewindPenalty = true;
-                added += PendingRewindAdd;
-            }
-            added = Terms.SuspicionAdded(added, boss.suspicionMulPercent, r.tags);
 
             // 5. 보스 기억: 액트 누적 3회가 된 태그는 다음 거래부터 카운터, 봉인 또는 검사 강화
             CounterDef cd = boss.counter;
@@ -1148,17 +1218,22 @@ namespace RiggedScale.Core
             memory.lastRoundTags = r.tags;
             NoteSlip(r);
 
-            // 6. 의심 100% 검사. 지급은 유지한다.
-            r.suspicionAdded = added;
-            // 방화범: 3초를 끝까지 진행했으면 의심을 0으로 되돌린 뒤 이번 거래의 증가분만 더한다
-            if (r.burned && r.stepsRun >= CountdownSteps)
+            if (Table != null)
+                Suspicion = r.suspicionAfter;
+            else
             {
-                r.suspicionReset = true;
-                Suspicion = 0;
+                // 6. 의심 100% 검사. 지급은 유지한다.
+                r.suspicionAdded = added;
+                // 방화범: 3초를 끝까지 진행했으면 의심을 0으로 되돌린 뒤 이번 거래의 증가분만 더한다
+                if (r.burned && r.stepsRun >= CountdownSteps)
+                {
+                    r.suspicionReset = true;
+                    Suspicion = 0;
+                }
+                Suspicion = Math.Min(100, Suspicion + added);
+                r.suspicionAfter = Suspicion;
+                r.busted = Suspicion >= 100;
             }
-            Suspicion = Math.Min(100, Suspicion + added);
-            r.suspicionAfter = Suspicion;
-            r.busted = Suspicion >= 100;
             r.committed = true;
             trail[DealNumber - 1] = r.outcome;
             CommitRewards(r);
@@ -1169,7 +1244,9 @@ namespace RiggedScale.Core
             ResetJobPlan();         // 직군의 예약은 거래와 함께 끝난다
             ApplyJobPlan();
             RecomputePreview();
-            Emit("거래 " + DealNumber + " 커밋: " + r.outcome + ", 지급 " + r.payoutG + "G, 의심 +" + added + " → " + Suspicion + "%");
+            Emit("거래 " + DealNumber + " 커밋: " + r.outcome + ", 지급 " + r.payoutG + "G, 의심 " +
+                (Table == null ? "+" + added : ClaimScore.Signed(r.suspicionAdded)) + " → " +
+                Suspicion + (Table == null ? "%" : "/" + Table.Line));
         }
 
         /// <summary>
@@ -1194,7 +1271,7 @@ namespace RiggedScale.Core
         {
             if (Result.busted)
             {
-                RunOverReason = "의심 100%: 적발";
+                RunOverReason = Table == null ? "의심 100%: 적발" : "의심 " + Table.Now + " / 검사선 " + Table.Line + " · 적발";
                 SetState(DealState.RunOver);
                 return;
             }

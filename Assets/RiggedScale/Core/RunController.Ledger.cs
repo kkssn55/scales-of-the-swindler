@@ -41,7 +41,7 @@ namespace RiggedScale.Core
 
         public string SaveDeal()
         {
-            if (Rush != null || State != DealState.DealIntro || DealNumber <= 1 || Summary.deals != DealNumber - 1) return "";
+            if (Rush != null || State != DealState.DealIntro || (DealNumber <= 1 && Table == null) || Summary.deals != DealNumber - 1) return "";
             using (var stream = new MemoryStream(1024))
             using (var w = new BinaryWriter(stream))
             {
@@ -69,6 +69,7 @@ namespace RiggedScale.Core
 #if RIGGEDSCALE_COMON
                 if (Pledge.Due(this)) version = 0x424f5303;
 #endif
+                if (Table != null) version = 0x424f5304;
                 w.Write(version);
                 bossHistory.Write(w);
                 bossLimits.Write(w, Terms);
@@ -76,9 +77,35 @@ namespace RiggedScale.Core
 #if RIGGEDSCALE_COMON
                 if (version == 0x424f5303) w.Write((byte)Pledge.Tag);
 #endif
+                if (Table != null)
+                {
+                    w.Write(Table.Tight);
+                    w.Write((byte)Table.Earlier);
+                    w.Write(Table.Spent);
+                    w.Write(Table.Switched);
+#if RIGGEDSCALE_COMON
+                    w.Write((byte)(Pledge.Due(this) ? Pledge.Tag : ItemTag.None));
+#else
+                    w.Write((byte)0);
+#endif
+                }
                 byte[] body = stream.ToArray();
                 return SavePrefix + Checksum(body).ToString("X8") + "." + Convert.ToBase64String(body);
             }
+        }
+
+        // Retry still starts from the same deal, never from a half-finished
+        // physics frame. Only discardable input mode and the spent token are sticky.
+        public string RememberCounter(string dealStart)
+        {
+            if (Table == null || !(Table.Spent || Table.Switched)) return dealStart;
+            var entry = ResumeDeal(dealStart, catalog, acts, rules, null, 3, true);
+            if (entry?.Table == null || entry.Seed != Seed || entry.Cycle != Cycle ||
+                entry.Job != Job || entry.DealNumber != DealNumber) return dealStart;
+            entry.Table.Spent |= Table.Spent;
+            entry.Table.Switched |= Table.Switched;
+            string updated = entry.SaveDeal();
+            return updated.Length > 0 ? updated : dealStart;
         }
 
         static void WriteItem(BinaryWriter w, ItemInstance item)
@@ -117,6 +144,7 @@ namespace RiggedScale.Core
                     rc.SetJob((JobKind)Read(r, jobsUnlocked && !rules.demo ? (int)JobKind.Arsonist : 0));
                     rc.StartRun();
                     rc.ReadDeal(r);
+                    bool firstCounter = rc.DealNumber == 1;
                     if (stream.Position < stream.Length)
                     {
                         int version = r.ReadInt32();
@@ -125,7 +153,9 @@ namespace RiggedScale.Core
 #else
                         const int latest = 0x424f5302;
 #endif
-                        if (version < 0x424f5301 || version > latest) return null;
+                        if (version < 0x424f5301 || version > latest && !(version == 0x424f5304 && rc.Table != null)) return null;
+                        if (firstCounter && version != 0x424f5304) return null;
+                        firstCounter = false;
                         rc.bossHistory.Read(r, rc.DealNumber - 1);
                         if (version >= 0x424f5302)
                         {
@@ -137,8 +167,23 @@ namespace RiggedScale.Core
                         if (version == 0x424f5303)
                             rc.Pledge = BossPledge.Restore(rc, (ItemTag)r.ReadByte());
 #endif
+                        if (version == 0x424f5304)
+                        {
+                            rc.Table.Tight = ReadFlag(r);
+                            byte source = r.ReadByte();
+                            if (source > (byte)Provenance.Bought) return null;
+                            rc.Table.Earlier = (Provenance)source;
+                            rc.Table.Spent = ReadFlag(r);
+                            rc.Table.Switched = ReadFlag(r);
+                            var tag = (ItemTag)r.ReadByte();
+#if RIGGEDSCALE_COMON
+                            if (tag != ItemTag.None) rc.Pledge = BossPledge.Restore(rc, tag);
+#else
+                            if (tag != ItemTag.None) return null;
+#endif
+                        }
                     }
-                    if (stream.Position != stream.Length) return null;
+                    if (firstCounter || stream.Position != stream.Length) return null;
                     rc.EnterDealIntro();
                     return rc;
                 }
@@ -169,10 +214,10 @@ namespace RiggedScale.Core
             ActIndex = Read(r, acts.Length - 1);
             RoundIndex = Read(r, boss.rounds.Length - 1);
             int played = DealNumber - 1;
-            if (played <= 0) throw new InvalidDataException();
+            if (played < 0 || played == 0 && Table == null) throw new InvalidDataException();
             DebtG = Read(r); Overdue = Read(r, played);
             CurseRustyAxis = r.ReadBoolean(); CurseShakyHand = r.ReadBoolean();
-            Suspicion = Read(r, 99); Slips = Read(r, played); TabG = Read(r); StashG = Read(r); CashDiscardedG = Read(r);
+            Suspicion = Read(r, Table == null ? 99 : 100); Slips = Read(r, played); TabG = Read(r); StashG = Read(r); CashDiscardedG = Read(r);
             Streak = Read(r, played); KnownCombos = (Combo)Read(r, (1 << Combos.Count) - 1);
             bonusRewinds = Read(r, 8);
             inspectorMask = Read(r, 63); inspectorKnownMask = Read(r, 63);

@@ -41,7 +41,8 @@ namespace RiggedScale.Core
         Whoosh,             // 카메라가 자리를 옮긴다
         Riser,              // 3초의 긴장: 도장 구간이 시작되는 순간 끊긴다
         Rain,               // 창밖의 비 (이어 붙는 6초)
-        Room                // 방의 낮은 울림과 시계 (이어 붙는 8초)
+        Room,               // 방의 낮은 울림과 시계 (이어 붙는 8초)
+        Croak, Gnaw, Wings, Cough, Latch
     }
 
     /// <summary>
@@ -51,7 +52,7 @@ namespace RiggedScale.Core
     public static partial class FxSynth
     {
         public const int SampleRate = 44100;
-        public const int SoundCount = 35;
+        public const int SoundCount = (int)FxSound.Latch + 1;
         public const float HeartbeatOvertone = 0.8f;    // 심박 2배음의 크기 (밑음 1에 대해). 3, 4, 5배음은 1/2, 1/3, 1/4
         public const float EdgeFadeSec = 0.005f;        // 잘린 끝이 딸깍거리지 않게 줄이는 길이
         const double Tau = 2.0 * Math.PI;
@@ -76,6 +77,11 @@ namespace RiggedScale.Core
                 case FxSound.Remove: return Remove();
                 case FxSound.BeamCreak: return BeamCreak();
                 case FxSound.CounterSeal: return CounterSeal();
+                case FxSound.Croak:
+                case FxSound.Gnaw:
+                case FxSound.Wings:
+                case FxSound.Cough:
+                case FxSound.Latch: return AnimalFoley(sound);
                 default: return MakeReward(sound);
             }
         }

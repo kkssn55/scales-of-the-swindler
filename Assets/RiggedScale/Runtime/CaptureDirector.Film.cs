@@ -16,6 +16,8 @@ namespace RiggedScale
         // Only the requested, save-free opening take. Regular shot lists and duel reels keep their timing.
         internal static readonly bool ExposeFilm = Film && Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-expose") >= 0 &&
             Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-duel") < 0 && Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-bosses") < 0;
+        internal static readonly bool InspectionFilm = Film &&
+            Array.IndexOf(Environment.GetCommandLineArgs(), "-rs-verdict") >= 0;
         public const float FilmStep = 1f / OpeningFilm.Fps;
         static int filmFrame;
         static StreamWriter sheet;
@@ -60,6 +62,11 @@ namespace RiggedScale
             var pixels = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
             var bounds = new Rect(0, 0, Screen.width, Screen.height);
             var next = new WaitForEndOfFrame();
+            if (InspectionFilm)
+            {
+                yield return RecordCounter(rc,pixels,bounds,next);
+                yield break;
+            }
             if (bossFilm)
             {
                 yield return RecordBosses(rc, pixels, bounds, next);
@@ -120,6 +127,55 @@ namespace RiggedScale
                 }
             }
             Fail("녹화 프레임 상한을 넘겼습니다.");
+        }
+
+        IEnumerator RecordCounter(RunController r, Texture2D pixels, Rect bounds, WaitForEndOfFrame end)
+        {
+            var args = Environment.GetCommandLineArgs();
+            var take = Array.IndexOf(args,"-rs-caught") >= 0 ? CounterTake.Expose :
+                Array.IndexOf(args,"-rs-flee") >= 0 ? CounterTake.Excuse :
+                Array.IndexOf(args,"-rs-watch") >= 0 ? CounterTake.Watch : CounterTake.Guard;
+            var film = new CounterFilm(take);
+            Func<HudAct,int,int,bool> tap = (act,a,b) =>
+            {
+                bool used = game.FilmTap(act,a,b);
+                if (used) Mark("press\t" + act + "\t" + a);
+                return used;
+            };
+            Mark("counter\t" + take);
+            var t = r.Table;
+            string error = null;
+            using (var numbers = new StreamWriter(Path.Combine(dir,"numbers.tsv")))
+            {
+                numbers.WriteLine("frame\tstate\tstage\tstep\tgoal\tgold\trisk\tline\tnoise\texcuses\tasking\tresume\tchoice\tcard\tstamp\tdebt\tcash\toutcome");
+                while (filmFrame < OpeningFilm.MaxFrames)
+                {
+                    yield return end;
+                    if (game.HudMissingGlyphs > 0 || t == null)
+                    {
+                        error = "누락된 글자 또는 판정 화면";
+                        break;
+                    }
+                    SaveFrame(pixels,bounds);
+                    numbers.WriteLine(string.Join("\t",filmFrame,r.State,film.Stage,r.StepIndex,
+                        t.Goal,t.Value,t.Now,t.Line,t.Noise.Level,t.Left,t.Asking,t.Resuming,
+                        t.Choice,t.Card.Kind,t.Stamp,r.DebtG,r.bag.cashG,r.Result?.outcome.ToString() ?? "-"));
+                    filmFrame++;
+                    if (film.Advance(filmFrame,r,tap))
+                    {
+                        numbers.Flush();
+                        game.FilmPointer(false);
+                    }
+                    else if (film.Age(filmFrame) == 6) game.FilmPointer(true);
+                    if (film.Complete || film.Error != null) break;
+                }
+            }
+            if (film.Complete) Mark("complete");
+            sheet.Dispose();
+            sheet = null;
+            Destroy(pixels);
+            if (!film.Complete) Fail(error ?? film.Error ?? "거래 녹화 프레임 상한");
+            else Application.Quit(0);
         }
 
         void SaveFrame(Texture2D pixels, Rect bounds)
@@ -189,7 +245,7 @@ namespace RiggedScale
             foreach (var hit in hud.g.hits)
             {
                 if (hit.act != act || !hit.on || (act == HudAct.Restock && hit.id != PrototypeContent.FakeGold)
-                    || (act == HudAct.Grab && hit.a != a)
+                    || ((act == HudAct.Grab || act == HudAct.Testimony || act == HudAct.TrickCard || act == HudAct.Muffle) && hit.a != a)
                     || (act == HudAct.PlaceCell && (hit.a != a || hit.b != b)) || (act == HudAct.Loot && hit.a != a)) continue;
                 var at = new Vector2(hit.x + hit.w * 0.5f, hit.y + hit.h * 0.5f);
                 if (!hud.g.At(at.x, at.y).Same(hit)) continue;

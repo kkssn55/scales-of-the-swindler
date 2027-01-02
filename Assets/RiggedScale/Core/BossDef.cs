@@ -257,7 +257,8 @@ namespace RiggedScale.Core
         public float endingBlastSec = 1f;           // 진엔딩: C4 기폭
         public float endingRetreatSec = 2f;         // 악마의 손이 물러난다
         public float endingCardSec = 4f;            // 엔딩 카드
-        public bool demo;                           // 무료 데모: 액트 정산에서 풀버전을 안내하고 끝난다
+        public bool demo;
+        [NonSerialized] public bool openInspection; // Normal campaign in the offline and contest players.
 
         /// <summary>
         /// 게임이 쓰는 빠른 박자: 막의 첫 거래만 보스가 천천히 등장하고, 나머지 소개와 판정 뒤의 기다림은 줄인다.

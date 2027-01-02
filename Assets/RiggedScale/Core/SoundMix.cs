@@ -52,6 +52,11 @@ namespace RiggedScale.Core
                 case FxSound.Whoosh: return 0.5f;
                 case FxSound.Riser: return 0.55f;
                 case FxSound.Rain: return 0.07f;        // 배경: 있는 줄 모르게 깔린다
+                case FxSound.Croak: return 0.64f;
+                case FxSound.Gnaw: return 0.54f;
+                case FxSound.Wings: return 0.62f;
+                case FxSound.Cough: return 0.52f;
+                case FxSound.Latch: return 0.48f;
                 case FxSound.Room: return 0.09f;
                 default: return 0.8f;       // 카운터 효과음
             }

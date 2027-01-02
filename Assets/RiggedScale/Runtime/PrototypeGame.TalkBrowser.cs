@@ -13,7 +13,7 @@ namespace RiggedScale
 
         // The editor is a native, single-use overlay. A real page blur cancels the
         // exchange. Moving focus between the canvas and this editor stays in-game.
-        bool EditingBrowserClaim => talk.Visible && BrowserEditing(RiggedScale_ClaimState());
+        bool EditingBrowserClaim => AtBoss && BrowserEditing(RiggedScale_ClaimState());
         static bool BrowserEditing(int state) => state == 2 || state == 3;
 
         int BrowserClaim(Event e)

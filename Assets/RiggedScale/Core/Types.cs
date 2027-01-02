@@ -60,6 +60,7 @@ namespace RiggedScale.Core
     {
         public float meltRateMul;           // 기본 1, 백열등 3, 성화 1.5
         public float magnetForceMul;        // 기본 1, 나무판 0.4
+        internal Animal hook;              // Additional weight below the pan in the contest campaign.
         public float boardMassKg;           // 나무판: 양쪽 접시에 0.40 kg씩. 없으면 0
         public int coverBurnStep;           // 성화 150, 없으면 -1
         public bool smokeDisabled;          // 성화

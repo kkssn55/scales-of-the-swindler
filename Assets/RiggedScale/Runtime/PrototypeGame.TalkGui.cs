@@ -232,7 +232,7 @@ namespace RiggedScale
         bool HandleTalkGui(Event e)
         {
             if (!view.bossAvailable) return false;
-            if (talk.Visible)
+            if (AtBoss)
             {
                 LayoutTalk();
                 TalkStyles();
@@ -241,11 +241,11 @@ namespace RiggedScale
                 try
                 {
                     if (talkSkin != null) GUI.skin = talkSkin;
-                    TalkModal(e);
+                    ActiveModal(e);
                 }
                 finally { GUI.skin = previous; }
 #else
-                TalkModal(e);
+                ActiveModal(e);
 #endif
                 return true;
             }
@@ -260,6 +260,7 @@ namespace RiggedScale
             }
             // A press on the verdict can end a frame later over the reward
             // screen. Finish it at its original bounds, never on a loot card.
+            if (rc.Table != null) return false; // Use the receipt's own hit target.
             bool held = talkButton == 4;
             if (view.mouseDown || (!verdict && !(held && e.rawType == EventType.MouseUp && e.button == 0))) return false;
             LayoutTalk();
@@ -299,6 +300,19 @@ namespace RiggedScale
                 "답이 없어 조건을 그대로 둡니다.\n다음 거래 뒤 다시 시도하세요.",16,QuietInk);
         }
 #endif
+
+        void ActiveModal(Event e)
+        {
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (storyOpen) { StoryModal(e); return; }
+            if (rc.Table != null && talk.Phase == TalkPhase.Unavailable)
+            {
+                LocalTalkModal(e);
+                return;
+            }
+#endif
+            TalkModal(e);
+        }
 
         void TalkModal(Event e)
         {
@@ -390,7 +404,9 @@ namespace RiggedScale
             Color proof = contradiction || talk.Proof == PledgeProof.Broken ? RiskInk :
                 talk.Proof == PledgeProof.Kept ? JadeInk : PaperInk;
             PrintTalk(Slip(37,199,282,42),LedgerEntry(state),17,proof);
-            PrintTalk(Slip(324,199,172,42),"의심  " + state.Suspicion + "%",17,
+            var table = rc.Table;
+            string meter = "의심  " + state.Suspicion + (table == null ? "%" : " / " + table.Line);
+            PrintTalk(Slip(324,199,172,42),meter,17,
                 state.Suspicion >= 60 ? RiskInk : BrassInk,TextAnchor.MiddleRight);
             if (writing)
             {

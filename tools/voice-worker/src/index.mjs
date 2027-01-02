@@ -1,6 +1,7 @@
 import { speakers, tags, emotions, readState, decision } from './boss-schema.mjs';
 import { prompt, bossModel } from './boss-model.mjs';
 import { readTalk, talkPrompt, talkDecision } from './boss-talk.mjs';
+import { readClaim, claimPrompt, claimDecision } from './boss-claim.mjs';
 import { pledgeOf } from './boss-pledge.mjs';
 import spec from './reactions.generated.mjs';
 import { monthlyCap } from './budget.mjs';
@@ -158,7 +159,8 @@ export async function handle(request, env, ctx, transport) {
   const error = (status) => new Response(null, { status, headers });
   try {
     const clip = url.pathname === '/v1/boss/voice';
-    const talk = url.pathname === '/v1/boss/talk';
+    const words = url.pathname === '/v1/boss/claim';
+    const talk = words || url.pathname === '/v1/boss/talk';
     if (talk && env.BOSS_TALK_ENABLED !== '1') return error(404);
     const boss = clip || talk || url.pathname === '/v1/boss';
     if (url.protocol !== 'https:' || (!boss && url.pathname !== '/v1/voice') || url.search || url.hash) return error(404);
@@ -176,7 +178,7 @@ export async function handle(request, env, ctx, transport) {
     }
     if (request.method !== 'POST') return error(405);
     const receipt = request.headers.get('X-RS-Pledge');
-    if (receipt !== null && (!talk || !receipts.has(receipt))) return error(400);
+    if (receipt !== null && (words || !talk || !receipts.has(receipt))) return error(400);
     const run = request.headers.get('X-RS-Run');
     if (run !== null && (!talk || !/^[a-f0-9]{32}$/.test(run))) return error(400);
     if (!monthlyCap(env) || !env.VOICE_LIMIT) return error(503);
@@ -186,6 +188,7 @@ export async function handle(request, env, ctx, transport) {
       return error(415);
     const build = request.headers.get('X-RS-Build');
     const english = request.headers.get('X-RS-Language') === 'en';
+    if (words && (!english || !run || request.headers.has('X-RS-Emotion') || request.headers.has('X-RS-Cue'))) return error(400);
     if (english && !(clip || talk)) return error(400);
     if (english && env.BOSS_TALK_ENABLED !== '1') return error(404);
     // Old Korean voice routes are off even if the deployment flag is missing.
@@ -198,7 +201,7 @@ export async function handle(request, env, ctx, transport) {
     const ip = request.headers.get('CF-Connecting-IP');
     const device = request.headers.get('X-RS-Device');
     if (!ip || ip.length > 64 || !/^[0-9a-f:.]+$/i.test(ip) || !/^[0-9a-f]{32}$/.test(device || '')) return error(403);
-    if (boss) return await handleBoss(request, env, ctx, transport, headers, error, ip, device, clip, talk, english);
+    if (boss) return await handleBoss(request, env, ctx, transport, headers, error, ip, device, clip, talk, english, words);
     let line;
     try {
       const bytes = await bounded(request, limits.body);
@@ -320,7 +323,7 @@ async function englishClip(env, ctx, headers, error, review, cue, revision, line
   return new Response(clip.wav,{status:200,headers});
 }
 
-async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip, talk, english) {
+async function handleBoss(request, env, ctx, transport, headers, error, ip, device, wantsClip, talk, english, words) {
   const start = Date.now();
   const review = (talk || wantsClip) && reviewFor(env,request,ctx,transport) || null;
   const revision = request.headers.get('X-RS-Revision');
@@ -383,18 +386,21 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
     headers.set('X-RS-Cache', hit ? 'hit' : 'miss');
     return new Response(data, {status:200, headers});
   }
-  let state, claim;
+  let state, claim, story;
   try {
     const bytes = await bounded(request, 1536);
     if (!bytes) return error(413);
     const raw = new TextDecoder('utf-8', {fatal:true}).decode(bytes);
-    if (talk) {
+    if (words) {
+      story=readClaim(raw);
+      if (!story) return error(400);
+    } else if (talk) {
       const turn = readTalk(raw);
       if (!turn) return error(400);
       ({state, claim} = turn);
     } else state = readState(raw);
   } catch { return error(400); }
-  if (!state) return error(400);
+  if (!story && !state) return error(400);
   if (!bossModel.ready(env)) return error(503);
   const address = await sha('ip\n' + ip);
   const id = nonce();
@@ -402,7 +408,8 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   // and one-use audio tickets always remain bound to the installation.
   const run = talk && request.headers.get('X-RS-Run');
   const campaign = run ? await sha('campaign\n' + installation + '\n' + run) : undefined;
-  const reserve = await callLedger(env, {op:'boss-reserve', id, state, ip:address, started:start, device:installation, campaign, talk,
+  const ticket=story && {id,campaign,device:installation,deal:story.deal,phase:story.phase};
+  const reserve = await callLedger(env, story ? {op:'boss-claim-reserve',...ticket,ip:address,started:start} : {op:'boss-reserve', id, state, ip:address, started:start, device:installation, campaign, talk,
     receipt:talk ? request.headers.get('X-RS-Pledge') : null});
   if (reserve.status !== 200) return error(limitStatus(reserve));
   const session = await reserve.json();
@@ -413,13 +420,25 @@ async function handleBoss(request, env, ctx, transport, headers, error, ip, devi
   let timer, raw;
   try {
     raw = await Promise.race([
-      bossModel.generate(env, talk ? talkPrompt(state, session, claim, bilingual) : prompt(state, session),
+      bossModel.generate(env, story ? claimPrompt(story) : talk ? talkPrompt(state, session, claim, bilingual) : prompt(state, session),
         transport, bounded, controller.signal, review?.meta),
       new Promise(resolve => { timer = setTimeout(() => { controller.abort(); resolve(null); }, remaining); }),
     ]);
   } catch { review?.failure('model'); return error(502); }
   finally { clearTimeout(timer); }
   if (controller.signal.aborted || Date.now() - start > 2400) { review?.failure('deadline'); return error(504); }
+  if (story) {
+    const answer=claimDecision(raw,story);
+    if (!answer) return error(502);
+    const cue=bilingual ? nonce() : undefined;
+    const result=await callLedger(env,{op:'boss-claim-answer',...ticket,reply:answer.reply,
+      actor:speakers[story.act-1],cue,scope,revision:cue ? revision : undefined});
+    if (result.status!==200) return error(limitStatus(result));
+    if (Date.now()-start>=2500) return error(504);
+    headers.set('Content-Type','application/json; charset=utf-8');
+    if (cue) headers.set('X-RS-Cue',cue);
+    return new Response(JSON.stringify(answer),{status:200,headers});
+  }
   const reply = talk ? talkDecision(raw, state, session.recent, claim, session.pledge, bilingual) : decision(raw, state, session.recent);
   if (!reply) { review?.failure(raw ? 'ruling' : 'model'); return error(502); }
   if (talk && (!session.allowed.includes(reply.action.type) ||

@@ -11,6 +11,15 @@ namespace RiggedScale
     public sealed partial class PrototypeGame
     {
         readonly BossTalk talk = new BossTalk();
+#if RIGGEDSCALE_COMON_REHEARSAL
+        bool AtBoss => talk.Visible;
+        string ActiveMood => talk.Mood;
+        bool ReadyMood => talk.Phase==TalkPhase.Answered && !talkAudio && !talk.Capped;
+#else
+        bool AtBoss => talk.Visible || storyOpen;
+        string ActiveMood => storyOpen ? storyReply.Mood : talk.Mood;
+        bool ReadyMood => !talkAudio && (storyOpen ? storyAnswered : talk.Phase==TalkPhase.Answered && !talk.Capped);
+#endif
         TalkReceipt talkReceipt;
         bool logBoss, talkUndecided, talkAudio, playedTalk;
         bool interruptedJudge;
@@ -144,7 +153,7 @@ namespace RiggedScale
 
         void BeginTalk()
         {
-            if (!TalkAllowed || (drag != null && drag.Active) || !talk.Begin(rc)) return;
+            if (AtBoss || !TalkAllowed || rc.Table?.Switched==true || (drag != null && drag.Active) || !talk.Begin(rc)) return;
             interruptedJudge = Speaking && director.Current?.Category == "judge";
             fallbackJudge = null;
             StopReaction();
@@ -195,7 +204,10 @@ namespace RiggedScale
         void StopBoss()
         {
             DisposeTalkPost();
-            if (!talk.Visible) return;
+            if (!AtBoss) return;
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            EndStory();
+#endif
 #if UNITY_WEBGL && !UNITY_EDITOR
             RiggedScale_ClearClaim();
 #endif
@@ -282,6 +294,13 @@ namespace RiggedScale
                 // Reuse the judgement we already authored. A recording that the
                 // player heard before the modal must not play twice. If only TTS
                 // failed, the validated new caption and its contract stay intact.
+                if (rc.Table != null)
+                {
+                    // No repeated judgement, no automatic change to the price.
+                    talkQuote = null;
+                    BossLog("contract-choices");
+                    return;
+                }
                 fallbackJudge = director.VerdictFor(rc);
                 if (fallbackJudge != null)
                 {
@@ -342,11 +361,14 @@ namespace RiggedScale
         void TickTalk()
         {
             if (logBoss) TraceContract();
+#if !RIGGEDSCALE_COMON_REHEARSAL
+            if (TickStory()) return;
+#endif
             if (!talk.Visible)
             {
                 // Don't cut a local verdict recording in half for an automatic invitation.
                 bool speakingVerdict = Speaking && view.spoken?.Category == "judge";
-                if (TalkAllowed && !view.mouseDown && !speakingVerdict && talk.Invite(rc)) BeginTalk();
+                if (rc.Table == null && TalkAllowed && !view.mouseDown && !speakingVerdict && talk.Invite(rc)) BeginTalk();
                 return;
             }
             if (!TalkAllowed || !talk.BelongsTo(rc))
@@ -400,7 +422,7 @@ namespace RiggedScale
 #if !RIGGEDSCALE_COMON_REHEARSAL
         bool PlayTalkPcm(byte[] data)
         {
-            if (!TalkAudible || data == null || data.Length > BossSpeech.MaxPcmBytes || talk.Phase != TalkPhase.Answered ||
+            if (!TalkAudible || data == null || data.Length > BossSpeech.MaxPcmBytes || !(storyOpen ? storyAnswered : talk.Phase==TalkPhase.Answered) ||
                 !Reaction.OnTime(VoiceNow - talkStart)) return false;
             var samples = Reaction.Decode(data);
             if (samples == null) return false;
@@ -434,7 +456,7 @@ namespace RiggedScale
             byte[] Sound(string revision);
         }
 
-        BossPost BeginBossPost(string body, string cue)
+        BossPost BeginBossPost(string body, string cue, bool story = false)
         {
 #if RIGGEDSCALE_BOSS_QA
             BossPost local = null;
@@ -442,7 +464,7 @@ namespace RiggedScale
             if (local != null) return local;
 #endif
             return new WebBossPost(bossConfig, body, Installation(), BossRevision, cue, talkCampaign.Id,
-                cue == null ? talk.PledgeReceipt : null);
+                cue == null && !story ? talk.PledgeReceipt : null, story);
         }
 
 #if RIGGEDSCALE_BOSS_QA
@@ -455,10 +477,10 @@ namespace RiggedScale
             readonly bool audio;
 
             public WebBossPost(BossTalkConfig config, string body, string device, string revision, string cue,
-                string campaign, string receipt)
+                string campaign, string receipt, bool story)
             {
                 audio = cue != null;
-                request = new UnityWebRequest(config.endpoint + (audio ? "/voice" : "/talk"), "POST");
+                request = new UnityWebRequest(config.endpoint + (audio ? "/voice" : story ? "/claim" : "/talk"), "POST");
                 try
                 {
                     request.timeout = 3;
@@ -474,7 +496,7 @@ namespace RiggedScale
                     if (audio) request.SetRequestHeader("X-RS-Cue", cue);
                     else
                     {
-                        request.SetRequestHeader("X-RS-Pledge", receipt);
+                        if (!story) request.SetRequestHeader("X-RS-Pledge", receipt);
                         request.SetRequestHeader("X-RS-Run", campaign);
                     }
                     request.SendWebRequest();
