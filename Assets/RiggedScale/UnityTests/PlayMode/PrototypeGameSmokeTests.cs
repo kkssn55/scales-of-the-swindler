@@ -186,6 +186,8 @@ namespace RiggedScale.Tests
                 yield return null;
                 oldCover=Child(game,"stop "+kind);
                 Assert.True(oldCover.gameObject.activeInHierarchy,kind.ToString());
+                if (kind==TrickKind.Hollow)
+                    Assert.Greater(InSlide(oldCover,ItemModels.Safeguard(kind)).min.x,-.072f,"쐐기가 받침 밖으로 나갔습니다.");
                 for (int j=0;j<80;j++) r.Tick(.01f);
                 Assert.Zero(t.Checkup.Strikes,kind.ToString());
                 int value=t.Value, risk=t.Now;
@@ -247,13 +249,51 @@ namespace RiggedScale.Tests
                     Assert.AreEqual(1,t.Checkup.Strikes,kind.ToString());
                     if (kind==TrickKind.Cloth) Assert.AreEqual(grams-40,t.WeightG);
                     else Assert.True(Child(game,"test "+kind).gameObject.activeInHierarchy,kind.ToString());
-                    if (kind==TrickKind.Magnet) Assert.AreEqual(560,t.PullG);
+                    if (kind==TrickKind.Magnet)
+                    {
+                        Assert.AreEqual(560,t.PullG);
+                        var magnet=InSlide(Child(game,"trick "+kind),ItemModels.Swap(kind));
+                        var pin=InSlide(Child(game,"test "+kind),ItemModels.Probe(kind));
+                        Assert.That(pin.min.x,Is.InRange(magnet.max.x-.002f,magnet.max.x),
+                            "당김이 커질 때 쇠핀 끝이 자석의 볼록한 면에 닿아야 합니다.");
+                    }
+                }
+                if (kind==TrickKind.Gem || kind==TrickKind.Hollow)
+                {
+                    var body=InSlide(Child(game,"trick "+kind),ItemModels.Swap(kind));
+                    if (kind==TrickKind.Gem)
+                    {
+                        var lens=InSlide(Child(game,"test "+kind),ItemModels.Probe(kind));
+                        Assert.Less(lens.max.z,body.min.z,"돋보기 테가 보석을 뚫습니다.");
+                    }
+                    else
+                    {
+                        Assert.Greater(body.min.x,-.072f,"금괴가 왼쪽 테두리를 넘었습니다.");
+                        Assert.Less(body.max.x,.072f,"금괴가 오른쪽 테두리를 넘었습니다.");
+                        Assert.That(body.min.y,Is.InRange(-.0015f,.0015f),"기울어진 금괴가 받침에서 떨어졌습니다.");
+                    }
                 }
                 Assert.AreEqual(kind==TrickKind.Gem ? 90 : cost+t.Card.Penalty,t.Now,kind.ToString());
                 Assert.AreEqual(kind==TrickKind.Gem,t.Asking);
                 Debug.Log("[Inspection QA] "+kind+" step="+r.StepIndex+" cost="+cost+
                     " hit="+t.Checkup.Added+" risk="+t.Now+" mass="+t.WeightG+" pull="+t.PullG);
             }
+        }
+
+        // The renderer releases its CPU copy after upload. Use the original
+        // vertices with the live pose, in the slide's own coordinate system.
+        static Bounds InSlide(Transform part,MeshData mesh)
+        {
+            var pose=Matrix4x4.TRS(part.localPosition,part.localRotation,part.localScale);
+            Bounds bounds=default;
+            for (int i=0;i<mesh.VertexCount;i++)
+            {
+                var p=mesh.pos[i];
+                var point=pose.MultiplyPoint3x4(new Vector3(p.x,p.y,p.z));
+                if (i==0) bounds=new Bounds(point,Vector3.zero);
+                else bounds.Encapsulate(point);
+            }
+            return bounds;
         }
 
         [UnityTest] public IEnumerator LastWordTimeoutAndNextOffer() => LastWord(true);
@@ -1721,16 +1761,16 @@ namespace RiggedScale.Tests
             }
             Transform tall = Child(game, Stage2Items.BigGold + " " + big.uid);
             Assert.Greater(tall.localScale.y, 0.07f, "대형 틀은 두 층 높이다");
-            Transform long_ = Child(game, Stage2Items.FalseBase + " " + basePlate.uid);
-            Assert.AreEqual(0.052f, long_.localScale.x, 1e-5f);
-            Assert.AreEqual(0.112f, long_.localScale.z, 1e-5f);
-            Assert.AreEqual(0.27f, long_.localPosition.x, 1e-5f);
-            Assert.AreEqual(0.06f, long_.localPosition.z, 1e-5f);
-            Assert.Less(Quaternion.Angle(long_.localRotation, Quaternion.Euler(0f, 90f, 0f)), 0.1f);
-            Renderer snakeRenderer = long_.GetComponent<Renderer>();
+            Transform baseModel = Child(game, Stage2Items.FalseBase + " " + basePlate.uid);
+            Assert.AreEqual(0.052f, baseModel.localScale.x, 1e-5f);
+            Assert.AreEqual(0.112f, baseModel.localScale.z, 1e-5f);
+            Assert.AreEqual(0.27f, baseModel.localPosition.x, 1e-5f);
+            Assert.AreEqual(0.06f, baseModel.localPosition.z, 1e-5f);
+            Assert.Less(Quaternion.Angle(baseModel.localRotation, Quaternion.Euler(0f, 90f, 0f)), 0.1f);
+            Renderer plateRenderer = baseModel.GetComponent<Renderer>();
             Renderer goldRenderer = tall.GetComponent<Renderer>();
-            Assert.AreSame(goldRenderer.sharedMaterial, snakeRenderer.sharedMaterial);
-            Assert.AreNotEqual(Tint(goldRenderer), Tint(snakeRenderer));
+            Assert.AreSame(goldRenderer.sharedMaterial, plateRenderer.sharedMaterial);
+            Assert.AreNotEqual(Tint(goldRenderer), Tint(plateRenderer));
             Assert.AreEqual(2, rc.VisibleBars, "대형 틀은 금괴 2개");
 
             // 3초를 돌린다: 화약이 1.0초에 터지고 오류 없이 판정까지 간다

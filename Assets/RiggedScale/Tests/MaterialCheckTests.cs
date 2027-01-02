@@ -37,6 +37,42 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(step,r.StepIndex);
         }
 
+        [TestCase(TrickKind.Ice,ItemTag.IceHeat)]
+        [TestCase(TrickKind.Gem,ItemTag.Forgery)]
+        [TestCase(TrickKind.Lead,ItemTag.Hollow)]
+        [TestCase(TrickKind.Hollow,ItemTag.Hollow)]
+        [TestCase(TrickKind.Magnet,ItemTag.Magnetic)]
+        [TestCase(TrickKind.Cloth,ItemTag.Conceal)]
+        public void DevilRemembersAProtectedSwapAndBlocksItsWholeFamily(TrickKind kind,ItemTag family)
+        {
+            var r=Start(kind);
+            To(r,90);
+            Assert.True(r.Table.Protect());
+            To(r,170);
+            Assert.True(r.Table.Stop());
+            Assert.True(r.ConfirmResult());
+            // Only skip the intervening acts. The seal must come from this
+            // actual transaction, even when no evidence was left behind.
+            r.DebugJumpToAct(4);
+            Assert.AreEqual(4,r.ActIndex);
+            Assert.AreEqual(family,r.Mods.sealedTags & family);
+            r.Tick(2.1f);
+            var t=r.Table;
+            Assert.True(t.Say(Enumerable.Range(0,t.OptionCount).OrderBy(i=>t.Check(i).Delta).First()));
+            Assert.True(t.CanPlay);
+            int before=t.Now;
+            for (int i=1;i<=Trick.Count;i++)
+            {
+                var candidate=(TrickKind)i;
+                if ((Trick.Of(candidate).Tag&family)==0) continue;
+                Assert.False(t.ForSale(candidate));
+                Assert.False(t.Play(candidate));
+                Assert.AreEqual(before,t.Now);
+                Assert.False(t.Checkup.Active);
+            }
+            Assert.True(t.Play(Enumerable.Range(1,Trick.Count).Select(i=>(TrickKind)i).First(t.ForSale)));
+        }
+
         // Play and reload a real R2. R1 leaves 10 risk, the matching story
         // is worth -30, and three shells and two ingots leave a 600g gap.
         static RunController LowRiskSecondDeal(bool typing)

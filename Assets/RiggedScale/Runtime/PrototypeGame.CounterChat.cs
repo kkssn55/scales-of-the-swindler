@@ -155,8 +155,7 @@ namespace RiggedScale
                     t.SwitchToChoices();
                     return false;
                 }
-                // Let a fleeing animal clear the rim before cutting to the boss.
-                // The counter itself is already stopped at the exact crossing tick.
+                // Open on the inspection sample. The balance stays frozen during the plea.
                 if (t==null || !t.Typed || !t.Asking)
                     return false;
                 BeginStory();

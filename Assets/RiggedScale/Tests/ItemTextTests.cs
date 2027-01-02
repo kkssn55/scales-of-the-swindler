@@ -511,7 +511,7 @@ namespace RiggedScale.Core.Tests
             S2.Place(rc, S2.Give(rc, S2.Lead), "B1");
             ItemInstance powder = S2.Give(rc, Stage2Items.Gunpowder);
             S2.Place(rc, powder, "B2");
-            S2.Place(rc, S2.Give(rc, Stage2Items.GiltLeaf), "A1", dir: -1);
+            S2.Place(rc, S2.Give(rc, Stage2Items.GiltLeaf), "A1");
             string why;
             Assert.IsTrue(rc.TrySetTimer(powder.uid, 0, 2.5f, 0f, out why), why);
             PreviewResult p = rc.PreviewNow;

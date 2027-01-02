@@ -134,7 +134,7 @@ namespace RiggedScale.Tests
         }
 
         [Test]
-        public void Preview_MatchesStampWindowMean_WithoutIceRatMagnet()
+        public void Preview_MatchesStampWindowMean_WithClothAndTwoLeadWeights()
         {
             var b = new Bench();
             b.Place(b.Add(PrototypeContent.Cloth), "A1");

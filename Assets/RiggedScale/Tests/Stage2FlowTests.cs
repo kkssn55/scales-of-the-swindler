@@ -480,13 +480,13 @@ namespace RiggedScale.Core.Tests
         // ───────────── 광신도 ─────────────
 
         [Test]
-        public void Zealot_ExposedLivingCostsForty_OthersTwenty()
+        public void Zealot_ExposedForgeryCostsForty_OthersTwenty()
         {
             RunController rc = S2.Solo(Stage2Content.Zealot());
             S2.ToPlacement(rc);
             S2.PlaceEmptyBars(rc);                                  // C1, B1, A1, C1(2층)
             S2.Place(rc, S2.Give(rc, Lead), "A3");
-            S2.Place(rc, S2.Give(rc, CoinRoll), "C3", dir: 1);           // 바깥쪽이 막혀 제자리. 천이 없어 처음부터 노출
+            S2.Place(rc, S2.Give(rc, CoinRoll), "C3");               // 천이 없어 처음부터 노출
             DealResult r = S2.RingAndResolve(rc);
             Assert.AreNotEqual(DealOutcome.Success, r.outcome);
             Assert.AreEqual(2, r.exposedCount);

@@ -120,7 +120,7 @@ namespace RiggedScale
                     float ratio=plan.Grams(step,rc.MeltRateMul)/690f;
                     body.localScale=new Vector3(1,ratio,1);
                     show=ratio<.995f;
-                    probe.localPosition=new Vector3(.01f,.002f,-.023f);
+                    probe.localPosition=new Vector3(.01f,.0004f,-.023f);
                     probe.localScale=Vector3.one*Mathf.Clamp01((1-ratio)*4.4f);
                     shield.localPosition=new Vector3(0,.047f*ratio,0);
                     showShield=plan.ColdLeft(step)>0;
@@ -128,8 +128,9 @@ namespace RiggedScale
                 case TrickKind.Gem:
                     float flip=fixedNow ? quiet ? 1 : V3.Step(0,13,step-plan.ProtectedAt) : 0;
                     body.localRotation=Quaternion.Euler(0,180*flip,0);
-                    probe.localRotation=Quaternion.Euler(40,0,0);
-                    probe.localPosition=new Vector3(.083f*(1-approach)*move,.066f+.03f*(1-approach)*move,-.03f);
+                    // Keep the rim clear of the crown, sighted on the inclusion.
+                    probe.localRotation=Quaternion.Euler(-54,8,0);
+                    probe.localPosition=new Vector3(-.010f+.083f*(1-approach)*move,.063f+.028f*(1-approach)*move,-.081f);
                     shield.localPosition=new Vector3(0,.015f,0);
                     break;
                 case TrickKind.Lead:
@@ -141,18 +142,24 @@ namespace RiggedScale
                     shield.localPosition=new Vector3(0,.022f,0);
                     break;
                 case TrickKind.Hollow:
-                    float slideX=plan.Offset(step);
-                    body.localPosition=new Vector3(slideX,.1f*Mathf.Abs(slideX),0);
-                    body.localRotation=Quaternion.Euler(0,0,move*slideX*163);
+                    // Offset is the loose core inside the bar. Rock the case on
+                    // its left edge and keep both ends inside the brass lip.
+                    float internalShift=plan.Offset(step)*move;
+                    float tilt=-internalShift*163f;
+                    body.localPosition=new Vector3(internalShift*.12f,.0568f*Mathf.Sin(tilt*Mathf.Deg2Rad),0);
+                    body.localRotation=Quaternion.Euler(0,0,tilt);
                     show=c.LastHit>=0 && step>=c.LastHit;
-                    probe.localPosition=body.localPosition+new Vector3(0,.015f,-.025f);
+                    probe.localPosition=body.localPosition+body.localRotation*new Vector3(0,.015f,-.0265f);
                     probe.localRotation=body.localRotation;
                     shield.localPosition=new Vector3(-.063f,.01f,0);
                     break;
                 case TrickKind.Magnet:
-                    show=due>=-MaterialCheck.LeadTime && due<48;
-                    float draw=fixedNow ? 0 : V3.Step(-29,0,due);
-                    probe.localPosition=new Vector3(.033f+.058f*(1-draw),.023f,-.011f);
+                    // The pin comes in from the right. Its rounded tip stops
+                    // against the screen, or at the curved face of the magnet.
+                    show=due>=(quiet ? 0 : -28) && due<48;
+                    float draw=quiet ? 1 : V3.Step(-29,0,due);
+                    float contact=fixedNow ? .0475f : .0314f;
+                    probe.localPosition=new Vector3(Mathf.Lerp(.091f,contact,draw),.023f,-.011f);
                     probe.localRotation=Quaternion.Euler(0,0,move*19*(1-draw));
                     shield.localPosition=new Vector3(.043f,.025f,0);
                     break;

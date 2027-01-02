@@ -58,6 +58,19 @@
 
 보스의 판정이 이미 유효하고 음성만 늦을 때는 자막과 판정을 유지한다. 같은 거래에서 재전송하거나 의심을 다시 계산하지 않는다. 거래 뒤 **담판하기**는 다음 조건을 흥정할 때 따로 쓴다. 이때도 연결이 끊기면 이미 받은 돈을 다시 정산하지 않는다.
 
+### 첫 거래를 같은 입력으로 다시 보기
+
+Windows 오프라인판의 실행 파일 옆에서 아래 명령을 쓰면, 첫 거래를 직접 조작할 때와 같은 버튼을 정해진 시각에 눌러 녹화한다. 평소 플레이에는 이 입력이 없다. 녹화할 때마다 비어 있는 출력 폴더를 쓴다.
+
+```powershell
+.\RiggedScale.exe -rs-capture "D:\Takes\Cloth" -rs-film -rs-verdict -rs-item Cloth
+.\RiggedScale.exe -rs-capture "D:\Takes\Plea" -rs-film -rs-verdict -rs-inspect
+```
+
+- `-rs-item` 뒤에 `Ice`, `Gem`, `Lead`, `Hollow`, `Magnet`, `Cloth` 중 하나를 쓴다. 천은 첫 방울을 흘린 뒤 물받이를 댄다. 다른 다섯 물건은 첫 검사에 맞춰 대응한다.
+- 보석 거래에서 변명까지 보려면 `-rs-item` 대신 `-rs-inspect`를 쓴다. 앞말에 맞춰 의심 50으로 돌아온다. `-rs-caught`는 출처를 바꿔 적발되는 경우, `-rs-watch`는 의심 60으로 경고를 받는 경우다.
+- 초당 24장의 JPG와 함께 `timeline.tsv`에 버튼과 소리, `numbers.tsv`에 프레임별 목표·저울값·의심·물건 무게·자력·대응·검사 횟수가 남는다. 마지막 `shot`이 `complete`인지 확인한다. 화면 녹화 중에 직접 입력하지 않는다.
+
 ### 서버를 연결하는 사람에게
 
 - [영어 음성 연결 설정](07-comon-dialogue.md)과 [Worker 요청 형식](../tools/voice-worker/BOSS.md)을 따른다. 서버에 `/v1/boss/claim`이 없는 버전이면 첫 입력부터 선택지로 전환된다. 접속 설정이 없거나 사용자가 연결을 끄면 처음부터 선택지가 뜬다.
