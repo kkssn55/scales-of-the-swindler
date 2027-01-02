@@ -131,7 +131,7 @@ namespace RiggedScale.Core.Tests
             b.Place(b.Bar(PrototypeContent.Ice), "A3", rotated: true);
             b.Place(b.Bar(PrototypeContent.Ice), "A3", rotated: true);
             b.Place(b.Add(PrototypeContent.Lead), "B1");
-            b.Place(b.Add(PrototypeContent.Rat), "A2", walkDir: 1);
+            b.Place(b.Add(PrototypeContent.CoinRoll), "A2", walkDir: 1);
             return b;
         }
 

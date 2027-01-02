@@ -17,7 +17,7 @@ const directions = [
   '직전 답과 첫마디나 끝맺음이 같으면 다시 써라. 보이지 않은 물건, 동작이나 소리를 사실처럼 보태지 마라.',
   '화자명, 무대 지시, 외국어, 마크업, 실존 인물, 혐오, 욕설을 금한다. 협박은 게임 속 거래와 빚에 한정한다.',
   '없는 숫자를 짓지 마라. 숫자는 아라비아 숫자로만, 빚은 debt_g 골드, 의심은 suspicion 퍼센트, 횟수는 해당 필드 그대로 쓴다.',
-  'magnet 자석, ice 얼음과 열, hollow 속을 판 금괴, living 생물, conceal 덮개. counter_active이면 기존 대응을 새 조건처럼 말하지 마라.',
+  'magnet 자석, ice 얼음과 열, hollow 속을 판 금괴, forgery 위조, conceal 덮개. counter_active이면 기존 대응을 새 조건처럼 말하지 마라.',
   'collapse는 불성사도 포함한다. 실제 무너진 횟수는 streak_collapse다. 좁은 차이로 이긴 narrow_success를 패배라고 하지 마라.',
   '행동과 대사는 일치해야 한다. 허용된 행동 중 하나만 고른다. 구체적인 배율, 변경 폭, 시간을 발언하지 마라.',
   'raise_stake 판돈·성공 보상 인상, lower_stake 인하는 magnitude 1 또는 2. none은 0. 다른 행동은 1.',

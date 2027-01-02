@@ -355,7 +355,7 @@ namespace RiggedScale
             Put(rc, smoke, 0, 2, false);                                            // A3: A2~B3을 가린다
             ItemInstance powder = rc.bag.Add(rc.FindDef(Stage2Items.Gunpowder));
             Put(rc, powder, 0, 1, false);                                           // 연기 속 A2
-            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.Crab)), 1, 2, false);         // 연기 속 B3에서 바깥으로
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.TinPlate)), 1, 2, false);         // 연기 속 B3에서 바깥으로
             Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight)), 1, 0, false);  // 접시 밑 고리, B열
             if (!rc.TrySetTimer(powder.uid, 0, 2.0f, 0f, out why)) Fail("화약 시각을 정하지 못했다: " + why);
             yield return Settle();
@@ -437,7 +437,7 @@ namespace RiggedScale
             yield return Until(() => rc.State == DealState.Placement);
             Put(rc, w1, 1, 0, false);
             Put(rc, w2, 1, 0, false);                                                   // B1 2층
-            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.Snail)), 0, 2, false);            // 조금 무겁게: 곡선이 내려간다
+            Put(rc, rc.bag.Add(rc.FindDef(Stage2Items.GiltLeaf)), 0, 2, false);            // 조금 무겁게: 곡선이 내려간다
             yield return Settle();
             yield return Shot("29-watchmaker-trajectory");
 

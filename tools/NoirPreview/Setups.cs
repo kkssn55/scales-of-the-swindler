@@ -86,7 +86,7 @@ static class Setups
     {
         Room(s, 0f);
         ItemDef def = DefOf(id);
-        if (def.IsCover) { OnPan(s, 1, 0f, PrototypeContent.FakeGold, 0, 0); OnPan(s, 1, 0f, PrototypeContent.Rat, 1, 1); }
+        if (def.IsCover) { OnPan(s, 1, 0f, PrototypeContent.FakeGold, 0, 0); OnPan(s, 1, 0f, PrototypeContent.CoinRoll, 1, 1); }
         OnPan(s, 1, 0f, id, def.IsCover ? 0 : 1, 0);
         var rig = new NoirRig();
         Vec3f at = V3.Add(StagePlan.PanFloor(1, 0f), V3.Of(0f, 0.012f, def.panSize.y > 1 ? -0.03f : -0.06f));

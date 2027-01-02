@@ -142,7 +142,7 @@ namespace RiggedScale.Core.Tests
             Compare(rc, S2.GiveBar(rc, S2.Ice).uid, 0, 0, true, 1);
             var upper = S2.GiveBar(rc);
             Compare(rc, upper.uid, 0, 0, true, 1);
-            Compare(rc, S2.Give(rc, S2.Rat).uid, 2, 1, false, -1);
+            Compare(rc, S2.Give(rc, S2.CoinRoll).uid, 2, 1, false, -1);
             var cloth = S2.Give(rc, S2.Cloth);
             Assert.False(rc.TryPreviewMove(cloth.uid, 0, 0, false, 1, out _, out _));
             Assert.True(rc.RemoveFromPan(upper.uid));

@@ -7,7 +7,7 @@ namespace RiggedScale.Core.Tests
     public static class S2
     {
         public const string FakeGold = PrototypeContent.FakeGold, Ice = PrototypeContent.Ice, Magnet = PrototypeContent.Magnet,
-            Rat = PrototypeContent.Rat, Lead = PrototypeContent.Lead, Cloth = PrototypeContent.Cloth;
+            CoinRoll = PrototypeContent.CoinRoll, Lead = PrototypeContent.Lead, Cloth = PrototypeContent.Cloth;
 
         /// <summary>
         /// 테스트용 런 규칙. 수색 예고는 꺼 둔다: 40% 확률로 끼어들면 다른 규칙을 보는 테스트의 의심과 가방이 흔들린다.
@@ -516,11 +516,11 @@ namespace RiggedScale.Core.Tests
                 }
             }
             Assert.IsTrue(acts[1].noExposure);
-            Assert.AreEqual(5, acts[1].livingMoveAdd);
+            Assert.AreEqual(5, acts[1].forgeryTapAdd);
             Assert.AreEqual(30, acts[1].collapseAdd);
             Assert.AreEqual(6f, acts[2].swingLimitDeg);
             Assert.AreEqual(10, acts[2].swingAdd);
-            Assert.AreEqual(40, acts[3].exposedLivingAdd);
+            Assert.AreEqual(40, acts[3].exposedForgeryAdd);
             Assert.AreEqual(150, acts[4].suspicionMulPercent);
             Assert.AreEqual(10, acts[4].rewindAdd);
         }

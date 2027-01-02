@@ -573,7 +573,7 @@ namespace RiggedScale.Core.Tests
                 Assert.AreNotEqual(Stage2Items.Drill, d.id);
             }
             // 다섯 태그와 무태그가 2종씩이다 (금괴 틀과 대형 틀은 속을 채우면 [속 파내기])
-            foreach (ItemTag tag in new[] { ItemTag.IceHeat, ItemTag.Magnetic, ItemTag.Living, ItemTag.Hollow, ItemTag.Conceal })
+            foreach (ItemTag tag in new[] { ItemTag.IceHeat, ItemTag.Magnetic, ItemTag.Forgery, ItemTag.Hollow, ItemTag.Conceal })
             {
                 int n = 0;
                 foreach (ItemDef d in items) if (((d.tags | d.tagsWhenFilled) & tag) != ItemTag.None) n++;

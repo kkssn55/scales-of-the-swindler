@@ -44,7 +44,7 @@ header,.info,.stack,.filters,.toolbar,.foot{display:flex;gap:12px;align-items:ce
 const $=id=>document.getElementById(id),{summary,rows}=JSON.parse($('report').textContent);
 const mock=summary.mode==='offline_protocol_only';
 const names=['고리대금업자','맹인 감정사','밀수선장','광신도','악마'];
-const tags={magnet:'자석',ice:'얼음과 열',hollow:'속이 빈 물건',living:'생물',conceal:'덮개',none:'없음'};
+const tags={magnet:'자석',ice:'얼음과 열',hollow:'속이 빈 물건',forgery:'위조',conceal:'덮개',none:'없음'};
 const result={success:'성사',collapse:'불성사',narrow_success:'아슬아슬한 성사',caught:'적발'};
 const emotions={calm:'차분함',mocking:'조롱',threatening:'협박',furious:'격노',pleased:'만족',suspicious:'의심'};
 let act=0,selection=[],index=0,active;

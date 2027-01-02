@@ -20,7 +20,7 @@ namespace RiggedScale.Core.Tests
         static RunController Restore(RunController r,string save) =>
             RunController.ResumeDeal(save,r.catalog,r.acts,r.rules,null,1,false);
 
-        static void Escape(RunController r)
+        static void Lens(RunController r)
         {
             var t=r.Table;
             if (!t.Claim.Spoken)
@@ -28,12 +28,13 @@ namespace RiggedScale.Core.Tests
                 if (t.Typed) Assert.True(t.Answer(t.Send(1),Honest,1.2));
                 else Assert.True(t.Say(0));
             }
-            Assert.True(t.Play(Animal.Frog));
+            Assert.True(t.Play(TrickKind.Gem));
             Assert.True(r.RingBell(out var err),err);
             r.Tick(1.5f);
+            if (r.HasRaid) Assert.True(r.TryDistract());
             for (int i=0;i<260 && !t.Held && !t.Final;i++) r.Tick(.01f);
-            Assert.True(t.Noise.Escaped);
-            Assert.AreEqual(179,r.StepIndex);
+            Assert.True(t.Checkup.Strikes==1);
+            Assert.AreEqual(141,r.StepIndex);
             Assert.AreEqual(90,t.Now);
         }
 
@@ -126,7 +127,7 @@ namespace RiggedScale.Core.Tests
                 Assert.False(t.Abandon(id+1));
                 Assert.False(t.Answer(id+1,Honest,102));
                 Assert.False(r.RingBell(out _));
-                Assert.False(t.Play(Animal.Rat));
+                Assert.False(t.Play(TrickKind.Lead));
                 Assert.False(t.TimedOut(102.499));
                 r.Tick(100);
             }
@@ -144,9 +145,9 @@ namespace RiggedScale.Core.Tests
             t.EnableTyping(true);
             Assert.False(t.Typed);
             Assert.False(t.Say(3));
-            Escape(r);
+            Lens(r);
             Assert.AreEqual(2,t.OptionCount,"A failed offer keeps even a later rescue local.");
-            Assert.True(t.Say(0));
+            Assert.True(t.Say(t.Check(0).LastChance ? 0 : 1));
             Assert.AreEqual(50,t.Now);
             Assert.AreEqual(0,t.Left);
         }
@@ -158,8 +159,8 @@ namespace RiggedScale.Core.Tests
             var r=Start();
             r.Tick(2.1f);
             var t=r.Table;
-            Escape(r);
-            int gold=t.Value, steps=r.StepIndex, noise=t.Noise.Level;
+            Lens(r);
+            int gold=t.Value, steps=r.StepIndex, grams=t.WeightG;
             float angle=r.CurrentThetaDeg;
             Assert.True(t.Typed && t.Asking);
             Assert.AreEqual(1,t.Left);
@@ -169,21 +170,20 @@ namespace RiggedScale.Core.Tests
             if(timeout) Assert.True(t.TimedOut(12.5));
             else Assert.True(t.Abandon(id));
             Assert.False(t.Answer(id,Honest,12.6));
-            Assert.False(t.Play(Animal.Frog));
-            Assert.False(t.Respond(Mask.Cough));
+            Assert.False(t.Play(TrickKind.Gem));
+            Assert.False(t.Protect());
             Assert.False(t.Stop());
             r.RequestRewind();
             r.Tick(99);
             Assert.AreEqual(steps,r.StepIndex);
             Assert.AreEqual(gold,t.Value);
             Assert.AreEqual(angle,r.CurrentThetaDeg);
-            Assert.AreEqual(noise,t.Noise.Level);
+            Assert.AreEqual(grams,t.WeightG);
             Assert.AreEqual(90,t.Now);
             Assert.AreEqual(1,t.Left);
             Assert.AreEqual(2,t.OptionCount);
-            Assert.True(t.Check(0).LastChance);
-            Assert.False(t.Check(1).LastChance);
-            Assert.True(t.Say(0));
+            Assert.AreNotEqual(t.Check(0).LastChance,t.Check(1).LastChance);
+            Assert.True(t.Say(t.Check(0).LastChance ? 0 : 1));
             Assert.False(t.Say(1));
             Assert.True(t.Resuming);
             Assert.AreEqual(50,t.Now);
@@ -192,7 +192,7 @@ namespace RiggedScale.Core.Tests
             Assert.True(t.ContinueDeal());
             Assert.False(t.ContinueDeal());
             for(int i=0;i<70;i++) r.Tick(.01f);
-            Assert.AreEqual(249,r.StepIndex);
+            Assert.AreEqual(211,r.StepIndex);
             Assert.True(t.Stop());
             Assert.AreEqual(DealOutcome.Success,r.Result.outcome);
             Assert.AreEqual(50,r.Suspicion);
@@ -225,7 +225,7 @@ namespace RiggedScale.Core.Tests
             var r=Start();
             var t=r.Table;
             r.Tick(2.1f);
-            Escape(r);
+            Lens(r);
             int id=t.Send(6);
             Assert.True(t.Answer(id,new ClaimFacts(hit,source,bars),6.12));
             Assert.Zero(t.Left);
@@ -261,8 +261,8 @@ namespace RiggedScale.Core.Tests
             noNetwork.Table.EnableTyping(true);
             Assert.False(noNetwork.Table.Typed);
             Assert.AreEqual(1,noNetwork.Table.Left);
-            Escape(r);
-            Assert.True(r.Table.Say(0));
+            Lens(r);
+            Assert.True(r.Table.Say(r.Table.Check(0).LastChance ? 0 : 1));
             Assert.AreEqual(2,changes);
             Assert.AreEqual(other,r.RememberCounter(other));
             var again=Restore(r,entry);
@@ -271,7 +271,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(0,again.Table.Left);
             Assert.AreEqual(30,again.Table.Now);
             again.Tick(2.1f);
-            Escape(again);
+            Lens(again);
             Assert.False(again.Table.Asking);
             Assert.True(again.Result.busted);
             again.StartRun();

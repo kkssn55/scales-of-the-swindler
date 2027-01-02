@@ -48,7 +48,7 @@ namespace RiggedScale.Core
             {
                 case ItemTag.IceHeat: return "온도 조작";
                 case ItemTag.Magnetic: return "자성";
-                case ItemTag.Living: return "생물";
+                case ItemTag.Forgery: return "위조";
                 case ItemTag.Hollow: return "속 비우기";
                 case ItemTag.Conceal: return "은폐";
                 default: return "";

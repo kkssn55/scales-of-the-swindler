@@ -35,7 +35,7 @@ namespace RiggedScale.Core
         // 2단계
         public bool coverBurned;            // 성화에 천이 탔다
         public int inspectBonus;            // 검사 강화로 더해진 흔적
-        public int livingMoves;             // 맹인 감정사가 들은 생물 이동 횟수
+        public int forgeryTaps;             // 맹인 감정사가 들은 위조품 타격 횟수
         public int probeDetected;           // 청진기가 찾아낸 속 아이템 수
         public bool swung;                  // 밀수선장: 3초 중 흔들림 한도를 넘었다
         public float maxAbsDeg;             // 3초 중 가장 크게 기운 각도
@@ -75,7 +75,7 @@ namespace RiggedScale.Core
             windowMinDeg = windowMaxDeg = finalDeg = maxAbsDeg = 0f;
             tags = newInspectTags = newSealedTags = ItemTag.None;
             coverBurned = swung = rewindPenalty = slipped = false;
-            inspectBonus = livingMoves = probeDetected = exposedContraband = acidCorroded = 0;
+            inspectBonus = forgeryTaps = probeDetected = exposedContraband = acidCorroded = 0;
             contrabandVoid = thrown = burned = suspicionReset = false;
             brokenNames.Clear();
             grade = DealGrade.None;
@@ -688,7 +688,7 @@ namespace RiggedScale.Core
 
         PreviewResult PreviewFor(PanLayout pan, RoundMods mods)
         {
-            if (Table != null && !Table.Final) mods.hook = Table.Card.Kind;
+            if (Table != null && !Table.Final) mods.hook = Table.Checkup.Plan;
             return Preview.Compute(Round, pan, bag, rules, mods, ToleranceDeg, previewModel, CountdownSteps * ScaleGeometry.Dt);
         }
 
@@ -714,7 +714,11 @@ namespace RiggedScale.Core
             Mods = mods;
             Table?.AtBell();
             model.Build(Round, layout.placed, bag, rules, Rolls, Mods);
-            if (Table != null) model.Hook(Table.Card.Kind, 0);
+            if (Table != null)
+            {
+                model.Hook(Table.Checkup.Plan);
+                model.RestOnStop = Table.SupportedAtBell;
+            }
             recorder.Clear();
             StepIndex = 0;
             accumulator = 0f;
@@ -831,7 +835,7 @@ namespace RiggedScale.Core
                         float th = StepOnce();
                         if (Table != null)
                         {
-                            Table.Noise.Step(StepIndex);
+                            Table.SampleCheck(th);
                             if (Table.CheckLine()) { accumulator=0; return; }
                         }
                         if (Math.Abs(th) >= boss.collapseDeg)
@@ -1079,7 +1083,7 @@ namespace RiggedScale.Core
 
             // 저울을 본 거래라면 이번 거래의 태그를 기록한다 (빈 금괴 틀은 태그 없음)
             r.tags = r.bellRung ? layout.TagsOnScale() : ItemTag.None;
-            if (r.bellRung && Table != null && Table.Card.Kind != Animal.None) r.tags |= ItemTag.Living;
+            if (r.bellRung && Table != null && Table.Card.Kind != TrickKind.None) r.tags |= Table.Card.Tag;
 
             for (int i = 0; i < handed.Count; i++) bag.Remove(handed[i]);
 
@@ -1128,10 +1132,10 @@ namespace RiggedScale.Core
                 if (r.countdownRan) added += RaidPenalty;
                 if (r.exposedCount > 0)
                 {
-                    // 밀수품은 개당 +40. 광신도는 노출된 생물도 더 무겁게 본다
-                    int living = boss.exposedLivingAdd > 0 ? model.CountExposedLiving(ClothStripped) : 0;
-                    added += (r.exposedCount - living - r.exposedContraband) * boss.exposedAddPerItem
-                        + living * boss.exposedLivingAdd + r.exposedContraband * boss.exposedContrabandAdd;
+                    // 밀수품은 개당 +40. 광신도는 노출된 위조품도 더 무겁게 본다
+                    int forged = boss.exposedForgeryAdd > 0 ? model.CountExposedForgery(ClothStripped) : 0;
+                    added += (r.exposedCount - forged - r.exposedContraband) * boss.exposedAddPerItem
+                        + forged * boss.exposedForgeryAdd + r.exposedContraband * boss.exposedContrabandAdd;
                 }
                 switch (r.outcome)
                 {
@@ -1154,10 +1158,10 @@ namespace RiggedScale.Core
                 // 4-1. 보스 고유 의심 조건 (2단계 명세 2.1)
                 if (r.countdownRan)
                 {
-                    if (boss.livingMoveAdd > 0)
+                    if (boss.forgeryTapAdd > 0)
                     {
-                        r.livingMoves = model.LivingMovesHeard;
-                        added += r.livingMoves * boss.livingMoveAdd;
+                        r.forgeryTaps = model.CountAudibleFakes(r.stepsRun);
+                        added += r.forgeryTaps * boss.forgeryTapAdd;
                     }
                     if (Mods.probeMassKg > 0f && r.stepsRun > Mods.probeFromStep)
                     {

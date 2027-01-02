@@ -223,7 +223,7 @@ namespace RiggedScale.Core
             return true;
         }
 
-        /// <summary>저울 위 흔적 합. 폭주한 달팽이의 점액과 초중량 납탄에 눌린 접시는 이 거래에만 +1씩이다.</summary>
+        /// <summary>저울 위 흔적 합. 벗겨진 도금과 초중량 납탄에 눌린 접시는 이 거래에만 +1씩이다.</summary>
         public int TraceSum()
         {
             int sum = 0;

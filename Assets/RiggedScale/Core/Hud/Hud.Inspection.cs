@@ -134,9 +134,8 @@ namespace RiggedScale.Core
             Paper(Edge,y,w-Edge*2f,187f,Green);
             SlipText("“이번 한 번만 믿지.”    의심 90 → 50",left,y+39f,right-left-12,32f,Green);
             SlipText(t.Plea.Evidence,left,y+86f,right-left-12,24f,Ivory);
-            string info=t.EscapedGrams>0 ? "계속하면 접시에서 "+t.EscapedGrams+"g이 빠진다." :
-                t.Noise.Escaped ? "빈 추만 남았다. 소음은 멎었다." :
-                t.Noise.Active ? "소음 "+t.Noise.Level+" / 100    ·    계속하면 다시 오른다." : "거래는 멈춘 자리에서 계속된다.";
+            string info=t.Checkup.Active ? t.Card.Name+"  "+t.WeightG+"g   ·   멈춘 자리에서 계속한다." :
+                "거래는 멈춘 자리에서 계속된다.";
             SlipText(info+"    최후의 변명 0/1",left,y+137f,right-left-12,21f,Ice);
             Button(right,y+37f,266,112,"계속하기",Look.Gold,HudAct.ResumeDeal,key:"Enter",size:29f);
         }
@@ -157,59 +156,129 @@ namespace RiggedScale.Core
             SlipText(reply,x+14f,y+86f,pw-28f,21f,GoldTop,HudAlign.Left,HudFont.Serif);
         }
 
+        static string TestHint(Trick card, float heat, int line)
+        {
+            string at = F2(card.TestAt*ScaleGeometry.Dt) + "초 ";
+            switch (card.Kind)
+            {
+                case TrickKind.Ice: return "690g   ·   초당 -" + TrickPlan.MeltPerSecond(heat) + "g";
+                case TrickKind.Gem: return at + "돋보기   ·   의심 " + line;
+                case TrickKind.Lead: return at + "두드림   ·   의심 +" + card.Penalty;
+                case TrickKind.Hollow: return at + "기울임   ·   의심 +" + card.Penalty;
+                case TrickKind.Magnet: return at + "쇠핀   ·   의심 +" + card.Penalty;
+                default: return "한 방울 -40g   ·   의심 +" + card.Penalty;
+            }
+        }
+
+        string ProtectionText(CounterTable t)
+        {
+            switch (t.Card.Kind)
+            {
+                case TrickKind.Ice: return "1초간 녹지 않음";
+                case TrickKind.Lead: return "충격 완화 · 의심 +0";
+                case TrickKind.Cloth: return "다음 낙수 차단";
+                default: return "상한 -" + t.Card.PreventionFee + "G";
+            }
+        }
+
+        string EvidenceText(CounterTable t)
+        {
+            var c = t.Checkup;
+            if (c.Strikes == 0) return "";
+            return t.Card.Evidence + (c.Strikes > 1 ? " " + c.Strikes + "회" : "") + " +" + c.Added;
+        }
+
+        string SignalText(CounterTable t, bool live)
+        {
+            var c = t.Checkup;
+            if (c.Kind == TrickKind.Ice)
+            {
+                if (!live) return TestHint(c.Card,rc.Mods.meltRateMul,t.Line) + "   ·   녹다가 균형이 맞는 순간 멈춰라";
+                int cold=c.Plan.ColdLeft(c.Sample);
+                return cold>0 ? "냉각 중   "+F2(cold*ScaleGeometry.Dt)+"초 남음" :
+                    "녹는 중   초당 -" + TrickPlan.MeltPerSecond(rc.Mods.meltRateMul) + "g   ·   " + (690-t.WeightG) + "g 빠짐";
+            }
+            string hit = EvidenceText(t);
+            if (c.Protected) return (hit.Length>0 ? hit + "   ·   " : "") + c.Card.Action + " 완료";
+            if (c.Resolved) return c.Strikes>0 ? hit : "수평 유지   ·   이음새를 숨겼다";
+            if (c.TestingTilt)
+                return "1도 이상   " + F2(c.Tilted*ScaleGeometry.Dt) + " / 0.18초   ·   이음새가 벌어지면 +" + c.Card.Penalty;
+            string when = F2(c.Until*ScaleGeometry.Dt) + "초 뒤 ";
+            switch (c.Kind)
+            {
+                case TrickKind.Gem: return when + "돋보기에 기포가 보이면 의심 " + t.Line;
+                case TrickKind.Lead: return when + "두드린다   ·   심이 울리면 +" + c.Card.Penalty;
+                case TrickKind.Hollow: return when + "기울인다   ·   1도 이상 0.18초면 +" + c.Card.Penalty;
+                case TrickKind.Magnet: return when + "쇠핀이 붙으면 당김 증가   ·   의심 +" + c.Card.Penalty;
+                default: return (c.Strikes>0 ? hit + "   ·   " : "") + when + "한 방울 -40g   ·   의심 +" + c.Card.Penalty;
+            }
+        }
+
         void WeightCards(CounterTable t, bool live)
         {
-            float y = h-181f, span = w-Edge*2f;
-            Paper(Edge,y,span,165f,BrassDim);
-            float buttonW = Math.Min(297f,w*.209f);
-            float left = Edge+14f, right = w-Edge-buttonW-14f;
-            bool active = t.Card.Kind != Animal.None;
-            float space = right-left-12f;
-            string title = active ? t.Card.Name + " 추   +0.60kg    ·    소음 60, 85에 의심 +" +
-                t.Card.Loud + "씩    ·    100에 탈출" : "추 바꾸기   +0.60kg    ·    한 장만 사용    ·    종을 친 뒤에도 가능";
-            if (t.Noise.Escaped)
-                title=t.Noise.Voice.Name+" 탈출"+(t.EscapedGrams>0 ? "   ·   접시 -"+t.EscapedGrams+"g" : "")+
-                    (active ? "   ·   빈 추 +0.60kg" : "")+"   ·   소음 끝";
-            SlipText(title,left+3f,y+26f,space-226f,22f,GoldTop);
-            SlipText("금괴 " + rc.VisibleBars + " / " + rc.Round.requiredBars + "    배치 의심 +" + t.StockCost,
-                right-14f,y+26f,221f,18f,Muted,HudAlign.Right);
-            if (t.Noise.Escaped)
+            var c = t.Checkup;
+            bool active = c.Active;
+            float height = active ? 162f : 210f, y=h-height-16f, span=w-2f*Edge;
+            bool danger = live && c.Warning;
+            Paper(Edge,y,span,height,danger ? WatchYellow : BrassDim);
+            float go = Math.Min(266f,w*.198f), left=Edge+14f, right=w-Edge-go-14f;
+            float space=right-left-14f;
+            if (!active)
             {
-                SlipText("다시 걸리면 끝이다. 저울값이 목표보다 클 때 멈춰라.",
-                    left+4f,y+73f,space-10f,25f,Ivory);
-                SlipText("지금 "+Money(t.Value)+"    ·    목표 "+Money(t.Goal)+" 초과    ·    시간 초과 0G",
-                    left+4f,y+119f,space-10f,21f,Ice);
-            }
-            else if (!active)
-            {
-                float bw = (space-20f)/3;
+                string title = live ? "투입하는 순간부터 검사까지 센다" : "속임수 한 가지   ·   종을 친 뒤에도 투입 가능";
+                if (t.OpeningSupport)
+                    title=live ? "받침이 빠지기까지 "+F2((CounterTable.SupportSteps-rc.StepIndex)*ScaleGeometry.Dt)+"초   ·   지금 하나 걸어라" :
+                        "한 가지 선택   ·   종을 쳐도 받침이 0.75초 버틴다";
+                SlipText(title,
+                    left+3f,y+24f,space-242f,22f,GoldTop);
+                SlipText("금괴 " + rc.VisibleBars + " / " + rc.Round.requiredBars + "    배치 의심 +" + t.StockCost,
+                    right-16f,y+24f,239f,19f,Muted,HudAlign.Right);
+                float bw=(space-20f)/3;
                 for (int i=0;i<Trick.Count;i++)
                 {
-                    Animal kind = (Animal)(i+1);
-                    var c = Trick.Of(kind);
-                    string label = c.Name + "   +" + c.Gold + "G    의심 +" + t.Price(kind);
-                    string how = c.Sound + "  +" + c.Loud + "   ·   소음 " + c.Rate + "/초";
-                    Button(left+i*(bw+10f),y+54f,bw,93f,label,Look.Plain,HudAct.TrickCard,
-                        t.ForSale(kind),"생물 봉인 중",i+1,key:(i+1).ToString(),size:24f,
-                        detail:how,detailColor:t.WithCard(kind) >= t.Line ? Red : Muted,press:live);
+                    var kind=(TrickKind)(i+1);
+                    var spec=Trick.Of(kind);
+                    bool sale=t.ForSale(kind);
+                    string name=spec.Name+"  +"+spec.Gold+"G   의심 +"+t.Price(kind);
+                    Button(left+(i%3)*(bw+10f),y+44f+(i/3)*80f,bw,72f,name,Look.Plain,HudAct.TrickCard,
+                        sale && t.CanPlay,sale ? "투입 마감" : "봉인 중",i+1,key:(i+1).ToString(),size:22f,
+                        detail:sale ? TestHint(spec,rc.Mods.meltRateMul,t.Line) : "봉인 중",
+                        detailColor:!sale ? Muted : t.WithCard(kind)>=t.Line ? Red : Ice,press:live);
                 }
             }
             else
             {
-                SlipText("기침으로 놈의 시선을 돌리고, 소음이 차면 덮개를 닫아라.",
-                    left+4f,y+73f,space-10f,25f,Ivory);
-                SlipText("남은 시간이 절반이 되면 멈출 수 있다.   직접 멈추기 +10G   ·   시간 초과 0G",
-                    left+4f,y+119f,space-10f,21f,Ice);
+                float bw=Math.Min(266f,space*.29f), room=space-bw-22f;
+                string weight=t.WeightG+"g"+(t.PullG>0 ? "   당김 +"+t.PullG+"g" : "");
+                string top=c.Card.Name+"   "+weight+"    ·    최대 +"+(c.Card.Gold-c.Fee)+"G    의심 +"+t.CardCost;
+                SlipText(top,left+6f,y+32f,room,24f,GoldTop);
+                string signal=SignalText(t,live);
+                Ink ink=c.Strikes>0 && !c.Protected ? Red : c.Protected ? Green : danger ? WatchYellow : Ivory;
+                SlipText((danger ? "!   " : "")+signal,left+6f,y+79f,room,28f,ink);
+                string hand=live ? "목표를 넘긴 순간 직접 멈추기   ·   시간 초과 0G" :
+                    "검사 예고 때 방어   ·   남은 시간이 절반이면 멈추기";
+                SlipText(hand,left+6f,y+126f,room,20f,Ice);
+                string label=c.Protected ? "대응 완료" : c.Resolved ? "검사 종료" : c.Card.Action;
+                string price=c.Protected ? c.Card.Action : c.Resolved ? "대응 마감" : ProtectionText(t);
+                if (!live)
+                {
+                    float x=left+space-bw;
+                    g.Box(x,y+24f,1f,height-48f,BrassDim);
+                    SlipText(c.Card.Action,x+bw*.5f,y+59f,bw-10f,25f,Ice,HudAlign.Center);
+                    SlipText(price,x+bw*.5f,y+104f,bw-10f,21f,Ivory,HudAlign.Center);
+                }
+                else Button(left+space-bw,y+15f,bw,height-30f,label,t.CanProtect ? Look.Gold : Look.Plain,
+                    HudAct.Protect,t.CanProtect,"검사 예고 때 한 번",key:"C",size:26f,detail:price,press:true);
             }
             if (!live)
             {
                 bool can = rc.CanRingBell(out var reason);
                 string preview = t.Value > t.Goal ? "지금 " + Money(t.Value) + "   ·   의심 " + t.Now :
-                    (rc.DealNumber == 1 && !active ? "추를 쓰거나 직접 배치" : "저울값 확인");
-                Button(right,y+17f,buttonW,130f,"종 치기", Look.Gold,HudAct.Bell,can,reason,key:"Space",size:33f,
+                    (t.OpeningSupport ? "0.75초 안에 투입" : !active ? "나중에 투입" : "저울값 확인");
+                Button(right,y+15f,go,height-30f,"종 치기",Look.Gold,HudAct.Bell,can,reason,key:"Space",size:32f,
                     detail:can ? preview : "가방에서 금괴 추가");
             }
-            else StopButton(t,right,y+17f,buttonW,130f);
+            else StopButton(t,right,y+15f,go,height-30f);
         }
 
         void EditOffer(CounterTable t)
@@ -263,50 +332,17 @@ namespace RiggedScale.Core
             string mark = !t.Running ? "검사 준비" : t.CanStop ? "멈추기 가능" : "바늘을 봐";
             SlipText(mark,x+MeterWidth-15f,181f,155f,22f,t.CanStop ? Green : Gold,HudAlign.Right);
             if (rc.CanRewind) Button(Edge,141f,171f,52f,"되감기 " + rc.RewindLeft,Look.Quiet,HudAct.Rewind,key:"R",size:20f);
-            if (!t.Noise.Active || t.Noise.Escaped)
-            {
-                if (rc.CanDistract) Button(Edge,203f,197f,60f,"시선 돌리기",Look.Plain,HudAct.Distract,key:"F",size:20f,press:true);
-                WeightCards(t,true);
-                return;
-            }
-            var n = t.Noise;
-            float y = h-201f, end = w-Edge;
-            float go = Math.Min(w*.22f,320f), stop = end-14f-go;
-            float start = Edge+17f, span = stop-start-14f;
-            Ink tone = n.Level >= 85 ? Red : n.Level >= NoiseMeter.Warning ? Warn : Green;
-            Paper(Edge,y,w-2*Edge,185f,tone);
-            string sound = rc.StepIndex-n.SoundStep < 60 ? n.Voice.Sound + "  의심 +" + n.Voice.Loud :
-                n.Level >= NoiseMeter.Warning ? "소음 경고" : "소음";
-            g.Ring(start+18f,y+34f,17f,17f,tone);
-            if (n.Level >= NoiseMeter.Warning) g.Text("!",start+18f,y+34f,29f,LedgerNight,HudAlign.Center,HudFont.Black);
-            else g.Ring(start+18f,y+34f,5f,5f,LedgerNight);
-            string name = n.Voice.Name+"   "+sound+"    "+n.Level+" / 100";
-            SlipText(name,start+48f,y+33f,span*.52f-50f,26f,tone);
-            string alert = rc.StepIndex-n.ResponseStep < 49 ? ReplyName(n.Response)+"   소음 -"+n.Removed :
-                "60, 85에 의심 +"+n.Voice.Loud+"씩   ·   100에 탈출 → "+(t.Spent ? "적발" : "변명");
-            SlipText(alert,start+span,y+33f,span*.48f,21f,Ivory,HudAlign.Right);
-            Bar(start,y+61f,span,13f,n.Level*.01f,tone,tone.Light(.66f));
-            for (int i=60;i<100;i+=25) g.Box(start+span*i*.01f,y+57f,3f,21f,Ivory);
-            float bw = (span-20f)/3;
-            for (int i=0;i<3;i++)
-            {
-                var response=(Mask)(i+1);
-                bool used=n.Used(response);
-                Button(start+i*(bw+10f),y+89f,bw,79f,ReplyName(response),
-                    i==1 && !used && !rc.Defended ? Look.Gold : Look.Plain,HudAct.Muffle,t.Running && !used && n.Level>0,
-                    a:i+1,key:i==0 ? "C" : i==1 ? "F" : "B",size:23f,
-                    detail:used ? "사용함" : "소음 -"+NoiseMeter.Relief(response)+(i==0 ? "   ·   속도 절반" : "   ·   시선 차단"),press:true);
-            }
-            StopButton(t,stop,y+17f,go,151f);
+            WeightCards(t,true);
             if (rc.HasRaid)
             {
                 string reach = rc.Defended ? "시선을 돌렸다" : t.GuardCost > 0 ? "손을 놓침   ·   의심 +"+t.HandCost :
-                    "놈의 손까지  "+F2(Math.Max(0,rc.StrikeStep-rc.StepIndex)*ScaleGeometry.Dt)+"초   ·   놓치면 +"+t.HandCost;
-                Chip(reach,Edge,238f,20f,rc.Defended ? Green : t.GuardCost>0 ? Red : Warn);
+                    "손이 닿기까지 "+F2(Math.Max(0,rc.StrikeStep-rc.StepIndex)*ScaleGeometry.Dt)+"초   ·   놓치면 +"+t.HandCost;
+                if (rc.CanDistract)
+                    Button(Edge,206f,315f,78f,"시선 돌리기",rc.CounterNow ? Look.Gold : Look.Plain,HudAct.Distract,
+                        key:"F",size:23f,detail:reach,press:true);
+                else Chip(reach,Edge,239f,20f,rc.Defended ? Green : t.GuardCost>0 ? Red : Warn);
             }
         }
-
-        static string ReplyName(Mask m) => m == Mask.Lid ? "덮개 닫기" : m == Mask.Cough ? "기침" : "종 울리기";
 
         void StopButton(CounterTable t, float x, float y, float width, float height)
         {
@@ -333,7 +369,7 @@ namespace RiggedScale.Core
             g.Box(x-152f,y-48f,304f,96f,default,default,3f,1.4f,col);
             g.Text(stamp,x,y,67f,col,HudAlign.Center,HudFont.Black);
             g.Straight();
-            string fall = t.Rejected ? "변명이 들켰다" : t.Reason==StopReason.Escape ? t.Noise.Voice.Escape :
+            string fall = t.Rejected ? "변명이 들켰다" : t.Reason==StopReason.Found ? t.Card.Evidence :
                 t.Reason==StopReason.Timeout ? "시간 초과 · 멈추지 않았다" :
                 t.Reason==StopReason.Tilt ? "저울 붕괴" : t.Reason==StopReason.Pass ? "거래 포기" :
                 caught ? "검사선 도달" : !paid ? "금액 미달" : watch ? "다음 검사를 강화한다" : "놈을 속였다";
@@ -348,17 +384,18 @@ namespace RiggedScale.Core
                 "    ·    의심 " + t.Now + (caught ? (t.Now == t.Line ? " = " : " > ") : " < ") + "검사선 " + t.Line;
             SlipText(reason,x,y+32f,wide,29f,col);
             string sum = "시작 "+t.Opening+"   ·   말 "+ClaimScore.Signed(t.Claim.Delta);
-            if (t.Card.Kind != Animal.None) sum+="   ·   "+t.Card.Name+" +"+t.CardCost;
+            if (t.Card.Kind != TrickKind.None) sum+="   ·   "+t.Card.Name+" +"+t.CardCost;
             if (t.StockCost>0) sum+="   ·   배치 +"+t.StockCost;
             if (t.GuardCost>0) sum+="   ·   검사 +"+t.GuardCost;
-            if (t.Noise.Added>0) sum+="   ·   소리 +"+t.Noise.Added;
-            if (t.Noise.Escaped) sum+="   ·   소음 100 탈출 +"+t.EscapeCost;
+            if (t.Checkup.Strikes>0) sum+="   ·   "+EvidenceText(t);
             if (t.Plea.LastChance) sum+="   ·   변명 90 → 50";
             SlipText(sum,x,y+74f,wide,22f,Ivory);
             string proof=t.AnsweredHere ? "최후의 변명    "+t.Plea.Evidence : t.Claim.Answer+"    "+t.Claim.Breakdown;
-            if (!t.AnsweredHere && t.Card.Kind!=Animal.None)
+            if (!t.AnsweredHere && t.Card.Kind!=TrickKind.None)
                 proof+="    ·    "+(t.CardStep<0 ? "종 치기 전 투입" : F2(t.CardStep*ScaleGeometry.Dt)+"초에 투입");
-            for (int i=1;i<=3;i++) if (t.Noise.Used((Mask)i)) proof+="    "+ReplyName((Mask)i);
+            if (t.Checkup.Protected) proof+="   ·   "+F2(t.Checkup.Plan.ProtectedAt*ScaleGeometry.Dt)+"초 "+t.Card.Action+
+                (t.Checkup.Fee>0 ? "  상한 -"+t.Checkup.Fee+"G" : "");
+            if (t.Checkup.Active) proof+="   ·   "+t.WeightG+"g"+(t.PullG>0 ? "  당김 +"+t.PullG+"g" : "");
             SlipText(proof,x,y+109f,wide,20f,Muted);
             g.Box(x,y+136f,wide,1f,BrassDim);
             string status = paid ? "받은 돈 "+Money(r.payoutG)+"    빚 "+Money(t.DebtBefore)+" → "+Money(rc.DebtG) : "받은 돈 0G";

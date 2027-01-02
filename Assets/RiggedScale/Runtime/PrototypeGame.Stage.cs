@@ -78,7 +78,7 @@ namespace RiggedScale
             MeshBank.Bake("coin", TreasureParts.Coin);
             MeshBank.Bake("gem", GemMesh);
 #if RIGGEDSCALE_COMON
-            BakeAnimals();
+            BakeMaterials();
 #endif
             foreach (int kind in FirstPuffs) MeshBank.Bake(Puffs.Of((PuffKind)kind).mesh, Puffs.Of((PuffKind)kind).build);
             foreach (ItemDef def in catalog) MeshBank.BakeItem(def);
@@ -293,7 +293,7 @@ namespace RiggedScale
             panKickAt = -10f;
             restDeg = 0f;
             HideGold();
-            HideAnimal();
+            HideMaterial();
             ShowScale(true);
         }
 
@@ -345,7 +345,7 @@ namespace RiggedScale
                 collapseSpawned = false;
             }
 
-            SyncAnimal(judge, dt);
+            SyncMaterial(judge);
             SyncItems(countdown, judge);
             if (collapsing && !collapseSpawned) SpawnCollapse();
             SyncTakenBars();
@@ -480,11 +480,11 @@ namespace RiggedScale
             return t < 0f || t > 1.6f ? 0f : panKickDeg * Mathf.Exp(-4.2f * t) * Mathf.Sin(15f * t);
         }
 
-        /// <summary>놓인 뒤의 시각 t에 소품이 떠 있는 높이와 세로로 눌린 정도. 쇠와 돌은 톡 튀고, 말랑한 것과 산 것은 눌렸다 펴진다.</summary>
+        /// <summary>쇠와 돌은 접시에 톡 튀고, 스펀지는 눌렸다 펴진다.</summary>
         static void DropPose(ItemDef def, float t, out float lift, out float squash)
         {
             float k = Mathf.Clamp01(t / DropSec), after = t <= DropSec || t >= DropSec + SettleSec ? 0f : Mathf.Sin(Mathf.PI * (t - DropSec) / SettleSec);
-            bool soft = def.kind == ItemKind.Sponge || def.walkIntervalSec > 0f || def.kind == ItemKind.Toad || def.kind == ItemKind.Snail || def.kind == ItemKind.Snake;
+            bool soft = def.kind == ItemKind.Sponge;
             lift = DropHeight * (1f - k * k) + (soft ? 0f : 0.004f * after);
             squash = soft ? 1f - 0.20f * after : 1f;
         }
@@ -503,7 +503,7 @@ namespace RiggedScale
             // 보스가 벗겼거나 탄 덮개는 보이지 않는다 (성화, 옆에서 폭주한 달군 쇳덩이)
             bool stripped = rc.ClothStripped && (countdown || judge) &&
                 (!countdown || rc.Phase != CountdownPhase.RewindPlayback || rc.PlaybackStep >= rc.LiftStep);
-            // 3초 동안과 그 뒤 판정 화면에서는 기록된 프레임으로 위치와 숨김, 녹은 정도를 정한다 (얼음, 쥐)
+            // 3초 동안과 그 뒤 판정 화면에서는 기록된 프레임으로 위치와 숨김, 녹은 정도를 정한다 (얼음, 덮개)
             bool recorded = rc.recorder.Count > 0 && (rc.State == DealState.CollapseJudge || (countdown && rc.Phase != CountdownPhase.Inspection));
             int step = !recorded ? 0 : countdown && rc.Phase == CountdownPhase.RewindPlayback ? rc.PlaybackStep : rc.recorder.Count - 1;
 
@@ -527,22 +527,12 @@ namespace RiggedScale
                     continue;
                 }
 
-                var leaving = escapeAge >= 0f && recorded ? Trick.Species(def) : Animal.None;
-                AnimalPose flight = default;
-                if (leaving != Animal.None)
-                {
-                    flight = new AnimalPose(leaving, rc.Table.Noise, rc.StepIndex, stageClock, escapeAge, this.view.reduceMotion);
-                    if (!flight.Visible) { view.SetActive(false); continue; }
-                }
                 ItemFrame frame = default(ItemFrame);
                 float massRatio = 1f;
                 int point = recorded ? PointOf(p.uid) : -1;
                 if (point >= 0)
                 {
-                    // Start at the last position the player saw. Physics can
-                    // resume while this mesh is still clearing the table.
-                    int sample = leaving == Animal.None ? step : Mathf.Clamp(rc.Table.PleaAt - 1, 0, step);
-                    frame = rc.recorder.FrameAt(sample, point);
+                    frame = rc.recorder.FrameAt(step, point);
                     if ((frame.flags & ItemFrame.Hidden) != 0) { view.SetActive(false); continue; }
                     float whole = rc.recorder.FrameAt(0, point).mass;
                     if (whole > 0f) massRatio = frame.mass / whole;
@@ -567,14 +557,7 @@ namespace RiggedScale
                 Transform t = view.transform;
                 t.localScale = new Vector3(size.x * mood.scale.x, high_ * cover, size.z * mood.scale.z);
                 t.localPosition = new Vector3(pos.x, pos.y + lift - (def.IsCover ? 0f : (size.y - high_) * 0.5f), pos.z);
-                t.localRotation = Quaternion.Euler(0f, yaw + StagePose.FacingDeg(def, p.walkDir), 0f);
-                if (leaving != Animal.None)
-                {
-                    t.localPosition += V(flight.Foot);
-                    t.localScale = Vector3.Scale(t.localScale, new Vector3(1,flight.Height,1));
-                    t.localRotation *= Quaternion.Euler(flight.Pitch,flight.Yaw,flight.Roll);
-                }
-
+                t.localRotation = Quaternion.Euler(0f, yaw, 0f);
                 Color color = new Color(mood.color.x, mood.color.y, mood.color.z);
                 // 내구도 1 경고: 외곽선이 2 Hz로 붉게 뛴다. 외곽선 셰이더를 못 쓰는 환경이면 전처럼 소품 색 전체를 물들인다
                 if (!WearOutlineSupported) color = WearTint(color, p.uid);

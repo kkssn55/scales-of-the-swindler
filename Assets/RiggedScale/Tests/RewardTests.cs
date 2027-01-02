@@ -388,10 +388,10 @@ namespace RiggedScale.Core.Tests
                 At(rc, Give(rc, PrototypeContent.FakeGold), 0, 0);
                 At(rc, Give(rc, PrototypeContent.FakeGold), 0, 0);
             }));
-            Assert.AreEqual(Combo.SnakeFence | Combo.LiveWeight, Found(rc =>
+            Assert.AreEqual(Combo.PressedBase | Combo.ForgedMetal, Found(rc =>
             {
-                At(rc, Give(rc, Stage2Items.Snake), 0, 0);          // 두 칸: 아래 칸 옆의 쥐도 맞닿는다
-                At(rc, Give(rc, PrototypeContent.Rat), 1, 1);
+                At(rc, Give(rc, Stage2Items.FalseBase), 0, 0);          // 두 칸: 아래 칸 옆의 동전 묶음도 맞닿는다
+                At(rc, Give(rc, PrototypeContent.CoinRoll), 1, 1);
             }));
         }
 

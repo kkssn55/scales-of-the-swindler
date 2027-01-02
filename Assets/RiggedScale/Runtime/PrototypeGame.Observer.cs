@@ -63,6 +63,19 @@ namespace RiggedScale
                 .Append(',').Append(rc.Rush == null ? 0 : rc.Rush.Multiplier)
                 .Append(',').Append(rc.InFall ? rc.LossKind : Fall.None).Append(',').Append(view.rushBest)
                 .Append(',').Append(Mathf.RoundToInt(rc.CurrentThetaDeg * 1000f));
+            // Numeric evidence for the visible inspection HUD. Append only,
+            // preserving existing observer offsets. No chat or answer text.
+            var table=rc.Table;
+            if (table!=null)
+            {
+                var check=table.Checkup;
+                s.Append(",offer,").Append(check.Kind).Append(',').Append(table.Goal).Append(',').Append(table.Value)
+                    .Append(',').Append(table.Now).Append(',').Append(table.Line).Append(',').Append(table.WeightG)
+                    .Append(',').Append(table.PullG).Append(',').Append(check.Warning ? 1 : 0).Append(',').Append(check.Until)
+                    .Append(',').Append(check.Plan.ProtectedAt).Append(',').Append(check.Strikes).Append(',').Append(check.Added)
+                    .Append(',').Append(table.Left).Append(',').Append(table.Asking ? 1 : 0).Append(',').Append(table.Reason)
+                    .Append(',').Append(rc.Result == null ? 0 : rc.Result.payoutG);
+            }
             s.Append('|');
             foreach (var hit in hud.g.hits)
             {

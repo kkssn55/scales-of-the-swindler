@@ -117,21 +117,22 @@ namespace RiggedScale.Tests
             Assert.AreEqual(gold,t.Value);
             Assert.True(t.Say(0));
             Assert.AreEqual(5,t.Now);
-            Assert.True(t.Play(Animal.Frog));
+            Assert.True(t.Play(TrickKind.Gem));
             yield return null;
             yield return null;
-            Assert.IsTrue(Child(game,"pond frog").gameObject.activeInHierarchy);
+            Assert.IsTrue(Child(game,"trick Gem").gameObject.activeInHierarchy);
             Assert.True(r.RingBell(out var reason),reason);
             r.Tick(1.1f);
             for (int i=0;i<117;i++) r.Tick(.01f);
-            Assert.True(t.Noise.Warned);
-            Assert.Greater(t.Noise.Added,0);
-            Assert.True(t.Respond(Mask.Cough));
+            Assert.True(t.Checkup.Warning);
+            Assert.Zero(t.Checkup.Added);
+            Assert.True(r.TryDistract());
+            Assert.True(t.Protect());
             for (int i=0;i<51;i++) r.Tick(.01f);
-            Assert.True(t.Respond(Mask.Lid));
             for (int i=0;i<26;i++) r.Tick(.01f);
             yield return null;
-            Assert.IsTrue(Child(game,"smuggler lid").gameObject.activeInHierarchy);
+            Assert.True(t.Checkup.Protected);
+            Assert.Zero(t.Checkup.Strikes);
             Assert.True(t.CanStop);
             int value=t.Value;
             Assert.Greater(value,t.Goal);
@@ -145,6 +146,59 @@ namespace RiggedScale.Tests
             Assert.True(r.ConfirmResult());
             Assert.AreEqual(DealState.Maintenance,r.State);
             yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator SixObjectsUseTheLivePanAndOnlyTheActiveSafeguard()
+        {
+            var game=FindOrCreate();
+            game.IgnoreFocus=true;
+            game.HoldTime=true;
+            yield return null;
+            yield return null;
+            game.PlayerTable=true;
+            game.UsePhysX=true;
+            Transform previous=null, oldCover=null;
+            for (int i=1;i<=Trick.Count;i++)
+            {
+                var kind=(TrickKind)i;
+                game.NewRun();
+                var r=game.Run;
+                var t=r.Table;
+                t.EnableTyping(false);
+                r.Tick(2.1f);
+                Assert.True(t.Say(0));
+                Assert.True(t.Play(kind));
+                yield return null;
+                yield return null;
+                if (previous) Assert.False(previous.gameObject.activeInHierarchy);
+                if (oldCover) Assert.False(oldCover.gameObject.activeInHierarchy);
+                previous=Child(game,"trick "+kind);
+                Assert.True(previous.gameObject.activeInHierarchy,kind.ToString());
+                Assert.True(r.RingBell(out var reason),reason);
+                r.Tick(1.1f);
+                Assert.True(r.TryDistract());
+                for (int j=0;j<90;j++) r.Tick(.01f);
+                yield return null;
+                Assert.True(t.Checkup.Warning,kind.ToString());
+                Assert.True(t.Protect());
+                for (int j=0;j<35;j++) r.Tick(.01f);
+                yield return null;
+                oldCover=Child(game,"stop "+kind);
+                Assert.True(oldCover.gameObject.activeInHierarchy,kind.ToString());
+                for (int j=0;j<80;j++) r.Tick(.01f);
+                Assert.Zero(t.Checkup.Strikes,kind.ToString());
+                int value=t.Value, risk=t.Now;
+                Assert.Greater(value,t.Goal,kind.ToString());
+                Assert.True(t.Stop());
+                yield return null;
+                Assert.AreEqual(DealOutcome.Success,r.Result.outcome);
+                Assert.AreEqual(value,r.Result.payoutG);
+                Assert.AreEqual(risk,r.Result.suspicionAfter);
+                Debug.Log("[Object QA] "+kind+" "+value+"G "+risk+"/"+t.Line);
+                Assert.True(r.ConfirmResult());
+                yield return null;
+            }
         }
 
         [UnityTest] public IEnumerator LastWordTimeoutAndNextOffer() => LastWord(true);
@@ -165,12 +219,13 @@ namespace RiggedScale.Tests
             t.EnableTyping(true);
             r.Tick(2.1f);
             Assert.True(t.Answer(t.Send(1),inherited,1.2));
-            Assert.True(t.Play(Animal.Frog));
+            Assert.True(t.Play(TrickKind.Gem));
             Assert.True(r.RingBell(out _));
             r.Tick(1.1f);
+            Assert.True(r.TryDistract());
             for (int i=0;i<250 && !t.Held;i++) r.Tick(.01f);
-            Assert.True(t.Asking && t.Noise.Escaped);
-            Assert.AreEqual(179,r.StepIndex);
+            Assert.True(t.Asking && t.Checkup.Strikes==1);
+            Assert.AreEqual(141,r.StepIndex);
             int gold = t.Value, request = t.Send(2);
             float angle = r.CurrentThetaDeg;
             Assert.Greater(request,0);
@@ -181,22 +236,22 @@ namespace RiggedScale.Tests
             Assert.AreEqual(2,t.OptionCount);
             Assert.AreEqual(1,t.Left);
             Assert.AreEqual(90,t.Now);
-            Assert.AreEqual(100,t.Noise.Level);
+            Assert.AreEqual(600,t.WeightG);
             Assert.AreEqual(gold,t.Value);
             Assert.AreEqual(angle,r.CurrentThetaDeg);
-            Assert.AreEqual(179,r.StepIndex);
-            Assert.True(t.Say(0));
+            Assert.AreEqual(141,r.StepIndex);
+            Assert.True(t.Say(t.Check(0).LastChance ? 0 : 1));
             r.Tick(1.4f);
             yield return null;
             Assert.True(t.Resuming);
-            Assert.AreEqual(179,r.StepIndex);
+            Assert.AreEqual(141,r.StepIndex);
             Assert.AreEqual(gold,t.Value);
-            Assert.AreEqual(0,t.EscapedGrams,"The brass weight stays on the hook.");
+            Assert.AreEqual(600,t.WeightG,"The inspected gem stays on the hook.");
             Assert.AreEqual(50,t.Now);
             Assert.Zero(t.Left);
             Assert.True(t.ContinueDeal());
             for (int i=0;i<70;i++) r.Tick(.01f);
-            Assert.AreEqual(249,r.StepIndex);
+            Assert.AreEqual(211,r.StepIndex);
             Assert.True(t.Stop());
             Assert.AreEqual(DealOutcome.Success,r.Result.outcome);
             Assert.True(r.ConfirmResult());
@@ -1583,13 +1638,13 @@ namespace RiggedScale.Tests
             ItemInstance smoke = rc.bag.Add(rc.FindDef(Stage2Items.Smoke));
             ItemInstance under = rc.bag.Add(rc.FindDef(Stage2Items.UnderWeight));
             ItemInstance big = rc.bag.Add(rc.FindDef(Stage2Items.BigGold));
-            ItemInstance snake = rc.bag.Add(rc.FindDef(Stage2Items.Snake));
+            ItemInstance basePlate = rc.bag.Add(rc.FindDef(Stage2Items.FalseBase));
             ItemInstance powder = rc.bag.Add(rc.FindDef(Stage2Items.Gunpowder));
             string reason;
             Assert.IsTrue(rc.TryPlace(smoke.uid, 0, 0, false, 1, out reason), reason);
             Assert.IsTrue(rc.TryPlace(under.uid, 1, 0, false, 1, out reason), reason);
             Assert.IsTrue(rc.TryPlace(big.uid, 2, 0, false, 1, out reason), reason);
-            Assert.IsTrue(rc.TryPlace(snake.uid, 0, 2, true, 1, out reason), reason);
+            Assert.IsTrue(rc.TryPlace(basePlate.uid, 0, 2, true, 1, out reason), reason);
             Assert.IsTrue(rc.TryPlace(powder.uid, 2, 2, false, 1, out reason), reason);
             Assert.IsTrue(rc.TrySetTimer(powder.uid, 0, 1.0f, 0f, out reason), reason);
             yield return null;
@@ -1611,7 +1666,7 @@ namespace RiggedScale.Tests
             }
             Transform tall = Child(game, Stage2Items.BigGold + " " + big.uid);
             Assert.Greater(tall.localScale.y, 0.07f, "대형 틀은 두 층 높이다");
-            Transform long_ = Child(game, Stage2Items.Snake + " " + snake.uid);
+            Transform long_ = Child(game, Stage2Items.FalseBase + " " + basePlate.uid);
             Assert.AreEqual(0.052f, long_.localScale.x, 1e-5f);
             Assert.AreEqual(0.112f, long_.localScale.z, 1e-5f);
             Assert.AreEqual(0.27f, long_.localPosition.x, 1e-5f);

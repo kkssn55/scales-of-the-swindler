@@ -24,7 +24,7 @@ namespace RiggedScale.Core
                 case PrototypeContent.FakeGold: return "속 빈 " + Kg(def.massKg) + "짜리를 " + Kg(def.declaredMassKg) + " 금괴로 내민다";
                 case PrototypeContent.Ice: return Sec(CountdownSec) + " 동안 녹아 " + LossPercent(def) + "% 가벼워진다";
                 case PrototypeContent.Magnet: return "제 무게 말고도 " + ForceKg(def.extraForceN) + "만큼 더 당긴다";
-                case PrototypeContent.Rat: return Sec(def.walkIntervalSec) + "마다 한 칸씩 걸어간다";
+                case PrototypeContent.CoinRoll: return "도금 동전 한 묶음. " + Kg(def.massKg);
                 case PrototypeContent.Lead: return Kg(def.massKg) + ". " + Sec(CountdownSec) + " 내내 변하지 않는다";
                 case PrototypeContent.Cloth: return CoverSize(def) + "칸을 덮어 그 밑을 숨긴다";
 
@@ -36,10 +36,10 @@ namespace RiggedScale.Core
                 case Stage2Items.Electromagnet: return "정한 동안에만 " + ForceKg(def.extraForceN) + "만큼 당긴다";
                 case Stage2Items.RepelMagnet: return "접시를 " + ForceKg(def.extraForceN) + "만큼 위로 밀어 올린다";
                 case Stage2Items.MilitaryMagnet: return ForceKg(def.extraForceN) + "만큼 더 당기는 가장 센 자석";
-                case Stage2Items.Crab: return Sec(def.walkIntervalSec) + "마다 한 칸. 막히면 돌아선다";
-                case Stage2Items.Snail: return Sec(CountdownSec) + "에 걸쳐 옆 칸으로 기어간다";
-                case Stage2Items.Toad: return Sec(def.jumpAtSec) + "에 " + def.jumpCells + "칸을 뛰어 쿵 내려앉는다";
-                case Stage2Items.Snake: return "옆 칸에 온 생물을 그 자리에 세운다";
+                case Stage2Items.TinPlate: return "도금한 주석 한 장. " + Kg(def.massKg);
+                case Stage2Items.GiltLeaf: return "한 칸에 구겨 넣은 금박. " + Kg(def.massKg);
+                case Stage2Items.StampDie: return "금고 문양을 베낀 각인틀. " + Kg(def.massKg);
+                case Stage2Items.FalseBase: return "두 칸을 깔고 앉는 밑판. " + Kg(def.massKg);
                 case Stage2Items.BigGold: return "하나로 금괴 " + def.Bars + "개 행세. 속칸도 " + def.CoreSlots + "개다";
                 case Stage2Items.HollowWeight: return Kg(def.declaredMassKg) + " 정품 추로 보이는 " + Kg(def.massKg) + " 껍데기";
                 case Stage2Items.Drill: return "정비 때 납이나 쇠의 속을 " + HollowPercent() + "% 파낸다";
@@ -66,7 +66,7 @@ namespace RiggedScale.Core
                 case PrototypeContent.FakeGold: return "납을 심으면 딱 1kg. 이쯤 되면 진짜나 다름없다";
                 case PrototypeContent.Ice: return "처음엔 무거워도 된다. 끝에만 맞으면 장땡이다";
                 case PrototypeContent.Magnet: return "내려갈수록 더 세게 당긴다. 욕심내면 넘어간다";
-                case PrototypeContent.Rat: return "바깥쪽으로 걸을수록 저울에는 더 무겁게 걸린다";
+                case PrototypeContent.CoinRoll: return "끈을 풀지 마라. 옆면은 도금하지 않았어";
                 case PrototypeContent.Lead: return "금괴 속에 심으면 감쪽같다. 맨몸이면 눈에 띈다";
                 case PrototypeContent.Cloth: return "수상한 건 이 밑으로. 단, 덮인 금괴는 안 세 준다";
 
@@ -78,10 +78,10 @@ namespace RiggedScale.Core
                 case Stage2Items.Electromagnet: return "켜고 끄는 때는 네 마음이다. 끝에만 맞춰라";
                 case Stage2Items.RepelMagnet: return "내려갈수록 세게 민다. 저울이 알아서 버텨 준다";
                 case Stage2Items.MilitaryMagnet: return "금괴 속에 숨겨도 힘은 그대로다. 맨손으로 내밀지 마";
-                case Stage2Items.Crab: return "왔다 갔다 한다. 끝날 때 설 자리를 세어 보고 놔라";
-                case Stage2Items.Snail: return "옆 칸을 비워 둬라. 막혀 있으면 꿈쩍도 안 한다";
-                case Stage2Items.Toad: return "양 끝 열에서만 뛴다. 내려앉을 칸은 비워 둬라";
-                case Stage2Items.Snake: return "쥐가 멈췄으면 하는 칸 옆에 풀어 둬라";
+                case Stage2Items.TinPlate: return "450g이 모자라면 이걸 한 장 깔아라";
+                case Stage2Items.GiltLeaf: return "한 칸만 남았을 때 150g을 채운다";
+                case Stage2Items.StampDie: return "밑면의 문장이 보이면 끝이다. 천으로 가려라";
+                case Stage2Items.FalseBase: return "돌려 놓을 수 있다. 두 칸 다 덮어라";
                 case Stage2Items.BigGold: return "납 둘을 심으면 1.9kg. 모자란 0.1kg은 네 몫이다";
                 case Stage2Items.HollowWeight: return "속에 뭘 심어도 겉은 멀쩡한 추다. 천도 필요 없다";
                 case Stage2Items.Drill: return "파낸 자리엔 딴것을 심어라. 대신 흔적이 1 남는다";
@@ -108,21 +108,20 @@ namespace RiggedScale.Core
             {
                 case PrototypeContent.Ice: return Sec(GoneAt(def)) + " 만에 다 녹아 없어진다";
                 case PrototypeContent.Magnet: return Percent(def.rampageFlipChance) + "% 확률로 뒤집혀 위로 민다";
-                case PrototypeContent.Rat: return Sec(def.rampageWalkIntervalSec) + "마다 한 칸씩 내달린다";
+                case PrototypeContent.CoinRoll: return "도금이 벗겨져 이번 거래 흔적 +1";
 
                 case Stage2Items.DryIce: return Sec(GoneAt(def)) + " 만에 통째로 날아간다";
                 case Stage2Items.HotIron: return Sec(def.rampageRevealSec) + "에 옆의 천과 융단을 태운다";
-                case Stage2Items.Coolant: return "옆의 생물까지 얼려 못 움직이게 한다";
+                case Stage2Items.Coolant: return "서리가 남아 이번 거래 흔적 +1";
                 case Stage2Items.Gunpowder: return Sec(def.rampageTimerShift) + " 일찍 터지거나 늦게 터진다";
                 case Stage2Items.IronPlate: return "스스로 자석이 되어 " + ForceKg(def.rampageForceN) + "만큼 당긴다";
                 case Stage2Items.Electromagnet: return Sec(def.rampageTimerShift) + " 늦게 켜진다";
                 case Stage2Items.RepelMagnet: return Percent(def.rampageFlipChance) + "% 확률로 뒤집혀 아래로 당긴다";
                 case Stage2Items.MilitaryMagnet: return Percent(def.rampageFlipChance) + "% 확률로 옆 자석까지 데리고 뒤집힌다";
-                case Stage2Items.Crab: return Sec(def.rampageWalkIntervalSec) + "마다 한 칸씩 휘젓고 다닌다";
-                case Stage2Items.Snail: return "점액이 묻어 이번 거래 흔적 +" + def.rampageTraceAdd;
-                case Stage2Items.Toad:
-                    return Sec(def.jumpAtSec - def.rampageTimerShift) + "나 " + Sec(def.jumpAtSec + def.rampageTimerShift) + "에 제멋대로 뛴다";
-                case Stage2Items.Snake: return Sec(def.rampageRevealSec) + "에 머리 쪽으로 한 칸 기어간다";
+                case Stage2Items.TinPlate: return "긁힌 자국이 남아 이번 거래 흔적 +1";
+                case Stage2Items.GiltLeaf: return "금박 가루가 떨어져 이번 거래 흔적 +1";
+                case Stage2Items.StampDie: return "인주가 묻어 이번 거래 흔적 +1";
+                case Stage2Items.FalseBase: return "접시 테두리에 금이 가 이번 거래 흔적 +1";
                 case Stage2Items.Drill: return "파낸 소품에 흔적이 2 남는다";
                 case Stage2Items.Acid: return "두 배로 녹이고 가방의 옆 칸도 삭인다";
                 case Stage2Items.Smoke: return Sec(def.rampageRevealSec) + "에 연기가 걷힌다";
@@ -158,7 +157,7 @@ namespace RiggedScale.Core
             {
                 case ItemTag.IceHeat: return "얼음/열";
                 case ItemTag.Magnetic: return "자성";
-                case ItemTag.Living: return "생물";
+                case ItemTag.Forgery: return "위조";
                 case ItemTag.Hollow: return "속 파내기";
                 case ItemTag.Conceal: return "은폐/천";
                 default: return "";
@@ -211,15 +210,15 @@ namespace RiggedScale.Core
             BossDef b = rc.boss;
             RoundMods m = rc.Mods;
             if (b.noExposure) to.Add("앞을 못 본다. 노출은 안 따진다");
-            if (b.livingMoveAdd > 0)
+            if (b.forgeryTapAdd > 0)
             {
-                to.Add("생물이 한 칸 움직일 때마다 의심 +" + Added(rc, b.livingMoveAdd));
+                to.Add("1.2초에 두드린 위조품마다 의심 +" + Added(rc, b.forgeryTapAdd));
                 if (m.env == EnvKind.Basement) to.Add("전차가 지나는 동안은 못 듣는다");
             }
             if (m.probeMassKg > 0f && b.counter.probeDetectAdd > 0)
                 to.Add("녹는 속이 들리면 하나에 의심 +" + Added(rc, b.counter.probeDetectAdd));
             if (b.swingAdd > 0) to.Add(Num(b.swingLimitDeg) + "° 넘게 흔들리면 성사해도 의심 +" + Added(rc, b.swingAdd));
-            if (b.exposedLivingAdd > 0) to.Add("노출된 생물은 하나에 의심 +" + Added(rc, b.exposedLivingAdd));
+            if (b.exposedForgeryAdd > 0) to.Add("노출된 위조품은 하나에 의심 +" + Added(rc, b.exposedForgeryAdd));
             if (b.voidOnExposedContraband) to.Add("밀수품이 보이면 바로 파기한다");
             if (m.coverBurnStep >= 0 && m.meltRateMul != 1f) to.Add("성화에 얼음이 " + Num(m.meltRateMul) + "배 빨리 녹는다");
             if (m.ghostRevealed) to.Add("성화에 유령 추가 훤히 보인다");

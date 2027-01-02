@@ -269,11 +269,11 @@ namespace RiggedScale.Core
                 case Combo.ColdOnIce: return Stage2Items.Coolant;
                 case Combo.SpongeOnIce: return Stage2Items.Sponge;
                 case Combo.PlateOnMagnet: return Stage2Items.IronPlate;
-                case Combo.SnakeFence: return Stage2Items.Snake;
+                case Combo.PressedBase: return Stage2Items.FalseBase;
                 case Combo.AcidCore: return Stage2Items.Acid;
                 case Combo.GhostWeight: return Stage2Items.Ghost;
                 case Combo.Powder: return Stage2Items.Gunpowder;
-                case Combo.LiveWeight: return PrototypeContent.Rat;
+                case Combo.ForgedMetal: return PrototypeContent.CoinRoll;
                 case Combo.ClothFull: return PrototypeContent.Cloth;
                 case Combo.DoubleDeck: return PrototypeContent.FakeGold;
                 default: return Stage2Items.UnderWeight;

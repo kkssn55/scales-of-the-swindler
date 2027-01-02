@@ -108,20 +108,20 @@ namespace RiggedScale.Core.Tests
             StringAssert.StartsWith("0.6kg", ItemText.Line(Def(PrototypeContent.Lead)));
             StringAssert.StartsWith("30%", ItemText.Rampage(Def(PrototypeContent.Magnet)));
             StringAssert.StartsWith("2초", ItemText.Rampage(Def(PrototypeContent.Ice)));
-            StringAssert.StartsWith("1초나 2초에", ItemText.Rampage(Def(Stage2Items.Toad)));
+            StringAssert.StartsWith("인주가 묻어", ItemText.Rampage(Def(Stage2Items.StampDie)));
 
             // 값을 바꾸면 글도 바뀐다
-            ItemDef ice = Def(PrototypeContent.Ice), magnet = Def(PrototypeContent.Magnet), lead = Def(PrototypeContent.Lead), rat = Def(PrototypeContent.Rat);
+            ItemDef ice = Def(PrototypeContent.Ice), magnet = Def(PrototypeContent.Magnet), lead = Def(PrototypeContent.Lead), roll = Def(PrototypeContent.CoinRoll);
             ice.massMultiplier = Curve.Linear(0f, 1f, 3f, 0.75f);
             magnet.extraForceN = 9.81f;
             magnet.rampageFlipChance = 0.45f;
             lead.massKg = 0.75f;
-            rat.walkIntervalSec = 1.5f;
+            roll.massKg = 0.23f;
             StringAssert.Contains("25%", ItemText.Line(ice));
             StringAssert.Contains("1kg", ItemText.Line(magnet));
             StringAssert.StartsWith("45%", ItemText.Rampage(magnet));
             StringAssert.StartsWith("0.75kg", ItemText.Line(lead));
-            StringAssert.StartsWith("1.5초", ItemText.Line(rat));
+            StringAssert.Contains("0.23kg", ItemText.Line(roll));
         }
 
         /// <summary>글에 그대로 적은 숫자와 규칙. 여기서 틀리면 ItemText의 글을 고친다.</summary>
@@ -191,7 +191,7 @@ namespace RiggedScale.Core.Tests
         {
             Assert.AreEqual("", ItemText.Tags(ItemTag.None));
             Assert.AreEqual("얼음/열 · 자성", ItemText.Tags(ItemTag.IceHeat | ItemTag.Magnetic));
-            Assert.AreEqual("생물 · 속 파내기 · 은폐/천", ItemText.Tags(ItemTag.Living | ItemTag.Hollow | ItemTag.Conceal));
+            Assert.AreEqual("위조 · 속 파내기 · 은폐/천", ItemText.Tags(ItemTag.Forgery | ItemTag.Hollow | ItemTag.Conceal));
             Assert.AreEqual("", ItemText.TagName(ItemTag.None));
             Assert.AreEqual("", ItemText.Counter(CounterKind.None));
             string[] counters = { "백열등", "청진기", "나무판", "성화", "봉인" };
@@ -511,7 +511,7 @@ namespace RiggedScale.Core.Tests
             S2.Place(rc, S2.Give(rc, S2.Lead), "B1");
             ItemInstance powder = S2.Give(rc, Stage2Items.Gunpowder);
             S2.Place(rc, powder, "B2");
-            S2.Place(rc, S2.Give(rc, Stage2Items.Snail), "A1", dir: -1);
+            S2.Place(rc, S2.Give(rc, Stage2Items.GiltLeaf), "A1", dir: -1);
             string why;
             Assert.IsTrue(rc.TrySetTimer(powder.uid, 0, 2.5f, 0f, out why), why);
             PreviewResult p = rc.PreviewNow;
@@ -542,7 +542,7 @@ namespace RiggedScale.Core.Tests
                 rc.memory.dealsInRun[3] = 2;
                 if (act == 4) rc.DebugJumpToAct(4); else rc.DebugForceCounter();
                 sb.Append("  ").Append(ItemText.Counter(rc.ActiveCounter)).Append(": ").Append(ItemText.CounterNote(rc)).Append('\n');
-                rc.memory.inspectTags = ItemTag.Living | ItemTag.Conceal;
+                rc.memory.inspectTags = ItemTag.Forgery | ItemTag.Conceal;
                 foreach (string s in Notes(rc)) sb.Append("  규칙(카운터) ").Append(s).Append('\n');
             }
             for (int act = 1; act <= 2; act++)

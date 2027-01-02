@@ -1,7 +1,7 @@
 // Only this vocabulary crosses the trust boundary. Prompts and arbitrary strings have no input field.
 export const bosses = Object.freeze(['loan_shark', 'blind_appraiser', 'smuggler_captain', 'cultist', 'demon']);
 export const speakers = Object.freeze(['lender', 'appraiser', 'captain', 'zealot', 'devil']);
-export const tags = Object.freeze(['ice', 'magnet', 'living', 'hollow', 'conceal']);
+export const tags = Object.freeze(['ice', 'magnet', 'forgery', 'hollow', 'conceal']);
 export const actions = Object.freeze(['none', 'raise_stake', 'lower_stake', 'shorten_countdown',
   'extend_countdown', 'suspicion_pressure', 'watch_tag', 'mercy']);
 export const emotions = Object.freeze(['calm', 'mocking', 'threatening', 'furious', 'pleased', 'suspicious']);
@@ -88,7 +88,7 @@ function numberWord(t) {
 // so that a debt change cannot reinterpret a preceding suspicion total (or vice versa).
 const tagMentions = Object.freeze({
   magnet:/자석|자성|자력/u, ice:/얼음|열기|온도|냉기/u, hollow:/속 비우기|속 파내기|속을 판|속을 파|파낸|빈 금괴|속 빈/u,
-  living:/동물|생물/u, conceal:/은폐|천을|덮개/u,
+  forgery:/위조|도금|가짜\s*보석/u, conceal:/은폐|천을|덮개/u,
 });
 const clauseBreak = /[,.!?…]/u;
 

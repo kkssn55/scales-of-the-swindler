@@ -81,7 +81,7 @@ namespace RiggedScale.Core
 #if RIGGEDSCALE_COMON
         Parley,
 #endif
-        Testimony, TrickCard, Muffle, StopScale, EditOffer, WriteStory, ResumeDeal,
+        Testimony, TrickCard, Protect, StopScale, EditOffer, WriteStory, ResumeDeal,
     }
 
     /// <summary>누를 수 있는 자리.</summary>

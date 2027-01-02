@@ -6,8 +6,8 @@ namespace RiggedScale.Core
     [Flags]
     public enum Combo
     {
-        None = 0, LeadCore = 1, MeltingCore = 2, HeatOnIce = 4, ColdOnIce = 8, SpongeOnIce = 16, PlateOnMagnet = 32, SnakeFence = 64,
-        AcidCore = 128, GhostWeight = 256, Powder = 512, LiveWeight = 1024, ClothFull = 2048, DoubleDeck = 4096, HangingWeight = 8192,
+        None = 0, LeadCore = 1, MeltingCore = 2, HeatOnIce = 4, ColdOnIce = 8, SpongeOnIce = 16, PlateOnMagnet = 32, PressedBase = 64,
+        AcidCore = 128, GhostWeight = 256, Powder = 512, ForgedMetal = 1024, ClothFull = 2048, DoubleDeck = 4096, HangingWeight = 8192,
     }
 
     /// <summary>플레이어의 접시에서 쓰인 수법을 찾는다. 배치와 가방만 읽으므로 판정하는 순간에 불러도 부작용이 없다.</summary>
@@ -34,11 +34,11 @@ namespace RiggedScale.Core
                 case Combo.ColdOnIce: return "얼려 붙들기";
                 case Combo.SpongeOnIce: return "물 빼돌리기";
                 case Combo.PlateOnMagnet: return "자석 재갈";
-                case Combo.SnakeFence: return "뱀 울타리";
+                case Combo.PressedBase: return "밑판 위조";
                 case Combo.AcidCore: return "속 녹이기";
                 case Combo.GhostWeight: return "유령 추";
                 case Combo.Powder: return "화약 한 방";
-                case Combo.LiveWeight: return "살아 있는 추";
+                case Combo.ForgedMetal: return "도금 벗기기";
                 case Combo.ClothFull: return "천 밑 만석";
                 case Combo.DoubleDeck: return "두 층 쌓기";
                 case Combo.HangingWeight: return "밑에서 당기기";
@@ -57,11 +57,11 @@ namespace RiggedScale.Core
                 case Combo.ColdOnIce: return "얼음 옆에 차가운 것을";
                 case Combo.SpongeOnIce: return "녹은 물을 빨아들이는 것";
                 case Combo.PlateOnMagnet: return "자석 옆에 쇠를";
-                case Combo.SnakeFence: return "산 것 옆에 뱀을";
+                case Combo.PressedBase: return "위조품 옆에 이중 바닥판을";
                 case Combo.AcidCore: return "속에서 삭이는 것";
                 case Combo.GhostWeight: return "보이지 않는 무게";
                 case Combo.Powder: return "정한 시각에 터지는 것";
-                case Combo.LiveWeight: return "움직이는 무게";
+                case Combo.ForgedMetal: return "위조품을 저울에 올려라";
                 case Combo.ClothFull: return "천 밑의 칸을 빈틈없이";
                 case Combo.DoubleDeck: return "금괴 위에 금괴를";
                 case Combo.HangingWeight: return "접시 밑에 매단 것";
@@ -94,7 +94,7 @@ namespace RiggedScale.Core
                 if (d.kind == ItemKind.Ghost) found |= Combo.GhostWeight;
                 if (d.kind == ItemKind.Gunpowder) found |= Combo.Powder;
                 if (d.kind == ItemKind.UnderWeight) found |= Combo.HangingWeight;
-                if ((d.tags & ItemTag.Living) != 0 && d.kind != ItemKind.Snake) found |= Combo.LiveWeight;
+                if ((d.tags & ItemTag.Forgery) != 0 && d.kind != ItemKind.FalseBase) found |= Combo.ForgedMetal;
                 if (p.cell.z == 0) found |= Beside(layout, bag, p, d);
             }
             return found;
@@ -117,7 +117,7 @@ namespace RiggedScale.Core
                     if (d.kind == ItemKind.Sponge && other.data.absorbable) found |= Combo.SpongeOnIce;
                 }
                 if (d.kind == ItemKind.IronPlate && other.data.curve == PhysicsCurve.ExtraForce) found |= Combo.PlateOnMagnet;
-                if (d.kind == ItemKind.Snake && (other.data.tags & ItemTag.Living) != 0) found |= Combo.SnakeFence;
+                if (d.kind == ItemKind.FalseBase && other.data.kind != ItemKind.FalseBase && (other.data.tags & ItemTag.Forgery) != 0) found |= Combo.PressedBase;
             }
             return found;
         }

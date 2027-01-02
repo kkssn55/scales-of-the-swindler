@@ -429,9 +429,9 @@ namespace RiggedScale.Core.Tests
             RunController rc = New(win: true);
             rc.ConfirmResult();
             Assert.AreEqual(DealState.Maintenance, rc.State);
-            ItemInstance rat = Give(rc, PrototypeContent.Rat), gold = rc.bag.Add(Bag.CompressedGoldDef);
-            Assert.IsTrue(rc.TryDiscard(rat.uid), "파는 길이 없으니 버릴 수는 있어야 칸이 빈다");
-            Assert.IsNull(rc.bag.Find(rat.uid));
+            ItemInstance roll = Give(rc, PrototypeContent.CoinRoll), gold = rc.bag.Add(Bag.CompressedGoldDef);
+            Assert.IsTrue(rc.TryDiscard(roll.uid), "파는 길이 없으니 버릴 수는 있어야 칸이 빈다");
+            Assert.IsNull(rc.bag.Find(roll.uid));
             Assert.IsFalse(rc.TryDiscard(gold.uid), "압축 금괴는 돈이다. 풀어서 쓴다");
             S2.NextWithStock(rc);
             rc.Tick(3f);
@@ -444,7 +444,7 @@ namespace RiggedScale.Core.Tests
             RunController rc = New(win: true);
             rc.ConfirmResult();
             foreach (LootOption o in rc.lootOffer.ToArray()) { string why; if (rc.TryPickLoot(rc.lootOffer.IndexOf(o), out why)) break; }
-            int uid = Give(rc, PrototypeContent.Rat).uid;
+            int uid = Give(rc, PrototypeContent.CoinRoll).uid;
             Hud hud;
             HudView v;
             Assert.IsEmpty(HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.selected = uid, 12f, out hud, out v));
@@ -597,7 +597,7 @@ namespace RiggedScale.Core.Tests
             RunController rc = New(win: true);
             rc.ConfirmResult();
             foreach (LootOption o in rc.lootOffer.ToArray()) { string why; if (rc.TryPickLoot(rc.lootOffer.IndexOf(o), out why)) break; }
-            int a = Give(rc, PrototypeContent.Rat).uid, b = Give(rc, PrototypeContent.Ice).uid;
+            int a = Give(rc, PrototypeContent.CoinRoll).uid, b = Give(rc, PrototypeContent.Ice).uid;
             Hud hud;
             HudView v;
             HudLint.Look(rc, HudLint.Sizes[0], (view, h) => view.selected = a, 12f, out hud, out v);

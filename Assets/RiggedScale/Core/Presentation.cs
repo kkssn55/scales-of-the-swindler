@@ -66,9 +66,6 @@ namespace RiggedScale.Core
             if (def != null && def.CanRotate) Rotated = !Rotated;
         }
 
-        /// <summary>쥐가 걸어갈 방향을 뒤집는다.</summary>
-        public void FlipWalkDir() { WalkDir = -WalkDir; }
-
         /// <summary>점유 칸 수 (열, 행). 스냅에 쓴다.</summary>
         public void Footprint(out int cols, out int rows)
         {
@@ -757,7 +754,7 @@ namespace RiggedScale.Core
                 case PrototypeContent.FakeGold: return new Vec3f(0.95f, 0.78f, 0.20f);
                 case PrototypeContent.Ice: return new Vec3f(0.60f, 0.85f, 1.00f);
                 case PrototypeContent.Magnet: return new Vec3f(0.80f, 0.12f, 0.12f);
-                case PrototypeContent.Rat: return new Vec3f(0.45f, 0.38f, 0.33f);
+                case PrototypeContent.CoinRoll: return new Vec3f(0.45f, 0.38f, 0.33f);
                 case PrototypeContent.Lead: return new Vec3f(0.32f, 0.33f, 0.38f);
                 case PrototypeContent.Cloth: return new Vec3f(0.35f, 0.08f, 0.12f);
                 case Stage2Items.DryIce: return new Vec3f(0.88f, 0.94f, 0.97f);
@@ -768,10 +765,10 @@ namespace RiggedScale.Core
                 case Stage2Items.Electromagnet: return new Vec3f(0.85f, 0.45f, 0.15f);
                 case Stage2Items.RepelMagnet: return new Vec3f(0.20f, 0.30f, 0.85f);
                 case Stage2Items.MilitaryMagnet: return new Vec3f(0.30f, 0.40f, 0.20f);
-                case Stage2Items.Crab: return new Vec3f(0.90f, 0.35f, 0.30f);
-                case Stage2Items.Snail: return new Vec3f(0.75f, 0.65f, 0.45f);
-                case Stage2Items.Toad: return new Vec3f(0.35f, 0.55f, 0.25f);
-                case Stage2Items.Snake: return new Vec3f(0.55f, 0.70f, 0.20f);
+                case Stage2Items.TinPlate: return new Vec3f(0.90f, 0.35f, 0.30f);
+                case Stage2Items.GiltLeaf: return new Vec3f(0.75f, 0.65f, 0.45f);
+                case Stage2Items.StampDie: return new Vec3f(0.35f, 0.55f, 0.25f);
+                case Stage2Items.FalseBase: return new Vec3f(0.55f, 0.70f, 0.20f);
                 case Stage2Items.BigGold: return new Vec3f(1.00f, 0.84f, 0.30f);
                 case Stage2Items.HollowWeight: return new Vec3f(0.75f, 0.60f, 0.25f);    // 보스의 정품 추와 같은 색
                 case Stage2Items.Acid: return new Vec3f(0.70f, 0.90f, 0.20f);

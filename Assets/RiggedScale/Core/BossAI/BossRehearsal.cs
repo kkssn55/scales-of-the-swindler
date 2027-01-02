@@ -65,7 +65,7 @@ namespace RiggedScale.Core
                     s.Contains("연막") || s.Contains("가리") || s.Contains("숨기");
                 case ItemTag.Hollow: return s.Contains("속빈") || s.Contains("속비") || s.Contains("파내") ||
                     s.Contains("파낸") || s.Contains("속을");
-                case ItemTag.Living: return s.Contains("생물") || s.Contains("쥐") || s.Contains("살아있");
+                case ItemTag.Forgery: return s.Contains("위조") || s.Contains("도금") || s.Contains("가짜보석");
                 default: return false;
             }
         }

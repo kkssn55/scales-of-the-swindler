@@ -87,7 +87,7 @@ namespace RiggedScale.Core.Tests
             var b = new Bench();
             ItemInstance bar = b.Bar(PrototypeContent.Lead);
             Assert.IsFalse(bar.TryInsertCore(b.Add(PrototypeContent.Ice)), "이미 속이 찬 틀");
-            Assert.IsFalse(b.Bar().TryInsertCore(b.Add(PrototypeContent.Rat)), "쥐는 속이 될 수 없다");
+            Assert.IsFalse(b.Bar().TryInsertCore(b.Add(PrototypeContent.CoinRoll)), "동전 묶음은 속이 될 수 없다");
             Assert.IsFalse(b.Bar().TryInsertCore(b.Add(PrototypeContent.Cloth)));
             Assert.IsFalse(b.Add(PrototypeContent.Lead).TryInsertCore(b.Add(PrototypeContent.Ice)), "틀이 아니다");
         }

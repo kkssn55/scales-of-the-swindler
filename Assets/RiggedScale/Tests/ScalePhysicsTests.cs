@@ -125,16 +125,15 @@ namespace RiggedScale.Core.Tests
             Bench b = Bench.R3();
             PreviewResult p = b.PreviewOf(2);
             Assert.That(p.playerTorque0, Is.EqualTo(1.296f).Within(1e-3f));
-            Assert.That(p.playerTorque30, Is.EqualTo(1.256f).Within(1e-3f));
+            Assert.That(p.playerTorque30, Is.EqualTo(1.23768f).Within(1e-3f));
             Assert.That(p.theta0, Is.EqualTo(-2.9f).Within(0.15f));
-            Assert.That(p.theta30, Is.EqualTo(0.3f).Within(0.15f));
-            int collapse;
-            float[] a = b.Run(2, out collapse);
-            float min, max;
-            Bench.Window(a, out min, out max);
+            Assert.That(p.theta30, Is.EqualTo(1.839f).Within(0.02f));
+            float[] a=b.Run(2,out int collapse);
+            Bench.Window(a,out float min,out float max);
             Assert.IsTrue(Bench.Passes(a));
-            Assert.That(min, Is.InRange(-1.3f, -0.7f), "명세: −1.0°");
-            Assert.That(max, Is.InRange(-0.4f, 0.2f), "명세: −0.1°");
+            // 300 g stays on the A arm instead of advancing one column.
+            Assert.That(min, Is.EqualTo(.793f).Within(.02f));
+            Assert.That(max, Is.EqualTo(1.484f).Within(.02f));
         }
 
         [Test]
@@ -198,7 +197,7 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Preview_MatchesStampWindowMean_WithoutIceRatMagnet()
+        public void Preview_MatchesStampWindowMean_WithoutIceOrMagnet()
         {
             // 일부러 조금 어긋난 배치: 정적 평형각과 도장 구간 평균의 차이가 0.3° 이하
             var b = new Bench();
@@ -264,48 +263,40 @@ namespace RiggedScale.Core.Tests
         }
 
         [Test]
-        public void Rat_WalksAtOneAndTwoSeconds_AndStopsWhenBlocked()
+        public void CoinRoll_KeepsItsMomentAcrossSamplingOrder()
         {
-            var b = new Bench();
-            b.Place(b.Add(PrototypeContent.Cloth), "A1");
-            b.Place(b.Bar(), "C1");
-            ItemInstance rat = b.Place(b.Add(PrototypeContent.Rat), "A2", walkDir: 1);
-            var round = new RoundDef { weights = new BossWeight[0] };
-            b.model.Build(round, b.layout.placed, b.bag, b.rules, null, 1f);
-            int ratPoint = 1;
-            ItemFrame f;
-            b.model.Evaluate(0.99f, 0f); b.model.GetFrame(ratPoint, out f);
-            Assert.That(f.localPos.x, Is.EqualTo(0.24f).Within(1e-5f));
-            b.model.Evaluate(1.125f, 0f); b.model.GetFrame(ratPoint, out f);
-            Assert.That(f.localPos.x, Is.EqualTo(0.27f).Within(1e-3f), "0.25초 보간의 중간");
-            b.model.Evaluate(1.5f, 0f); b.model.GetFrame(ratPoint, out f);
-            Assert.That(f.localPos.x, Is.EqualTo(0.30f).Within(1e-5f));
-            b.model.Evaluate(2.9f, 0f); b.model.GetFrame(ratPoint, out f);
-            Assert.That(f.localPos.x, Is.EqualTo(0.30f).Within(1e-5f), "C2는 금괴가 막고 있다");
-            Assert.AreEqual(0, b.model.CountExposed(false), "천 안에서만 움직였다");
-            Assert.AreEqual(rat.uid, b.model.UidOf(ratPoint));
+            var b=new Bench();
+            b.Place(b.Add(PrototypeContent.Cloth),"A1");
+            b.Place(b.Bar(),"C1");
+            var coins=b.Place(b.Add(PrototypeContent.CoinRoll),"A2");
+            b.model.Build(new RoundDef { weights=new BossWeight[0] },b.layout.placed,b.bag,b.rules,null,1f);
+            foreach (float time in new[]{0f,.99f,1.125f,1.50f,2.9f,.50f,2.99f})
+            {
+                b.model.Evaluate(time,0f);
+                b.model.GetFrame(1,out var f);
+                Assert.That(f.localPos.x,Is.EqualTo(.24f).Within(1e-5f));
+                Assert.That(f.mass,Is.EqualTo(.30f).Within(1e-5f));
+                Assert.Zero(b.model.CountExposed(false));
+                Assert.AreEqual(coins.uid,b.model.UidOf(1));
+            }
         }
 
         [Test]
-        public void Rat_LeavingCloth_IsExposed_AndRampageWalksEveryHalfSecond()
+        public void WornCoinRoll_LeavesEvidenceOnlyWhenInspected()
         {
-            var b = new Bench();
-            b.Place(b.Add(PrototypeContent.Cloth), "A1");
-            ItemInstance rat = b.Place(b.Add(PrototypeContent.Rat), "A1", walkDir: 1);
-            rat.durability = 1;
-            var round = new RoundDef { weights = new BossWeight[0] };
-            b.model.Build(round, b.layout.placed, b.bag, b.rules, null, 1f);
-            ItemFrame f;
-            b.model.Evaluate(0.8f, 0f); b.model.GetFrame(0, out f);
-            Assert.That(f.localPos.x, Is.EqualTo(0.30f).Within(1e-5f), "폭주: 0.5초에 첫 이동");
-            Assert.AreEqual(0, b.model.CountExposed(false));
-            b.model.Evaluate(1.3f, 0f); b.model.GetFrame(0, out f);
-            Assert.That(f.localPos.x, Is.EqualTo(0.36f).Within(1e-5f));
-            Assert.AreEqual(1, b.model.CountExposed(false), "C1은 천 밖이다");
-            // 되돌리면 처음 자리로
-            b.model.Evaluate(0f, 0f); b.model.GetFrame(0, out f);
-            Assert.That(f.localPos.x, Is.EqualTo(0.24f).Within(1e-5f));
-            Assert.AreEqual(0, b.model.CountExposed(false));
+            var b=new Bench();
+            b.Place(b.Add(PrototypeContent.Cloth),"A1");
+            b.Place(b.Add(PrototypeContent.CoinRoll),"A1").durability=1;
+            b.model.Build(new RoundDef { weights=new BossWeight[0] },b.layout.placed,b.bag,b.rules,null,1f);
+            foreach (float time in new[]{.8f,1.3f,3f,0f})
+            {
+                b.model.Evaluate(time,0f);
+                b.model.GetFrame(0,out var f);
+                Assert.That(f.localPos.x,Is.EqualTo(.24f).Within(1e-5f));
+                Assert.Zero(b.model.CountExposedForgery(false));
+                Assert.AreEqual(1,b.model.CountExposedForgery(true));
+                Assert.AreEqual(1,b.layout.TraceSum());
+            }
         }
 
         [Test]

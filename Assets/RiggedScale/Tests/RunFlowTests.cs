@@ -7,7 +7,7 @@ namespace RiggedScale.Core.Tests
     public class RunFlowTests
     {
         const string FakeGold = PrototypeContent.FakeGold, Ice = PrototypeContent.Ice, Magnet = PrototypeContent.Magnet,
-            Rat = PrototypeContent.Rat, Lead = PrototypeContent.Lead, Cloth = PrototypeContent.Cloth;
+            CoinRoll = PrototypeContent.CoinRoll, Lead = PrototypeContent.Lead, Cloth = PrototypeContent.Cloth;
 
         static RunController NewRun(uint seed = 1, IScaleSolver solver = null)
         {

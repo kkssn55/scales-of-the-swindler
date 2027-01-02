@@ -320,9 +320,9 @@ namespace RiggedScale.Tests
         [Test]
         public void Stage2_MixedItems_MatchAnalytic()
         {
-            // 게, 두꺼비, 염산 심 금괴, 화약이 같이 도는 배치
-            float[] a = RunLab(Stage2ItemTests.Zoo());
-            Report("게·두꺼비·염산·화약", a);
+            // 주석판, 각인틀, 염산 심 금괴, 화약이 함께 놓인 배치
+            float[] a = RunLab(Stage2ItemTests.Workshop());
+            Report("주석판·각인틀·염산·화약", a);
             Assert.Less(S2.Peak(a), 10f);
             Assert.LessOrEqual(sim.MaxDiffDeg, 0.1f, "해석 적분기와의 차이");
 

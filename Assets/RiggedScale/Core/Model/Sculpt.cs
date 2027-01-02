@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RiggedScale.Core
 {
     /// <summary>
-    /// 거리 함수(SDF)로 빚는 살아 있는 모양: 쥐, 두꺼비, 손, 자루처럼 매끄럽게 이어지는 것. 음수가 속, 양수가 밖이다.
+    /// 거리 함수(SDF)로 빚는 유기적인 모양: 손, 자루처럼 매끄럽게 이어지는 것. 음수가 속, 양수가 밖이다.
     /// 덩어리를 부드럽게 붙이고(Blend) 격자로 떠서(Mesh) 삼각형으로 만든다. 단위는 m.
     /// </summary>
     public static class Sculpt

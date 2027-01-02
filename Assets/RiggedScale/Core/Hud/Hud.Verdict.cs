@@ -240,7 +240,7 @@ namespace RiggedScale.Core
             if (r.clothStripped) to.Add("흔적이 많아 천을 벗겨 봤다");
             if (r.knocked && r.bellRung) to.Add("흔적이 보여 두드려 봤다" + (r.inspectBonus > 0 ? " (아는 수라 흔적 +" + r.inspectBonus + ")" : ""));
             if (r.probeDetected > 0) to.Add("청진기가 녹는 속 " + r.probeDetected + "개를 들었다");
-            if (r.livingMoves > 0 && rc.boss.livingMoveAdd > 0) to.Add("산 것이 " + r.livingMoves + "번 움직이는 소리를 들었다");
+            if (r.forgeryTaps > 0 && rc.boss.forgeryTapAdd > 0) to.Add("위조품 " + r.forgeryTaps + "개의 울림를 들었다");
             if (r.swung) to.Add("너무 크게 흔들렸다 (" + F1(r.maxAbsDeg) + "°)");
             // lv1 compares neighbouring deals. The boss can also quote a larger count for the act.
             if (r.lv1) to.Add("직전 거래와 수법이 겹쳤다");

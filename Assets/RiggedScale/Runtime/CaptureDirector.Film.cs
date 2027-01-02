@@ -133,9 +133,14 @@ namespace RiggedScale
         {
             var args = Environment.GetCommandLineArgs();
             var take = Array.IndexOf(args,"-rs-caught") >= 0 ? CounterTake.Expose :
-                Array.IndexOf(args,"-rs-flee") >= 0 ? CounterTake.Excuse :
+                Array.IndexOf(args,"-rs-inspect") >= 0 ? CounterTake.Excuse :
                 Array.IndexOf(args,"-rs-watch") >= 0 ? CounterTake.Watch : CounterTake.Guard;
-            var film = new CounterFilm(take);
+            int index = Array.IndexOf(args,"-rs-item");
+            var card = TrickKind.Lead;
+            if (index >= 0 && index+1 < args.Length &&
+                Enum.TryParse<TrickKind>(args[index+1],true,out var option) && Trick.Of(option).Kind!=TrickKind.None)
+                card=option;
+            var film = new CounterFilm(take,card);
             Func<HudAct,int,int,bool> tap = (act,a,b) =>
             {
                 bool used = game.FilmTap(act,a,b);
@@ -147,7 +152,7 @@ namespace RiggedScale
             string error = null;
             using (var numbers = new StreamWriter(Path.Combine(dir,"numbers.tsv")))
             {
-                numbers.WriteLine("frame\tstate\tstage\tstep\tgoal\tgold\trisk\tline\tnoise\texcuses\tasking\tresume\tchoice\tcard\tstamp\tdebt\tcash\toutcome");
+                numbers.WriteLine("frame\tstate\tstage\tstep\tgoal\tgold\trisk\tline\tgrams\texcuses\tasking\tresume\tchoice\tcard\tstamp\tdebt\tcash\toutcome\tcheck\tuntil\tprotect\thits\tadded\tpull\tangle\tlimit");
                 while (filmFrame < OpeningFilm.MaxFrames)
                 {
                     yield return end;
@@ -158,8 +163,10 @@ namespace RiggedScale
                     }
                     SaveFrame(pixels,bounds);
                     numbers.WriteLine(string.Join("\t",filmFrame,r.State,film.Stage,r.StepIndex,
-                        t.Goal,t.Value,t.Now,t.Line,t.Noise.Level,t.Left,t.Asking,t.Resuming,
-                        t.Choice,t.Card.Kind,t.Stamp,r.DebtG,r.bag.cashG,r.Result?.outcome.ToString() ?? "-"));
+                        t.Goal,t.Value,t.Now,t.Line,t.WeightG,t.Left,t.Asking,t.Resuming,
+                        t.Choice,t.Card.Kind,t.Stamp,r.DebtG,r.bag.cashG,r.Result?.outcome.ToString() ?? "-",
+                        t.Checkup.Warning,t.Checkup.Until,t.Checkup.Plan.ProtectedAt,t.Checkup.Strikes,t.Checkup.Added,
+                        t.PullG,r.CurrentThetaDeg.ToString("F3",CultureInfo.InvariantCulture),t.Peak));
                     filmFrame++;
                     if (film.Advance(filmFrame,r,tap))
                     {
@@ -245,7 +252,7 @@ namespace RiggedScale
             foreach (var hit in hud.g.hits)
             {
                 if (hit.act != act || !hit.on || (act == HudAct.Restock && hit.id != PrototypeContent.FakeGold)
-                    || ((act == HudAct.Grab || act == HudAct.Testimony || act == HudAct.TrickCard || act == HudAct.Muffle) && hit.a != a)
+                    || ((act == HudAct.Grab || act == HudAct.Testimony || act == HudAct.TrickCard || act == HudAct.Protect) && hit.a != a)
                     || (act == HudAct.PlaceCell && (hit.a != a || hit.b != b)) || (act == HudAct.Loot && hit.a != a)) continue;
                 var at = new Vector2(hit.x + hit.w * 0.5f, hit.y + hit.h * 0.5f);
                 if (!hud.g.At(at.x, at.y).Same(hit)) continue;

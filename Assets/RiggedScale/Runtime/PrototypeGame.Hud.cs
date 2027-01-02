@@ -333,8 +333,7 @@ namespace RiggedScale
                     break;
                 case KeyCode.Backspace: Defer(() => rc.RequestRewind()); break;
                 case KeyCode.F:
-                    if (drag.Active) drag.FlipWalkDir();
-                    else if (rc.CanDistract) Defer(() => Act(new HudHit { act = HudAct.Distract, on = true }));
+                    if (!drag.Active && rc.CanDistract) Defer(() => Act(new HudHit { act = HudAct.Distract, on = true }));
                     break;
                 case KeyCode.H:
                     if (!drag.Active && rc.Rush != null && rc.State == DealState.Placement)
@@ -373,19 +372,17 @@ namespace RiggedScale
             if (!placing && rc.State != DealState.Countdown) return false;
             if (placing && (view.editOffer || view.panZoom)) return false;
             HudAct act;
-            int arg;
-            if (key >= KeyCode.Alpha1 && key <= KeyCode.Alpha3)
+            int arg=0;
+            int index=key>=KeyCode.Alpha1 && key<=KeyCode.Alpha6 ? key-KeyCode.Alpha1 :
+                key>=KeyCode.Keypad1 && key<=KeyCode.Keypad6 ? key-KeyCode.Keypad1 : -1;
+            if (index>=0)
             {
                 bool say = placing && rc.Table.Choice == -1;
+                if (say && index>=rc.Table.OptionCount) return true;
                 act = say ? HudAct.Testimony : HudAct.TrickCard;
-                arg = (int)(key - KeyCode.Alpha1) + (say ? 0 : 1);
+                arg = index + (say ? 0 : 1);
             }
-            else if (!placing && (key == KeyCode.C || key == KeyCode.F || key == KeyCode.B))
-            {
-                act = HudAct.Muffle;
-                arg = key == KeyCode.C ? (int)Mask.Lid : key == KeyCode.F ? (int)Mask.Cough : (int)Mask.Chime;
-                if (!rc.Table.Noise.Active && key == KeyCode.F) return false;
-            }
+            else if (!placing && key==KeyCode.C) act = HudAct.Protect;
             else return false;
             Defer(() => Act(new HudHit { act = act, on = true, a = arg }));
             return true;
@@ -416,11 +413,11 @@ namespace RiggedScale
             if ((hit.act == HudAct.Sleight || hit.act == HudAct.Distract) && (replaying || pause.IsPaused)) return;
             if (rc.InFall && !pause.IsPaused && hit.act != HudAct.SkipFall && hit.act != HudAct.Pause) return;
             int choice = rc.Table?.Choice ?? -1;
-            Animal card = rc.Table?.Card.Kind ?? Animal.None;
-            Mask mask = rc.Table?.Noise.Response ?? Mask.None;
+            TrickKind card = rc.Table?.Card.Kind ?? TrickKind.None;
+            bool defended = rc.Table?.Checkup.Protected ?? false;
             if (HudCommands.Run(view, hit))
             {
-                CounterInputFx(hit.act, choice, card, mask);
+                CounterInputFx(hit.act, choice, card, defended);
                 director.Action(hit.act);
                 if (Clicks(hit.act)) PlayFx(FxSound.Remove);
                 return;

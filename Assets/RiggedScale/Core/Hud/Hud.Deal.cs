@@ -533,7 +533,7 @@ namespace RiggedScale.Core
             bool bad = !string.IsNullOrEmpty(v.dragNote);
             string name = bad ? v.dragNote : def.displayName;
             float cw = HudFonts.Width(HudFont.Sans, name, 17f) + 24f;
-            string turn = def.CanRotate ? "돌리기" : (def.HasDirection ? (v.drag.WalkDir > 0 ? "바깥으로" : "안쪽으로") : null);
+            string turn = def.CanRotate ? "돌리기" : null;
             float extra = v.touch || turn == null || bad ? 0f : HudFonts.Width(HudFont.Sans, turn, 14f) + 42f;
             x = Math.Min(x, w - cw - extra - 12f);
             y = Math.Min(y, h - 30f);

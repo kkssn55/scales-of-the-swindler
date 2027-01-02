@@ -71,7 +71,7 @@ static class ShopMoments
             while (rc.bag.SlotsUsed(rc.rules) < rc.rules.bagSlots) rc.bag.Add(rc.FindDef(PrototypeContent.Lead));
             rc.lootOffer.Clear();
             rc.lootOffer.Add(new LootOption { kind = LootKind.Coins, tier = 2, amount = 165 });
-            rc.lootOffer.Add(new LootOption { kind = LootKind.Item, itemId = Stage2Items.Snake, tier = 1, amount = 1 });
+            rc.lootOffer.Add(new LootOption { kind = LootKind.Item, itemId = Stage2Items.FalseBase, tier = 1, amount = 1 });
             rc.lootOffer.Add(new LootOption { kind = LootKind.Ease, tier = 2, amount = 12 });
             return rc;
         };
@@ -103,7 +103,7 @@ static class ShopMoments
             RunController rc = Moments.Shop();
             Pick(rc);
             string why;
-            rc.TryBuy(PrototypeContent.Rat, out why);
+            rc.TryBuy(PrototypeContent.CoinRoll, out why);
             GameView.Touch = (v, hud) => v.maintAt = v.clock - 0.12f;
             return rc;
         };

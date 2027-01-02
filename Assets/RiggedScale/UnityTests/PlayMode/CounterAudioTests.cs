@@ -13,7 +13,7 @@ namespace RiggedScale.Tests
             var names = new HashSet<string>
             {
                 "drawer_open", "drawer_close", "bag_search", "drill_whir", "polish_rub",
-                "magnet_click", "mouse_squeak", "inspector_whistle", "contraband_alert",
+                "magnet_click", "inspector_whistle", "contraband_alert",
                 "crowd_murmur_loop", "true_ending_fanfare", "fail_buzzer"
             };
             for (int i = 0; i < FxSynth.SoundCount; i++)
@@ -21,7 +21,7 @@ namespace RiggedScale.Tests
                 string name = CounterAudio.Take((FxSound)i);
                 if (name != null) names.Add(name);
             }
-            Assert.AreEqual(24, names.Count);
+            Assert.AreEqual(23, names.Count);
             foreach (string name in names)
             {
                 AudioClip clip = Resources.Load<AudioClip>("Counter/" + name);

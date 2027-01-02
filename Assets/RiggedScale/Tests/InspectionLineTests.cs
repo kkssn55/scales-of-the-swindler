@@ -16,12 +16,12 @@ namespace RiggedScale.Core.Tests
             return game;
         }
 
-        static RunController Begin(Animal kind = Animal.Frog, int choice = 0, uint seed = 20261220)
+        static RunController Begin(TrickKind kind = TrickKind.Gem, int choice = 0, uint seed = 20261220)
         {
             var game = First(seed);
             var table = game.Table;
             Assert.True(table.Say(choice));
-            if (kind != Animal.None) Assert.True(table.Play(kind));
+            if (kind != TrickKind.None) Assert.True(table.Play(kind));
             Assert.True(game.RingBell(out var reason), reason);
             game.Tick(1.1f);
             Assert.True(table.Running);
@@ -36,9 +36,9 @@ namespace RiggedScale.Core.Tests
         static void Guard(RunController game)
         {
             To(game, 118);
-            Assert.True(game.Table.Respond(Mask.Cough));
-            To(game, 174);
-            Assert.True(game.Table.Respond(Mask.Lid));
+            Assert.True(game.TryDistract());
+            Assert.True(game.Table.Protect());
+            Assert.False(game.Table.Protect());
             To(game, 200);
         }
 
@@ -67,14 +67,14 @@ namespace RiggedScale.Core.Tests
             Assert.True(t.Say(0));
             Assert.False(t.Say(1));
             Assert.AreEqual(5, t.Now);
-            Assert.AreEqual(15,t.Price(Animal.Frog));
-            Assert.True(t.Play(Animal.Frog));
-            Assert.False(t.Play(Animal.Bird));
+            Assert.AreEqual(15,t.Price(TrickKind.Gem));
+            Assert.True(t.Play(TrickKind.Gem));
+            Assert.False(t.Play(TrickKind.Cloth));
             Assert.AreEqual(2f, r.PreviewNow.startKg,.001f);
             Assert.AreEqual(20,t.Now);
             r.Tick(100);
             Assert.AreEqual(DealState.Placement, r.State);
-            Assert.AreEqual(0,t.Noise.Level);
+            Assert.AreEqual(0,t.Checkup.Age);
         }
 
         [Test]
@@ -96,7 +96,7 @@ namespace RiggedScale.Core.Tests
             var t = r.Table;
             Assert.False(t.Stop());
             Guard(r);
-            Assert.AreEqual(25,t.Now);
+            Assert.AreEqual(20,t.Now);
             int gold = t.Value;
             Assert.Greater(gold,t.Goal);
             Assert.True(t.Stop());
@@ -107,8 +107,8 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(970,r.DebtG);
             Assert.True(r.TryGetBossState(out var ledger));
             Assert.AreEqual(-30,ledger.DebtDeltaLast);
-            Assert.AreEqual(-5,ledger.SuspicionDeltaLast);
-            Assert.AreEqual(25,r.Suspicion);
+            Assert.AreEqual(-10,ledger.SuspicionDeltaLast);
+            Assert.AreEqual(20,r.Suspicion);
             Assert.AreEqual(330,r.NextPromisedGold);
             r.Tick(60);
             Assert.AreEqual(DealState.CollapseJudge,r.State);
@@ -122,16 +122,18 @@ namespace RiggedScale.Core.Tests
         public void CardTimingChangesTheActualMomentAndAngle()
         {
             var early = Begin();
-            var late = Begin(Animal.None);
-            To(early,20);
-            To(late,20);
-            Assert.Greater(Math.Abs(early.CurrentThetaDeg-late.CurrentThetaDeg),2f);
-            Assert.True(late.Table.Play(Animal.Frog));
-            Assert.AreEqual(20,late.Table.CardStep);
-            Assert.AreEqual(0,late.Table.Noise.Level);
-            Assert.Greater(early.Table.Noise.Level,late.Table.Noise.Level);
-            To(late,50);
-            To(early,50);
+            var late = Begin(TrickKind.None);
+            Assert.True(late.Table.OpeningSupport);
+            To(early,90);
+            To(late,90);
+            Assert.False(late.Table.OpeningSupport);
+            Assert.Greater(Math.Abs(early.CurrentThetaDeg-late.CurrentThetaDeg),1f);
+            Assert.True(late.Table.Play(TrickKind.Gem));
+            Assert.AreEqual(90,late.Table.CardStep);
+            Assert.Zero(late.Table.Checkup.Age);
+            Assert.Greater(early.Table.Checkup.Age,late.Table.Checkup.Age);
+            To(late,110);
+            To(early,110);
             Assert.Greater(Math.Abs(early.CurrentThetaDeg-late.CurrentThetaDeg),2f);
             Assert.AreNotEqual(early.Table.Value,late.Table.Value);
         }
@@ -152,72 +154,72 @@ namespace RiggedScale.Core.Tests
             r.RequestRewind();
             r.Tick(.01f); r.Tick(1);
             Assert.AreEqual(DealState.Placement,r.State);
-            Assert.AreEqual(0,r.Table.Noise.Level);
+            Assert.False(r.Table.Checkup.Active);
             Assert.AreEqual(-1,r.Table.Choice);
-            Assert.AreEqual(Animal.None,r.Table.Card.Kind);
+            Assert.AreEqual(TrickKind.None,r.Table.Card.Kind);
             Assert.AreEqual(30,r.Table.Now);
             Assert.AreEqual(300,r.bag.cashG);
             Assert.AreEqual(1000,r.DebtG);
         }
 
-        [TestCase(Animal.Frog, 179, 5)]
-        [TestCase(Animal.Rat, 228, 4)]
-        [TestCase(Animal.Bird, 148, 8)]
-        public void WarningPrecedesSoundAndAnUnansweredEscapeFillsTheLine(Animal species, int escape, int charge)
+        [TestCase(1u)]
+        [TestCase(273u)]
+        [TestCase(9001u)]
+        public void LensReachesTheLineAfterWarningAndARejectedPleaEndsTheRun(uint seed)
         {
-            foreach (uint seed in new uint[]{ 1, 7, 991, 3214567 })
-            {
-                var r = Begin(species,0,seed);
-                var t = r.Table;
-                var n = t.Noise;
-                To(r,40);
-                Assert.AreEqual(0,n.Added);
-                To(r,70);
-                Assert.True(n.Warned);
-                Assert.AreEqual(0,n.Added);
-                To(r,140);
-                Assert.AreEqual(charge*n.Sounds,n.Added);
-                Assert.Greater(n.SoundStep,n.WarningStep+35);
-                To(r,300);
-                Assert.AreEqual(escape,r.StepIndex);
-                Assert.True(n.Escaped);
-                Assert.True(t.Asking);
-                Assert.AreEqual(90,t.Now);
-                Assert.IsNull(r.Result);
-                Assert.True(t.Say(t.Check(0).LastChance ? 1 : 0));
-                Assert.True(t.Spent);
-                Assert.True(t.Rejected);
-                Assert.AreEqual(StopReason.Escape,t.Reason);
-                Assert.GreaterOrEqual(t.Now,t.Line);
-                Assert.True(r.Result.busted);
-                Assert.AreEqual(t.Now,r.Suspicion);
-                Assert.AreEqual(0,r.Result.payoutG);
-                r.Tick(12f);
-                Assert.AreEqual(DealState.CollapseJudge, r.State);
-                Assert.True(r.ConfirmResult());
-                Assert.AreEqual(Fate.Caught,r.FinalFate);
-            }
-        }
-
-        [TestCase(Mask.Cough,40)]
-        [TestCase(Mask.Lid,50)]
-        [TestCase(Mask.Chime,30)]
-        public void TimedResponsesBuySpaceOnce(Mask response, int expected)
-        {
-            var r=Begin();
+            var r=Begin(TrickKind.Gem,0,seed);
             var t=r.Table;
-            Assert.False(t.Respond(response));
-            To(r,100);
-            int before = t.Noise.Level;
-            Assert.True(t.Respond(response));
-            Assert.AreEqual(before-expected,t.Noise.Level);
-            Assert.False(t.Respond(response));
-            int rate = t.Noise.Rate;
-            Assert.AreEqual(response == Mask.Lid ? 28 : 56,rate);
-            To(r,180);
-            Assert.False(t.Noise.Escaped);
+            Assert.True(r.TryDistract());
+            To(r,45);
+            Assert.False(t.Checkup.Warning);
+            To(r,46);
+            Assert.True(t.Checkup.Warning);
+            To(r,140);
+            Assert.AreEqual(20,t.Now);
+            Assert.False(t.Asking);
+            r.Tick(.01f);
+            Assert.AreEqual(141,r.StepIndex);
+            Assert.AreEqual(70,t.Checkup.Added);
+            Assert.True(t.Asking);
+            Assert.AreEqual(t.Line,t.Now);
+            Assert.False(t.Protect());
+            Assert.IsNull(r.Result);
+            Assert.True(t.Say(t.Check(0).LastChance ? 1 : 0));
+            Assert.True(t.Spent);
+            Assert.True(t.Rejected);
+            Assert.AreEqual(StopReason.Found,t.Reason);
+            Assert.GreaterOrEqual(t.Now,t.Line);
+            Assert.True(r.Result.busted);
+            Assert.AreEqual(t.Now,r.Suspicion);
+            Assert.AreEqual(0,r.Result.payoutG);
+            r.Tick(12f);
+            Assert.AreEqual(DealState.CollapseJudge, r.State);
+            Assert.True(r.ConfirmResult());
+            Assert.AreEqual(Fate.Caught,r.FinalFate);
+
         }
 
+        [TestCase(TrickKind.Gem,140,25)]
+        [TestCase(TrickKind.Lead,120,0)]
+        [TestCase(TrickKind.Hollow,105,15)]
+        [TestCase(TrickKind.Magnet,160,10)]
+        [TestCase(TrickKind.Cloth,105,0)]
+        public void LastSafeSampleCanProtectOnlyOnce(TrickKind kind,int contact,int fee)
+        {
+            var r=Begin(kind);
+            var t=r.Table;
+            Assert.False(t.Protect());
+            Assert.True(r.TryDistract());
+            To(r,contact);
+            int before=t.Peak, risk=t.Now;
+            Assert.True(t.Protect());
+            Assert.False(t.Protect());
+            Assert.AreEqual(before-fee,t.Peak);
+            To(r,285);
+            Assert.Zero(t.Checkup.Strikes);
+            Assert.AreEqual(risk,t.Now);
+            Assert.False(t.Asking);
+        }
         [TestCase("moneylender","이자")]
         [TestCase("appraiser","순도")]
         [TestCase("captain","항구")]
@@ -242,9 +244,9 @@ namespace RiggedScale.Core.Tests
         [Test]
         public void YellowTightensOnlyTheNextContractAndSurvivesResume()
         {
-            var r=Begin(Animal.Frog,2);
+            var r=Begin(TrickKind.Gem,2);
             Guard(r);
-            Assert.AreEqual(65,r.Table.Now);
+            Assert.AreEqual(60,r.Table.Now);
             Assert.True(r.Table.Stop());
             Assert.AreEqual(InspectionStamp.Watch, r.Table.Stamp);
             Assert.False(r.Result.busted);
@@ -263,7 +265,7 @@ namespace RiggedScale.Core.Tests
             Assert.AreEqual(20,loaded.Table.HandCost);
             Assert.AreEqual(Provenance.Inherited,loaded.Table.Earlier);
             Assert.AreEqual(r.DebtG,loaded.DebtG);
-            Assert.AreEqual(65,loaded.Table.Now);
+            Assert.AreEqual(60,loaded.Table.Now);
         }
     }
 }

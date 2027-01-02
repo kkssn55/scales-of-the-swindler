@@ -13,14 +13,14 @@ import {verify} from '../BossBalance/compare.mjs';
 const count=Number(process.argv[2] ?? 1),first=Number(process.argv[3] ?? 0);
 assert.ok(Number.isInteger(count) && count>0 && count<=400 && Number.isInteger(first) && first>=0 && first+count<=10000);
 const pairs=await reviewTurns();
-const promise={ice:'온도 조작',magnet:'자성',living:'생물',hollow:'속 비우기',conceal:'은폐'};
+const promise={ice:'온도 조작',magnet:'자성',forgery:'위조',hollow:'속 비우기',conceal:'은폐'};
 const accepted=['다음 장부에서 확인하지.','다음 울림을 듣고 판단하마.','다음 짐에 이름을 걸어.','다음 제물이 증언할 것이다.','다음 장에 네 약속을 새길게.'];
 const broken=['파기한 약속도 빚이야.','그 어긋난 소리를 기억하마.','네 짐은 이제 못 믿겠군.','맹세를 저버렸구나.','깨진 약속도 좋은 먹잇감이야.'];
 const kept=['말은 지켰군. 돈도 지켜 봐.','들리는 대로 믿어 주마.','약속은 지켰군. 배에 올라.','그 맹세를 받아 두겠다.','네가 약속을 지키니 더 궁금하네.'];
 const formalPromise={ice:'온도에 손 안 대겠습니다',magnet:'자력은 쓰지 않겠습니다',
-  living:'생물은 올리지 않겠습니다',hollow:'속 비운 건 안 쓰겠습니다',conceal:'아무것도 안 가리겠습니다'};
+  forgery:'위조품은 올리지 않겠습니다',hollow:'속 비운 건 안 쓰겠습니다',conceal:'아무것도 안 가리겠습니다'};
 const formalDenial={ice:'온도 조작을 한 적이 없습니다',magnet:'자성을 한 번도 안 썼어요',
-  living:'생물을 쓴 적이 없습니다',hollow:'속 비우기를 전혀 안 했습니다',conceal:'은폐를 단 한 번도 하지 않았습니다'};
+  forgery:'위조품을 쓴 적이 없습니다',hollow:'속 비우기를 전혀 안 했습니다',conceal:'은폐를 단 한 번도 하지 않았습니다'};
 const script=(mode,s,prior,formal)=>{
   const tag=s.dominant_tag;
   if (prior) return {claim:'내 사정도 들어 봐.',output:response('none',0,

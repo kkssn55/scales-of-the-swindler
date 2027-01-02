@@ -7,7 +7,7 @@ namespace RiggedScale.Core
         public const string FakeGold = "fake_gold";
         public const string Ice = "ice";
         public const string Magnet = "magnet";
-        public const string Rat = "rat";
+        public const string CoinRoll = "coin_roll";
         public const string Lead = "lead";
         public const string Cloth = "cloth";
 
@@ -49,12 +49,11 @@ namespace RiggedScale.Core
                 },
                 new ItemDef
                 {
-                    id = Rat, displayName = "쥐",
+                    id = CoinRoll, displayName = "도금 동전 묶음",
                     exposedIfUncovered = true, massKg = 0.30f,
-                    category = ItemCategory.Living, maxDurability = 2, priceG = 45,
-                    tags = ItemTag.Living,
-                    curve = PhysicsCurve.GridWalk, walkIntervalSec = 1.0f, walkLerpSec = 0.25f,
-                    hasRampage = true, rampageWalkIntervalSec = 0.5f
+                    category = ItemCategory.Forgery, maxDurability = 2, priceG = 45,
+                    tags = ItemTag.Forgery,
+                    hasRampage = true, rampageTraceAdd = 1
                 },
                 new ItemDef
                 {

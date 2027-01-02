@@ -26,7 +26,6 @@ CUTS = {
     'inspector_whistle': (0, 800, -24, -12),
     'magnet_click': (70, 320, -16, -5),
     'market_ambience_loop': (0, 3000, -16, -4),
-    'mouse_squeak': (0, 413, -22, -9),
     'paper_slide': (604, 955, -19, -6),
     'polish_rub': (830, 1900, -18, -5),
     'scale_balance_click': (0, 380, -15, -5),
