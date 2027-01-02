@@ -36,6 +36,7 @@ namespace RiggedScale
             dialogueSource.Play();
             if (!Speaking) return;
             repeatedReply = true;
+            pressure.BeginReply();
             notedPlayhead = false;
             if (playedTalk) BossLog("audio-replay");
         }
@@ -163,6 +164,7 @@ namespace RiggedScale
             heardReply = null;
             repeatedReply = notedPlayhead = paintedAnswer = RefreshTalkScene = false;
 #endif
+            pressure.BeginReply();
             talkStart = talkAnswered = 0;
             talkOpened = VoiceNow;
             talkFocus = true;

@@ -341,9 +341,9 @@ namespace RiggedScale
             // 2. 도장 쾅: 카메라 셰이크. 붕괴의 히트스톱과 슬로모는 Update와 SyncView가 FxTimeScale로 건다.
             bool impact = ImpactFx.Applies(rc);
             FxTimeScale = impact ? ImpactFx.TimeScale(rc.StateTime) : 1f;
-            Vec3f shake = impact && !view.reduceMotion ? ImpactFx.ShakeOffset(rc.StateTime, unchecked((uint)seed + (uint)rc.RoundIndex)) : new Vec3f(0f, 0f, 0f);
-            cam.transform.position += cam.transform.right * shake.x + cam.transform.up * shake.y;
-            FxShakeM = Mathf.Sqrt(shake.x * shake.x + shake.y * shake.y);
+            // A failed stamp already has the 300 ms impact. Never add a second one.
+            if (impact) KickLens(rc.StateTime, 1f);
+            else KickLens(pressure.ImpactAge, .65f);
 
             // 4. 되감기: 색수차와 채도는 LightPlan이 렌즈의 값(NoirRig.Fx)에 넣고 RsPost가 그린다
             fxRewinding = RewindFx.Active(rc);

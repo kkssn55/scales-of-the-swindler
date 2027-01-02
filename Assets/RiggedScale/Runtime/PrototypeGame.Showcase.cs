@@ -8,7 +8,7 @@ namespace RiggedScale
     public sealed partial class PrototypeGame
     {
         static readonly CameraPose Doorway = new CameraPose(new Vec3f(0.10f, 0.12f, -1.98f), new Vec3f(-0.34f, 0.085f, 0f));
-        Renderer pendant;
+        Renderer pendant, keeper;
         float deskEntrance;
         readonly MeshFilter[] closeProps = new MeshFilter[3];
         readonly Mesh[] originals = new Mesh[3], distant = new Mesh[3];
@@ -85,7 +85,7 @@ namespace RiggedScale
             // and the temple of the appraiser's glasses in the close shot.
             Dress("Street", root, new Vector3(-.838f, -.411f, 1.565f), 1.10f, -58f);
             Dress("Shelf", root, new Vector3(1.21f, -0.75f, 1.22f), 1.44f, 20f);
-            Dress("Keeper", root, new Vector3(0.683f, StageGeometry.TableY, 0.145f), 0.412f, 36f);
+            keeper = Dress("Keeper", root, new Vector3(0.683f, StageGeometry.TableY, 0.145f), 0.412f, 36f);
             // The hanging shop emblem replaces the old letter sign. Keep the
             // original sign and shade if an artist opens a stripped project.
             if (Dress("Ring", root, new Vector3(0.47f, 0.34f, 1.54f), 0.52f) != null)

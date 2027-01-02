@@ -42,7 +42,7 @@ namespace RiggedScale
             // Shift the projection instead of panning the lens. The near
             // horn and hat brim no longer stretch into the edge of the frame.
             float height = Mathf.Max(1f, Screen.height);
-            cam.fieldOfView = DealerGaze.ParleyFov(rc.boss.id, talkX / height);
+            cam.fieldOfView = pressure.Fov(DealerGaze.ParleyFov(rc.boss.id, talkX / height), true, view.reduceMotion);
             var projection = Matrix4x4.Perspective(cam.fieldOfView, Screen.width / height, cam.nearClipPlane, cam.farClipPlane);
             projection.m02 = 1f - talkX / Mathf.Max(1, Screen.width);
             cam.projectionMatrix = projection;

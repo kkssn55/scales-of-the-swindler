@@ -273,6 +273,8 @@ namespace RiggedScale
                 return;
             }
 
+            ClearExpose();
+            pressure.Reset();
             ClearStage();
             ClearSelection();
             pause.Clear();
@@ -302,6 +304,8 @@ namespace RiggedScale
             view.voicePanel = false;
             ResetFxSounds();
             view.atDoor = boot && (fresh || CaptureDirector.Film) && !unlockAllCycles;
+            exposeNext = view.atDoor && !returning && !demo && loaded == null && rc.Rush == null &&
+                (CaptureDirector.ExposeFilm || (fresh && ContestPresentation));
             if (view.atDoor && look.AutoStep && NoirLook.SoftwareRenderer) look.SetStep(2);
             view.route = view.routeSeen = view.coinBook = false;
             view.focusFate = Fate.None;
@@ -365,6 +369,7 @@ namespace RiggedScale
             // 일시정지: 스텝과 모든 타이머, 붕괴 연출을 멈춘다. timeScale은 건드리지 않는다.
             RunPending();
             SyncDetails();
+            if (exposing && TickExpose()) return;
 #if RIGGEDSCALE_COMON
             TickTalk();
 #endif
@@ -396,6 +401,7 @@ namespace RiggedScale
             }
 #endif
             if (dt > 0f) rc.Tick(dt);
+            FramePressure(dt);
             RecordRunIfOver();
             if (fresh && !demo && !view.routeSeen && !rc.InFall && rc.FinalFate != Fate.None && !view.mouseDown)
             {
@@ -405,6 +411,7 @@ namespace RiggedScale
             }
             stageClock += dt;
             SyncView(dt);
+            RedKey(pressure.ImpactAge);
 #if RIGGEDSCALE_COMON
             if (talk.Visible)
             {
